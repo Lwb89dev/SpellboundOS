@@ -1,0 +1,67 @@
+[
+  {
+    "kind": 1,
+    "id": "49ca3c468f199a63e5abb01a4681c6eff7cfc304593d76e263bfc689b248f12a",
+    "pubkey": "64e3e1f5f277390d253355189d9e470d8c483d2c71bfe6336b08389408bc82c8",
+    "created_at": 1796400000,
+    "tags": [],
+    "content": "Una nota Nostr sul polso.",
+    "sig": "18742c787f48ac24985b8f26e1d8c1e86d6d52760e257c193d9fb46c28382ad679a122813bbabfa9732c90e1fe1e60cc017506f40d74a5d4e3d97e1d749e4129"
+  },
+  {
+    "kind": 1315,
+    "id": "3ac621699e4b94aba5d3afb2c1bc4c487b213ab1d270f41469de50a23cb89439",
+    "pubkey": "eb3b164759084633e90a67380c9d408c36972bc000d90e6101e1cbb4b035088b",
+    "created_at": 1796397000,
+    "tags": [
+      [
+        "lat",
+        "48.856614"
+      ],
+      [
+        "lon",
+        "2.352222"
+      ],
+      [
+        "g",
+        "u09t"
+      ],
+      [
+        "g",
+        "u09tv"
+      ],
+      [
+        "g",
+        "u09tvw"
+      ],
+      [
+        "t",
+        "traffic_jam"
+      ],
+      [
+        "expiration",
+        "1797606600"
+      ]
+    ],
+    "content": "Traffico in rallentamento (demo).",
+    "sig": "6de15bd34ad9d255c6ee97f6a91064494c43f8e4de147f1ebf35c1bd1614f4523d5b5d46bf2061962efbf8f86600fedf9e503752957d8754c3afa8ace8b5bff5"
+  },
+  {
+    "kind": 1316,
+    "id": "31282766f09c2660ecc3cc02f5c285caa5bcfff3e52aead50dd3c27ddaa28fbe",
+    "pubkey": "560c186449fcc227a524ed89ad5ada9bfd1482890312e9efc42b6e700b87d7d9",
+    "created_at": 1796400000,
+    "tags": [
+      [
+        "e",
+        "3ac621699e4b94aba5d3afb2c1bc4c487b213ab1d270f41469de50a23cb89439"
+      ],
+      [
+        "status",
+        "still_there"
+      ]
+    ],
+    "content": "",
+    "sig": "7a0e3ea84d472847a459168de653f3118d3de54fb704d416322b36077c5f28607ba219f3298d06116b17d5148b73aba846764601b9513baea18d03a925e72151"
+  }
+]

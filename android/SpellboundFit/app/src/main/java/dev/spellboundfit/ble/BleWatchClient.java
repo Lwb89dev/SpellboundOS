@@ -7,152 +7,317 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import dev.spellboundfit.protocol.Protocol;
+import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * BLE GATT client speaking SpellboundFit v1 encrypted binary protocol.
- */
+/** App-level link over the Spellbound GATT service and the legacy UART service. */
 public final class BleWatchClient {
-    public static final UUID SERVICE_UUID =
-            UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
-    public static final UUID CHAR_TX_UUID =
-            UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
-    public static final UUID CHAR_RX_UUID =
-            UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
-    public static final UUID CCCD_UUID =
-            UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    public static final UUID SERVICE_UUID = UUID.fromString("8d53a401-52c0-4b71-9e2f-aee7cfde4800");
+    private static final UUID WRITE_UUID = UUID.fromString("8d53a402-52c0-4b71-9e2f-aee7cfde4800");
+    private static final UUID NOTIFY_UUID = UUID.fromString("8d53a403-52c0-4b71-9e2f-aee7cfde4800");
+    private static final UUID LEGACY_SERVICE = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e");
+    private static final UUID LEGACY_WRITE = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
+    private static final UUID LEGACY_NOTIFY = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
+    private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    private static final int MAX_CHUNKS = 128;
+
+    public enum State { IDLE, CONNECTING, AUTHENTICATING, READY, FAILED }
 
     public interface Listener {
-        void onConnectionChanged(boolean connected, boolean encrypted);
+        void onConnectionChanged(State state);
         void onTelemetry(Protocol.Telemetry telemetry);
+        void onDeviceStatus(int seq, Protocol.DeviceStatus status);
+        void onReply(int seq, boolean accepted);
         void onNotifyAction(Protocol.NotifyActionEvent event);
     }
 
     private final SecureLink secureLink;
-    private final Protocol.StreamDecoder decoder = new Protocol.StreamDecoder();
-    private final AtomicInteger seqCounter = new AtomicInteger(0);
-    private volatile Listener listener;
+    private final Records records = new Records();
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private final Deque<byte[]> writes = new ArrayDeque<>();
+    private final AtomicInteger seqCounter = new AtomicInteger();
+    private Listener listener;
     private BluetoothGatt gatt;
-    private BluetoothGattCharacteristic txChar;
-    private boolean connected;
+    private BluetoothGattCharacteristic output;
+    private UUID input;
+    private boolean legacy;
+    private boolean writing;
+    private int chunkSize = 20;
+    private int handshakePing = -1;
+    private State state = State.IDLE;
+
+    private final Runnable connectionTimeout = this::fail;
+    private final Runnable writeTimeout = this::fail;
 
     public BleWatchClient(byte[] psk) {
-        this.secureLink = new SecureLink(psk);
+        secureLink = new SecureLink(psk);
     }
 
-    public void setListener(Listener listener) {
+    public synchronized void setListener(Listener listener) {
         this.listener = listener;
+        if (listener != null) listener.onConnectionChanged(state);
     }
 
     public int nextSeq() {
         return seqCounter.incrementAndGet() & 0xFFFF;
     }
 
-    public void connect(Context context, BluetoothDevice device) {
-        disconnect();
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
-    }
-
-    public void disconnect() {
-        if (gatt != null) {
-            gatt.close();
-            gatt = null;
+    public synchronized void connect(Context context, BluetoothDevice device) {
+        clear();
+        setState(State.CONNECTING);
+        try {
+            gatt = device.connectGatt(context.getApplicationContext(), false, callbacks, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) {
+                fail();
+            } else {
+                timer.postDelayed(connectionTimeout, 20000);
+            }
+        } catch (IllegalArgumentException | SecurityException error) {
+            fail();
         }
-        txChar = null;
-        connected = false;
-        notifyListener();
     }
 
-    public boolean sendFrame(byte[] plainFrame) {
-        if (gatt == null || txChar == null || !connected) {
+    public synchronized void disconnect() {
+        clear();
+        setState(State.IDLE);
+    }
+
+    public synchronized boolean sendFrame(byte[] frame) {
+        if (state != State.READY || frame.length > Protocol.HEADER_LEN + Protocol.MAX_PAYLOAD + Protocol.CRC_LEN) {
             return false;
         }
-        byte[] wire = secureLink.isEstablished() ? secureLink.encrypt(plainFrame) : plainFrame;
-        return writeRaw(wire);
+        return enqueue(secureLink.encrypt(frame));
     }
 
-    private boolean writeRaw(byte[] data) {
-        if (gatt == null || txChar == null) return false;
-        txChar.setValue(data);
-        return gatt.writeCharacteristic(txChar);
+    private synchronized void fail() {
+        clear();
+        setState(State.FAILED);
     }
 
-    private void notifyListener() {
-        Listener l = this.listener;
-        if (l != null) {
-            l.onConnectionChanged(connected, secureLink.isEstablished());
-        }
-    }
-
-    private void onRxBytes(byte[] packet) {
-        if (packet == null || packet.length == 0) return;
-        if (!secureLink.isEstablished() && packet[0] == SecureLink.MSG_HELLO_ACK) {
+    private void clear() {
+        timer.removeCallbacks(connectionTimeout);
+        timer.removeCallbacks(writeTimeout);
+        if (gatt != null) {
+            BluetoothGatt closing = gatt;
+            gatt = null;
             try {
-                secureLink.finishHandshake(packet);
-                notifyListener();
-            } catch (RuntimeException ignored) {
-                disconnect();
-            }
-            return;
-        }
-        byte[] plain = secureLink.isEstablished() ? secureLink.decrypt(packet) : packet;
-        List<Protocol.Frame> frames = decoder.feed(plain);
-        Listener l = this.listener;
-        if (l == null) return;
-        for (Protocol.Frame f : frames) {
-            if (f.type == Protocol.MSG_TELEMETRY) {
-                l.onTelemetry(Protocol.decodeTelemetry(f.payload));
-            } else if (f.type == Protocol.MSG_NOTIFY_ACTION) {
-                l.onNotifyAction(Protocol.decodeNotifyAction(f.payload));
+                closing.close();
+            } catch (SecurityException ignored) {
+                // Permission can be revoked while the channel is in use.
             }
         }
+        output = null;
+        input = null;
+        legacy = false;
+        chunkSize = 20;
+        handshakePing = -1;
+        writing = false;
+        writes.clear();
+        records.reset();
+        secureLink.reset();
     }
 
-    private final BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
-        @Override
-        public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
-            if (newState == BluetoothProfile.STATE_CONNECTED) {
-                connected = true;
-                g.requestMtu(247);
-                notifyListener();
+    private void setState(State newState) {
+        state = newState;
+        if (listener != null) listener.onConnectionChanged(state);
+    }
+
+    private boolean enqueue(byte[] packet) {
+        if (output == null) return false;
+        byte[] wire = legacy ? packet : Records.encode(packet);
+        if (legacy && wire.length > chunkSize) return false;
+        int chunks = (wire.length + chunkSize - 1) / chunkSize;
+        if (writes.size() + chunks > MAX_CHUNKS) return false;
+        for (int i = 0; i < wire.length; i += chunkSize) {
+            writes.add(Arrays.copyOfRange(wire, i, Math.min(i + chunkSize, wire.length)));
+        }
+        return startWrite();
+    }
+
+    private boolean startWrite() {
+        if (writing || writes.isEmpty()) return true;
+        byte[] chunk = writes.peek();
+        try {
+            boolean accepted;
+            if (Build.VERSION.SDK_INT >= 33) {
+                accepted = gatt.writeCharacteristic(output, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                        == BluetoothStatusCodes.SUCCESS;
             } else {
-                connected = false;
-                txChar = null;
-                notifyListener();
+                output.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+                accepted = output.setValue(chunk) && gatt.writeCharacteristic(output);
             }
+            if (accepted) {
+                writing = true;
+                timer.postDelayed(writeTimeout, 8000);
+                return true;
+            }
+        } catch (SecurityException ignored) {
+            // The connection must be reopened after a permission change.
         }
+        fail();
+        return false;
+    }
 
-        @Override
-        public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
-            g.discoverServices();
-        }
-
-        @Override
-        public void onServicesDiscovered(BluetoothGatt g, int status) {
-            if (status != BluetoothGatt.GATT_SUCCESS) return;
-            BluetoothGattService svc = g.getService(SERVICE_UUID);
-            if (svc == null) return;
-            txChar = svc.getCharacteristic(CHAR_TX_UUID);
-            BluetoothGattCharacteristic rxChar = svc.getCharacteristic(CHAR_RX_UUID);
-            if (rxChar != null) {
-                g.setCharacteristicNotification(rxChar, true);
-                BluetoothGattDescriptor cccd = rxChar.getDescriptor(CCCD_UUID);
-                if (cccd != null) {
-                    cccd.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                    g.writeDescriptor(cccd);
+    private synchronized void receive(BluetoothGatt source, UUID characteristic, byte[] bytes) {
+        if (gatt != source || !characteristic.equals(input) || bytes == null || bytes.length == 0) return;
+        try {
+            for (byte[] packet : legacy ? Collections.singletonList(bytes) : records.feed(bytes)) {
+                if (!secureLink.isEstablished()) {
+                    secureLink.finishHandshake(packet);
+                    handshakePing = nextSeq();
+                    if (!enqueue(secureLink.encrypt(Protocol.encodePing(handshakePing)))) {
+                        fail();
+                        return;
+                    }
+                    continue;
+                }
+                byte[] plain = secureLink.decrypt(packet);
+                List<Protocol.Frame> frames = new Protocol.StreamDecoder().feed(plain);
+                if (frames.size() != 1 || plain.length != Protocol.HEADER_LEN + frames.get(0).payload.length + Protocol.CRC_LEN) {
+                    fail();
+                    return;
+                }
+                Protocol.Frame frame = frames.get(0);
+                if (state == State.AUTHENTICATING) {
+                    if (frame.type != Protocol.MSG_PONG || frame.seq != handshakePing || frame.payload.length != 0) {
+                        fail();
+                        return;
+                    }
+                    timer.removeCallbacks(connectionTimeout);
+                    setState(State.READY);
+                } else if (listener != null) {
+                    switch (frame.type) {
+                        case Protocol.MSG_TELEMETRY:
+                            listener.onTelemetry(Protocol.decodeTelemetry(frame.payload));
+                            break;
+                        case Protocol.MSG_DEVICE_STATUS:
+                            listener.onDeviceStatus(frame.seq, Protocol.decodeDeviceStatus(frame.payload));
+                            break;
+                        case Protocol.MSG_ACK:
+                        case Protocol.MSG_NACK:
+                            listener.onReply(frame.seq, frame.type == Protocol.MSG_ACK);
+                            if (frame.type == Protocol.MSG_NACK && frame.payload.length == 14) {
+                                listener.onDeviceStatus(frame.seq, Protocol.decodeDeviceStatus(frame.payload));
+                            }
+                            break;
+                        case Protocol.MSG_NOTIFY_ACTION:
+                            listener.onNotifyAction(Protocol.decodeNotifyAction(frame.payload));
+                            break;
+                        default:
+                            break;
+                    }
                 }
             }
-            writeRaw(secureLink.buildHello(null));
+        } catch (IllegalArgumentException | SecurityException error) {
+            fail();
+        }
+    }
+
+    private boolean subscribe(BluetoothGatt source) {
+        BluetoothGattService service = source.getService(SERVICE_UUID);
+        legacy = service == null;
+        if (legacy) service = source.getService(LEGACY_SERVICE);
+        if (service == null || (legacy && chunkSize < 49)) return false;
+        output = service.getCharacteristic(legacy ? LEGACY_WRITE : WRITE_UUID);
+        input = legacy ? LEGACY_NOTIFY : NOTIFY_UUID;
+        BluetoothGattCharacteristic receive = service.getCharacteristic(input);
+        if (output == null || receive == null || !source.setCharacteristicNotification(receive, true)) return false;
+        BluetoothGattDescriptor descriptor = receive.getDescriptor(CCCD);
+        if (descriptor == null) return false;
+        byte[] enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
+        if (Build.VERSION.SDK_INT >= 33) {
+            return source.writeDescriptor(descriptor, enable) == BluetoothStatusCodes.SUCCESS;
+        }
+        return descriptor.setValue(enable) && source.writeDescriptor(descriptor);
+    }
+
+    private final BluetoothGattCallback callbacks = new BluetoothGattCallback() {
+        @Override
+        public void onConnectionStateChange(BluetoothGatt source, int status, int newState) {
+            synchronized (BleWatchClient.this) {
+                if (gatt != source) return;
+                if (status != BluetoothGatt.GATT_SUCCESS || newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    fail();
+                } else if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    setState(State.AUTHENTICATING);
+                    try {
+                        if (!source.requestMtu(247) && !source.discoverServices()) fail();
+                    } catch (SecurityException error) {
+                        fail();
+                    }
+                }
+            }
         }
 
         @Override
-        public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-            onRxBytes(c.getValue());
+        public void onMtuChanged(BluetoothGatt source, int mtu, int status) {
+            synchronized (BleWatchClient.this) {
+                if (gatt != source || state != State.AUTHENTICATING || output != null) return;
+                if (status == BluetoothGatt.GATT_SUCCESS) chunkSize = Math.max(20, Math.min(512, mtu - 3));
+                try {
+                    if (!source.discoverServices()) fail();
+                } catch (SecurityException error) {
+                    fail();
+                }
+            }
+        }
+
+        @Override
+        public void onServicesDiscovered(BluetoothGatt source, int status) {
+            synchronized (BleWatchClient.this) {
+                if (gatt != source) return;
+                try {
+                    if (status != BluetoothGatt.GATT_SUCCESS || !subscribe(source)) fail();
+                } catch (SecurityException error) {
+                    fail();
+                }
+            }
+        }
+
+        @Override
+        public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
+            synchronized (BleWatchClient.this) {
+                if (gatt != source || !CCCD.equals(descriptor.getUuid())) return;
+                if (status != BluetoothGatt.GATT_SUCCESS || !enqueue(secureLink.buildHello(null))) fail();
+            }
+        }
+
+        @Override
+        public void onCharacteristicWrite(BluetoothGatt source, BluetoothGattCharacteristic characteristic, int status) {
+            synchronized (BleWatchClient.this) {
+                if (gatt != source || !writing || !characteristic.getUuid().equals(output.getUuid())) return;
+                timer.removeCallbacks(writeTimeout);
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    fail();
+                    return;
+                }
+                writes.remove();
+                writing = false;
+                startWrite();
+            }
+        }
+
+        @Override
+        public void onCharacteristicChanged(BluetoothGatt source, BluetoothGattCharacteristic characteristic) {
+            receive(source, characteristic.getUuid(), characteristic.getValue());
+        }
+
+        @Override
+        public void onCharacteristicChanged(BluetoothGatt source, BluetoothGattCharacteristic characteristic, byte[] value) {
+            receive(source, characteristic.getUuid(), value);
         }
     };
 }

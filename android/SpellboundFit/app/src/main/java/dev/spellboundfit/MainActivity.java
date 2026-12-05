@@ -2,312 +2,730 @@ package dev.spellboundfit;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
-import android.content.Context;
+import android.bluetooth.le.ScanSettings;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
 import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.protocol.Protocol;
-import dev.spellboundfit.roadstr.RoadstrParser;
 import dev.spellboundfit.service.WatchNotificationListener;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 
-/**
- * SpellboundFit Android companion dashboard: BLE scan/connect, PSK config,
- * live watch telemetry, notification-bridge shortcut and test senders.
- */
 public final class MainActivity extends Activity implements BleWatchClient.Listener {
-    private static final String PREFS_NAME = "spellboundfit_prefs";
-    private static final String KEY_PSK_HEX = "psk_hex";
-    private static final String KEY_MAC = "watch_mac";
-    private static final int REQ_BLE_PERMS = 1001;
+    private static final int REQUEST_BLE = 1001;
+    private static final int HOME = 0;
+    private static final int SENSORS = 1;
+    private static final int SETTINGS = 2;
 
-    private BleWatchClient watchClient;
-    private BluetoothAdapter btAdapter;
-    private BluetoothLeScanner leScanner;
-    private boolean scanning;
+    private PairingStore pairing;
+    private BluetoothAdapter adapter;
+    private BluetoothLeScanner scanner;
+    private ScanCallback scan;
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private Runnable permissionAction;
+    private BleWatchClient client;
+    private BleWatchClient.State state = BleWatchClient.State.IDLE;
+    private Protocol.Telemetry telemetry;
+    private Protocol.DeviceStatus capabilities;
+    private int pendingFeature = -1;
+    private int pendingClock = -1;
+    private int tab = HOME;
+    private LinearLayout shell;
+    private LinearLayout body;
+    private LinearLayout navigation;
+    private ScrollView scroll;
 
-    private TextView statusView;
-    private TextView telemetryView;
-    private TextView scanLogView;
-    private EditText macInput;
-    private EditText pskInput;
+    private int background, surface, foreground, muted, accent, tint, line, hero;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    public void onCreate(Bundle restored) {
+        super.onCreate(restored);
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        background = dark ? 0xFF15131B : 0xFFFAF8FF;
+        surface = dark ? 0xFF231F2B : 0xFFFFFFFF;
+        foreground = dark ? 0xFFF0EAF9 : 0xFF20182C;
+        muted = dark ? 0xFFC9BDD7 : 0xFF635871;
+        accent = dark ? 0xFFD8BCFF : 0xFF5C3799;
+        tint = dark ? 0xFF3B2853 : 0xFFEDE3FA;
+        line = dark ? 0xFF41364D : 0xFFE7E0EF;
+        hero = dark ? 0xFF302041 : 0xFF38235B;
+        pairing = new PairingStore(this);
+        BluetoothManager manager = getSystemService(BluetoothManager.class);
+        adapter = manager == null ? null : manager.getAdapter();
+        if (restored != null) tab = restored.getInt("tab", HOME);
 
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String savedMac = prefs.getString(KEY_MAC, "");
-        String savedPskHex = prefs.getString(KEY_PSK_HEX, defaultPskHex());
+        shell = column();
+        shell.setBackgroundColor(background);
+        shell.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+        getWindow().setStatusBarColor(dark ? background : Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(dark ? background : Color.TRANSPARENT);
 
-        BluetoothManager bm = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
-        if (bm != null) {
-            btAdapter = bm.getAdapter();
+        TextView brand = text("SpellboundFit", 21, foreground, true);
+        brand.setPadding(dp(24), dp(12), dp(24), dp(10));
+        shell.addView(brand);
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        body = column();
+        body.setPadding(dp(24), dp(12), dp(24), dp(24));
+        scroll.addView(body);
+        navigation = new LinearLayout(this);
+        navigation.setBackgroundColor(surface);
+        navigation.setPadding(dp(12), dp(6), dp(12), dp(6));
+        shell.addView(navigation);
+        setContentView(shell);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : flags, flags);
+            }
         }
 
-        initClient(parseHexOrDefault(savedPskHex));
+        try {
+            pairing.migrate();
+        } catch (GeneralSecurityException | IOException error) {
+            message("Impossibile trasferire la chiave nell’archivio cifrato.");
+        }
+        render();
+    }
 
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(48, 64, 48, 64);
-        scroll.addView(root);
-
-        TextView header = new TextView(this);
-        header.setText("SpellboundFit Companion");
-        header.setTextSize(22f);
-        root.addView(header);
-
-        statusView = new TextView(this);
-        statusView.setText("Watch: disconnected");
-        root.addView(statusView);
-
-        telemetryView = new TextView(this);
-        telemetryView.setText("Telemetry: --");
-        root.addView(telemetryView);
-
-        macInput = new EditText(this);
-        macInput.setHint("Watch BLE MAC (AA:BB:CC:DD:EE:FF)");
-        macInput.setText(savedMac);
-        root.addView(macInput);
-
-        pskInput = new EditText(this);
-        pskInput.setHint("32-byte PSK (64 hex chars)");
-        pskInput.setText(savedPskHex);
-        root.addView(pskInput);
-
-        Button btnScan = new Button(this);
-        btnScan.setText("Scan BLE Watches");
-        btnScan.setOnClickListener(v -> toggleBleScan());
-        root.addView(btnScan);
-
-        Button btnConnect = new Button(this);
-        btnConnect.setText("Connect Watch (Encrypted)");
-        btnConnect.setOnClickListener(v -> connectByMac());
-        root.addView(btnConnect);
-
-        Button btnDisconnect = new Button(this);
-        btnDisconnect.setText("Disconnect");
-        btnDisconnect.setOnClickListener(v -> watchClient.disconnect());
-        root.addView(btnDisconnect);
-
-        Button btnNotifPerm = new Button(this);
-        btnNotifPerm.setText("Enable Notification Bridge");
-        btnNotifPerm.setOnClickListener(v ->
-                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        root.addView(btnNotifPerm);
-
-        Button btnSyncTime = new Button(this);
-        btnSyncTime.setText("Sync Time");
-        btnSyncTime.setOnClickListener(v -> {
-            long unixSec = System.currentTimeMillis() / 1000L;
-            int tzMin = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
-            watchClient.sendFrame(Protocol.encodeTimeSync(watchClient.nextSeq(), unixSec, tzMin));
-        });
-        root.addView(btnSyncTime);
-
-        Button btnTestNotif = new Button(this);
-        btnTestNotif.setText("Send Test Notification");
-        btnTestNotif.setOnClickListener(v -> watchClient.sendFrame(
-                Protocol.encodeNotifyPost(
-                        watchClient.nextSeq(), 1001L, System.currentTimeMillis() / 1000L,
-                        "SpellboundFit", "Test Alert", "Bridge active",
-                        Arrays.asList("OK", "Dismiss"))));
-        root.addView(btnTestNotif);
-
-        Button btnTestRoadstr = new Button(this);
-        btnTestRoadstr.setText("Send Test Roadstr Turn");
-        btnTestRoadstr.setOnClickListener(v -> {
-            RoadstrParser.NavInstruction nav = RoadstrParser.parse(
-                    "Roadstr", "Svolta a destra tra 200 m su Via Emilia (Arrivo 7 min)");
-            if (nav != null) {
-                watchClient.sendFrame(nav.toFrame(watchClient.nextSeq()));
-            }
-        });
-        root.addView(btnTestRoadstr);
-
-        Button btnTestCall = new Button(this);
-        btnTestCall.setText("Send Test Incoming Call");
-        btnTestCall.setOnClickListener(v -> watchClient.sendFrame(
-                Protocol.encodeCallState(watchClient.nextSeq(),
-                        Protocol.CALL_RINGING, "Spellbound Test", "+3900000000")));
-        root.addView(btnTestCall);
-
-        scanLogView = new TextView(this);
-        scanLogView.setText("BLE scan log: idle");
-        root.addView(scanLogView);
-
-        setContentView(scroll);
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        out.putInt("tab", tab);
+        super.onSaveInstanceState(out);
     }
 
     @Override
     protected void onDestroy() {
-        stopBleScan();
-        if (watchClient != null) {
-            watchClient.disconnect();
-        }
+        stopScan();
+        detach();
+        timer.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
-    private void initClient(byte[] psk) {
-        if (watchClient != null) {
-            watchClient.disconnect();
+    private void render() {
+        int position = scroll.getScrollY();
+        body.removeAllViews();
+        navigation.removeAllViews();
+        String[] names = {"Orologio", "Sensori", "Impostazioni"};
+        for (int i = 0; i < names.length; i++) {
+            final int destination = i;
+            Button item = button(names[i], destination == tab ? tint : surface,
+                    destination == tab ? accent : muted);
+            item.setSelected(destination == tab);
+            item.setOnClickListener(v -> {
+                if (tab == destination) return;
+                tab = destination;
+                render();
+                scroll.scrollTo(0, 0);
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(52), 1);
+            params.setMarginEnd(dp(i == names.length - 1 ? 0 : 4));
+            navigation.addView(item, params);
         }
-        watchClient = new BleWatchClient(psk);
-        watchClient.setListener(this);
-        WatchNotificationListener.attachClient(watchClient);
+        body.addView(text(names[tab], 32, foreground, true));
+        if (tab == HOME) renderWatch();
+        if (tab == SENSORS) renderSensors();
+        if (tab == SETTINGS) renderSettings();
+        scroll.scrollTo(0, position);
     }
 
-    private boolean ensureBlePermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            boolean scanOk = checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)
-                    == PackageManager.PERMISSION_GRANTED;
-            boolean connOk = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
-                    == PackageManager.PERMISSION_GRANTED;
-            if (!scanOk || !connOk) {
-                requestPermissions(new String[]{
-                        Manifest.permission.BLUETOOTH_SCAN,
-                        Manifest.permission.BLUETOOTH_CONNECT
-                }, REQ_BLE_PERMS);
-                return false;
+    private void renderWatch() {
+        LinearLayout connection = card(hero, 30);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout copy = column();
+        copy.addView(text("Pixel Watch 3", 23, Color.WHITE, true));
+        TextView connectionState = text(status(), 14, 0xFFE7D6FB, false);
+        connectionState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(copy, connectionState, 6);
+        head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(64), dp(72)));
+        connection.addView(head);
+        boolean busy = state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING;
+        String action = state == BleWatchClient.State.READY ? "Disconnetti"
+                : busy ? "Annulla" : pairing.hasPairing() ? "Connetti" : "Associa orologio";
+        Button primary = button(action, 0xFFF0E5FF, 0xFF39265B);
+        primary.setOnClickListener(v -> {
+            if (busy || state == BleWatchClient.State.READY) disconnect();
+            else if (pairing.hasPairing()) ensureBluetooth(false, this::connect);
+            else showPairing();
+        });
+        add(connection, primary, 16);
+        add(body, connection, 18);
+
+        section("Stato");
+        LinearLayout stats = new LinearLayout(this);
+        int battery = telemetry == null ? -1 : telemetry.batteryPct;
+        int heart = telemetry == null ? -1 : telemetry.hrBpm;
+        long steps = telemetry == null ? -1 : telemetry.steps;
+        metric(stats, "Batteria", battery >= 0 && battery <= 100 ? battery + "%" : "—");
+        metric(stats, "Passi", steps >= 0 && steps != 0xFFFFFFFFL ? String.format(Locale.ITALY, "%,d", steps) : "—");
+        metric(stats, "Battito", heart > 0 && heart != 0xFFFF ? heart + " bpm" : "—");
+        add(body, stats, 10);
+
+        section("Azioni");
+        LinearLayout actions = card(surface, 22);
+        Button refresh = button("Aggiorna stato", tint, accent);
+        refresh.setEnabled(state == BleWatchClient.State.READY);
+        refresh.setOnClickListener(v -> queryStatus());
+        actions.addView(refresh);
+        Button time = button("Sincronizza ora", surface, accent);
+        time.setEnabled(state == BleWatchClient.State.READY && pendingClock < 0);
+        time.setOnClickListener(v -> {
+            long now = System.currentTimeMillis();
+            int offset = TimeZone.getDefault().getOffset(now) / 60000;
+            int seq = client.nextSeq();
+            if (send(Protocol.encodeTimeSync(seq, now / 1000, offset))) {
+                pendingClock = seq;
+                timer.postDelayed(clockTimeout, 5000);
+                render();
             }
-        }
-        return true;
+        });
+        add(actions, time, 6);
+        add(body, actions, 10);
     }
 
-    private void toggleBleScan() {
-        if (scanning) {
-            stopBleScan();
-            return;
-        }
-        if (btAdapter == null || !btAdapter.isEnabled()) {
-            scanLogView.setText("BLE scan: Bluetooth disabled");
-            return;
-        }
-        if (!ensureBlePermissions()) return;
-        leScanner = btAdapter.getBluetoothLeScanner();
-        if (leScanner == null) {
-            scanLogView.setText("BLE scan: scanner unavailable");
-            return;
-        }
-        scanning = true;
-        scanLogView.setText("BLE scan: scanning...");
-        leScanner.startScan(scanCallback);
+    private void renderSensors() {
+        LinearLayout sensors = card(surface, 24);
+        feature(sensors, "Frequenza cardiaca", Protocol.FEATURE_HEART_RATE);
+        feature(sensors, "Conteggio passi", Protocol.FEATURE_STEPS);
+        add(body, sensors, 18);
+        section("Posizione");
+        LinearLayout location = card(surface, 24);
+        feature(location, "GPS dell’orologio", Protocol.FEATURE_GNSS);
+        add(body, location, 10);
     }
 
-    private void stopBleScan() {
-        if (scanning && leScanner != null) {
-            try {
-                leScanner.stopScan(scanCallback);
-            } catch (SecurityException ignored) {
+    private void feature(LinearLayout card, String name, int flag) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout description = column();
+        description.addView(text(name, 16, foreground, true));
+        boolean supported = capabilities != null && (capabilities.supported & flag) != 0;
+        String detail = state != BleWatchClient.State.READY ? "Orologio disconnesso"
+                : capabilities == null ? "In attesa delle funzioni del watch"
+                : !supported ? "Non disponibile sul watch"
+                : (capabilities.enabled & flag) != 0 ? "Attivo" : "Spento";
+        add(description, text(detail, 13, muted, false), 4);
+        row.addView(description, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch toggle = new Switch(this);
+        toggle.setContentDescription(name);
+        toggle.setChecked(supported && (capabilities.enabled & flag) != 0);
+        toggle.setEnabled(supported && pendingFeature < 0 && state == BleWatchClient.State.READY);
+        toggle.setOnCheckedChangeListener((button, on) -> {
+            int seq = client.nextSeq();
+            if (send(Protocol.encodeDeviceSet(seq, flag, on))) {
+                pendingFeature = seq;
+                timer.postDelayed(statusTimeout, 5000);
             }
-        }
-        scanning = false;
+            render();
+        });
+        row.addView(toggle);
+        row.setMinimumHeight(dp(66));
+        card.addView(row);
     }
 
-    private void connectByMac() {
-        if (btAdapter == null || !btAdapter.isEnabled()) {
-            statusView.setText("Watch: Bluetooth disabled");
-            return;
+    private void renderSettings() {
+        LinearLayout device = card(surface, 24);
+        device.addView(text("Associazione", 19, foreground, true));
+        add(device, text(pairing.hasPairing() ? pairing.address() : "Nessun dispositivo associato",
+                14, muted, false), 6);
+        Button pair = button(pairing.hasPairing() ? "Modifica associazione" : "Associa orologio", tint, accent);
+        pair.setOnClickListener(v -> showPairing());
+        add(device, pair, 14);
+        if (pairing.hasPairing()) {
+            Button forget = button("Rimuovi associazione", surface, accent);
+            forget.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Rimuovere l’associazione?")
+                    .setMessage("La chiave salvata verrà eliminata dal telefono.")
+                    .setNegativeButton("Annulla", null).setPositiveButton("Rimuovi", (dialog, which) -> forget())
+                    .show());
+            add(device, forget, 6);
         }
-        if (!ensureBlePermissions()) return;
-        stopBleScan();
+        add(body, device, 18);
+        LinearLayout bridge = card(surface, 24);
+        bridge.addView(text("Notifiche e Roadstr", 19, foreground, true));
+        add(bridge, text("Inoltra al watch le notifiche e le indicazioni di svolta.", 14, muted, false), 6);
+        Button permission = button("Accesso alle notifiche", tint, accent);
+        permission.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        add(bridge, permission, 14);
+        add(body, bridge, 14);
+    }
 
-        String mac = macInput.getText().toString().trim().toUpperCase(java.util.Locale.ROOT);
-        String pskHex = pskInput.getText().toString().trim();
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                .putString(KEY_MAC, mac)
-                .putString(KEY_PSK_HEX, pskHex)
-                .apply();
+    private String status() {
+        switch (state) {
+            case CONNECTING: return "Connessione Bluetooth";
+            case AUTHENTICATING: return "Verifica delle chiavi";
+            case READY: return "Connessione cifrata attiva";
+            case FAILED: return "Connessione interrotta o chiave non valida";
+            default: return pairing.hasPairing() ? "Disconnesso" : "Da associare";
+        }
+    }
 
-        initClient(parseHexOrDefault(pskHex));
+    private void showPairing() {
+        LinearLayout form = column();
+        form.setPadding(dp(24), dp(6), dp(24), dp(8));
+        EditText address = field("Indirizzo Bluetooth del watch", InputType.TYPE_CLASS_TEXT);
+        address.setText(pairing.address());
+        form.addView(address);
+        TextView scanStatus = text("", 13, muted, false);
+        LinearLayout devices = column();
+        Button find = button("Cerca via Bluetooth", tint, accent);
+        find.setOnClickListener(v -> ensureBluetooth(true, () -> startScan(address, devices, scanStatus)));
+        add(form, find, 6);
+        add(form, scanStatus, 6);
+        form.addView(devices);
+        EditText psk = field("Chiave del watch · 64 caratteri", InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        add(form, psk, 10);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Associa orologio").setView(form)
+                .setNegativeButton("Annulla", null).setPositiveButton("Salva", null).create();
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(ignored -> stopScan());
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String mac = address.getText().toString().trim().toUpperCase(Locale.ROOT);
+                    if (!BluetoothAdapter.checkBluetoothAddress(mac)) {
+                        address.setError("Inserisci un indirizzo Bluetooth valido");
+                        return;
+                    }
+                    byte[] key;
+                    try {
+                        key = PairingStore.parse(psk.getText().toString());
+                    } catch (IllegalArgumentException error) {
+                        psk.setError("Usa la chiave privata del watch, in 64 caratteri esadecimali");
+                        return;
+                    }
+                    try {
+                        pairing.save(mac, key);
+                        disconnect();
+                        psk.getText().clear();
+                        dialog.dismiss();
+                        render();
+                    } catch (GeneralSecurityException | IOException error) {
+                        message("Impossibile salvare la chiave cifrata.");
+                    } finally {
+                        Arrays.fill(key, (byte) 0);
+                    }
+                }));
+        dialog.show();
+    }
+
+    private void connect() {
+        byte[] key = null;
         try {
-            BluetoothDevice dev = btAdapter.getRemoteDevice(mac);
-            statusView.setText("Watch: connecting to " + mac + "...");
-            watchClient.connect(this, dev);
-        } catch (IllegalArgumentException e) {
-            statusView.setText("Watch: invalid MAC address");
+            key = pairing.load();
+            if (key == null) return;
+            BluetoothAdapter bluetooth = adapter;
+            detach();
+            client = new BleWatchClient(key);
+            client.setListener(this);
+            client.connect(this, bluetooth.getRemoteDevice(pairing.address()));
+        } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
+            message("Associazione illeggibile. Apri Impostazioni per configurarla di nuovo.");
+        } finally {
+            if (key != null) Arrays.fill(key, (byte) 0);
         }
     }
 
-    private final ScanCallback scanCallback = new ScanCallback() {
-        @Override
-        public void onScanResult(int callbackType, ScanResult result) {
-            BluetoothDevice dev = result.getDevice();
-            if (dev == null) return;
-            String addr = dev.getAddress();
-            String name = null;
-            try {
-                name = dev.getName();
-            } catch (SecurityException ignored) {
-            }
-            if (name != null && (name.contains("Spellbound") || name.contains("Bip"))) {
-                final String foundName = name;
-                runOnUiThread(() -> {
-                    macInput.setText(addr);
-                    scanLogView.setText("Found: " + foundName + " (" + addr + ")");
-                });
-                stopBleScan();
+    private void detach() {
+        WatchNotificationListener.attachClient(null);
+        if (client != null) {
+            client.setListener(null);
+            client.disconnect();
+            client = null;
+        }
+    }
+
+    private void disconnect() {
+        detach();
+        timer.removeCallbacks(statusTimeout);
+        timer.removeCallbacks(clockTimeout);
+        pendingFeature = pendingClock = -1;
+        telemetry = null;
+        capabilities = null;
+        state = BleWatchClient.State.IDLE;
+        render();
+    }
+
+    private void forget() {
+        disconnect();
+        try {
+            pairing.clear();
+            render();
+        } catch (GeneralSecurityException | IOException error) {
+            message("Impossibile rimuovere l’associazione.");
+        }
+    }
+
+    private void ensureBluetooth(boolean scanning, Runnable action) {
+        if (adapter == null) {
+            message("Bluetooth non disponibile sul telefono");
+            return;
+        }
+        String[] required = Build.VERSION.SDK_INT >= 31
+                ? (scanning ? new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}
+                            : new String[]{Manifest.permission.BLUETOOTH_CONNECT})
+                : (scanning ? new String[]{Manifest.permission.ACCESS_FINE_LOCATION} : new String[0]);
+        for (String permission : required) {
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                permissionAction = () -> ensureBluetooth(scanning, action);
+                requestPermissions(required, REQUEST_BLE);
+                return;
             }
         }
+        if (!adapter.isEnabled()) {
+            startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+            return;
+        }
+        action.run();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQUEST_BLE) return;
+        Runnable action = permissionAction;
+        permissionAction = null;
+        if (results.length == 0) return;
+        for (int result : results) {
+            if (result != PackageManager.PERMISSION_GRANTED) {
+                message("Autorizzazione Bluetooth o di ricerca mancante");
+                return;
+            }
+        }
+        if (action != null) action.run();
+    }
+
+    private Runnable scanTimeout;
+
+    private void startScan(EditText address, LinearLayout results, TextView label) {
+        stopScan();
+        results.removeAllViews();
+        scanner = adapter.getBluetoothLeScanner();
+        if (scanner == null) {
+            label.setText("Ricerca Bluetooth non disponibile");
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        scan = new ScanCallback() {
+            @Override
+            public void onScanResult(int type, ScanResult result) {
+                runOnUiThread(() -> {
+                    if (scan != this || seen.size() >= 5) return;
+                    String mac = result.getDevice().getAddress();
+                    if (!seen.add(mac)) return;
+                    label.setText("Seleziona un orologio");
+                    Button option = button(mac, tint, accent);
+                    option.setOnClickListener(v -> {
+                        address.setText(mac);
+                        stopScan();
+                        results.removeAllViews();
+                        label.setText("Dispositivo selezionato");
+                    });
+                    results.addView(option);
+                });
+            }
+
+            @Override
+            public void onScanFailed(int code) {
+                runOnUiThread(() -> {
+                    if (scan == this) {
+                        stopScan();
+                        label.setText("Ricerca Bluetooth non riuscita");
+                    }
+                });
+            }
+        };
+        label.setText("Ricerca in corso…");
+        scanTimeout = () -> {
+            stopScan();
+            if (seen.isEmpty()) label.setText("Nessun orologio trovato");
+        };
+        try {
+            ScanFilter filter = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleWatchClient.SERVICE_UUID)).build();
+            scanner.startScan(Collections.singletonList(filter),
+                    new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scan);
+            timer.postDelayed(scanTimeout, 12000);
+        } catch (SecurityException | IllegalStateException error) {
+            stopScan();
+            label.setText("Ricerca Bluetooth non disponibile");
+        }
+    }
+
+    private void stopScan() {
+        if (scanTimeout != null) {
+            timer.removeCallbacks(scanTimeout);
+            scanTimeout = null;
+        }
+        if (scanner != null && scan != null) {
+            try {
+                scanner.stopScan(scan);
+            } catch (SecurityException ignored) {
+                // Permission may have been revoked during the scan.
+            }
+        }
+        scanner = null;
+        scan = null;
+    }
+
+    private final Runnable statusTimeout = () -> {
+        pendingFeature = -1;
+        message("Il watch non ha confermato il comando");
+        render();
     };
 
-    private static String defaultPskHex() {
-        StringBuilder sb = new StringBuilder(64);
-        for (int i = 0; i < 32; i++) {
-            sb.append(String.format(java.util.Locale.ROOT, "%02x", 0x40 + i));
-        }
-        return sb.toString();
+    private final Runnable clockTimeout = () -> {
+        pendingClock = -1;
+        message("Il watch non ha confermato la sincronizzazione");
+        render();
+    };
+
+    private boolean send(byte[] frame) {
+        if (client != null && client.sendFrame(frame)) return true;
+        message("Comando non inviato");
+        return false;
     }
 
-    private static byte[] parseHexOrDefault(String hex) {
-        if (hex != null && hex.length() == 64) {
-            try {
-                byte[] out = new byte[32];
-                for (int i = 0; i < 32; i++) {
-                    out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-                }
-                return out;
-            } catch (NumberFormatException ignored) {
+    private void queryStatus() {
+        if (client != null) send(Protocol.encodeDeviceQuery(client.nextSeq()));
+    }
+
+    private void onCurrentClient(Runnable action) {
+        BleWatchClient source = client;
+        runOnUiThread(() -> {
+            if (!isDestroyed() && source != null && source == client) action.run();
+        });
+    }
+
+    @Override
+    public void onConnectionChanged(BleWatchClient.State newState) {
+        onCurrentClient(() -> {
+            state = newState;
+            if (state == BleWatchClient.State.READY) {
+                WatchNotificationListener.attachClient(client);
+                queryStatus();
+            } else {
+                WatchNotificationListener.attachClient(null);
+                timer.removeCallbacks(statusTimeout);
+                timer.removeCallbacks(clockTimeout);
+                pendingFeature = pendingClock = -1;
+                telemetry = null;
+                capabilities = null;
             }
-        }
-        byte[] def = new byte[32];
-        for (int i = 0; i < 32; i++) def[i] = (byte) (0x40 + i);
-        return def;
+            render();
+        });
     }
 
     @Override
-    public void onConnectionChanged(boolean connected, boolean encrypted) {
-        runOnUiThread(() -> statusView.setText(
-                connected ? (encrypted ? "Watch: connected (encrypted)" : "Watch: handshaking")
-                          : "Watch: disconnected"));
+    public void onTelemetry(Protocol.Telemetry status) {
+        onCurrentClient(() -> {
+            telemetry = status;
+            render();
+        });
     }
 
     @Override
-    public void onTelemetry(Protocol.Telemetry t) {
-        runOnUiThread(() -> telemetryView.setText(
-                "Battery: " + t.batteryPct + "%" + (t.charging ? " (chg)" : "")
-                + " | Steps: " + t.steps + " | HR: " + t.hrBpm + " bpm"));
+    public void onDeviceStatus(int seq, Protocol.DeviceStatus status) {
+        onCurrentClient(() -> {
+            if (pendingFeature == seq) {
+                timer.removeCallbacks(statusTimeout);
+                pendingFeature = -1;
+            }
+            capabilities = status;
+            telemetry = status.telemetry;
+            render();
+        });
+    }
+
+    @Override
+    public void onReply(int seq, boolean accepted) {
+        onCurrentClient(() -> {
+            if (pendingClock == seq) {
+                timer.removeCallbacks(clockTimeout);
+                pendingClock = -1;
+                message(accepted ? "Ora sincronizzata" : "Il watch ha rifiutato la sincronizzazione");
+                render();
+            } else if (pendingFeature == seq && !accepted) {
+                timer.removeCallbacks(statusTimeout);
+                pendingFeature = -1;
+                message("Comando sensore rifiutato");
+                render();
+            }
+        });
     }
 
     @Override
     public void onNotifyAction(Protocol.NotifyActionEvent event) {
-        WatchNotificationListener.executeWatchAction(event);
+        onCurrentClient(() -> WatchNotificationListener.executeWatchAction(event));
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout column() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        return view;
+    }
+
+    private LinearLayout card(int fill, int radius) {
+        LinearLayout view = column();
+        view.setPadding(dp(16), dp(14), dp(16), dp(14));
+        view.setBackground(shape(fill, radius));
+        return view;
+    }
+
+    private GradientDrawable shape(int fill, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(radius));
+        if (fill == surface) drawable.setStroke(dp(1), line);
+        return drawable;
+    }
+
+    private TextView text(String value, int size, int color, boolean emphasis) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.create(emphasis ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        return view;
+    }
+
+    private Button button(String label, int fill, int color) {
+        Button view = new Button(this);
+        view.setText(label);
+        view.setAllCaps(false);
+        view.setTextSize(14);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setMinHeight(dp(48));
+        view.setMinWidth(0);
+        view.setPadding(dp(8), dp(6), dp(8), dp(6));
+        view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{muted, color}));
+        view.setStateListAnimator(null);
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x288969B4), shape(fill, 24), null));
+        return view;
+    }
+
+    private EditText field(String hint, int inputType) {
+        EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(inputType);
+        field.setHint(hint);
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        return field;
+    }
+
+    private void add(LinearLayout parent, View child, int margin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(margin);
+        parent.addView(child, params);
+    }
+
+    private void section(String title) {
+        add(body, text(title, 19, foreground, true), 22);
+    }
+
+    private void metric(LinearLayout parent, String label, String value) {
+        LinearLayout tile = card(surface, 20);
+        tile.setPadding(dp(10), dp(12), dp(10), dp(12));
+        tile.addView(text(label, 12, muted, false));
+        add(tile, text(value, 16, foreground, true), 5);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMarginEnd(dp(parent.getChildCount() == 2 ? 0 : 8));
+        parent.addView(tile, params);
+    }
+
+    private void message(String value) {
+        Toast.makeText(this, value, Toast.LENGTH_SHORT).show();
+    }
+
+    private final class WatchGlyph extends View {
+        private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        WatchGlyph() {
+            super(MainActivity.this);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            canvas.save();
+            canvas.scale(getWidth() / 64f, getHeight() / 72f);
+            pen.setColor(0xFFB88DE6);
+            pen.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(new RectF(22, 3, 42, 69), 7, 7, pen);
+            pen.setColor(0xFF4F3276);
+            canvas.drawRoundRect(new RectF(8, 15, 56, 57), 20, 20, pen);
+            pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeWidth(2.5f);
+            pen.setStrokeCap(Paint.Cap.ROUND);
+            pen.setColor(0xFFEADAFF);
+            canvas.drawRoundRect(new RectF(8, 15, 56, 57), 20, 20, pen);
+            canvas.drawLine(32, 27, 32, 36, pen);
+            canvas.drawLine(32, 36, 39, 39, pen);
+            canvas.drawLine(58, 31, 59, 38, pen);
+            canvas.restore();
+        }
     }
 }

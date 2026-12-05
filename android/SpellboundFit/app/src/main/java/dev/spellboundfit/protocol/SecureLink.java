@@ -4,14 +4,17 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import javax.crypto.Cipher;
 import javax.crypto.Mac;
+import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Pure-Java RFC 8439 ChaCha20-Poly1305 AEAD + HKDF-SHA256 encrypted session.
+ * RFC 8439 ChaCha20-Poly1305 AEAD + HKDF-SHA256 encrypted session.
  * Wire-compatible byte-for-byte with kernel/crypto.c and kernel/secure_link.c.
  */
 public final class SecureLink {
@@ -26,7 +29,6 @@ public final class SecureLink {
 
     private final byte[] psk;
     private byte[] phoneNonce;
-    private byte[] watchNonce;
     private byte[] txKey;
     private byte[] rxKey;
     private long txCounter;
@@ -44,6 +46,15 @@ public final class SecureLink {
         return established;
     }
 
+    public void reset() {
+        if (phoneNonce != null) Arrays.fill(phoneNonce, (byte) 0);
+        if (txKey != null) Arrays.fill(txKey, (byte) 0);
+        if (rxKey != null) Arrays.fill(rxKey, (byte) 0);
+        phoneNonce = txKey = rxKey = null;
+        txCounter = rxNextCounter = 0;
+        established = false;
+    }
+
     public byte[] buildHello(byte[] customNonce) {
         byte[] n = customNonce != null ? Arrays.copyOf(customNonce, 16) : new byte[16];
         if (customNonce == null) {
@@ -51,10 +62,8 @@ public final class SecureLink {
         } else if (customNonce.length != 16) {
             throw new IllegalArgumentException("Nonce must be 16 bytes");
         }
+        reset();
         this.phoneNonce = n;
-        this.established = false;
-        this.txCounter = 0;
-        this.rxNextCounter = 0;
         byte[] out = new byte[17];
         out[0] = MSG_HELLO;
         System.arraycopy(n, 0, out, 1, 16);
@@ -62,15 +71,16 @@ public final class SecureLink {
     }
 
     public void finishHandshake(byte[] helloAck) {
-        if (helloAck == null || helloAck.length != 49 || helloAck[0] != MSG_HELLO_ACK) {
+        if (phoneNonce == null || established || helloAck == null
+                || helloAck.length != 49 || helloAck[0] != MSG_HELLO_ACK) {
             throw new IllegalArgumentException("Invalid HELLO_ACK packet");
         }
-        this.watchNonce = Arrays.copyOfRange(helloAck, 1, 17);
+        byte[] watchNonce = Arrays.copyOfRange(helloAck, 1, 17);
         byte[] proof = Arrays.copyOfRange(helloAck, 17, 49);
 
         byte[] salt = new byte[32];
         System.arraycopy(this.phoneNonce, 0, salt, 0, 16);
-        System.arraycopy(this.watchNonce, 0, salt, 16, 16);
+        System.arraycopy(watchNonce, 0, salt, 16, 16);
 
         byte[] okm = hkdfSha256(salt, this.psk, KDF_INFO, 64);
         byte[] p2w = Arrays.copyOfRange(okm, 0, 32);
@@ -91,7 +101,7 @@ public final class SecureLink {
     }
 
     public byte[] encrypt(byte[] plaintext) {
-        if (!established) {
+        if (!established || txCounter == -1L) {
             throw new IllegalStateException("Session not established");
         }
         long ctr = txCounter++;
@@ -99,9 +109,16 @@ public final class SecureLink {
                 .put(MSG_DATA).putLong(ctr).array();
         byte[] nonce = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0).putLong(ctr).array();
+        Cipher platform = platformCipher(Cipher.ENCRYPT_MODE, txKey, nonce);
+        if (platform != null) {
+            byte[] sealed = complete(platform, aad, plaintext);
+            byte[] out = Arrays.copyOf(aad, aad.length + sealed.length);
+            System.arraycopy(sealed, 0, out, aad.length, sealed.length);
+            return out;
+        }
         byte[] ct = chacha20Xor(txKey, 1, nonce, plaintext);
         byte[] tag = aeadTag(txKey, nonce, aad, ct);
-        byte[] out = new byte[9 + ct.length + 16];
+        byte[] out = new byte[aad.length + ct.length + tag.length];
         System.arraycopy(aad, 0, out, 0, 9);
         System.arraycopy(ct, 0, out, 9, ct.length);
         System.arraycopy(tag, 0, out, 9 + ct.length, 16);
@@ -116,21 +133,48 @@ public final class SecureLink {
             throw new IllegalArgumentException("Invalid encrypted packet");
         }
         long ctr = ByteBuffer.wrap(packet, 1, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
-        if (Long.compareUnsigned(ctr, rxNextCounter) < 0) {
+        if (ctr == -1L || Long.compareUnsigned(ctr, rxNextCounter) < 0) {
             throw new SecurityException("Replayed packet counter: " + ctr);
         }
         byte[] aad = Arrays.copyOfRange(packet, 0, 9);
-        int ctLen = packet.length - 25;
-        byte[] ct = Arrays.copyOfRange(packet, 9, 9 + ctLen);
-        byte[] tag = Arrays.copyOfRange(packet, 9 + ctLen, packet.length);
         byte[] nonce = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0).putLong(ctr).array();
+        Cipher platform = platformCipher(Cipher.DECRYPT_MODE, rxKey, nonce);
+        if (platform != null) {
+            byte[] plain = complete(platform, aad, Arrays.copyOfRange(packet, aad.length, packet.length));
+            rxNextCounter = ctr + 1;
+            return plain;
+        }
+        byte[] ct = Arrays.copyOfRange(packet, aad.length, packet.length - 16);
+        byte[] tag = Arrays.copyOfRange(packet, packet.length - 16, packet.length);
         byte[] expected = aeadTag(rxKey, nonce, aad, ct);
         if (!MessageDigest.isEqual(expected, tag)) {
             throw new SecurityException("Poly1305 authentication failed");
         }
         rxNextCounter = ctr + 1;
         return chacha20Xor(rxKey, 1, nonce, ct);
+    }
+
+    private static Cipher platformCipher(int mode, byte[] key, byte[] nonce) {
+        for (String algorithm : new String[]{"ChaCha20-Poly1305", "ChaCha20/Poly1305/NoPadding"}) {
+            try {
+                Cipher cipher = Cipher.getInstance(algorithm);
+                cipher.init(mode, new SecretKeySpec(key, "ChaCha20"), new IvParameterSpec(nonce));
+                return cipher;
+            } catch (GeneralSecurityException ignored) {
+                // Older Android providers may lack the RFC 8439 transformation.
+            }
+        }
+        return null;
+    }
+
+    private static byte[] complete(Cipher cipher, byte[] aad, byte[] input) {
+        try {
+            cipher.updateAAD(aad);
+            return cipher.doFinal(input);
+        } catch (GeneralSecurityException error) {
+            throw new SecurityException("ChaCha20-Poly1305 operation failed", error);
+        }
     }
 
     /* ---- Cryptographic primitives ---- */

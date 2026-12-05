@@ -1,0 +1,173 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"golang.org/x/crypto/scrypt"
+	"golang.org/x/term"
+)
+
+const vaultMagic = "SBFK\x01"
+const vaultSalt = 16
+const vaultNonce = 12
+const vaultKey = 32
+const vaultSize = len(vaultMagic) + vaultSalt + vaultNonce + vaultKey + 16
+
+func vaultCipher(passphrase, salt []byte) (cipher.AEAD, error) {
+	key, err := scrypt.Key(passphrase, salt, 1<<17, 8, 1, 32)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(key)
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+func sealPairing(passphrase, psk []byte) ([]byte, error) {
+	if len(psk) != vaultKey || len(passphrase) == 0 {
+		return nil, errors.New("invalid pairing material")
+	}
+	header := make([]byte, len(vaultMagic)+vaultSalt+vaultNonce)
+	copy(header, vaultMagic)
+	if _, err := rand.Read(header[len(vaultMagic):]); err != nil {
+		return nil, err
+	}
+	aead, err := vaultCipher(passphrase, header[len(vaultMagic):len(vaultMagic)+vaultSalt])
+	if err != nil {
+		return nil, err
+	}
+	return aead.Seal(header, header[len(header)-vaultNonce:], psk, header), nil
+}
+
+func openPairing(passphrase, envelope []byte) ([]byte, error) {
+	if len(envelope) != vaultSize || string(envelope[:len(vaultMagic)]) != vaultMagic {
+		return nil, errors.New("invalid pairing archive")
+	}
+	nonceOffset := len(vaultMagic) + vaultSalt
+	encryptedOffset := nonceOffset + vaultNonce
+	aead, err := vaultCipher(passphrase, envelope[len(vaultMagic):nonceOffset])
+	if err != nil {
+		return nil, err
+	}
+	plain, err := aead.Open(nil, envelope[nonceOffset:encryptedOffset], envelope[encryptedOffset:], envelope[:encryptedOffset])
+	if err != nil {
+		return nil, errors.New("pairing archive authentication failed")
+	}
+	return plain, nil
+}
+
+func savePairing(path string, envelope []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(dir, ".pairing-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temp.Name())
+	defer temp.Close()
+	if _, err := temp.Write(envelope); err != nil {
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		return err
+	}
+	return os.Link(temp.Name(), path)
+}
+
+func readPairing(path string, passphrase []byte) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != int64(vaultSize) {
+		return nil, errors.New("expected a private, regular pairing archive")
+	}
+	envelope, err := io.ReadAll(io.LimitReader(file, int64(vaultSize)+1))
+	if err != nil {
+		return nil, err
+	}
+	return openPairing(passphrase, envelope)
+}
+
+func promptSecret(label string) ([]byte, error) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return nil, errors.New("an interactive terminal is required to unlock the pairing archive")
+	}
+	fmt.Fprint(os.Stderr, label)
+	value, err := term.ReadPassword(fd)
+	fmt.Fprintln(os.Stderr)
+	return value, err
+}
+
+func runCompanion(out io.Writer, args []string) error {
+	if len(args) < 2 || len(args) > 3 ||
+		(args[0] != "provision" && args[0] != "serve") ||
+		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
+		return errors.New("usage: companion provision <archive> | companion serve <archive> [--allow-clock-set]")
+	}
+	passphrase, err := promptSecret("Watch archive passphrase: ")
+	if err != nil {
+		return err
+	}
+	defer clear(passphrase)
+	if args[0] == "provision" {
+		if len(passphrase) == 0 {
+			return errors.New("the archive requires a passphrase")
+		}
+		confirmation, err := promptSecret("Repeat passphrase: ")
+		if err != nil {
+			return err
+		}
+		defer clear(confirmation)
+		if !bytes.Equal(passphrase, confirmation) {
+			return errors.New("passphrases differ")
+		}
+		var psk [vaultKey]byte
+		if _, err := rand.Read(psk[:]); err != nil {
+			return err
+		}
+		defer clear(psk[:])
+		archive, err := sealPairing(passphrase, psk[:])
+		if err != nil {
+			return err
+		}
+		if err := savePairing(args[1], archive); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Pairing key (copy privately into SpellboundFit): %s\n", hex.EncodeToString(psk[:]))
+		return nil
+	}
+	psk, err := readPairing(args[1], passphrase)
+	if err != nil {
+		return err
+	}
+	clear(passphrase)
+	defer clear(psk)
+	device := linuxWatch{powerSupply: "/sys/class/power_supply", allowClockSet: len(args) == 3}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	return serveBlueZ(ctx, out, psk, device)
+}

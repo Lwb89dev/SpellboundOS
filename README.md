@@ -1,28 +1,27 @@
 # SpellboundOS
 
-SpellboundOS is a new standalone operating system for the Amazfit Bip 6, developed alongside the SpellboundFit Android companion. See [GOAL.md](GOAL.md) for the project goal and [PROGRESS.md](PROGRESS.md) for the work log.
+SpellboundOS is a standalone Linux system in development for the Google Pixel
+Watch 3, with Nostr interactions shaped by Outkast and Roadstr. The first
+milestone is an ARM64 initramfs with an interactive console and a signed,
+offline Nostr demo. The host build can query a relay for notes and road
+reports. First-boot images and stock recovery packages are prepared for
+testing when the watch arrives. [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
+[Android companion](android/SpellboundFit/README.md) · [Project goals](GOAL.md) ·
+[Work log](PROGRESS.md)
 
-> **Project status: on standby, pending a boot feasibility assessment.**
-> Reverse engineering established that the signed boot chain is anchored by a key
-> embedded in the bootloader, so booting SpellboundOS reduces to replacing the
-> bootloader, which in turn depends on whether the SoC's on-die mask ROM enforces
-> a signature on the bootloader. The application processor is captive Zepp
-> silicon with no public documentation, and the watch has no wired debug port.
-> The only avenue that could admit a custom bootloader is hardware fault
-> injection, assessed as expert-level, destructive and low-probability on a
-> single undocumented unit — out of scope for now. Standalone-OS work is
-> therefore paused until that feasibility question is resolved; companion-app and
-> within-signed-system work may continue. See
-> [ROOT_OF_TRUST_AND_BOOTLOADER_KEY.md](analysis/ROOT_OF_TRUST_AND_BOOTLOADER_KEY.md)
-> and [FAULT_INJECTION_FEASIBILITY.md](analysis/FAULT_INJECTION_FEASIBILITY.md).
+```sh
+make pixel-watch3-test pixel-watch3-host pixel-watch3-initramfs
+build/pixel-watch3/spellbound demo
+```
 
-Current reverse engineering status: [RE_STATUS.md](analysis/RE_STATUS.md).
-Recent evidence links the [62 application modules](analysis/APPLICATION_SERVICES.md)
-to the firmware and verifies a [synthetic notification over the live connection](analysis/NOTIFICATION_ACTIONS_AND_ROADSTR.md).
-The sections below preserve the initial observations; the work log and linked
-reports document subsequent verification and corrections.
+## Amazfit Bip 6 investigation on hold
 
-# Bip 6: OTA acquisition and initial analysis
+The Bip 6 work is paused pending a viable chipset unlock. The signed boot
+analysis, RV32 prototype and SpellboundFit Android companion document that
+target. [Reverse engineering status](analysis/RE_STATUS.md) ·
+[Boot chain findings](analysis/ROOT_OF_TRUST_AND_BOOTLOADER_KEY.md)
+
+## Bip 6 OTA acquisition and initial analysis
 
 For REA/Ghidra analysis, the boot chain and the hardware inventory, see
 [analysis/ANALYSIS.md](analysis/ANALYSIS.md).

@@ -14,6 +14,79 @@ OBJS := $(BOOT_OBJS) $(addprefix $(BUILD)/,trap_vector.o main.o trap.o timer.o s
 .PHONY: all qemu test test-host sim-demo android-apk clean
 all: $(BUILD)/spellbound.elf $(BUILD)/spellbound.bin
 
+GO ?= go
+PYTHON ?= python3
+QEMU_ARM64 ?= qemu-system-aarch64
+QEMU_ARM64_KERNEL ?=
+MKBOOTIMG ?= mkbootimg
+PIXEL_KERNEL ?=
+PIXEL_BUILD := $(CURDIR)/build/pixel-watch3
+PIXEL_FIRST_BOOT := $(PIXEL_BUILD)/first-boot
+PIXEL_COMMON_SOURCE ?= $(PIXEL_FIRST_BOOT)/common
+PIXEL_MSM_SOURCE ?= $(PIXEL_FIRST_BOOT)/msm
+PIXEL_KERNEL_JOBS ?= 8
+PIXEL_BOOT_OUTPUT ?= $(PIXEL_BUILD)/trial-boot.img
+PIXEL_SMOKE_KERNEL ?= $(PIXEL_FIRST_BOOT)/kernel-common/arch/arm64/boot/Image
+PIXEL_SOURCES := $(wildcard pixel-watch3/*.go) pixel-watch3/go.mod pixel-watch3/go.sum pixel-watch3/demo.json
+
+.PHONY: pixel-watch3-initramfs pixel-watch3-host pixel-watch3-test pixel-watch3-qemu pixel-watch3-trial-image pixel-watch3-first-boot
+.PHONY: pixel-watch3-first-boot-msm pixel-watch3-first-boot-smoke pixel-watch3-companion
+pixel-watch3-initramfs: $(PIXEL_BUILD)/initramfs.cpio.gz
+pixel-watch3-host: $(PIXEL_BUILD)/spellbound
+pixel-watch3-companion: $(PIXEL_BUILD)/spellbound-arm64
+
+$(PIXEL_BUILD)/spellbound-arm64: $(PIXEL_BUILD)/init
+	cp "$<" "$@"
+
+$(PIXEL_BUILD)/init: $(PIXEL_SOURCES)
+	mkdir -p "$(PIXEL_BUILD)"
+	cd pixel-watch3 && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -mod=readonly -trimpath -ldflags="-s -w" -o "$@" .
+
+$(PIXEL_BUILD)/spellbound: $(PIXEL_SOURCES)
+	mkdir -p "$(PIXEL_BUILD)"
+	cd pixel-watch3 && CGO_ENABLED=0 GOOS=linux $(GO) build -mod=readonly -trimpath -o "$@" .
+
+$(PIXEL_BUILD)/initramfs.cpio.gz: $(PIXEL_BUILD)/init pixel-watch3/build_initramfs.py
+	$(PYTHON) pixel-watch3/build_initramfs.py "$<" "$@"
+
+pixel-watch3-test:
+	cd pixel-watch3 && $(GO) test -mod=readonly ./...
+
+pixel-watch3-qemu: pixel-watch3-initramfs
+	@test -r "$(QEMU_ARM64_KERNEL)" || { echo "Set QEMU_ARM64_KERNEL to a readable ARM64 Linux kernel for QEMU virt"; exit 1; }
+	$(QEMU_ARM64) -machine virt -cpu cortex-a53 -m 256M -nographic -nic none \
+		-kernel "$(QEMU_ARM64_KERNEL)" -initrd "$(PIXEL_BUILD)/initramfs.cpio.gz" \
+		-append "console=ttyAMA0 rdinit=/init"
+
+pixel-watch3-trial-image:
+	@test -f "$(PIXEL_KERNEL)" || { echo "Set PIXEL_KERNEL to a Pixel Watch 3 kernel with a built-in initramfs"; exit 1; }
+	mkdir -p "$(PIXEL_BUILD)"
+	@image=$$(mktemp "$(PIXEL_BUILD)/.trial-boot.XXXXXXXX") && \
+	trap 'rm -f -- "$$image"' EXIT && \
+	$(MKBOOTIMG) --header_version 4 --kernel "$(PIXEL_KERNEL)" --output "$$image" && \
+	mv -- "$$image" "$(PIXEL_BOOT_OUTPUT)"
+
+pixel-watch3-first-boot: pixel-watch3-initramfs
+	bash pixel-watch3/build-first-boot.sh "$(PIXEL_COMMON_SOURCE)" "$(PIXEL_FIRST_BOOT)/kernel-common" \
+		"$(PIXEL_BUILD)/initramfs.cpio.gz" "$(PIXEL_KERNEL_JOBS)"
+	$(MAKE) pixel-watch3-trial-image PIXEL_KERNEL="$(PIXEL_FIRST_BOOT)/kernel-common/arch/arm64/boot/Image"
+
+pixel-watch3-first-boot-msm: pixel-watch3-initramfs
+	bash pixel-watch3/build-first-boot.sh "$(PIXEL_MSM_SOURCE)" "$(PIXEL_FIRST_BOOT)/kernel" \
+		"$(PIXEL_BUILD)/initramfs.cpio.gz" "$(PIXEL_KERNEL_JOBS)"
+	$(MAKE) pixel-watch3-trial-image PIXEL_KERNEL="$(PIXEL_FIRST_BOOT)/kernel/arch/arm64/boot/Image" \
+		PIXEL_BOOT_OUTPUT="$(PIXEL_BUILD)/trial-boot-msm.img"
+
+pixel-watch3-first-boot-smoke:
+	@test -r "$(PIXEL_SMOKE_KERNEL)" || { echo "Run pixel-watch3-first-boot first"; exit 1; }
+	@timeout 75s $(QEMU_ARM64) -machine virt -cpu cortex-a53 -m 512M -nographic -nic none -no-reboot \
+		-kernel "$(PIXEL_SMOKE_KERNEL)" \
+		-append "console=ttyAMA0" > "$(PIXEL_FIRST_BOOT)/qemu.log" 2>&1 \
+		|| { tail -60 "$(PIXEL_FIRST_BOOT)/qemu.log"; exit 1; }
+	@grep -F 'SPELLBOUND_PID1_READY / timed reboot in 45s' "$(PIXEL_FIRST_BOOT)/qemu.log"
+	@grep -F 'SPELLBOUND_REBOOT' "$(PIXEL_FIRST_BOOT)/qemu.log"
+	@grep -F 'Restarting system' "$(PIXEL_FIRST_BOOT)/qemu.log"
+
 $(BUILD):
 	mkdir -p $@
 

@@ -32,6 +32,12 @@ public final class Protocol {
     public static final int MSG_NAV_CLEAR = 0x31;
     public static final int MSG_CALL_STATE = 0x40;
     public static final int MSG_TELEMETRY = 0x50;
+    public static final int MSG_DEVICE_QUERY = 0x60;
+    public static final int MSG_DEVICE_SET = 0x61;
+    public static final int MSG_DEVICE_STATUS = 0x62;
+    public static final int FEATURE_HEART_RATE = 1;
+    public static final int FEATURE_STEPS = 2;
+    public static final int FEATURE_GNSS = 4;
 
     public static final int NAV_NONE = 0;
     public static final int NAV_STRAIGHT = 1;
@@ -91,6 +97,18 @@ public final class Protocol {
         }
     }
 
+    public static final class DeviceStatus {
+        public final int supported;
+        public final int enabled;
+        public final Telemetry telemetry;
+
+        private DeviceStatus(int supported, int enabled, Telemetry telemetry) {
+            this.supported = supported;
+            this.enabled = enabled & supported;
+            this.telemetry = telemetry;
+        }
+    }
+
     public static long crc32(byte[] data, int off, int len) {
         CRC32 c = new CRC32();
         c.update(data, off, len);
@@ -122,12 +140,27 @@ public final class Protocol {
     private static void writeLenStr(ByteArrayOutputStream out, String s, int maxBytes) {
         byte[] utf = (s == null ? "" : s).getBytes(StandardCharsets.UTF_8);
         int len = Math.min(utf.length, maxBytes);
+        while (len < utf.length && (utf[len] & 0xC0) == 0x80) len--;
         out.write(len & 0xFF);
         out.write(utf, 0, len);
     }
 
     public static byte[] encodePing(int seq) {
         return encodeFrame(MSG_PING, seq, null);
+    }
+
+    public static byte[] encodeDeviceQuery(int seq) {
+        return encodeFrame(MSG_DEVICE_QUERY, seq, null);
+    }
+
+    public static byte[] encodeDeviceSet(int seq, int feature, boolean enabled) {
+        return encodeFrame(MSG_DEVICE_SET, seq, new byte[]{(byte) feature, (byte) (enabled ? 1 : 0)});
+    }
+
+    public static DeviceStatus decodeDeviceStatus(byte[] payload) {
+        if (payload.length != 14) throw new IllegalArgumentException("Invalid device status");
+        return new DeviceStatus(payload[0] & 0xFF, payload[1] & 0xFF,
+                decodeTelemetry(java.util.Arrays.copyOfRange(payload, 2, payload.length)));
     }
 
     public static byte[] encodeTimeSync(int seq, long unixSec, int tzOffsetMin) {
@@ -147,12 +180,15 @@ public final class Protocol {
         out.write(hdr.array(), 0, 8);
         writeLenStr(out, app, 23);
         writeLenStr(out, title, 47);
-        writeLenStr(out, body, 127);
         int actCount = actions == null ? 0 : Math.min(actions.size(), 4);
-        out.write(actCount);
+        ByteArrayOutputStream labels = new ByteArrayOutputStream();
         for (int i = 0; i < actCount; i++) {
-            writeLenStr(out, actions.get(i), 19);
+            writeLenStr(labels, actions.get(i), 19);
         }
+        writeLenStr(out, body, Math.min(127, MAX_PAYLOAD - out.size() - labels.size() - 2));
+        out.write(actCount);
+        byte[] actionBytes = labels.toByteArray();
+        out.write(actionBytes, 0, actionBytes.length);
         return encodeFrame(MSG_NOTIFY_POST, seq, out.toByteArray());
     }
 
@@ -195,7 +231,7 @@ public final class Protocol {
         }
         ByteBuffer b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
         int bat = b.get() & 0xFF;
-        boolean chg = b.get() != 0;
+        boolean chg = b.get() == 1;
         long steps = b.getInt() & 0xFFFFFFFFL;
         int hr = b.getShort() & 0xFFFF;
         long up = b.getInt() & 0xFFFFFFFFL;

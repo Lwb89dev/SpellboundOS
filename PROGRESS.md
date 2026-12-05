@@ -4744,3 +4744,66 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   — out of scope for the project's goals. Grounded in NCC Group (MediaTek
   bootROM), Synacktiv VFI and FI survey literature.
 - No device was opened, probed or written.
+
+## 2026-12-05 — Pixel Watch 3 foundation
+
+- Made the Pixel Watch 3 the active target and paused the Bip 6 work. Recorded
+  the four board variants, recovery and OEM unlock, stock restoration
+  references, and the difference between a temporary boot and an installation.
+  The watch did not enumerate via ADB or Fastboot on this host during the
+  session. The hardware, unlock and flash stages are pending.
+- Built a 3.3 MiB ARM64 initramfs with the SpellboundOS console as PID 1.
+  Booted it under QEMU 11.1.2 with Alpine Linux 6.18.60 for ARM64 virt,
+  ran the signed offline demo, and shut down from the guest. Tested the
+  relay request/filter/verification path and Roadstr votes with a local
+  WebSocket server on Linux and under ARM64 user-mode emulation.
+- Inspected the public WOA Luna v0 image with AOSP `unpack_bootimg`. It
+  has an Android v4 header, an empty ramdisk and a 4096-byte GKI signature
+  field. Verified that the offline packaging target preserves the supplied
+  test kernel byte for byte. The wrapper's acceptance by the real
+  bootloader remains unknown. [Pixel Watch 3 guide](pixel-watch3/README.md)
+
+## 2026-12-05 — Pixel Watch 3 first-boot preparation
+
+- Mapped Google's four regulatory model codes to board and firmware family.
+  The supplied front photo leaves the exact variant open. The read-only ADB
+  report also captures the kernel release, build and security patch when the
+  device arrives.
+- Staged the two factory images and two full OTAs for build
+  `CP3A.260905.002`. All four match the published SHA-256 values. Both
+  OTA payloads contain the same raw ARM64 4K Linux 6.12.69 kernel
+  (`8348ff4d333b`). The stock boot header is v4 with its generic ramdisk
+  in `init_boot`, and the two `vendor_kernel_boot` DTBs are byte-identical.
+  The vendor ramdisk contains the Qualcomm USB controller module.
+- Prepared a temporary-boot build for Android Common 6.12.69 and an MSM
+  5.15.164 build with the Monaco USB dependencies built in. The trial init
+  writes `SPELLBOUND_PID1_READY` to the console and kernel log, repeats it on
+  CDC ACM if the gadget is available, and performs a normal reboot at 45
+  seconds. Both builds reached PID 1 and rebooted under QEMU with their own
+  built-in initramfs. AOSP `unpack_bootimg` recovered both compiled kernels
+  byte for byte from the v4 images. The actual bootloader, device-tree
+  handoff and USB enumeration require the watch.
+- Staged the public WOA `luna` and `selene` UEFI images as control images for
+  the two LTE variants. [First-boot procedure](pixel-watch3/README.md#prima-prova-sul-watch)
+
+## 2026-12-05 — Android companion and Linux BLE service
+
+- Built SpellboundFit 0.2.0 with a Material dashboard, device and sensor
+  controls, an adaptive squircle icon and a signed debug APK. Verified in
+  the Android emulator that the new pairing persists across a process
+  restart, its preference record contains an encrypted envelope, and the
+  sensor controls stay disabled while disconnected. Verified that a
+  legacy custom key migrates and that forgetting the pairing removes
+  the persisted credentials.
+- Removed the default pairing secret. Android uses a non-exportable
+  Android Keystore wrapping key. The watch service provisions a random
+  secret into an AES-GCM archive protected with scrypt and a passphrase.
+  The BLE client waits for the watch proof and an encrypted ping/pong
+  before sending commands. GATT writes are serialized and the new GATT
+  service accepts application records split at the default ATT capacity.
+- Built the ARM64 BlueZ service. Tested Java ↔ Go status and control,
+  replay rejection, the protected archive, and GATT registration and
+  notifications against a private D-Bus instance. The existing Java ↔ C
+  interoperability and APK signature checks pass. The physical Bluetooth
+  path and the Pixel Watch sensor and GPS drivers remain unverified.
+  [Companion guide](android/SpellboundFit/README.md)
