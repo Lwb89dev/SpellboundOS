@@ -35,6 +35,7 @@ type OSConfig struct {
 	SuspendTimeoutSec    int      `json:"suspend_timeout_sec"`
 	AutoSuspend          bool     `json:"auto_suspend"`
 	SuspendWhileCharging bool     `json:"suspend_while_charging"`
+	HapticsMuted         bool     `json:"haptics_muted,omitempty"`
 }
 
 func defaultOSConfig() OSConfig {
@@ -401,6 +402,12 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 					return errors.New("suspend_while_charging must be true or false")
 				}
 				c.SuspendWhileCharging = b
+			case "haptics_muted":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("haptics_muted must be true or false")
+				}
+				c.HapticsMuted = b
 			case "identity_add":
 				if _, err := parseIdentities([]string{val}); err != nil {
 					return err
@@ -421,6 +428,9 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		if rt.power != nil {
 			rt.power.ApplyConfig(cfg.toPowerConfig())
+		}
+		if rt.haptics != nil {
+			rt.haptics.SetEnabled(!cfg.HapticsMuted)
 		}
 		fmt.Fprintf(out, "Updated %s\n", key)
 		return nil

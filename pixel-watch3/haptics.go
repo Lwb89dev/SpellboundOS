@@ -1,0 +1,393 @@
+//go:build linux
+
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+const (
+	defaultVibratorDir = "/sys/class/leds/vibrator"
+
+	// Linux input force-feedback ioctls and constants (uapi/linux/input.h).
+	evFF       uint16 = 0x15
+	ffRumble   uint16 = 0x50
+	eviocSFF          = 0x40304580 // _IOW('E', 0x80, struct ff_effect) (48 bytes on 64-bit)
+	eviocRmFF         = 0x40044581 // _IOW('E', 0x81, int)
+)
+
+// HapticPattern identifies a distinct tactile waveform on the watch.
+type HapticPattern string
+
+const (
+	HapticTick    HapticPattern = "tick"
+	HapticComment HapticPattern = "comment"
+	HapticLike    HapticPattern = "like"
+	HapticZap     HapticPattern = "zap"
+	HapticNav     HapticPattern = "nav"
+	HapticCall    HapticPattern = "call"
+)
+
+// HapticPulse is one atomic vibration segment followed by an optional pause.
+type HapticPulse struct {
+	DurationMS uint16
+	Intensity  uint8 // 0..100
+	PauseMS    uint16
+}
+
+func patternPulses(pattern HapticPattern, sats uint64) []HapticPulse {
+	switch pattern {
+	case HapticTick:
+		return []HapticPulse{{DurationMS: 12, Intensity: 35}}
+	case HapticComment:
+		return []HapticPulse{{DurationMS: 65, Intensity: 65}}
+	case HapticLike:
+		return []HapticPulse{
+			{DurationMS: 35, Intensity: 45, PauseMS: 55},
+			{DurationMS: 55, Intensity: 60},
+		}
+	case HapticZap:
+		switch {
+		case sats >= 21000:
+			return []HapticPulse{
+				{DurationMS: 45, Intensity: 100, PauseMS: 35},
+				{DurationMS: 55, Intensity: 100, PauseMS: 35},
+				{DurationMS: 65, Intensity: 100, PauseMS: 40},
+				{DurationMS: 120, Intensity: 100},
+			}
+		case sats >= 1000:
+			return []HapticPulse{
+				{DurationMS: 45, Intensity: 90, PauseMS: 40},
+				{DurationMS: 60, Intensity: 95, PauseMS: 40},
+				{DurationMS: 95, Intensity: 100},
+			}
+		default:
+			return []HapticPulse{
+				{DurationMS: 40, Intensity: 80, PauseMS: 45},
+				{DurationMS: 75, Intensity: 90},
+			}
+		}
+	case HapticNav:
+		return []HapticPulse{
+			{DurationMS: 50, Intensity: 75, PauseMS: 50},
+			{DurationMS: 50, Intensity: 75},
+		}
+	case HapticCall:
+		return []HapticPulse{
+			{DurationMS: 280, Intensity: 95, PauseMS: 120},
+			{DurationMS: 280, Intensity: 95},
+		}
+	default:
+		return []HapticPulse{{DurationMS: 40, Intensity: 60}}
+	}
+}
+
+// HapticsBackend drives a physical or simulated vibration actuator.
+type HapticsBackend interface {
+	Name() string
+	Vibrate(durationMS uint16, intensity uint8) error
+}
+
+// sysfsVibratorBackend drives /sys/class/leds/vibrator (e.g. Qualcomm leds-qti-haptics).
+type sysfsVibratorBackend struct {
+	dir string
+}
+
+func openSysfsVibrator(dir string) *sysfsVibratorBackend {
+	if dir == "" {
+		dir = defaultVibratorDir
+	}
+	if _, err := os.Stat(filepath.Join(dir, "activate")); err == nil {
+		return &sysfsVibratorBackend{dir: dir}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "duration")); err == nil {
+		return &sysfsVibratorBackend{dir: dir}
+	}
+	return nil
+}
+
+func (s *sysfsVibratorBackend) Name() string { return "sysfs-vibrator:" + filepath.Base(s.dir) }
+
+func (s *sysfsVibratorBackend) Vibrate(durationMS uint16, intensity uint8) error {
+	if durationMS == 0 {
+		return nil
+	}
+	// Optional gain/amplitude attribute on QTI haptics drivers.
+	gainPath := filepath.Join(s.dir, "gain")
+	if _, err := os.Stat(gainPath); err == nil {
+		// QTI gain typically uses 0..128 (0x80)
+		gain := (int(clampInt(int(intensity), 1, 100)) * 128) / 100
+		_ = os.WriteFile(gainPath, []byte(strconv.Itoa(gain)+"\n"), 0o644)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir, "duration"), []byte(strconv.Itoa(int(durationMS))+"\n"), 0o644); err != nil {
+		return err
+	}
+	activate := filepath.Join(s.dir, "activate")
+	if _, err := os.Stat(activate); err == nil {
+		return os.WriteFile(activate, []byte("1\n"), 0o644)
+	}
+	return nil
+}
+
+// Linux struct ff_effect layout on 64-bit little-endian (48 bytes total, union u at offset 16).
+type ffEffectRumble struct {
+	Type            uint16
+	ID              int16
+	Direction       uint16
+	TriggerButton   uint16
+	TriggerInterval uint16
+	ReplayLength    uint16
+	ReplayDelay     uint16
+	_               uint16 // 8-byte alignment padding for union u on 64-bit Linux
+	StrongMagnitude uint16
+	WeakMagnitude   uint16
+	_               [28]byte
+}
+
+// evdevFFBackend drives a Linux ff-memless vibrator exposed as /dev/input/eventN.
+type evdevFFBackend struct {
+	path string
+}
+
+func discoverEvdevFF(devDir, sysDir string) *evdevFFBackend {
+	if devDir == "" {
+		devDir = defaultInputDir
+	}
+	if sysDir == "" {
+		sysDir = defaultSysInputDir
+	}
+	for _, dev := range discoverInputDevices(devDir, sysDir) {
+		evName := filepath.Base(dev.Path)
+		ffCaps := readAttribute(filepath.Join(sysDir, evName, "device", "capabilities"), "ff")
+		ffCaps = strings.Trim(ffCaps, "0 \t\n\r")
+		if ffCaps != "" {
+			return &evdevFFBackend{path: dev.Path}
+		}
+	}
+	return nil
+}
+
+func (e *evdevFFBackend) Name() string { return "evdev-ff:" + filepath.Base(e.path) }
+
+func (e *evdevFFBackend) Vibrate(durationMS uint16, intensity uint8) error {
+	f, err := os.OpenFile(e.path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	mag := uint16((uint32(clampInt(int(intensity), 1, 100)) * 0xFFFF) / 100)
+	eff := ffEffectRumble{
+		Type:            ffRumble,
+		ID:              -1,
+		ReplayLength:    durationMS,
+		StrongMagnitude: mag,
+		WeakMagnitude:   mag / 2,
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&eff))); errno != 0 {
+		return errno
+	}
+	defer func(id int32) {
+		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocRmFF, uintptr(id))
+	}(int32(eff.ID))
+
+	raw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: uint16(eff.ID), Value: 1})
+	var buf [evdevEventSize]byte
+	copy(buf[:], raw[:])
+	if _, err := f.Write(buf[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
+// softwareHapticsBackend is the dry-run fallback for QEMU and hosts without a vibrator.
+type softwareHapticsBackend struct {
+	mu     sync.Mutex
+	pulses []HapticPulse
+}
+
+func (s *softwareHapticsBackend) Name() string { return "software" }
+
+func (s *softwareHapticsBackend) Vibrate(durationMS uint16, intensity uint8) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pulses = append(s.pulses, HapticPulse{DurationMS: durationMS, Intensity: intensity})
+	return nil
+}
+
+// HapticsStatus summarizes the haptics subsystem state.
+type HapticsStatus struct {
+	Backend     string        `json:"backend"`
+	Enabled     bool          `json:"enabled"`
+	PlayedCount uint64        `json:"played_count"`
+	LastPattern HapticPattern `json:"last_pattern,omitempty"`
+}
+
+// HapticsManager coordinates tactile patterns with DND muting and non-blocking playback.
+type HapticsManager struct {
+	mu          sync.Mutex
+	backend     HapticsBackend
+	enabled     bool
+	playedCount uint64
+	lastPattern HapticPattern
+	sleep       func(time.Duration)
+	logs        *RingLog
+}
+
+func newHapticsManager(vibDir, inputDir, sysInputDir string, enabled bool, logs *RingLog) *HapticsManager {
+	var backend HapticsBackend
+	if sysfs := openSysfsVibrator(vibDir); sysfs != nil {
+		backend = sysfs
+	} else if ff := discoverEvdevFF(inputDir, sysInputDir); ff != nil {
+		backend = ff
+	} else {
+		backend = &softwareHapticsBackend{}
+	}
+	if logs != nil {
+		logs.Log("info", "haptics", "initialized backend=%s enabled=%v", backend.Name(), enabled)
+	}
+	return &HapticsManager{
+		backend: backend,
+		enabled: enabled,
+		sleep:   time.Sleep,
+		logs:    logs,
+	}
+}
+
+func (h *HapticsManager) SetEnabled(enabled bool) {
+	h.mu.Lock()
+	h.enabled = enabled
+	h.mu.Unlock()
+}
+
+func (h *HapticsManager) Status() HapticsStatus {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return HapticsStatus{
+		Backend:     h.backend.Name(),
+		Enabled:     h.enabled,
+		PlayedCount: h.playedCount,
+		LastPattern: h.lastPattern,
+	}
+}
+
+func (h *HapticsManager) Play(pattern HapticPattern, sats uint64) error {
+	h.mu.Lock()
+	if !h.enabled {
+		h.mu.Unlock()
+		return nil
+	}
+	backend := h.backend
+	sleepFn := h.sleep
+	h.playedCount++
+	h.lastPattern = pattern
+	h.mu.Unlock()
+
+	pulses := patternPulses(pattern, sats)
+	for i, pulse := range pulses {
+		if err := backend.Vibrate(pulse.DurationMS, pulse.Intensity); err != nil {
+			return err
+		}
+		if pulse.PauseMS > 0 && i < len(pulses)-1 && sleepFn != nil {
+			sleepFn(time.Duration(pulse.DurationMS+pulse.PauseMS) * time.Millisecond)
+		}
+	}
+	return nil
+}
+
+func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
+	switch ev.Topic {
+	case "notification":
+		switch ev.Type {
+		case "dismiss":
+			return
+		case "zap":
+			alert := alertFromNotificationEvent(ev)
+			_ = h.Play(HapticZap, alert.Sats)
+		case "like":
+			_ = h.Play(HapticLike, 0)
+		default:
+			_ = h.Play(HapticComment, 0)
+		}
+	case "nav":
+		if ev.Type == "update" {
+			_ = h.Play(HapticNav, 0)
+		}
+	case "call":
+		if ev.Type == "ringing" {
+			_ = h.Play(HapticCall, 0)
+		}
+	case "input":
+		if ev.Type == string(InputCrown) {
+			_ = h.Play(HapticTick, 0)
+		}
+	}
+}
+
+// Keep binary import used cleanly across architectures if struct verification is needed.
+var _ = binary.LittleEndian
+
+func runHapticsCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.haptics == nil {
+		return errors.New("haptics manager unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
+		st := rt.haptics.Status()
+		fmt.Fprintf(out, "Haptics: backend=%s enabled=%v played=%d last=%s\n",
+			st.Backend, st.Enabled, st.PlayedCount, nonEmpty(string(st.LastPattern), "-"))
+		return nil
+	}
+	switch args[0] {
+	case "mute":
+		rt.haptics.SetEnabled(false)
+		if rt.store != nil {
+			_, _ = rt.store.UpdateConfig(func(c *OSConfig) error {
+				c.HapticsMuted = true
+				return nil
+			})
+		}
+		fmt.Fprintln(out, "Haptics muted.")
+		return nil
+	case "unmute":
+		rt.haptics.SetEnabled(true)
+		if rt.store != nil {
+			_, _ = rt.store.UpdateConfig(func(c *OSConfig) error {
+				c.HapticsMuted = false
+				return nil
+			})
+		}
+		fmt.Fprintln(out, "Haptics enabled.")
+		return nil
+	case "play":
+		if len(args) < 2 || len(args) > 3 {
+			return errors.New("usage: haptics play <tick|comment|like|zap|nav|call> [sats]")
+		}
+		var sats uint64
+		if len(args) == 3 {
+			n, err := strconv.ParseUint(args[2], 10, 64)
+			if err != nil {
+				return errors.New("sats must be an unsigned integer")
+			}
+			sats = n
+		}
+		pat := HapticPattern(strings.ToLower(args[1]))
+		if err := rt.haptics.Play(pat, sats); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Played haptic pattern %s\n", pat)
+		return nil
+	default:
+		return errors.New("usage: haptics status | mute | unmute | play <pattern> [sats]")
+	}
+}
