@@ -327,7 +327,9 @@
     const amount = Math.max(0, Math.floor(Number(options.amount) || 0));
     const theme = themeOf(options.client);
     const seed = (options.seed != null ? options.seed : hash2(amount, 0x5a9)) >>> 0;
-    const tier = zapTier(amount);
+    // A notification may not carry the amount: show ZAP rather than a false "0".
+    const known = amount > 0;
+    const tier = known ? zapTier(amount) : 1;
     const U = Math.min(W, H) / 390;
     const rng = mulberry32(seed);
 
@@ -367,7 +369,7 @@
     // The amount, as a block of energy cells. Cells ignite in order of their
     // distance from the impact point: a wavefront of electricity crossing the
     // number.
-    const text = formatAmount(amount);
+    const text = known ? formatAmount(amount) : 'ZAP';
     const cell = fitCell(text, W * 0.84, 9) * U;
     const block = textCells(text, cell, W / 2, digitsY);
     const cells = block.cells.map((c) => ({ x: c[0], y: c[1], glyph: c[2], tc: 0, phase: rng() }));
@@ -389,7 +391,7 @@
     // Small status text under the amount.
     const labelCell = 2 * U;
     const labels = [];
-    labels.push({ cells: textCells('SATS', labelCell, W / 2, H * 0.885).cells, c: GOLD, a: 0.85, at: 1.5 });
+    if (known) labels.push({ cells: textCells('SATS', labelCell, W / 2, H * 0.885).cells, c: GOLD, a: 0.85, at: 1.5 });
     const author = ellipsize(options.author || '', Math.floor((W * 0.9) / (ADVANCE * labelCell)));
     if (author) labels.push({ cells: textCells(author, labelCell, W / 2, H * 0.93).cells, c: [0.86, 0.88, 0.95], a: 0.8, at: 1.7 });
     labels.push({ cells: textCells(theme.name.toUpperCase(), labelCell, W / 2, H * 0.972).cells, c: theme.accent, a: 0.95, at: 1.9 });
@@ -599,7 +601,7 @@
     }
 
     return {
-      kind: 'zap', width: W, height: H, amount, tier, text, seed, theme: theme.id,
+      kind: 'zap', width: W, height: H, amount, known, tier, text, seed, theme: theme.id,
       duration: T.settle + 0.4, timeline: T, bolt, cells, strikePoint: [x1, impactY],
       frame,
     };
