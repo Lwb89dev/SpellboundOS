@@ -1,0 +1,122 @@
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+)
+
+const (
+	msgPing     = 0x01
+	msgPong     = 0x02
+	msgAck      = 0x03
+	msgNack     = 0x04
+	msgTime     = 0x10
+	msgQuery    = 0x60
+	msgSet      = 0x61
+	msgStatus   = 0x62
+	featureMask = 7
+)
+
+type watchStatus struct {
+	supported, enabled, battery, charging byte
+	steps                                 uint32
+	heartRate                             uint16
+	uptime                                uint32
+}
+
+type watchDevice interface {
+	status() watchStatus
+	setFeature(feature byte, enabled bool) error
+	setTime(seconds int64) error
+}
+
+func (s watchStatus) encode() []byte {
+	out := []byte{s.supported, s.enabled & s.supported, s.battery, s.charging}
+	out = binary.LittleEndian.AppendUint32(out, s.steps)
+	out = binary.LittleEndian.AppendUint16(out, s.heartRate)
+	return binary.LittleEndian.AppendUint32(out, s.uptime)
+}
+
+func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
+	reply := controlFrame{kind: msgNack, seq: frame.seq}
+	switch frame.kind {
+	case msgPing:
+		if len(frame.payload) == 0 {
+			reply.kind = msgPong
+		}
+	case msgQuery:
+		if len(frame.payload) == 0 {
+			reply.kind, reply.payload = msgStatus, device.status().encode()
+		}
+	case msgSet:
+		if len(frame.payload) == 2 {
+			feature, value := frame.payload[0], frame.payload[1]
+			if feature != 0 && feature&(feature-1) == 0 && feature&featureMask != 0 &&
+				value <= 1 && device.status().supported&feature != 0 && device.setFeature(feature, value == 1) == nil {
+				reply.kind = msgStatus
+			}
+			reply.payload = device.status().encode()
+		}
+	case msgTime:
+		if len(frame.payload) == 10 {
+			seconds := binary.LittleEndian.Uint64(frame.payload)
+			if seconds <= math.MaxInt64 && device.setTime(int64(seconds)) == nil {
+				reply.kind = msgAck
+			}
+		}
+	}
+	return reply
+}
+
+type linuxWatch struct {
+	powerSupply   string
+	allowClockSet bool
+}
+
+func (device linuxWatch) status() watchStatus {
+	s := watchStatus{battery: 255, charging: 255, steps: math.MaxUint32, heartRate: math.MaxUint16}
+	var info syscall.Sysinfo_t
+	if syscall.Sysinfo(&info) == nil && info.Uptime >= 0 {
+		s.uptime = uint32(info.Uptime)
+	}
+	supplies, _ := os.ReadDir(device.powerSupply)
+	for _, entry := range supplies {
+		dir := filepath.Join(device.powerSupply, entry.Name())
+		if readAttribute(dir, "type") != "Battery" {
+			continue
+		}
+		if value, err := strconv.ParseUint(readAttribute(dir, "capacity"), 10, 8); err == nil && value <= 100 {
+			s.battery = byte(value)
+		}
+		switch readAttribute(dir, "status") {
+		case "Charging":
+			s.charging = 1
+		case "Full", "Not charging", "Discharging":
+			s.charging = 0
+		}
+		break
+	}
+	return s
+}
+
+func (device linuxWatch) setFeature(_ byte, _ bool) error {
+	return errors.New("sensor driver unavailable")
+}
+
+func (device linuxWatch) setTime(seconds int64) error {
+	if !device.allowClockSet {
+		return errors.New("clock adjustment is disabled")
+	}
+	return syscall.Settimeofday(&syscall.Timeval{Sec: seconds})
+}
+
+func readAttribute(dir, field string) string {
+	data, _ := os.ReadFile(filepath.Join(dir, field))
+	return strings.TrimSpace(string(data))
+}

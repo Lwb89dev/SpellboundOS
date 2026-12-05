@@ -1,6 +1,7 @@
 package dev.spellboundfit;
 
 import dev.spellboundfit.protocol.Protocol;
+import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
 import dev.spellboundfit.roadstr.RoadstrParser;
 import java.io.DataInputStream;
@@ -64,6 +65,16 @@ public final class SpellboundFitSelfTest {
         System.arraycopy(good, 0, combined, bad.length, good.length);
         List<Protocol.Frame> frames = dec.feed(combined);
         check(dec.crcErrors == 1 && frames.size() == 1 && frames.get(0).seq == 9, "StreamDecoder");
+
+        byte[] record = Records.encode(good);
+        Records decoder = new Records();
+        check(decoder.feed(Arrays.copyOfRange(record, 0, 1)).isEmpty(), "Split record length");
+        check(decoder.feed(Arrays.copyOfRange(record, 1, 7)).isEmpty(), "Split record body");
+        check(Arrays.equals(decoder.feed(Arrays.copyOfRange(record, 7, record.length)).get(0), good),
+                "Complete split record");
+        byte[] max = Protocol.encodeNotifyPost(10, 5, 5, "a".repeat(90), "t".repeat(90),
+                "è".repeat(90), Arrays.asList("a".repeat(30), "b".repeat(30), "c".repeat(30), "d".repeat(30)));
+        check(new Protocol.StreamDecoder().feed(max).size() == 1, "Bounded notification with four actions");
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {
@@ -121,9 +132,41 @@ public final class SpellboundFitSelfTest {
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && "--interop".equals(args[0])) {
             runInteropMode();
+        } else if (args.length > 0 && "--watch-control".equals(args[0])) {
+            runWatchControlMode();
         } else {
             runUnitChecks();
             System.out.println("PASS: Android SpellboundFit Java Protocol, SecureLink and RoadstrParser");
         }
+    }
+
+    private static void runWatchControlMode() throws Exception {
+        byte[] psk = new byte[32];
+        Arrays.fill(psk, (byte) 0x7C);
+        SecureLink link = new SecureLink(psk);
+        DataInputStream in = new DataInputStream(System.in);
+        DataOutputStream out = new DataOutputStream(System.out);
+        sendPkt(out, link.buildHello(null));
+        link.finishHandshake(recvPkt(in));
+        check(exchange(in, out, link, Protocol.encodePing(1)).type == Protocol.MSG_PONG, "Mutual ping");
+
+        Protocol.Frame status = exchange(in, out, link, Protocol.encodeDeviceQuery(2));
+        check(status.type == Protocol.MSG_DEVICE_STATUS && status.seq == 2, "Watch status reply");
+        Protocol.DeviceStatus device = Protocol.decodeDeviceStatus(status.payload);
+        check(device.telemetry.batteryPct == 87 && device.supported == Protocol.FEATURE_GNSS
+                && device.enabled == 0, "Watch initial capability and telemetry");
+        byte[] set = link.encrypt(Protocol.encodeDeviceSet(3, Protocol.FEATURE_GNSS, true));
+        sendPkt(out, set);
+        Protocol.Frame changed = new Protocol.StreamDecoder().feed(link.decrypt(recvPkt(in))).get(0);
+        check(Protocol.decodeDeviceStatus(changed.payload).enabled == Protocol.FEATURE_GNSS, "Confirmed GNSS change");
+        check(exchange(in, out, link, Protocol.encodeDeviceSet(4, Protocol.FEATURE_STEPS, true)).type
+                == Protocol.MSG_NACK, "Unsupported capability rejected");
+        sendPkt(out, set);
+    }
+
+    private static Protocol.Frame exchange(DataInputStream in, DataOutputStream out, SecureLink link,
+                                           byte[] frame) throws Exception {
+        sendPkt(out, link.encrypt(frame));
+        return new Protocol.StreamDecoder().feed(link.decrypt(recvPkt(in))).get(0);
     }
 }

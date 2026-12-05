@@ -1,37 +1,22 @@
 # SpellboundOS goal
 
-SpellboundOS is a new standalone operating system for the Amazfit Bip 6, not a
-stripped-down Zepp OS image. Its companion, SpellboundFit for Android, is part
-of the same project. The long-term aim is a useful watch that bridges to the
-phone for notifications and actions, Roadstr turn-by-turn navigation, calls and
-other interactions. Which call functions are technically possible on this
-hardware remains to be established.
+Build a standalone Linux system for the Google Pixel Watch 3. SpellboundOS
+owns the userspace and the watch interaction model. Start with Google's Linux
+kernel for the board and use its supported bootloader unlock path.
 
-## Approach
+1. Establish recovery and the stock restore path for the exact watch. Boot
+   the minimal ARM64 userspace in RAM and prove an observable boot marker
+   before deciding how to install persistently.
+2. Bring up display, touch, crown, charging, suspend and a network path. Keep
+   services small enough for a watch that spends most of its time asleep.
+3. Make verified Nostr state central to the UI. Prioritize a glanceable
+   Outkast-style feed, notifications, replies and reactions. Keep identity
+   signing on a paired phone or another NIP-46 signer.
+4. Show Roadstr community reports and votes via Nostr. Carry active navigation
+   instructions separately over the paired phone link so a route stays local.
+5. Demonstrate repeatable installation, stock recovery, and real-device
+   reliability across reboots and use on battery.
 
-1. Study the stock OTA and device hardware to identify boot requirements,
-   interfaces, peripheral firmware and candidate drivers. Reverse engineering
-   yields evidence; it does not automatically produce reusable source code.
-2. Build independently authored OS and hardware support. Reuse extracted vendor
-   drivers or proprietary blobs only where technically feasible and their
-   distribution and use are authorized. Keep original firmware and extracted
-   binaries out of this repository until their redistribution rights are clear.
-3. Establish a verified backup, recovery method and viable boot path before
-   attempting any write to the watch. The current signed boot chain is a major
-   unresolved obstacle; no working unlock or recovery procedure is known.
-4. Develop and test independently of hardware first, then add board-specific
-   support backed by evidence and device tests. The current QEMU example is a
-   bare-metal starting point, not a Bip 6 image or a complete OS.
-5. Design a secure phone/watch protocol, pairing and lifecycle, then implement
-   notification handling and actions, navigation, and calling capabilities.
-   BLE messaging and Bluetooth call audio may require separate paths. Integration
-   with Roadstr requires an explicit interface or an appropriately permitted
-   notification-based bridge; neither is implemented yet.
-
-## Definition of success
-
-An independently built system boots reliably on the target, supports the
-necessary hardware with tested drivers and any permitted external firmware,
-and communicates securely with SpellboundFit. Notifications, relevant actions,
-Roadstr guidance and the supported calling functions work on real devices. A
-repeatable installation and recovery process is documented and tested.
+The Amazfit Bip 6 target is paused pending a viable chipset unlock. The
+existing RV32 prototype and Android companion capture the previous work.
+[Pixel Watch 3 guide](pixel-watch3/README.md) · [Amazfit analysis](analysis/RE_STATUS.md)
