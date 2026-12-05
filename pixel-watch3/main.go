@@ -35,8 +35,9 @@ type osRuntime struct {
 	input   *InputManager
 	display *DisplayManager
 	haptics *HapticsManager
-	net     *NetworkManager
-	sensors *SensorManager
+	net      *NetworkManager
+	usb      *USBGadgetManager
+	sensors  *SensorManager
 	ui      *WatchUIShell
 	signer  *NIP46Manager
 	outbox  *ActionOutbox
@@ -68,6 +69,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		signer:  newNIP46Manager(store),
 	}
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
+	rt.usb = newUSBGadgetManager(defaultConfigFSDir, defaultUDCDir, "/dev")
 	rt.sensors = newSensorManager(rt, defaultIIODir)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, os.Getpid() == 1)
 	rt.outbox = newActionOutbox(rt)
@@ -354,7 +356,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
-		fmt.Fprintln(out, "sensors status | sample | boot status | mark-healthy | pet | crashes")
+		fmt.Fprintln(out, "sensors status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -397,6 +399,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runSensorsCommand(out, args[1:], rt)
 	case "boot":
 		return runBootCommand(out, args[1:], rt)
+	case "usb":
+		return runUSBCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
