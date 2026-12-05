@@ -1,17 +1,24 @@
 # SpellboundOS
 
 SpellboundOS is a standalone Linux system in development for the Google Pixel
-Watch 3, with Nostr interactions shaped by Outkast and Roadstr. The first
-milestone is an ARM64 initramfs with an interactive console and a signed,
-offline Nostr demo. The host build can query a relay for notes and road
-reports. First-boot images and stock recovery packages are prepared for
-testing when the watch arrives. [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
+Watch 3, with Nostr interactions shaped by Outkast and Roadstr. The ARM64
+userspace runs as PID 1 from an initramfs with 10 supervised services (local
+Unix IPC bus, power/backlight/suspend manager, `evdev` input router, circular
+OLED watch UI shell on DRM/KMS or `/dev/fb0`, Nostr/Roadstr background sync,
+Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
+watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
+client, offline action outbox and encrypted BLE companion bridge. First-boot
+RAM trial images (Linux 6.12.69 and 5.15.164), stock `CP3A.260905.002`
+recovery packages and Day-1 preflight checks are prepared for testing when the
+watch arrives. [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
 [Android companion](android/SpellboundFit/README.md) · [Project goals](GOAL.md) ·
 [Work log](PROGRESS.md)
 
 ```sh
 make pixel-watch3-test pixel-watch3-host pixel-watch3-initramfs
 build/pixel-watch3/spellbound demo
+python3 -m unittest pixel-watch3/test_python_tools.py -v
+python3 pixel-watch3/preflight.py
 ```
 
 ## Amazfit Bip 6 investigation on hold

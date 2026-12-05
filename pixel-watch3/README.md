@@ -137,12 +137,14 @@ smartwatch:
   sensori Linux IIO (`sensor-mgr`) per passi, battito, auto-luminosità e
   risveglio al movimento del polso collegati al bridge companion.
 - **Watchdog hardware, Boot-Health e USB Gadget ConfigFS** (`watchdog.go`,
-  `usb_gadget.go`): keepalive su `/dev/watchdog0` con disarm pulito (`'V'`)
-  allo shutdown, contatore `boot-state.json` con safe-mode dopo 3 boot non
-  sani e archiviazione automatica dei crash da `/sys/fs/pstore`; configurazione
-  ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o `composite`).
-  Comandi: `boot status | mark-healthy | pet | crashes`, `usb status | setup
-  [acm|ecm|composite] | teardown`.
+  `usb_gadget.go`): keepalive su `/dev/watchdog0` (opt-in con
+  `spellbound.watchdog=1` o `boot arm` per sicurezza al Day 1) con disarm
+  pulito (`'V'`) allo shutdown, contatore `boot-state.json` con safe-mode dopo
+  3 boot non sani e archiviazione automatica dei crash da `/sys/fs/pstore`;
+  configurazione ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o
+  `composite`). `auto_suspend` parte disattivato di default e viene inibito se
+  manca la telemetria batteria/charger. Comandi: `boot status | mark-healthy |
+  arm | pet | crashes`, `usb status | setup [acm|ecm|composite] | teardown`.
 - **Multi-relay Nostr pool, Thermal Guard e `watchctl.py`** (`relay_pool.go`,
   `thermal.go`, `watchctl.py`): query/publish paralleli multi-relay con
   deduplica e backoff per relay (`relay list|add|remove|health`); monitor
