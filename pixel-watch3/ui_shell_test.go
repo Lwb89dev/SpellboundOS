@@ -185,7 +185,7 @@ func TestUIShellInteractiveTapActionsQueueOutboxAndToggleSettings(t *testing.T) 
 		t.Fatal("expected top tap on settings to mute haptics")
 	}
 	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 204, Y: 300, Device: "touch"})
-	if rt.store.Config().AutoSuspend {
-		t.Fatal("expected bottom tap on settings to disable auto-suspend")
+	if !rt.store.Config().AutoSuspend {
+		t.Fatal("expected bottom tap on settings to enable auto-suspend from safe default false")
 	}
 }

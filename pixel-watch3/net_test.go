@@ -12,14 +12,13 @@ import (
 	"testing"
 )
 
-func startMockWPASupplicant(t *testing.T, sockPath string) ([]string, func()) {
+func startMockWPASupplicant(t *testing.T, sockPath string) func() {
 	t.Helper()
 	_ = os.Remove(sockPath)
 	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: sockPath, Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var received []string
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -30,7 +29,6 @@ func startMockWPASupplicant(t *testing.T, sockPath string) ([]string, func()) {
 				return
 			}
 			cmd := strings.TrimSpace(string(buf[:n]))
-			received = append(received, cmd)
 			var reply string
 			switch {
 			case cmd == "PING":
@@ -53,7 +51,7 @@ func startMockWPASupplicant(t *testing.T, sockPath string) ([]string, func()) {
 			_, _ = conn.WriteToUnix([]byte(reply), peer)
 		}
 	}()
-	return received, func() {
+	return func() {
 		_ = conn.Close()
 		<-done
 		_ = os.Remove(sockPath)
@@ -63,7 +61,7 @@ func startMockWPASupplicant(t *testing.T, sockPath string) ([]string, func()) {
 func TestWPAClientControlSocketProtocol(t *testing.T) {
 	dir := t.TempDir()
 	sockPath := filepath.Join(dir, "wlan0")
-	_, stop := startMockWPASupplicant(t, sockPath)
+	stop := startMockWPASupplicant(t, sockPath)
 	defer stop()
 
 	client := newWPAClient(sockPath)
@@ -89,7 +87,7 @@ func TestWPAClientControlSocketProtocol(t *testing.T) {
 func TestNetworkManagerProfilesAndCLI(t *testing.T) {
 	dir := t.TempDir()
 	sockPath := filepath.Join(dir, "wlan0")
-	_, stop := startMockWPASupplicant(t, sockPath)
+	stop := startMockWPASupplicant(t, sockPath)
 	defer stop()
 
 	resolv := filepath.Join(t.TempDir(), "resolv.conf")

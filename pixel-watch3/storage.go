@@ -46,7 +46,7 @@ func defaultOSConfig() OSConfig {
 		DimTimeoutSec:        10,
 		ScreenOffTimeoutSec:  20,
 		SuspendTimeoutSec:    35,
-		AutoSuspend:          true,
+		AutoSuspend:          false, // opt-in after verifying battery/charger + wake sources on real watch
 		SuspendWhileCharging: false,
 	}
 }
@@ -148,6 +148,27 @@ func newStateStore(primaryDir, fallbackDir string, logs *RingLog) *StateStore {
 	}
 	s.loadFromDisk()
 	return s
+}
+
+// StateDir returns a concurrency-safe writable state directory (with RAM fallback).
+func (s *StateStore) StateDir() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.activeDirLocked()
+}
+
+// SearchDirs returns a concurrency-safe snapshot of state search paths (primary then fallback).
+func (s *StateStore) SearchDirs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dirs := make([]string, 0, 2)
+	if s.dir != "" {
+		dirs = append(dirs, s.dir)
+	}
+	if s.fallback != "" && s.fallback != s.dir {
+		dirs = append(dirs, s.fallback)
+	}
+	return dirs
 }
 
 func (s *StateStore) activeDirLocked() (string, error) {

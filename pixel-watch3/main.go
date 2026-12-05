@@ -75,7 +75,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	rt.usb = newUSBGadgetManager(defaultConfigFSDir, defaultUDCDir, "/dev")
 	rt.sensors = newSensorManager(rt, defaultIIODir)
 	rt.thermal = newThermalManager(rt, defaultThermalDir)
-	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, os.Getpid() == 1)
+	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
@@ -189,6 +189,22 @@ func main() {
 	}
 }
 
+func watchdogCmdlineEnabled() bool {
+	if os.Getpid() != 1 {
+		return false
+	}
+	cmdline, err := os.ReadFile("/proc/cmdline")
+	if err != nil {
+		return false
+	}
+	for _, field := range strings.Fields(string(cmdline)) {
+		if field == "spellbound.watchdog=1" {
+			return true
+		}
+	}
+	return false
+}
+
 func runInit() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -203,6 +219,9 @@ func runInit() {
 				fmt.Fprintln(os.Stderr, "/sys", err)
 			}
 			runBootTrial(duration)
+			for {
+				time.Sleep(time.Hour)
+			}
 		}
 	}
 
