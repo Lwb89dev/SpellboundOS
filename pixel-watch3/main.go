@@ -29,6 +29,7 @@ type osRuntime struct {
 	sup     *Supervisor
 	store   *StateStore
 	bus     *EventBus
+	clock   *ClockManager
 	power   *PowerManager
 	input   *InputManager
 	display *DisplayManager
@@ -46,6 +47,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
 	bus := newEventBus(defaultBusHistoryCap, logs)
 	cfg := store.Config()
+	clock := newClockManager(defaultRTCDevice, defaultNTPServer, os.Getpid() == 1, logs)
 	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	display := newDisplayManager(defaultFBDevice, logs)
@@ -55,6 +57,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		sup:     sup,
 		store:   store,
 		bus:     bus,
+		clock:   clock,
 		power:   power,
 		input:   input,
 		display: display,
@@ -140,6 +143,15 @@ func (rt *osRuntime) wireSubsystems() {
 				rt.haptics.HandleBusEvent(ev)
 			}
 		})
+		rt.bus.SetHook("clock-net-sync", func(ev OSEvent) {
+			if ev.Topic == "network" && ev.Type == "online" && rt.clock != nil && !rt.clock.Status().Synced {
+				go func() {
+					syncCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+					defer cancel()
+					_, _ = rt.clock.SyncSNTP(syncCtx, "")
+				}()
+			}
+		})
 	}
 }
 
@@ -174,6 +186,7 @@ func runInit() {
 
 	rt := newOSRuntime(ctx, kmsgPath)
 	bootstrapPID1(rt.logs)
+	_ = rt.clock.RestoreFromRTC()
 	startZombieReaper(ctx, rt.logs)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
@@ -305,6 +318,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
+		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -339,6 +353,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runHapticsCommand(out, args[1:], rt)
 	case "net":
 		return runNetCommand(out, args[1:], rt)
+	case "clock":
+		return runClockCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())

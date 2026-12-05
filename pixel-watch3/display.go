@@ -528,20 +528,32 @@ type DisplayManager struct {
 }
 
 func newDisplayManager(fbPath string, logs *RingLog) *DisplayManager {
+	tryDRM := fbPath == "" || fbPath == defaultFBDevice
 	if fbPath == "" {
 		fbPath = defaultFBDevice
 	}
 	var backend DisplayBackend
-	if fb, err := openLinuxFB(fbPath); err == nil {
-		backend = fb
-		if logs != nil {
-			info := fb.Info()
-			logs.Log("info", "display", "opened %s (%dx%d %dbpp)", fbPath, info.Width, info.Height, info.BitsPerPx)
+	if tryDRM {
+		if drm, err := openLinuxDRM(defaultDRMDevice); err == nil {
+			backend = drm
+			if logs != nil {
+				info := drm.Info()
+				logs.Log("info", "display", "opened DRM/KMS %s (%dx%d %dbpp)", defaultDRMDevice, info.Width, info.Height, info.BitsPerPx)
+			}
 		}
-	} else {
-		backend = newMemoryDisplayBackend(defaultWatchSize, defaultWatchSize, 32)
-		if logs != nil {
-			logs.Log("info", "display", "fbdev unavailable (%v); using %dx%d memory backend", err, defaultWatchSize, defaultWatchSize)
+	}
+	if backend == nil {
+		if fb, err := openLinuxFB(fbPath); err == nil {
+			backend = fb
+			if logs != nil {
+				info := fb.Info()
+				logs.Log("info", "display", "opened %s (%dx%d %dbpp)", fbPath, info.Width, info.Height, info.BitsPerPx)
+			}
+		} else {
+			backend = newMemoryDisplayBackend(defaultWatchSize, defaultWatchSize, 32)
+			if logs != nil {
+				logs.Log("info", "display", "drm/fbdev unavailable (%v); using %dx%d memory backend", err, defaultWatchSize, defaultWatchSize)
+			}
 		}
 	}
 	info := backend.Info()
