@@ -4,6 +4,7 @@ import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
 import dev.spellboundfit.roadstr.RoadstrParser;
+import dev.spellboundfit.service.NostrNotificationClassifier;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -75,6 +76,108 @@ public final class SpellboundFitSelfTest {
         byte[] max = Protocol.encodeNotifyPost(10, 5, 5, "a".repeat(90), "t".repeat(90),
                 "è".repeat(90), Arrays.asList("a".repeat(30), "b".repeat(30), "c".repeat(30), "d".repeat(30)));
         check(new Protocol.StreamDecoder().feed(max).size() == 1, "Bounded notification with four actions");
+
+        runNostrChecks();
+    }
+
+    private static String toHex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x & 0xFF));
+        return sb.toString();
+    }
+
+    private static void expect(String pkg, String title, String body, String client, int category, long sats) {
+        NostrNotificationClassifier.Result r = NostrNotificationClassifier.classify(pkg, title, body);
+        check(r != null, "classified: " + pkg + " / " + body);
+        check(client.equals(r.client) && r.category == category && r.amountSats == sats,
+                "classified as " + client + "/" + category + "/" + sats + ": " + body
+                        + " (got " + r.client + "/" + r.category + "/" + r.amountSats + ")");
+    }
+
+    private static void expectNone(String pkg, String title, String body) {
+        check(NostrNotificationClassifier.classify(pkg, title, body) == null,
+                "stays a generic notification: " + pkg + " / " + body);
+    }
+
+    private static void runNostrChecks() {
+        final int like = Protocol.NOTIFY_CAT_LIKE;
+        final int comment = Protocol.NOTIFY_CAT_COMMENT;
+        final int zap = Protocol.NOTIFY_CAT_ZAP;
+        final String mia = "app.mialuna.social";
+        final String out = "com.librenostr.android";
+
+        // Wire format: the trailer is optional, and identical to the Python encoder's bytes.
+        byte[] generic = Protocol.encodeNotifyPost(7, 42, 1795255200L, "Mialuna", "luna",
+                "sent you 21,000 sats", Arrays.asList("Open"));
+        byte[] explicitGeneric = Protocol.encodeNotifyPost(7, 42, 1795255200L, "Mialuna", "luna",
+                "sent you 21,000 sats", Arrays.asList("Open"), Protocol.NOTIFY_CAT_GENERIC, 0L);
+        check(Arrays.equals(generic, explicitGeneric), "generic overload is byte-identical");
+        check(toHex(generic).equals("53420120070030002a000000a06b016b074d69616c756e61046c756e611473656e74"
+                + "20796f752032312c303030207361747301044f70656eee4c9580"), "generic frame matches Python");
+        byte[] zapFrame = Protocol.encodeNotifyPost(7, 42, 1795255200L, "Mialuna", "luna",
+                "sent you 21,000 sats", Arrays.asList("Open"), Protocol.NOTIFY_CAT_ZAP, 21000L);
+        check(toHex(zapFrame).equals("53420120070035002a000000a06b016b074d69616c756e61046c756e611473656e74"
+                + "20796f752032312c303030207361747301044f70656e0308520000c75c7e07"), "zap frame matches Python");
+        check(zapFrame.length == generic.length + 5, "trailer is exactly 5 bytes");
+        byte[] huge = Protocol.encodeNotifyPost(1, 1, 1, "Nostr", "t", "b", null, zap, 1L << 40);
+        check(new Protocol.StreamDecoder().feed(huge).size() == 1, "oversized amount clamps to u32");
+        byte[] fullBody = Protocol.encodeNotifyPost(1, 1, 1, "a".repeat(90), "t".repeat(90),
+                "x".repeat(300), Arrays.asList("a".repeat(30), "b".repeat(30), "c".repeat(30), "d".repeat(30)),
+                zap, 21000L);
+        check(new Protocol.StreamDecoder().feed(fullBody).size() == 1, "trailer still fits a maximal notification");
+
+        // Mialuna: the clients' own localized phrases.
+        expect(mia, "luna", "reacted to your moment", "Mialuna", like, 0);
+        expect(mia, "luna", "ha reagito a un tuo momento", "Mialuna", like, 0);
+        expect(mia, "luna", "reaccionó a tu momento", "Mialuna", like, 0);
+        expect(mia, "luna", "a réagi à ton moment", "Mialuna", like, 0);
+        expect(mia, "luna", "hat auf deinen Moment reagiert", "Mialuna", like, 0);
+        expect(mia, "luna", "reagiu ao teu momento", "Mialuna", like, 0);
+        expect(mia, "luna", "liked your story", "Mialuna", like, 0);
+        expect(mia + ".debug", "luna", "ha messo mi piace alla tua storia", "Mialuna", like, 0);
+        expect(mia, "luna", "gefällt deine Story", "Mialuna", like, 0);
+        expect(mia, "luna", "commented: great shot, zapped you 5 sats!", "Mialuna", comment, 0);
+        expect(mia, "luna", "ha commentato: bellissima", "Mialuna", comment, 0);
+        expect(mia, "luna", "comentó: ¡qué foto!", "Mialuna", comment, 0);
+        expect(mia, "luna", "a commenté : superbe", "Mialuna", comment, 0);
+        expect(mia, "luna", "hat kommentiert: toll", "Mialuna", comment, 0);
+        expect(mia, "luna", "comentou: linda", "Mialuna", comment, 0);
+        expect(mia, "luna", "sent you 21000 sats", "Mialuna", zap, 21000);
+        expect(mia, "luna", "sent you 21,000 sats: thanks!", "Mialuna", zap, 21000);
+        expect(mia, "luna", "ti ha inviato 2100 sats", "Mialuna", zap, 2100);
+        expect(mia, "luna", "te envió 500 sats: gracias", "Mialuna", zap, 500);
+        expect(mia, "luna", "t'a envoyé 1\u202f000 sats", "Mialuna", zap, 1000);
+        expect(mia, "luna", "hat dir 42 sats gesendet", "Mialuna", zap, 42);
+        expect(mia, "luna", "enviou-te 1.000.000 sats", "Mialuna", zap, 1000000);
+        expect(mia, "luna", "sent you a zap", "Mialuna", zap, 0);
+        expect(mia, "luna", "ti ha inviato uno zap", "Mialuna", zap, 0);
+
+        // Outkast's own wording (arrives through a companion notifier app).
+        expect(out, "satoshi", "liked your note", "Outkast", like, 0);
+        expect(out, "satoshi", "reposted your note and reacted ❤", "Outkast", like, 0);
+        expect(out, "satoshi", "replied to your note", "Outkast", comment, 0);
+        expect(out, "satoshi", "mentioned you in a note", "Outkast", comment, 0);
+        expect(out, "satoshi", "zapped your note", "Outkast", zap, 0);
+        expect(out, "satoshi", "zapped your note for a total of 21,000 sats", "Outkast", zap, 21000);
+        expect(out, "satoshi", "zapped a note you were mentioned in for 2.1k sats", "Outkast", zap, 2100);
+        expect("com.librenostr.android.debug", "satoshi", "zapped your note for a total of 1 000 000 sats",
+                "Outkast", zap, 1000000);
+        expect(out, "satoshi", "Zapped your note for 1,5M sats", "Outkast", zap, 1500000);
+        expect("com.example.nostrpush", "satoshi", "liked your note", "Nostr", like, 0);
+
+        // Things that must stay generic: private messages, follows, other apps.
+        expectNone(mia, "luna", "sent you a private message");
+        expectNone(mia, "luna", "hat dir eine private Nachricht gesendet");
+        expectNone(mia, "luna", "started following you");
+        expectNone(mia, "Mialuna", "3 new notifications");
+        expectNone("com.whatsapp", "Luna", "liked your note");
+        expectNone("com.android.shop", "Shop", "You received 5 sats of free shipping");
+        expectNone(mia, "luna", "");
+        check(NostrNotificationClassifier.classify(null, "x", "zapped your note") == null, "null package");
+
+        check(NostrNotificationClassifier.amountSats("no number sats") == 0L, "amount needs digits");
+        check(NostrNotificationClassifier.amountSats("99999999999 sats") == 0xFFFFFFFFL, "amount clamps");
+        check(NostrNotificationClassifier.amountSats("21 sats and 5 sats") == 21L, "first amount wins");
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {

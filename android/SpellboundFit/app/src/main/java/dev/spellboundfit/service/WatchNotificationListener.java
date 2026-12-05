@@ -84,8 +84,13 @@ public final class WatchNotificationListener extends NotificationListenerService
 
         String appName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
         long tsSec = sbn.getPostTime() / 1000L;
-        byte[] frame = Protocol.encodeNotifyPost(
-                client.nextSeq(), id, tsSec, appName, title, body, labels);
+        // Likes, comments and zaps from Nostr clients (Outkast, Mialuna) get their own
+        // animation on the watch; everything else stays a plain notification.
+        NostrNotificationClassifier.Result nostr = NostrNotificationClassifier.classify(pkg, title, body);
+        byte[] frame = nostr == null
+                ? Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, appName, title, body, labels)
+                : Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, nostr.client, title, body,
+                        labels, nostr.category, nostr.amountSats);
         if (client.sendFrame(frame) && client == activeClient && intents != null) {
             actionIntents.put(id, intents);
         } else {

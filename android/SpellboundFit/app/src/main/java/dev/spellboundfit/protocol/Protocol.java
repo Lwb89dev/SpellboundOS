@@ -26,6 +26,12 @@ public final class Protocol {
     public static final int MSG_NACK = 0x04;
     public static final int MSG_TIME_SYNC = 0x10;
     public static final int MSG_NOTIFY_POST = 0x20;
+
+    /** Nostr notification categories; mirror kernel/notify.h enum notify_category. */
+    public static final int NOTIFY_CAT_GENERIC = 0;
+    public static final int NOTIFY_CAT_COMMENT = 1;
+    public static final int NOTIFY_CAT_LIKE = 2;
+    public static final int NOTIFY_CAT_ZAP = 3;
     public static final int MSG_NOTIFY_DISMISS = 0x21;
     public static final int MSG_NOTIFY_ACTION = 0x22;
     public static final int MSG_NAV_UPDATE = 0x30;
@@ -173,6 +179,20 @@ public final class Protocol {
     public static byte[] encodeNotifyPost(int seq, long notifId, long timestampSec,
                                           String app, String title, String body,
                                           List<String> actions) {
+        return encodeNotifyPost(seq, notifId, timestampSec, app, title, body, actions,
+                NOTIFY_CAT_GENERIC, 0L);
+    }
+
+    /**
+     * Notification with the optional Nostr trailer (category byte + u32 satoshi amount),
+     * which the watch uses to pick the like / comment / zap animation. A generic
+     * notification with no amount omits the trailer and is byte-identical to the
+     * original encoding, so older firmware keeps working.
+     */
+    public static byte[] encodeNotifyPost(int seq, long notifId, long timestampSec,
+                                          String app, String title, String body,
+                                          List<String> actions, int category, long amountSats) {
+        boolean trailer = category != NOTIFY_CAT_GENERIC || amountSats != 0L;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteBuffer hdr = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
         hdr.putInt((int) (notifId & 0xFFFFFFFFL));
@@ -185,10 +205,17 @@ public final class Protocol {
         for (int i = 0; i < actCount; i++) {
             writeLenStr(labels, actions.get(i), 19);
         }
-        writeLenStr(out, body, Math.min(127, MAX_PAYLOAD - out.size() - labels.size() - 2));
+        writeLenStr(out, body, Math.min(127,
+                MAX_PAYLOAD - out.size() - labels.size() - 2 - (trailer ? 5 : 0)));
         out.write(actCount);
         byte[] actionBytes = labels.toByteArray();
         out.write(actionBytes, 0, actionBytes.length);
+        if (trailer) {
+            ByteBuffer tail = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN);
+            tail.put((byte) (category & 0xFF));
+            tail.putInt((int) (Math.min(Math.max(amountSats, 0L), 0xFFFFFFFFL) & 0xFFFFFFFFL));
+            out.write(tail.array(), 0, 5);
+        }
         return encodeFrame(MSG_NOTIFY_POST, seq, out.toByteArray());
     }
 
