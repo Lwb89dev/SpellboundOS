@@ -96,10 +96,14 @@ def main() -> int:
             [
                 b"host=spellbound", b"pid=1", b"ipc-bus", b"power-mgr",
                 b"input-mgr", b"ui-shell", b"nostr-sync", b"net-mgr",
-                b"sensor-mgr", b"watchdog-mgr", b"sys-health", b"running",
+                b"sensor-mgr", b"thermal-mgr", b"watchdog-mgr", b"sys-health", b"running",
             ],
             10.0, transcript,
         )
+        send_cmd(proc, fd, "thermal status", [b"Thermal: level=nominal"], 10.0, transcript)
+        send_cmd(proc, fd, "relay add wss://relay.example.org", [b"Added relay wss://relay.example.org"], 10.0, transcript)
+        send_cmd(proc, fd, "relay list", [b"wss://relay.example.org"], 10.0, transcript)
+        send_cmd(proc, fd, "relay remove wss://relay.example.org", [b"Removed relay"], 10.0, transcript)
         send_cmd(proc, fd, "boot status", [b"Boot: count=1", b"Watchdog:"], 10.0, transcript)
         send_cmd(proc, fd, "boot mark-healthy", [b"Boot marked healthy."], 10.0, transcript)
         send_cmd(proc, fd, "usb status", [b"USB: configfs="], 10.0, transcript)
