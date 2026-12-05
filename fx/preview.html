@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpellboundFx preview</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0c0f; --card:#14161b; --line:#262a33; --ink:#e7e9ee; --dim:#8b91a1; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif; }
+  main { display:flex; flex-wrap:wrap; gap:28px; justify-content:center; padding:28px 16px; }
+  .watch { padding:18px; border-radius:64px; background:linear-gradient(145deg,#2a2d36,#0e0f13); box-shadow:0 20px 60px #000c, inset 0 0 0 2px #3a3e4a; }
+  .watch canvas { display:block; border-radius:44px; background:#000; }
+  .watch.round { border-radius:50%; } .watch.round canvas { border-radius:50%; }
+  .panel { width:360px; display:flex; flex-direction:column; gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  h1 { font-size:17px; margin:0 0 2px; } h2 { font-size:12px; margin:0 0 10px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; }
+  p.sub { margin:0; color:var(--dim); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  label { color:var(--dim); font-size:12px; min-width:62px; }
+  button, select, input[type=text], input[type=number] { background:#1d2027; color:var(--ink); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font:inherit; }
+  button { cursor:pointer; } button:hover { border-color:#4a5163; } button.on { background:#2b2f3a; border-color:#69708a; }
+  input[type=range] { flex:1; accent-color:#ffc83d; }
+  .notes { display:flex; flex-direction:column; gap:8px; }
+  .note { display:flex; gap:10px; align-items:center; text-align:left; width:100%; padding:9px 11px; }
+  .dot { width:10px; height:10px; border-radius:50%; flex:none; } .note b { font-weight:600; } .note small { color:var(--dim); display:block; }
+</style>
+</head>
+<body>
+<main>
+  <div class="watch" id="bezel"><canvas id="screen"></canvas></div>
+  <div class="panel">
+    <div class="card"><h1>SpellboundFx</h1><p class="sub">Zap lightning and like hearts for the watch screen, themed for Outkast and Mialuna.</p></div>
+    <div class="card">
+      <h2>Effect</h2>
+      <div class="row"><label>Kind</label><button data-kind="zap" class="on">Zap</button><button data-kind="like">Like</button></div>
+      <div class="row"><label>Client</label><button data-client="outkast" class="on">Outkast</button><button data-client="mialuna">Mialuna</button><button data-client="default">Generic</button></div>
+      <div class="row" id="amountRow"><label>Sats</label><input id="amount" type="number" min="0" step="1" value="21000" style="width:110px">
+        <button data-amt="21">21</button><button data-amt="2100">2.1k</button><button data-amt="21000">21k</button><button data-amt="210000">210k</button><button data-amt="2100000">2.1M</button></div>
+      <div class="row"><label>From</label><input id="author" type="text" value="npub1q...z4p" style="flex:1"></div>
+      <div class="row"><label>Seed</label><input id="seed" type="number" value="" placeholder="auto" style="width:110px"><button id="reseed">Random</button></div>
+    </div>
+    <div class="card">
+      <h2>Playback</h2>
+      <div class="row"><button id="replay">Replay</button><button id="pause">Pause</button><label><input id="loop" type="checkbox" checked> loop</label><label><input id="round" type="checkbox"> round face</label></div>
+      <div class="row"><label>Scrub</label><input id="scrub" type="range" min="0" max="1" step="0.001" value="0"></div>
+      <div class="row"><label>Quality</label><span id="stats" style="color:var(--dim)"></span></div>
+    </div>
+    <div class="card"><h2>Incoming notifications</h2><div class="notes" id="notes"></div></div>
+  </div>
+</main>
+<script src="font5x7.js"></script>
+<script src="spellbound-fx.js"></script>
+<script src="render-raster.js"></script>
+<script src="render-canvas.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const state = { kind: 'zap', client: 'outkast', amount: 21000, author: 'npub1q...z4p', seed: undefined };
+  const canvas = $('screen');
+  let player = null;
+
+  function build() {
+    const round = $('round').checked;
+    const size = round ? [450, 450] : [390, 450];
+    $('bezel').classList.toggle('round', round);
+    const effect = SpellboundFx.create(state.kind, {
+      width: size[0], height: size[1], client: state.client, amount: state.amount,
+      author: state.author, note: state.kind === 'like' ? 'liked your note' : '', seed: state.seed,
+    });
+    if (player) player.stop();
+    player = SpellboundCanvas.createPlayer(canvas, effect, { loop: $('loop').checked, round });
+    player.onFrame((t) => {
+      $('scrub').value = Math.min(1, t / effect.duration);
+      $('stats').textContent = 'internal scale ' + player.scale.toFixed(1) + ' · tier ' + (effect.tier != null ? effect.tier : '-');
+    });
+    player.play();
+    $('amountRow').style.display = state.kind === 'zap' ? '' : 'none';
+  }
+
+  function mark(attr, value) {
+    document.querySelectorAll('[' + attr + ']').forEach((b) => b.classList.toggle('on', b.getAttribute(attr) === String(value)));
+  }
+  document.querySelectorAll('[data-kind]').forEach((b) => b.onclick = () => { state.kind = b.dataset.kind; mark('data-kind', state.kind); build(); });
+  document.querySelectorAll('[data-client]').forEach((b) => b.onclick = () => { state.client = b.dataset.client; mark('data-client', state.client); build(); });
+  document.querySelectorAll('[data-amt]').forEach((b) => b.onclick = () => { state.amount = +b.dataset.amt; $('amount').value = state.amount; build(); });
+  $('amount').onchange = () => { state.amount = Math.max(0, +$('amount').value || 0); build(); };
+  $('author').onchange = () => { state.author = $('author').value; build(); };
+  $('seed').onchange = () => { state.seed = $('seed').value === '' ? undefined : +$('seed').value; build(); };
+  $('reseed').onclick = () => { state.seed = Math.floor(Math.random() * 1e9); $('seed').value = state.seed; build(); };
+  $('replay').onclick = () => player.restart();
+  let paused = false;
+  $('pause').onclick = () => { paused = !paused; paused ? player.pause() : player.play(); $('pause').textContent = paused ? 'Resume' : 'Pause'; };
+  $('loop').onchange = build; $('round').onchange = build;
+  $('scrub').oninput = () => { player.pause(); paused = true; $('pause').textContent = 'Resume'; player.seek(+$('scrub').value * (state.kind === 'zap' ? 3 : 2.4)); };
+
+  const samples = [
+    { client: 'outkast', kind: 'zap', amount: 21000, who: 'npub1q...z4p', text: 'zapped your note for a total of 21,000 sats' },
+    { client: 'mialuna', kind: 'zap', amount: 2100, who: 'luna', text: 'sent you 2,100 sats' },
+    { client: 'outkast', kind: 'like', who: 'satoshi', text: 'liked your note' },
+    { client: 'mialuna', kind: 'like', who: 'giulia', text: 'liked your story' },
+    { client: 'outkast', kind: 'zap', amount: 1000000, who: 'whale', text: 'zapped your note for a total of 1,000,000 sats' },
+  ];
+  samples.forEach((n) => {
+    const b = document.createElement('button');
+    b.className = 'note';
+    const accent = SpellboundFx.themes[n.client].accent.map((c) => Math.round(c * 255)).join(',');
+    b.innerHTML = '<span class="dot" style="background:rgb(' + accent + ')"></span><span><b>' + SpellboundFx.themes[n.client].name + '</b> · ' + n.who + '<small>' + n.text + '</small></span>';
+    b.onclick = () => {
+      Object.assign(state, { kind: n.kind, client: n.client, author: n.who, amount: n.amount || state.amount });
+      $('author').value = n.who; $('amount').value = state.amount;
+      mark('data-kind', state.kind); mark('data-client', state.client); build();
+    };
+    $('notes').appendChild(b);
+  });
+
+  build();
+})();
+</script>
+</body>
+</html>
