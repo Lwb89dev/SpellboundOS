@@ -95,10 +95,14 @@ def main() -> int:
             proc, fd, "sys status",
             [
                 b"host=spellbound", b"pid=1", b"ipc-bus", b"power-mgr",
-                b"input-mgr", b"ui-shell", b"nostr-sync", b"net-mgr", b"sensor-mgr", b"sys-health", b"running",
+                b"input-mgr", b"ui-shell", b"nostr-sync", b"net-mgr",
+                b"sensor-mgr", b"watchdog-mgr", b"sys-health", b"running",
             ],
             10.0, transcript,
         )
+        send_cmd(proc, fd, "boot status", [b"Boot: count=1", b"Watchdog:"], 10.0, transcript)
+        send_cmd(proc, fd, "boot mark-healthy", [b"Boot marked healthy."], 10.0, transcript)
+        send_cmd(proc, fd, "usb status", [b"USB: configfs="], 10.0, transcript)
         send_cmd(proc, fd, "power status", [b"Power: state=active", b"Wake locks: none"], 10.0, transcript)
         send_cmd(proc, fd, "clock status", [b"Clock:", b"ntp=pool.ntp.org:123"], 10.0, transcript)
         send_cmd(proc, fd, "sensors status", [b"Sensors:"], 10.0, transcript)

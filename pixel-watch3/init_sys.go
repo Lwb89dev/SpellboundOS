@@ -96,6 +96,15 @@ var essentialMounts = []mountSpec{
 		optional:   true,
 		ignoreBusy: true,
 	},
+	{
+		source:     "configfs",
+		target:     "/sys/kernel/config",
+		fstype:     "configfs",
+		flags:      syscall.MS_NOSUID | syscall.MS_NOEXEC | syscall.MS_NODEV,
+		dirPerm:    0o755,
+		optional:   true,
+		ignoreBusy: true,
+	},
 }
 
 var runtimeDirectories = []struct {

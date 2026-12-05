@@ -136,6 +136,13 @@ smartwatch:
   pubblicate con conferma `OK` (`outbox react|reply|vote|flush`), monitor
   sensori Linux IIO (`sensor-mgr`) per passi, battito, auto-luminosità e
   risveglio al movimento del polso collegati al bridge companion.
+- **Watchdog hardware, Boot-Health e USB Gadget ConfigFS** (`watchdog.go`,
+  `usb_gadget.go`): keepalive su `/dev/watchdog0` con disarm pulito (`'V'`)
+  allo shutdown, contatore `boot-state.json` con safe-mode dopo 3 boot non
+  sani e archiviazione automatica dei crash da `/sys/fs/pstore`; configurazione
+  ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o `composite`).
+  Comandi: `boot status | mark-healthy | pet | crashes`, `usb status | setup
+  [acm|ecm|composite] | teardown`.
 - **Preflight Day-1** (`preflight.py`): verifica offline di `adb`/`fastboot`,
   integrità SHA-256 dei 4 pacchetti stock `CP3A.260905.002`, header ELF ARM64
   nell'initramfs e header Android v4 delle immagini `trial-boot*.img`.
