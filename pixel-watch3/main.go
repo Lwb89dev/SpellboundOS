@@ -25,16 +25,23 @@ import (
 var demoEvents []byte
 
 type osRuntime struct {
-	logs  *RingLog
-	sup   *Supervisor
-	power *PowerManager
+	logs    *RingLog
+	sup     *Supervisor
+	power   *PowerManager
+	input   *InputManager
+	display *DisplayManager
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	logs := newRingLog(defaultLogCap, kmsg)
 	sup := newSupervisor(ctx, logs)
 	power := newPowerManager(defaultPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
-	return &osRuntime{logs: logs, sup: sup, power: power}
+	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
+	display := newDisplayManager(defaultFBDevice, logs)
+	power.SetOnStateChange(func(_, to PowerState) {
+		_ = display.SetBlank(to == PowerOff || to == PowerSuspended)
+	})
+	return &osRuntime{logs: logs, sup: sup, power: power, input: input, display: display}
 }
 
 func main() {
@@ -71,6 +78,7 @@ func runInit() {
 	startZombieReaper(ctx, rt.logs)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
+	_ = rt.display.RenderStatusCard(time.Now(), rt.power.Snapshot(), len(rt.sup.Snapshot()), "BOOT OK")
 
 	// Handle shutdown signals cleanly when running as PID 1.
 	sigCh := make(chan os.Signal, 2)
@@ -124,6 +132,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.power.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "input-mgr",
+		Description: "Linux evdev touch, crown and side button router",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.input.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -157,6 +172,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "companion provision <archive> | companion serve <archive>")
 		fmt.Fprintln(out, "sys status | sys log [limit] | svc list | svc start|stop|restart <name>")
 		fmt.Fprintln(out, "power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
+		fmt.Fprintln(out, "input devices | recent | inject ... | display info | blank on|off | test-card [ppm]")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -171,6 +187,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runSvcCommand(out, args[1:], rt)
 	case "power":
 		return runPowerCommand(out, args[1:], rt)
+	case "input":
+		return runInputCommand(out, args[1:], rt)
+	case "display":
+		return runDisplayCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
