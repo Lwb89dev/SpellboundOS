@@ -32,6 +32,7 @@ type osRuntime struct {
 	power   *PowerManager
 	input   *InputManager
 	display *DisplayManager
+	ui      *WatchUIShell
 	ipc     *IPCServer
 }
 
@@ -52,6 +53,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		input:   input,
 		display: display,
 	}
+	rt.ui = newWatchUIShell(rt)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
 	rt.wireSubsystems()
 	return rt
@@ -106,7 +108,7 @@ func (rt *osRuntime) wireSubsystems() {
 			if rt.power != nil {
 				rt.power.NotifyActivity("notification:" + alert.Category)
 			}
-			if rt.display != nil {
+			if rt.ui == nil && rt.display != nil {
 				var snap PowerSnapshot
 				if rt.power != nil {
 					snap = rt.power.Snapshot()
@@ -116,6 +118,11 @@ func (rt *osRuntime) wireSubsystems() {
 					svcCount = len(rt.sup.Snapshot())
 				}
 				_ = rt.display.RenderStatusCard(time.Now(), snap, svcCount, alert.BadgeText())
+			}
+		})
+		rt.bus.SetHook("ui-shell-router", func(ev OSEvent) {
+			if rt.ui != nil {
+				rt.ui.HandleBusEvent(ev)
 			}
 		})
 	}
@@ -223,6 +230,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.input.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "ui-shell",
+		Description: "Circular OLED watch UI compositor and overlay manager",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.ui.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -257,6 +271,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "sys status | sys log [limit] | svc list | svc start|stop|restart <name>")
 		fmt.Fprintln(out, "power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
 		fmt.Fprintln(out, "input devices | recent | inject ... | display info | blank on|off | test-card [ppm]")
+		fmt.Fprintln(out, "ui status | screen <home|alerts|road|settings> | render <ppm>")
 		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
@@ -276,6 +291,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runInputCommand(out, args[1:], rt)
 	case "display":
 		return runDisplayCommand(out, args[1:], rt)
+	case "ui":
+		return runUICommand(out, args[1:], rt)
 	case "config":
 		return runConfigCommand(out, args[1:], rt)
 	case "bus":
