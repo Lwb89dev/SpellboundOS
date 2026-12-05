@@ -106,6 +106,23 @@ smartwatch:
   cache offline e aggiornano la status card OLED. Comandi: `config show | set
   <k> <v> | reset`, `bus history [n] | alerts | publish <topic> <type> [k=v...]`.
 
+- **Watch UI Shell OLED e Bridge Companion** (`ui_shell.go`, `watch_bridge.go`):
+  compositor circolare con 4 schermate (`home`, `alerts`, `road`, `settings`),
+  overlay per zap/like/commenti/chiamate, navigazione da corona/swipe e bridge
+  completo dei frame cifrati BLE (`PROTO_NOTIFY_POST` con trailer Nostr
+  categoria+sat, `PROTO_NAV_UPDATE`/`CLEAR`, `PROTO_CALL_STATE`). Comandi: `ui
+  status | screen <home|alerts|road|settings> | render <ppm>`.
+- **Sync Nostr/Roadstr e Signer remoto NIP-46** (`nostr_sync.go`, `nip46.go`):
+  demone `nostr-sync` con wake-lock e deduplica per notifiche Outkast/Mialuna e
+  segnalazioni Roadstr; client NIP-46 su NIP-44 (`bunker://`) per firmare
+  reazioni kind 7 e voti Roadstr kind 1316 senza mai salvare `nsec` sul watch.
+  Comandi: `signer status | pair <bunker://...> | clear | connect | ping |
+  pubkey`, `sync status | now`.
+- **Diagnostica hardware e partizioni (sola lettura)** (`diag.go`): inventario
+  del board (`helios`/`sol`/`selene`/`luna`), slot A/B, display, input, radio,
+  UDC USB, `pstore` e partizioni Android in sola lettura per il primo avvio.
+  Comandi: `diag hardware [--json] | diag partitions | diag save [path]`.
+
 Per lo smoke test completo in QEMU ARM64 di tutti i sottosistemi come PID 1:
 
 ```sh
