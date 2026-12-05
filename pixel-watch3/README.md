@@ -129,10 +129,21 @@ smartwatch:
   `wpa_supplicant` su socket Unix datagram con profili Wi-Fi privati `0600`.
   Comandi: `haptics status | mute | unmute | play <pattern> [sats]`, `net
   status | net wifi save|forget|scan|connect|disconnect ...`.
+- **Display DRM/KMS, Clock SNTP/RTC, Outbox NIP-46 e Sensori IIO**
+  (`display_drm.go`, `clock.go`, `outbox.go`, `sensors.go`): backend DRM/KMS
+  dumb-buffer (`/dev/dri/card0` con fallback su `/dev/fb0` e memoria), client
+  SNTP RFC 4330 + `/dev/rtc0`, coda azioni offline firmate via NIP-46 e
+  pubblicate con conferma `OK` (`outbox react|reply|vote|flush`), monitor
+  sensori Linux IIO (`sensor-mgr`) per passi, battito, auto-luminosità e
+  risveglio al movimento del polso collegati al bridge companion.
+- **Preflight Day-1** (`preflight.py`): verifica offline di `adb`/`fastboot`,
+  integrità SHA-256 dei 4 pacchetti stock `CP3A.260905.002`, header ELF ARM64
+  nell'initramfs e header Android v4 delle immagini `trial-boot*.img`.
 
-Per lo smoke test completo in QEMU ARM64 di tutti i sottosistemi come PID 1:
+Per verificare i prerequisiti Day-1 e lo smoke test completo in QEMU ARM64:
 
 ```sh
+python3 pixel-watch3/preflight.py
 python3 pixel-watch3/qemu_os_smoke.py \
   --qemu build/pixel-watch3/qemu-root/usr/bin/qemu-system-aarch64 \
   --ld-library-path build/pixel-watch3/qemu-root/usr/lib \

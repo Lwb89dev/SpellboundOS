@@ -95,15 +95,25 @@ def main() -> int:
             proc, fd, "sys status",
             [
                 b"host=spellbound", b"pid=1", b"ipc-bus", b"power-mgr",
-                b"input-mgr", b"ui-shell", b"nostr-sync", b"net-mgr", b"sys-health", b"running",
+                b"input-mgr", b"ui-shell", b"nostr-sync", b"net-mgr", b"sensor-mgr", b"sys-health", b"running",
             ],
             10.0, transcript,
         )
         send_cmd(proc, fd, "power status", [b"Power: state=active", b"Wake locks: none"], 10.0, transcript)
+        send_cmd(proc, fd, "clock status", [b"Clock:", b"ntp=pool.ntp.org:123"], 10.0, transcript)
+        send_cmd(proc, fd, "sensors status", [b"Sensors:"], 10.0, transcript)
         send_cmd(proc, fd, "haptics status", [b"Haptics: backend=software", b"enabled=true"], 10.0, transcript)
         send_cmd(proc, fd, "haptics play zap 21000", [b"Played haptic pattern zap"], 10.0, transcript)
         send_cmd(proc, fd, "net status", [b"Network: online="], 10.0, transcript)
         send_cmd(proc, fd, "net wifi save SpellboundLab testpass", [b'Saved Wi-Fi profile "SpellboundLab"'], 10.0, transcript)
+        send_cmd(
+            proc, fd,
+            "outbox vote 1111111111111111111111111111111111111111111111111111111111111111 still",
+            [b"Queued road vote"],
+            10.0, transcript,
+        )
+        send_cmd(proc, fd, "outbox list", [b"road_vote"], 10.0, transcript)
+        send_cmd(proc, fd, "outbox clear", [b"Outbox cleared."], 10.0, transcript)
         send_cmd(proc, fd, "display test-card /tmp/card.ppm", [b"Rendered test card to /tmp/card.ppm"], 10.0, transcript)
         send_cmd(proc, fd, "display info", [b"backend=memory", b"408x408"], 10.0, transcript)
         send_cmd(proc, fd, "ui screen alerts", [b"UI screen=alerts"], 10.0, transcript)
