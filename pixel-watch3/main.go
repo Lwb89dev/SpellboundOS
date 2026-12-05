@@ -78,6 +78,7 @@ func runInit() {
 func run(out io.Writer, args []string) error {
 	if len(args) == 0 || (len(args) == 1 && args[0] == "help") {
 		fmt.Fprintln(out, "demo | feed <relay> <npub-or-hex> | road <relay> <geohash> [geohash...]")
+		fmt.Fprintln(out, "notifications <relay> <Label=npub> [Label=npub...]")
 		fmt.Fprintln(out, "companion provision <archive> | companion serve <archive>")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "poweroff")
@@ -112,6 +113,19 @@ func run(out io.Writer, args []string) error {
 			return err
 		}
 		showNotes(out, events)
+	case "notifications":
+		if len(args) < 3 {
+			return errors.New("usage: notifications <relay> <Label=npub> [Label=npub...]")
+		}
+		ids, err := parseIdentities(args[2:])
+		if err != nil {
+			return err
+		}
+		items, err := watchNotifications(ctx, args[1], ids, now)
+		if err != nil {
+			return err
+		}
+		showNotifications(out, items)
 	case "road":
 		if len(args) < 3 || len(args) > 11 {
 			return errors.New("usage: road <relay> <one to nine geohashes>")
