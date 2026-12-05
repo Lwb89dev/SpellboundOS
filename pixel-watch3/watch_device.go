@@ -70,6 +70,37 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 				reply.kind = msgAck
 			}
 		}
+	case msgNotifyPost:
+		if notif, err := decodeNotifyPost(frame.payload); err == nil {
+			if sink, ok := device.(watchEventSink); !ok || sink.postNotification(notif) == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgNotifyDismiss:
+		if len(frame.payload) == 4 {
+			id := binary.LittleEndian.Uint32(frame.payload)
+			if sink, ok := device.(watchEventSink); !ok || sink.dismissNotification(id) == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgNavUpdate:
+		if nav, err := decodeNavUpdate(frame.payload); err == nil {
+			if sink, ok := device.(watchEventSink); !ok || sink.updateNav(nav) == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgNavClear:
+		if len(frame.payload) == 0 {
+			if sink, ok := device.(watchEventSink); !ok || sink.clearNav() == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgCallState:
+		if call, err := decodeCallState(frame.payload); err == nil {
+			if sink, ok := device.(watchEventSink); !ok || sink.updateCall(call) == nil {
+				reply.kind = msgAck
+			}
+		}
 	}
 	return reply
 }
