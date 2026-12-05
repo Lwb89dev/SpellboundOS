@@ -11,6 +11,29 @@ import tempfile
 import zipfile
 
 
+# The effects engine lives once, in <repo>/fx. The APK ships the pieces the in-app
+# WebView preview needs, staged next to the app's own effects.html at build time.
+FX_ASSET_FILES = ('font5x7.js', 'spellbound-fx.js', 'render-raster.js', 'render-canvas.js')
+
+
+def stage_assets(project_dir: str, assets_dir: str) -> list[str]:
+    """Copy app/src/main/assets plus the shared fx scripts into assets_dir."""
+    own = os.path.join(project_dir, 'app', 'src', 'main', 'assets')
+    if os.path.isdir(own):
+        shutil.copytree(own, assets_dir, dirs_exist_ok=True)
+    fx_src = os.path.normpath(os.path.join(project_dir, '..', '..', 'fx'))
+    fx_dst = os.path.join(assets_dir, 'fx')
+    os.makedirs(fx_dst, exist_ok=True)
+    staged = []
+    for name in FX_ASSET_FILES:
+        src = os.path.join(fx_src, name)
+        if not os.path.exists(src):
+            raise FileNotFoundError(f'Missing shared effects file {src}')
+        shutil.copyfile(src, os.path.join(fx_dst, name))
+        staged.append(f'assets/fx/{name}')
+    return staged
+
+
 def find_sdk_tools(sdk_root: str) -> dict[str, str]:
     android_jar = os.path.join(sdk_root, 'platforms', 'android-35', 'android.jar')
     if not os.path.exists(android_jar):
@@ -70,9 +93,12 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
         dex_dir = os.path.join(tmp, 'dex')
         unaligned_apk = os.path.join(tmp, 'unaligned.apk')
         aligned_apk = os.path.join(tmp, 'aligned.apk')
+        assets_dir = os.path.join(tmp, 'assets')
         os.makedirs(gen_java)
         os.makedirs(classes_dir)
         os.makedirs(dex_dir)
+        os.makedirs(assets_dir)
+        stage_assets(project_dir, assets_dir)
 
         # 1. Compile Android resources
         run_checked([tools['aapt2'], 'compile', '--dir', res_dir, '-o', res_zip])
@@ -94,6 +120,7 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
             '-I', tools['android_jar'],
             '--manifest', linked_manifest,
             '--java', gen_java,
+            '-A', assets_dir,
             '--min-sdk-version', '26',
             '--target-sdk-version', '35',
             '--version-code', '2',
