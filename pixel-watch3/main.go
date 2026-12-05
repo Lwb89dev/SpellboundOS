@@ -98,7 +98,7 @@ func (rt *osRuntime) wireSubsystems() {
 	}
 	if rt.bus != nil {
 		rt.bus.SetHook("notification-router", func(ev OSEvent) {
-			if ev.Topic != "notification" {
+			if ev.Topic != "notification" || ev.Type == "dismiss" {
 				return
 			}
 			alert := alertFromNotificationEvent(ev)
@@ -280,7 +280,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	}
 	switch args[0] {
 	case "companion":
-		return runCompanion(out, args[1:])
+		return runCompanionWithRuntime(out, args[1:], rt)
 	case "sys":
 		return runSysCommand(out, args[1:], rt)
 	case "svc":

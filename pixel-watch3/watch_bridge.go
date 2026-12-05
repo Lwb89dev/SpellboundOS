@@ -1,0 +1,299 @@
+//go:build linux
+
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"strings"
+)
+
+const (
+	msgNotifyPost    = 0x20
+	msgNotifyDismiss = 0x21
+	msgNavUpdate     = 0x30
+	msgNavClear      = 0x31
+	msgCallState     = 0x40
+)
+
+// CompanionNotification is a decoded PROTO_NOTIFY_POST frame from the paired Android phone.
+type CompanionNotification struct {
+	ID           uint32
+	TimestampSec uint32
+	App          string
+	Title        string
+	Body         string
+	Actions      []string
+	Category     string // generic, comment, like, zap
+	AmountSats   uint32
+}
+
+// watchEventSink is an optional interface implemented by watchDevice backends
+// that route phone notifications, Roadstr navigation, and calls into SpellboundOS.
+type watchEventSink interface {
+	postNotification(n CompanionNotification) error
+	dismissNotification(id uint32) error
+	updateNav(nav NavBanner) error
+	clearNav() error
+	updateCall(call CallBanner) error
+}
+
+func readLenPrefixedString(payload []byte, off *int) (string, error) {
+	if *off >= len(payload) {
+		return "", errors.New("truncated length-prefixed string")
+	}
+	n := int(payload[*off])
+	*off++
+	if *off+n > len(payload) {
+		return "", errors.New("string exceeds payload bounds")
+	}
+	s := string(payload[*off : *off+n])
+	*off += n
+	return s, nil
+}
+
+func notifyCategoryName(code byte) string {
+	switch code {
+	case 1:
+		return "comment"
+	case 2:
+		return "like"
+	case 3:
+		return "zap"
+	default:
+		return "generic"
+	}
+}
+
+func navManeuverName(code byte) string {
+	names := [...]string{
+		"none",
+		"straight",
+		"slight-left",
+		"left",
+		"sharp-left",
+		"slight-right",
+		"right",
+		"sharp-right",
+		"uturn",
+		"roundabout",
+		"arrive",
+	}
+	if int(code) < len(names) {
+		return names[code]
+	}
+	return "straight"
+}
+
+func callStateName(code byte) string {
+	switch code {
+	case 1:
+		return "ringing"
+	case 2:
+		return "active"
+	default:
+		return "idle"
+	}
+}
+
+func decodeNotifyPost(payload []byte) (CompanionNotification, error) {
+	if len(payload) < 12 {
+		return CompanionNotification{}, errors.New("notify payload too short")
+	}
+	n := CompanionNotification{
+		ID:           binary.LittleEndian.Uint32(payload[0:4]),
+		TimestampSec: binary.LittleEndian.Uint32(payload[4:8]),
+		Category:     "generic",
+	}
+	off := 8
+	var err error
+	if n.App, err = readLenPrefixedString(payload, &off); err != nil {
+		return CompanionNotification{}, err
+	}
+	if n.Title, err = readLenPrefixedString(payload, &off); err != nil {
+		return CompanionNotification{}, err
+	}
+	if n.Body, err = readLenPrefixedString(payload, &off); err != nil {
+		return CompanionNotification{}, err
+	}
+	if off >= len(payload) {
+		return CompanionNotification{}, errors.New("missing action count")
+	}
+	actCount := int(payload[off])
+	off++
+	if actCount > 4 {
+		return CompanionNotification{}, errors.New("too many notification actions")
+	}
+	if actCount > 0 {
+		n.Actions = make([]string, 0, actCount)
+		for i := 0; i < actCount; i++ {
+			act, err := readLenPrefixedString(payload, &off)
+			if err != nil {
+				return CompanionNotification{}, err
+			}
+			n.Actions = append(n.Actions, act)
+		}
+	}
+	// Optional 5-byte Nostr trailer (category u8 + satoshis u32 LE).
+	if off+5 <= len(payload) {
+		n.Category = notifyCategoryName(payload[off])
+		n.AmountSats = binary.LittleEndian.Uint32(payload[off+1 : off+5])
+		off += 5
+	}
+	return n, nil
+}
+
+func decodeNavUpdate(payload []byte) (NavBanner, error) {
+	if len(payload) < 10 {
+		return NavBanner{}, errors.New("nav payload too short")
+	}
+	nav := NavBanner{
+		Active:         true,
+		Maneuver:       navManeuverName(payload[0]),
+		RoundaboutExit: payload[1],
+		DistanceM:      binary.LittleEndian.Uint32(payload[2:6]),
+		ETAMin:         binary.LittleEndian.Uint16(payload[6:8]),
+	}
+	off := 8
+	var err error
+	if nav.Street, err = readLenPrefixedString(payload, &off); err != nil {
+		return NavBanner{}, err
+	}
+	if nav.NextStreet, err = readLenPrefixedString(payload, &off); err != nil {
+		return NavBanner{}, err
+	}
+	return nav, nil
+}
+
+func decodeCallState(payload []byte) (CallBanner, error) {
+	if len(payload) < 3 {
+		return CallBanner{}, errors.New("call payload too short")
+	}
+	call := CallBanner{State: callStateName(payload[0])}
+	off := 1
+	var err error
+	if call.Caller, err = readLenPrefixedString(payload, &off); err != nil {
+		return CallBanner{}, err
+	}
+	if call.Number, err = readLenPrefixedString(payload, &off); err != nil {
+		return CallBanner{}, err
+	}
+	return call, nil
+}
+
+// osWatchBridge connects the encrypted BLE companion link to SpellboundOS runtime subsystems.
+type osWatchBridge struct {
+	linuxWatch
+	rt *osRuntime
+}
+
+func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
+	return &osWatchBridge{
+		linuxWatch: linuxWatch{
+			powerSupply:   defaultPowerSupplyDir,
+			allowClockSet: allowClockSet,
+		},
+		rt: rt,
+	}
+}
+
+func (b *osWatchBridge) status() watchStatus {
+	s := b.linuxWatch.status()
+	if b.rt != nil && b.rt.power != nil {
+		bat := b.rt.power.Snapshot().Battery
+		if bat.Present && bat.Capacity >= 0 && bat.Capacity <= 100 {
+			s.battery = byte(bat.Capacity)
+			if bat.Charging {
+				s.charging = 1
+			} else {
+				s.charging = 0
+			}
+		}
+	}
+	return s
+}
+
+func (b *osWatchBridge) postNotification(n CompanionNotification) error {
+	if b.rt == nil || b.rt.bus == nil {
+		return nil
+	}
+	source := "companion"
+	if strings.TrimSpace(n.App) != "" {
+		source = "companion:" + n.App
+	}
+	b.rt.bus.Publish(OSEvent{
+		Topic:  "notification",
+		Type:   n.Category,
+		Source: source,
+		Payload: map[string]any{
+			"id":      n.ID,
+			"app":     n.App,
+			"author":  n.Title,
+			"summary": n.Body,
+			"sats":    uint64(n.AmountSats),
+			"actions": n.Actions,
+		},
+	})
+	return nil
+}
+
+func (b *osWatchBridge) dismissNotification(id uint32) error {
+	if b.rt == nil || b.rt.bus == nil {
+		return nil
+	}
+	b.rt.bus.Publish(OSEvent{
+		Topic:   "notification",
+		Type:    "dismiss",
+		Source:  "companion",
+		Payload: map[string]any{"id": id},
+	})
+	return nil
+}
+
+func (b *osWatchBridge) updateNav(nav NavBanner) error {
+	if b.rt == nil || b.rt.bus == nil {
+		return nil
+	}
+	b.rt.bus.Publish(OSEvent{
+		Topic:  "nav",
+		Type:   "update",
+		Source: "companion",
+		Payload: map[string]any{
+			"maneuver":        nav.Maneuver,
+			"roundabout_exit": nav.RoundaboutExit,
+			"distance_m":      nav.DistanceM,
+			"eta_min":         nav.ETAMin,
+			"street":          nav.Street,
+			"next_street":     nav.NextStreet,
+		},
+	})
+	return nil
+}
+
+func (b *osWatchBridge) clearNav() error {
+	if b.rt == nil || b.rt.bus == nil {
+		return nil
+	}
+	b.rt.bus.Publish(OSEvent{
+		Topic:  "nav",
+		Type:   "clear",
+		Source: "companion",
+	})
+	return nil
+}
+
+func (b *osWatchBridge) updateCall(call CallBanner) error {
+	if b.rt == nil || b.rt.bus == nil {
+		return nil
+	}
+	b.rt.bus.Publish(OSEvent{
+		Topic:  "call",
+		Type:   call.State,
+		Source: "companion",
+		Payload: map[string]any{
+			"caller": call.Caller,
+			"number": call.Number,
+		},
+	})
+	return nil
+}
