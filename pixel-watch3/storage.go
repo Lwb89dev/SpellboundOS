@@ -26,6 +26,7 @@ const (
 // OSConfig holds persistent user and system settings for SpellboundOS.
 type OSConfig struct {
 	RelayURL             string   `json:"relay_url,omitempty"`
+	RelayURLs            []string `json:"relay_urls,omitempty"`
 	Identities           []string `json:"identities,omitempty"`
 	Geohashes            []string `json:"geohashes,omitempty"`
 	ActiveBrightness     int      `json:"active_brightness"`
@@ -237,6 +238,7 @@ func (s *StateStore) Config() OSConfig {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cp := s.cfg
+	cp.RelayURLs = append([]string(nil), s.cfg.RelayURLs...)
 	cp.Identities = append([]string(nil), s.cfg.Identities...)
 	cp.Geohashes = append([]string(nil), s.cfg.Geohashes...)
 	return cp
@@ -246,6 +248,7 @@ func (s *StateStore) UpdateConfig(fn func(*OSConfig) error) (OSConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.cfg
+	next.RelayURLs = append([]string(nil), s.cfg.RelayURLs...)
 	next.Identities = append([]string(nil), s.cfg.Identities...)
 	next.Geohashes = append([]string(nil), s.cfg.Geohashes...)
 	if err := fn(&next); err != nil {

@@ -212,9 +212,9 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 	if o.rt == nil || o.rt.store == nil || o.rt.signer == nil {
 		return 0, 0, errors.New("outbox dependencies unavailable")
 	}
-	relay := o.rt.store.Config().RelayURL
-	if relay == "" {
-		return 0, len(o.List()), errors.New("no relay_url configured (use: config set relay wss://...)")
+	relays := configuredRelays(o.rt.store.Config())
+	if len(relays) == 0 {
+		return 0, len(o.List()), errors.New("no relay configured (use: relay add wss://...)")
 	}
 	if !o.rt.signer.Status().Configured {
 		return 0, len(o.List()), errors.New("no NIP-46 remote signer configured (use: signer pair bunker://...)")
@@ -256,7 +256,13 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 			errs = append(errs, signErr)
 			continue
 		}
-		if pubErr := publishRelayEvent(ctx, relay, signed); pubErr != nil {
+		var pubErr error
+		if o.rt.relays != nil {
+			_, pubErr = o.rt.relays.Publish(ctx, relays, signed)
+		} else {
+			pubErr = publishRelayEvent(ctx, relays[0], signed)
+		}
+		if pubErr != nil {
 			act.Attempts++
 			act.LastError = pubErr.Error()
 			kept = append(kept, act)
