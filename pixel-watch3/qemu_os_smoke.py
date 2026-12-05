@@ -93,12 +93,18 @@ def main() -> int:
 
         send_cmd(
             proc, fd, "sys status",
-            [b"host=spellbound", b"pid=1", b"ipc-bus", b"power-mgr", b"input-mgr", b"sys-health", b"running"],
+            [
+                b"host=spellbound", b"pid=1", b"ipc-bus", b"power-mgr",
+                b"input-mgr", b"ui-shell", b"nostr-sync", b"sys-health", b"running",
+            ],
             10.0, transcript,
         )
         send_cmd(proc, fd, "power status", [b"Power: state=active", b"Wake locks: none"], 10.0, transcript)
         send_cmd(proc, fd, "display test-card /tmp/card.ppm", [b"Rendered test card to /tmp/card.ppm"], 10.0, transcript)
         send_cmd(proc, fd, "display info", [b"backend=memory", b"408x408"], 10.0, transcript)
+        send_cmd(proc, fd, "ui screen alerts", [b"UI screen=alerts"], 10.0, transcript)
+        send_cmd(proc, fd, "ui screen settings", [b"UI screen=settings"], 10.0, transcript)
+        send_cmd(proc, fd, "ui render /tmp/ui.ppm", [b"Rendered UI (settings) to /tmp/ui.ppm"], 10.0, transcript)
         send_cmd(proc, fd, "config set brightness 65", [b"Updated brightness"], 10.0, transcript)
         send_cmd(proc, fd, "config show", [b'"active_brightness": 65'], 10.0, transcript)
         send_cmd(
@@ -107,7 +113,21 @@ def main() -> int:
             10.0, transcript,
         )
         send_cmd(proc, fd, "bus alerts", [b"ZAP 21000 SAT"], 10.0, transcript)
-        send_cmd(proc, fd, "input inject crown 3", [b"Injected crown +3"], 10.0, transcript)
+        send_cmd(proc, fd, "ui status", [b"overlay=true(zap)"], 10.0, transcript)
+        send_cmd(proc, fd, "input inject tap 204 204", [b"Injected tap (204,204)"], 10.0, transcript)
+        send_cmd(proc, fd, "ui status", [b"overlay=false"], 10.0, transcript)
+        send_cmd(proc, fd, "input inject crown 2", [b"Injected crown +2"], 10.0, transcript)
+        send_cmd(
+            proc, fd,
+            "signer pair bunker://0000000000000000000000000000000000000000000000000000000000000001?relay=wss://relay.example.org",
+            [b"Paired remote signer"],
+            10.0, transcript,
+        )
+        send_cmd(proc, fd, "signer status", [b"Signer: configured"], 10.0, transcript)
+        send_cmd(proc, fd, "signer clear", [b"Cleared NIP-46 signer pairing."], 10.0, transcript)
+        send_cmd(proc, fd, "sync status", [b"Sync: count="], 10.0, transcript)
+        send_cmd(proc, fd, "diag hardware", [b"Board: variant=qemu-virt"], 10.0, transcript)
+        send_cmd(proc, fd, "diag save /run/spellbound/hw-report.json", [b"Saved hardware report"], 10.0, transcript)
         send_cmd(proc, fd, "demo", [b"Offline demo / signed synthetic events"], 10.0, transcript)
 
         assert proc.stdin is not None
