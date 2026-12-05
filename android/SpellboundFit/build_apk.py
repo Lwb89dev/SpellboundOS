@@ -96,8 +96,8 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
             '--java', gen_java,
             '--min-sdk-version', '26',
             '--target-sdk-version', '35',
-            '--version-code', '1',
-            '--version-name', '0.1.0',
+            '--version-code', '2',
+            '--version-name', '0.2.0',
             '-o', unaligned_apk,
             res_zip,
         ])

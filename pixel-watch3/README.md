@@ -1,0 +1,233 @@
+# SpellboundOS su Pixel Watch 3
+
+Il primo traguardo è un avvio Linux ARM64 con un userspace in RAM. I
+candidati per il Pixel Watch 3 integrano l'initramfs nel kernel Google e
+programmano un riavvio dopo 45 secondi da PID 1. Il prototipo console in
+QEMU mostra una demo Nostr firmata e l'applicazione su Linux può
+interrogare un relay. L'avvio sul Pixel Watch e l'installazione
+persistente restano da verificare.
+
+## Prima prova sul watch
+
+1. Leggi il codice modello dall'etichetta della scatola o dalle informazioni
+   normative del watch. La foto del frontale e il cinturino nero lasciano
+   aperte tutte e quattro le varianti. Collega al computer la base USB
+   originale, abilita ADB via USB e acquisisci il report con `probe.py adb`.
+2. Entra in Fastboot e acquisisci il report con `probe.py fastboot`. Verifica
+   che corrisponda al modello. Prova il ritorno da recovery a Wear OS e
+   identifica il pacchetto di ripristino compatibile prima di eseguire lo
+   sblocco OEM, che comporta un wipe. I file stock di riferimento sono
+   catalogati sotto [Wipe, prova in RAM e flash](#wipe-prova-in-ram-e-flash).
+3. Sul watch identificato e sbloccato, apri un terminale di monitoraggio
+   USB e usa `fastboot boot` dal secondo. Sostituisci `SERIAL` con il numero
+   mostrato da `fastboot devices -l`. L'esempio usa il candidato 6.12.
+   Se il report ADB indica un kernel 5.15, prova `trial-boot-msm.img`.
+   Il candidato in questa prova vive in RAM.
+
+   ```sh
+   udevadm monitor --kernel --subsystem-match=tty
+   ```
+
+   ```sh
+   fastboot -s SERIAL boot build/pixel-watch3/trial-boot.img
+   ```
+
+4. Con il candidato MSM 5.15, se appare un dispositivo `ttyACM`, leggi
+   quello appena enumerato. Il gadget seriale Linux usa `0525:a4a7`.
+   Il messaggio `SPELLBOUND_PID1_READY` prova che è partito l'init di
+   SpellboundOS. La build 6.12 esclude i moduli vendor del controller USB,
+   quindi per quel candidato osserva il log del kernel se accessibile e
+   il ritorno previsto dopo circa 45 secondi. Un `OKAY` in Fastboot indica
+   che il comando è stato accettato. Il solo riavvio a tempo o la sola
+   enumerazione USB restano indizi.
+
+   ```sh
+   lsusb -d 0525:a4a7
+   timeout 50s cat /dev/ttyACM0
+   ```
+
+   `ttyACM0` è un esempio. Usa il nodo mostrato da `udevadm`.
+   Se il terminale di lettura non ha accesso al nodo, usa una sessione
+   locale con i permessi sulla porta. Se il candidato si ferma prima del
+   segnale, controlla il messaggio Fastboot e lo stato USB e torna in
+   Fastboot tramite il gesto sulla schermata con la G. Per `luna` è
+   disponibile l'UEFI WOA come controllo separato del trasporto, con una
+   build dedicata anche a `selene`.
+   [Release WOA](https://github.com/WOA-Project/mu_seluna_platforms/releases/tag/v0) ·
+   [Recovery Google](https://support.google.com/googlepixelwatch/answer/13579198)
+
+## Companion Android
+
+La companion e il servizio Linux sono documentati nella [guida SpellboundFit](../android/SpellboundFit/README.md). Il servizio richiede D-Bus, BlueZ e un adattatore Bluetooth operativo. Le immagini del primo avvio conservano il profilo diagnostico.
+
+## Eseguire il prototipo
+
+Servono Go 1.25 o successivo e Python 3.8 o successivo. Per l'emulazione
+servono anche QEMU di sistema e un kernel Linux ARM64 per la macchina `virt`
+con console PL011 e supporto initramfs gzip integrati.
+
+```sh
+make pixel-watch3-test pixel-watch3-host pixel-watch3-initramfs
+build/pixel-watch3/spellbound demo
+make pixel-watch3-qemu QEMU_ARM64_KERNEL=/percorso/al/kernel/Image
+```
+
+In QEMU, al prompt `spellbound>`, usa `demo` e poi `poweroff`. Il target
+QEMU è offline. Il processo `/init` vive nell'initramfs insieme ai nodi
+console e monta `proc` e `sysfs`. La demo usa tre eventi sintetici firmati
+e un orologio fissato per riprodurre le scadenze. Il file generato
+`build/pixel-watch3/initramfs.cpio.gz` è il solo userspace.
+
+Per provare una lettura in rete da Linux, indica esplicitamente il relay e
+la chiave pubblica o le celle geografiche da cercare. I segnaposto vanno
+sostituiti con quelli che vuoi interrogare.
+
+```sh
+build/pixel-watch3/spellbound feed 'wss://RELAY' 'NPUB'
+build/pixel-watch3/spellbound road 'wss://RELAY' u09tv
+```
+
+- **Outkast.** `feed` legge note pubbliche kind 1 di un autore tramite NIP-01.
+  Verifica ID e firma e scarta duplicati e risultati fuori filtro. La prossima
+  interazione dal polso è la reazione a una nota, con una conferma locale e
+  firma delegata a un signer NIP-46. [Outkast](https://github.com/Lwb89dev/outkast) ·
+  [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md) ·
+  [NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md)
+- **Roadstr.** `road` legge le segnalazioni kind 1315 per `#g` e i voti
+  1316 per gli ID `#e` delle segnalazioni ricevute. La vista applica durata
+  della categoria, scadenza e voti. È uno snapshot di un relay con limite di
+  24 segnalazioni e 256 voti. Le svolte guidate sono un flusso separato. Il
+  companion SpellboundFit ha già un parser sperimentale delle notifiche Android
+  di Roadstr da cui partire per il collegamento al Pixel. [Roadstr](https://github.com/roadstrapp/roadstr-app) ·
+  [Formato condiviso](https://github.com/jooray/roadbeacon/blob/main/nips/road-events.md) ·
+  [Parser del companion](../android/SpellboundFit/README.md)
+
+## Identificare il watch e aprire la recovery
+
+| Variante | Modello | Scheda | Famiglia del firmware Google |
+| --- | --- | --- | --- |
+| 41 mm Wi‑Fi/Bluetooth | `GG3HH` | `helios` | `solios` |
+| 45 mm Wi‑Fi/Bluetooth | `GGE4J` | `sol` | `solios` |
+| 41 mm LTE | `GBDU9` | `selene` | `seluna` |
+| 45 mm LTE | `GRY0E` | `luna` | `seluna` |
+
+Le famiglie sono indicate nelle immagini Google. Gli overlay Google
+contengono tutti e quattro i codici di scheda. [Modelli Google](https://support.google.com/product-documentation/answer/14945947) ·
+[Immagini di fabbrica](https://developers.google.com/android/images-watch) ·
+[Overlay Google](https://android.googlesource.com/kernel/devices/google/seluna/+/refs/heads/android-msm-seluna-5.15-android14-qpr3/BUILD.bazel)
+
+1. Collega al computer il supporto di ricarica originale del Pixel Watch 3.
+   In Wear OS tocca più volte il numero build per attivare le opzioni
+   sviluppatore. Abilita il debug ADB via USB e autorizza il computer sul watch.
+   Usa Platform Tools per ADB e Fastboot.
+2. Da Wear OS, leggi build e prodotto con `python3 pixel-watch3/probe.py adb`.
+   Poi entra nel bootloader con `adb reboot bootloader`. Il percorso manuale
+   è tenere premuti corona e tasto laterale circa 20 secondi e, appena compare
+   la G, toccare insieme i bordi in alto a sinistra e in basso a destra.
+3. Esegui `python3 pixel-watch3/probe.py fastboot` dal computer. Lo script
+   legge famiglia, slot, stato di sblocco e proprietà del boot. Con più
+   dispositivi usa `--serial SERIAL`. I valori `null` indicano query senza
+   risposta utilizzabile. `is-userspace: no` identifica Fastboot nel
+   bootloader, distinto da Fastbootd.
+4. Per aprire la recovery stock scorri con il tasto laterale e seleziona
+   **Recovery mode** con la corona. A **No command**, tieni premuta la corona
+   e scorri verso l'alto. Da qui puoi selezionare **Reboot system now** dopo
+   aver verificato che il menu è accessibile.
+
+[Recovery Google](https://support.google.com/googlepixelwatch/answer/13579198) ·
+[Guida WOA a USB e Fastboot](https://github.com/WOA-Project/PixelWatch-Guides/blob/main/InstallUEFI.md)
+
+## Wipe, prova in RAM e flash
+
+Le due factory image e le due full OTA della build `CP3A.260905.002` di
+ottobre 2026 sono scaricate e verificate con i quattro SHA‑256 pubblicati.
+Gli archivi sono sotto `build/pixel-watch3/first-boot/stock/`. Confronta
+la build rilevata, la regione e la famiglia prima di scegliere un
+pacchetto. [Checksum](stock-cp3a.260905.002.sha256)
+
+Le due OTA contengono lo stesso kernel Linux 6.12.69, in formato Image ARM64
+4 KiB grezzo, in `boot`, con header v4, campo ramdisk vuoto e campo firma
+GKI vuoto. `init_boot` contiene il ramdisk generico. Il DTB è in
+`vendor_kernel_boot` insieme a un ramdisk vendor con `dwc3-msm.ko`.
+Il DTB è identico nei due pacchetti e le due immagini `boot` stock
+hanno footer AVB. Questi dati valgono per la build ispezionata.
+[Catalogo OTA Google](https://developers.google.com/android/ota-watch)
+
+1. Prima dello sblocco, individua una factory image e una full OTA compatibili
+   con la famiglia, la build e la regione, e confronta lo SHA‑256 con quello
+   pubblicato. Il ripristino tramite recovery stock usa **Apply update from
+   ADB** e `adb -s SERIAL sideload PERCORSO_OTA.zip` con una OTA compatibile.
+   Con Fastboot disponibile, Google pubblica anche le factory image e il
+   percorso Android Flash Tool. Verifica le condizioni di versione prima di
+   considerare un downgrade. [Factory image](https://developers.google.com/android/images-watch) ·
+   [Full OTA](https://developers.google.com/android/ota-watch)
+2. Abilita **OEM unlocking** in Wear OS. Con il dispositivo corretto in
+   Fastboot, verifica che `fastboot -s SERIAL flashing get_unlock_ability`
+   restituisca `1`. Quando sei pronto a cancellare i dati, il comando
+   `fastboot -s SERIAL flashing unlock` richiede conferma sul watch e fa
+   il wipe. **Wipe data/factory reset** in recovery è un'altra azione
+   distruttiva sui dati utente. Per la sostituzione di Wear OS si conserva
+   la catena di boot e il firmware delle periferiche sul dispositivo.
+   [AsteroidOS](https://wiki.asteroidos.org/index.php/Seluna/solios) ·
+   [Recovery Google](https://support.google.com/googlepixelwatch/answer/13579198)
+3. Prova anzitutto un boot temporaneo con `fastboot -s SERIAL boot IMMAGINE`
+   su un watch sbloccato. WOA documenta il trasporto con la sua UEFI sulla
+   variante `luna`. Il progetto UEFI dichiara supporto anche per `selene`.
+   Il file pubblico `uefi_nosb.img` di WOA per `luna` presenta header
+   Android v4, zero ramdisk e un campo firma GKI di 4096 byte, come riportato
+   da `unpack_bootimg`. L'accettazione dell'immagine SpellboundOS e delle
+   altre varianti va verificata sul dispositivo. [Evidenza WOA](https://github.com/WOA-Project/PixelWatch-Guides) ·
+   [Release UEFI](https://github.com/WOA-Project/mu_seluna_platforms/releases/tag/v0) ·
+   [Formato AOSP](https://source.android.com/docs/core/architecture/bootloader/boot-image-header)
+4. Arriva al flash persistente dopo una prova in RAM osservabile e la
+   verifica del ritorno a Wear OS. La decisione su quali immagini scrivere
+   richiede la mappa effettiva di `boot`, `init_boot`, `vendor_boot`,
+   `vendor_kernel_boot`, `dtbo` e degli slot. Il primo installatore dovrà
+   specificare la variante e il set di partizioni verificato, con un percorso
+   di ritorno stock. La cancellazione a livello di disco romperebbe questa
+   catena di recupero. GlieseOS documenta un sistema indipendente caricato
+   sul Pixel Watch 3 tramite UEFI e Limine. La sua installazione usa anche
+   lo slot modem inattivo. Per SpellboundOS la prima prova si concentra
+   sul caricamento temporaneo via Fastboot. [GlieseOS](https://github.com/valentinbreiz/GlieseOS) ·
+   [Architettura di boot AOSP](https://source.android.com/docs/core/architecture/partitions/generic-boot)
+
+### Costruire il candidato Linux
+
+Il candidato principale parte dal [commit Android Common 6.12.69](https://android.googlesource.com/kernel/common/+/8348ff4d333b)
+identificato nei due kernel stock, con una configurazione diagnostica GKI.
+Il candidato MSM parte da Google Linux 5.15.164 al tag
+`android-wear-15.0.0_r0.12` (commit `3033cf168e7e`) e integra i driver
+Monaco per controller USB, PHY, clock e stato di connessione. Per entrambi
+l'initramfs incorporato ha la precedenza sul ramdisk esterno e il
+bootloader fornisce il device tree. Questa combinazione va provata sul
+modello reale. [Frammento comune](first-boot-base.config) ·
+[Frammento MSM](first-boot.config) ·
+[Sorgenti MSM](https://android.googlesource.com/kernel/msm/+/3033cf168e7e4cb2dd340a11595e212f42f8a9d1) ·
+[Albero board](https://android.googlesource.com/kernel/devices/google/seluna/+/refs/tags/android-wear-15.0.0_r0.12/) ·
+[USB Monaco](https://android.googlesource.com/kernel/msm-extra/devicetree/+/refs/tags/android-wear-15.0.0_r0.12/qcom/monaco-usb.dtsi)
+
+Servono la toolchain LLVM per ARM64 nel `PATH`, `bc`, `bison`, `flex`,
+OpenSSL e `mkbootimg` di AOSP. I sorgenti scaricati sono sotto
+`build/pixel-watch3/first-boot/`. Per usare un altro checkout, imposta
+`PIXEL_COMMON_SOURCE` o `PIXEL_MSM_SOURCE`.
+
+```sh
+make pixel-watch3-first-boot
+make pixel-watch3-first-boot-smoke
+make pixel-watch3-first-boot-msm
+```
+
+Imposta `MKBOOTIMG='python3 /percorso/a/mkbootimg.py'` se usi direttamente
+il checkout AOSP.
+
+I risultati sono `build/pixel-watch3/trial-boot.img` (6.12) e
+`build/pixel-watch3/trial-boot-msm.img` (5.15). Entrambi impacchettano
+`Image` grezzo in un contenitore Android v4 con campo firma GKI di
+dimensione zero. Per il boot temporaneo serve il bootloader sbloccato.
+Il test QEMU avvia il candidato 6.12 con l'initramfs
+incorporato e verifica il riavvio. Imposta `PIXEL_SMOKE_KERNEL` al file
+`build/pixel-watch3/first-boot/kernel/arch/arm64/boot/Image` per provare
+il kernel MSM. Restano da provare l'accettazione dell'immagine da parte
+del bootloader, il passaggio del device tree e il trasporto USB sul watch.
+[mkbootimg AOSP](https://android.googlesource.com/platform/system/tools/mkbootimg/) ·
+[Opzioni initramfs del ramo Google](https://android.googlesource.com/kernel/msm/+/refs/heads/android-msm-sw5100-5.15-android15-qpr2/usr/Kconfig)

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SpellboundTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#5C3799</item>
+        <item name="android:windowBackground">#FAF8FF</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
