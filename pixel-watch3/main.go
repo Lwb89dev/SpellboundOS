@@ -285,6 +285,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "ui status | screen <home|alerts|road|settings> | render <ppm>")
 		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now")
+		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -313,6 +314,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runSignerCommand(out, args[1:], rt)
 	case "sync":
 		return runSyncCommand(out, args[1:], rt)
+	case "diag":
+		return runDiagCommand(out, args[1:])
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
