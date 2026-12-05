@@ -28,7 +28,12 @@ struct ui_state {
     uint32_t last_nav_rev;
     uint64_t last_rendered_sec;
     uint32_t frames_rendered;
+    uint32_t anim_phase;    /* entrance-animation frame for the active Nostr card */
+    uint32_t anim_notif_id; /* notification id the animation is playing for (0 = none) */
 };
+
+/* Frames in a Nostr reaction card's entrance animation. */
+#define UI_ANIM_FRAMES 18u
 
 void ui_init(struct ui_state *ui);
 void ui_set_screen(struct ui_state *ui, enum ui_screen screen);
