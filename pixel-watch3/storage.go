@@ -1,0 +1,430 @@
+//go:build linux
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	defaultStateDir    = "/var/lib/spellbound"
+	fallbackStateDir   = "/run/spellbound/state"
+	configFileName     = "config.json"
+	alertsFileName     = "notifications.json"
+	maxCachedAlerts    = 64
+)
+
+// OSConfig holds persistent user and system settings for SpellboundOS.
+type OSConfig struct {
+	RelayURL             string   `json:"relay_url,omitempty"`
+	Identities           []string `json:"identities,omitempty"`
+	Geohashes            []string `json:"geohashes,omitempty"`
+	ActiveBrightness     int      `json:"active_brightness"`
+	DimBrightness        int      `json:"dim_brightness"`
+	DimTimeoutSec        int      `json:"dim_timeout_sec"`
+	ScreenOffTimeoutSec  int      `json:"screen_off_timeout_sec"`
+	SuspendTimeoutSec    int      `json:"suspend_timeout_sec"`
+	AutoSuspend          bool     `json:"auto_suspend"`
+	SuspendWhileCharging bool     `json:"suspend_while_charging"`
+}
+
+func defaultOSConfig() OSConfig {
+	return OSConfig{
+		ActiveBrightness:     80,
+		DimBrightness:        15,
+		DimTimeoutSec:        10,
+		ScreenOffTimeoutSec:  20,
+		SuspendTimeoutSec:    35,
+		AutoSuspend:          true,
+		SuspendWhileCharging: false,
+	}
+}
+
+func (c *OSConfig) normalize() {
+	if c.ActiveBrightness < 1 || c.ActiveBrightness > 100 {
+		c.ActiveBrightness = 80
+	}
+	if c.DimBrightness < 1 || c.DimBrightness > 100 {
+		c.DimBrightness = 15
+	}
+	if c.DimTimeoutSec < 2 {
+		c.DimTimeoutSec = 10
+	}
+	if c.ScreenOffTimeoutSec <= c.DimTimeoutSec {
+		c.ScreenOffTimeoutSec = c.DimTimeoutSec + 10
+	}
+	if c.SuspendTimeoutSec <= c.ScreenOffTimeoutSec {
+		c.SuspendTimeoutSec = c.ScreenOffTimeoutSec + 15
+	}
+}
+
+func (c OSConfig) toPowerConfig() PowerConfig {
+	c.normalize()
+	return PowerConfig{
+		DimTimeout:           time.Duration(c.DimTimeoutSec) * time.Second,
+		ScreenOffTimeout:     time.Duration(c.ScreenOffTimeoutSec) * time.Second,
+		SuspendTimeout:       time.Duration(c.SuspendTimeoutSec) * time.Second,
+		ActiveBrightness:     c.ActiveBrightness,
+		DimBrightness:        c.DimBrightness,
+		AutoSuspend:          c.AutoSuspend,
+		SuspendWhileCharging: c.SuspendWhileCharging,
+	}
+}
+
+// CachedAlert is an offline-cached Nostr or companion alert shown on the watch.
+type CachedAlert struct {
+	Timestamp time.Time `json:"ts"`
+	Category  string    `json:"category"` // zap, like, comment, generic
+	Source    string    `json:"source"`
+	Author    string    `json:"author,omitempty"`
+	Summary   string    `json:"summary,omitempty"`
+	Sats      uint64    `json:"sats,omitempty"`
+}
+
+func (a CachedAlert) BadgeText() string {
+	switch a.Category {
+	case "zap":
+		if a.Sats > 0 {
+			return fmt.Sprintf("ZAP %d SAT", a.Sats)
+		}
+		return "ZAP"
+	case "like":
+		if a.Author != "" {
+			return "LIKE " + strings.ToUpper(a.Author)
+		}
+		return "LIKE"
+	case "comment":
+		if a.Author != "" {
+			return "MSG " + strings.ToUpper(a.Author)
+		}
+		return "COMMENT"
+	default:
+		if a.Summary != "" {
+			r := []rune(strings.ToUpper(a.Summary))
+			if len(r) > 16 {
+				return string(r[:16])
+			}
+			return string(r)
+		}
+		return "ALERT"
+	}
+}
+
+// StateStore provides atomic JSON persistence with RAM fallback for read-only roots.
+type StateStore struct {
+	mu       sync.Mutex
+	dir      string
+	fallback string
+	cfg      OSConfig
+	alerts   []CachedAlert
+	logs     *RingLog
+}
+
+func newStateStore(primaryDir, fallbackDir string, logs *RingLog) *StateStore {
+	if primaryDir == "" {
+		primaryDir = defaultStateDir
+	}
+	if fallbackDir == "" {
+		fallbackDir = fallbackStateDir
+	}
+	s := &StateStore{
+		dir:      primaryDir,
+		fallback: fallbackDir,
+		cfg:      defaultOSConfig(),
+		logs:     logs,
+	}
+	s.loadFromDisk()
+	return s
+}
+
+func (s *StateStore) activeDirLocked() (string, error) {
+	if err := os.MkdirAll(s.dir, 0o700); err == nil {
+		return s.dir, nil
+	}
+	if s.fallback != "" {
+		if err := os.MkdirAll(s.fallback, 0o700); err == nil {
+			if s.logs != nil {
+				s.logs.Log("warn", "storage", "primary state dir %s unavailable; using %s", s.dir, s.fallback)
+			}
+			s.dir = s.fallback
+			return s.dir, nil
+		}
+	}
+	return "", fmt.Errorf("no writable state directory (%s, %s)", s.dir, s.fallback)
+}
+
+func (s *StateStore) loadFromDisk() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, dir := range []string{s.dir, s.fallback} {
+		if dir == "" {
+			continue
+		}
+		if raw, err := os.ReadFile(filepath.Join(dir, configFileName)); err == nil {
+			var cfg OSConfig
+			if json.Unmarshal(raw, &cfg) == nil {
+				cfg.normalize()
+				s.cfg = cfg
+				break
+			}
+		}
+	}
+	for _, dir := range []string{s.dir, s.fallback} {
+		if dir == "" {
+			continue
+		}
+		if raw, err := os.ReadFile(filepath.Join(dir, alertsFileName)); err == nil {
+			var alerts []CachedAlert
+			if json.Unmarshal(raw, &alerts) == nil {
+				if len(alerts) > maxCachedAlerts {
+					alerts = alerts[len(alerts)-maxCachedAlerts:]
+				}
+				s.alerts = alerts
+				break
+			}
+		}
+	}
+}
+
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func (s *StateStore) Config() OSConfig {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp := s.cfg
+	cp.Identities = append([]string(nil), s.cfg.Identities...)
+	cp.Geohashes = append([]string(nil), s.cfg.Geohashes...)
+	return cp
+}
+
+func (s *StateStore) UpdateConfig(fn func(*OSConfig) error) (OSConfig, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.cfg
+	next.Identities = append([]string(nil), s.cfg.Identities...)
+	next.Geohashes = append([]string(nil), s.cfg.Geohashes...)
+	if err := fn(&next); err != nil {
+		return s.cfg, err
+	}
+	next.normalize()
+	dir, err := s.activeDirLocked()
+	if err != nil {
+		return s.cfg, err
+	}
+	raw, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return s.cfg, err
+	}
+	if err := atomicWriteFile(filepath.Join(dir, configFileName), append(raw, '\n'), 0o600); err != nil {
+		return s.cfg, err
+	}
+	s.cfg = next
+	return next, nil
+}
+
+func (s *StateStore) ResetConfig() (OSConfig, error) {
+	return s.UpdateConfig(func(c *OSConfig) error {
+		*c = defaultOSConfig()
+		return nil
+	})
+}
+
+func (s *StateStore) AppendAlert(alert CachedAlert) error {
+	if alert.Timestamp.IsZero() {
+		alert.Timestamp = time.Now().UTC()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.alerts = append(s.alerts, alert)
+	if len(s.alerts) > maxCachedAlerts {
+		s.alerts = s.alerts[len(s.alerts)-maxCachedAlerts:]
+	}
+	dir, err := s.activeDirLocked()
+	if err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(s.alerts, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicWriteFile(filepath.Join(dir, alertsFileName), append(raw, '\n'), 0o600)
+}
+
+func (s *StateStore) Alerts() []CachedAlert {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]CachedAlert, len(s.alerts))
+	copy(out, s.alerts)
+	return out
+}
+
+func (p *PowerManager) ApplyConfig(cfg PowerConfig) {
+	p.mu.Lock()
+	if cfg.DimTimeout > 0 {
+		p.cfg.DimTimeout = cfg.DimTimeout
+	}
+	if cfg.ScreenOffTimeout > p.cfg.DimTimeout {
+		p.cfg.ScreenOffTimeout = cfg.ScreenOffTimeout
+	}
+	if cfg.SuspendTimeout > p.cfg.ScreenOffTimeout {
+		p.cfg.SuspendTimeout = cfg.SuspendTimeout
+	}
+	if cfg.ActiveBrightness >= 1 && cfg.ActiveBrightness <= 100 {
+		p.cfg.ActiveBrightness = cfg.ActiveBrightness
+	}
+	if cfg.DimBrightness >= 1 && cfg.DimBrightness <= 100 {
+		p.cfg.DimBrightness = cfg.DimBrightness
+	}
+	p.cfg.AutoSuspend = cfg.AutoSuspend
+	p.cfg.SuspendWhileCharging = cfg.SuspendWhileCharging
+	state := p.state
+	bright := p.cfg.ActiveBrightness
+	p.mu.Unlock()
+	if state == PowerActive {
+		_ = p.backlight.SetPercent(bright)
+	}
+}
+
+func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.store == nil {
+		return errors.New("state store unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "show") {
+		raw, err := json.MarshalIndent(rt.store.Config(), "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(out, string(raw))
+		return nil
+	}
+	switch args[0] {
+	case "reset":
+		if len(args) != 1 {
+			return errors.New("usage: config reset")
+		}
+		cfg, err := rt.store.ResetConfig()
+		if err != nil {
+			return err
+		}
+		if rt.power != nil {
+			rt.power.ApplyConfig(cfg.toPowerConfig())
+		}
+		fmt.Fprintln(out, "Configuration reset to defaults.")
+		return nil
+	case "set":
+		if len(args) != 3 {
+			return errors.New("usage: config set <key> <value>")
+		}
+		key, val := args[1], args[2]
+		cfg, err := rt.store.UpdateConfig(func(c *OSConfig) error {
+			switch key {
+			case "relay":
+				if !strings.HasPrefix(val, "wss://") && !strings.HasPrefix(val, "ws://") {
+					return errors.New("relay must start with wss:// or ws://")
+				}
+				c.RelayURL = val
+			case "brightness":
+				n, err := strconv.Atoi(val)
+				if err != nil || n < 1 || n > 100 {
+					return errors.New("brightness must be 1..100")
+				}
+				c.ActiveBrightness = n
+			case "dim_sec":
+				n, err := strconv.Atoi(val)
+				if err != nil || n < 2 {
+					return errors.New("dim_sec must be >= 2")
+				}
+				c.DimTimeoutSec = n
+			case "off_sec":
+				n, err := strconv.Atoi(val)
+				if err != nil || n < 4 {
+					return errors.New("off_sec must be >= 4")
+				}
+				c.ScreenOffTimeoutSec = n
+			case "suspend_sec":
+				n, err := strconv.Atoi(val)
+				if err != nil || n < 6 {
+					return errors.New("suspend_sec must be >= 6")
+				}
+				c.SuspendTimeoutSec = n
+			case "auto_suspend":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("auto_suspend must be true or false")
+				}
+				c.AutoSuspend = b
+			case "suspend_while_charging":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("suspend_while_charging must be true or false")
+				}
+				c.SuspendWhileCharging = b
+			case "identity_add":
+				if _, err := parseIdentities([]string{val}); err != nil {
+					return err
+				}
+				c.Identities = append(c.Identities, val)
+			case "geohash_add":
+				if len(val) < 4 || len(val) > 6 {
+					return errors.New("geohash must be 4..6 characters")
+				}
+				c.Geohashes = append(c.Geohashes, val)
+			default:
+				return fmt.Errorf("unknown config key %q", key)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if rt.power != nil {
+			rt.power.ApplyConfig(cfg.toPowerConfig())
+		}
+		fmt.Fprintf(out, "Updated %s\n", key)
+		return nil
+	default:
+		return errors.New("usage: config show | config set <key> <value> | config reset")
+	}
+}
