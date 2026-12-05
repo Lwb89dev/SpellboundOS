@@ -143,6 +143,12 @@ smartwatch:
   ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o `composite`).
   Comandi: `boot status | mark-healthy | pet | crashes`, `usb status | setup
   [acm|ecm|composite] | teardown`.
+- **Multi-relay Nostr pool, Thermal Guard e `watchctl.py`** (`relay_pool.go`,
+  `thermal.go`, `watchctl.py`): query/publish paralleli multi-relay con
+  deduplica e backoff per relay (`relay list|add|remove|health`); monitor
+  termico `thermal-mgr` su `/sys/class/thermal/thermal_zone*` con throttling
+  automatico della luminosità OLED a protezione del polso; client host
+  `watchctl.py` per socket Unix IPC e acquisizione seriale Day-1.
 - **Preflight Day-1** (`preflight.py`): verifica offline di `adb`/`fastboot`,
   integrità SHA-256 dei 4 pacchetti stock `CP3A.260905.002`, header ELF ARM64
   nell'initramfs e header Android v4 delle immagini `trial-boot*.img`.
