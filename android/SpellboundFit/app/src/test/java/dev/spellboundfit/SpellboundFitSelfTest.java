@@ -56,6 +56,21 @@ public final class SpellboundFitSelfTest {
                 && it.distanceMeters == 1500 && it.etaMin == 11
                 && "Via Emilia".equals(it.street), "Roadstr IT");
 
+        // 3b. Untrusted numbers never crash the listener and saturate at the wire field size.
+        RoadstrParser.NavInstruction huge = RoadstrParser.parse("Turn left", "ETA 99999999999 min");
+        check(huge != null && huge.etaMin == 0xFFFF, "Roadstr ETA saturates instead of throwing");
+        RoadstrParser.NavInstruction wide = RoadstrParser.parse("Turn left", "ETA 70000 min");
+        check(wide != null && wide.etaMin == 0xFFFF, "Roadstr ETA clamps to u16");
+        RoadstrParser.NavInstruction exit = RoadstrParser.parse("Roundabout", "take the 99999999999th exit");
+        check(exit != null && exit.roundaboutExit == 0xFF, "Roadstr exit clamps to u8");
+        RoadstrParser.NavInstruction far = RoadstrParser.parse("Turn right", "in 99999999999 km");
+        check(far != null && far.distanceMeters == 0xFFFFFFFFL, "Roadstr distance clamps to u32");
+        check(RoadstrParser.parse("Traffic ahead", "12 min left") == null,
+                "remaining time is not a left turn");
+        RoadstrParser.NavInstruction realLeft = RoadstrParser.parse("Turn left", "3 km left • ETA 9 min");
+        check(realLeft != null && realLeft.maneuver == Protocol.NAV_LEFT && realLeft.etaMin == 9,
+                "a real left turn still parses next to a remaining distance");
+
         // 4. Protocol encode/decode with corruption recovery
         byte[] good = Protocol.encodeNotifyDismiss(9, 777L);
         byte[] bad = Protocol.encodeNavClear(10);
@@ -178,6 +193,15 @@ public final class SpellboundFitSelfTest {
         check(NostrNotificationClassifier.amountSats("no number sats") == 0L, "amount needs digits");
         check(NostrNotificationClassifier.amountSats("99999999999 sats") == 0xFFFFFFFFL, "amount clamps");
         check(NostrNotificationClassifier.amountSats("21 sats and 5 sats") == 21L, "first amount wins");
+        check(NostrNotificationClassifier.amountSats("21000 msats") == 21L, "millisats are divided by 1000");
+        check(NostrNotificationClassifier.amountSats("21 msat") == 0L, "sub-sat zaps round down to unknown");
+        check(NostrNotificationClassifier.amountSats("1,5M sats") == 1500000L, "M before sats is still mega");
+        expect(out, "satoshi", "zapped your note for 21,000,000 msats", "Outkast", zap, 21000);
+
+        // The Effects tab sends exactly what the clients would post; it must classify the same.
+        expect(mia, "luna", "sent you 21,000 sats", "Mialuna", zap, 21000);
+        expect(out, "npub1q...z4p", "zapped your note for a total of 1,000,000 sats", "Outkast", zap, 1000000);
+        expect(mia, "giulia", "liked your story", "Mialuna", like, 0);
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {

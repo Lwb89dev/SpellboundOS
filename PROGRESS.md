@@ -4865,3 +4865,29 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   the effects in a real WebView on a device (no emulator or phone here), the
   Gradle `stageFxAssets` task (only `build_apk.py` was run), and the C watch
   UI still draws its simpler bolt rather than this engine's output.
+
+## 2026-12-05 — App debug pass
+
+- Notification text is untrusted input, and several paths mishandled it.
+  `RoadstrParser` threw on oversized numbers inside the notification listener,
+  which would crash the whole app; ETA, roundabout exit and distance now
+  saturate at their wire field sizes (an ETA of 70000 min used to wrap to
+  4464). "12 min left" is no longer read as a left turn. Zap amounts in msats
+  were read as mega-sats ("21000 msats" became the u32 maximum); they are now
+  divided by 1000.
+- The listener now catches any parsing failure instead of crashing, skips its
+  own notifications, group summaries and ongoing ones (media, downloads,
+  foreground services) that flooded the watch on every update, keeps incoming
+  calls, and drops reply actions that need typed text the watch cannot give.
+  Guidance from Google Maps is now cleared from the watch when its
+  notification goes away, and a navigation card that fell back to a plain
+  notification is dismissed too.
+- Rotating the phone recreated the activity and tore down the watch link and
+  the notification bridge; the activity now handles rotation and resizing
+  itself.
+- The effects engine treats infinite amounts as unknown, compacts very large
+  ones (4.3B, 1000T), and no longer crashes for client names such as
+  `constructor` or `__proto__`.
+- Verified with JVM regression checks (each failed before its fix), the fx
+  suite, the Android compile with `-Werror`, the Java ↔ C interop and the
+  signed APK build. Not verified on a device.

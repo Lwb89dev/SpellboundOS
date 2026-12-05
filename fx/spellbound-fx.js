@@ -93,7 +93,9 @@
   };
 
   function themeOf(client) {
-    return THEMES[String(client || '').toLowerCase()] || THEMES.default;
+    // Own keys only: "constructor" or "__proto__" must not resolve to Object internals.
+    const key = String(client || '').toLowerCase();
+    return Object.prototype.hasOwnProperty.call(THEMES, key) ? THEMES[key] : THEMES.default;
   }
 
   // The electric palette is constant; the client only tints sky and accents.
@@ -114,11 +116,22 @@
 
   /* ------------------------------------------------------------- amounts */
 
+  function toSats(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  }
+
   function formatAmount(sats) {
-    const n = Math.max(0, Math.floor(Number(sats) || 0));
+    const n = toSats(sats);
     if (n >= 10000000) {
-      const m = n / 1000000;
-      return (m >= 100 ? String(Math.round(m)) : String(Math.round(m * 10) / 10)) + 'M';
+      // Compact to at most four characters before the suffix: 12.5M, 250M, 4.3B, 21T.
+      const units = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M']];
+      for (let i = 0; i < units.length; i++) {
+        const v = n / units[i][0];
+        if (v >= 1 || i === units.length - 1) {
+          return (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10)) + units[i][1];
+        }
+      }
     }
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
@@ -126,7 +139,7 @@
   // 0 (<100 sats) .. 4 (>=100k sats). Bigger zaps get a thicker, branchier bolt,
   // more strokes, more sparks and a harder shake.
   function zapTier(sats) {
-    const n = Math.max(1, Math.floor(Number(sats) || 0));
+    const n = Math.max(1, toSats(sats));
     return clamp(Math.floor(Math.log10(n)) - 1, 0, 4);
   }
 
@@ -324,7 +337,7 @@
     options = options || {};
     const W = options.width || 390;
     const H = options.height || 450;
-    const amount = Math.max(0, Math.floor(Number(options.amount) || 0));
+    const amount = toSats(options.amount);
     const theme = themeOf(options.client);
     const seed = (options.seed != null ? options.seed : hash2(amount, 0x5a9)) >>> 0;
     // A notification may not carry the amount: show ZAP rather than a false "0".

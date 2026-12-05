@@ -32,6 +32,20 @@ test('formatAmount groups thousands and compacts huge values', () => {
   assert.equal(Fx.formatAmount(250000000), '250M');
   assert.equal(Fx.formatAmount(-5), '0');
   assert.equal(Fx.formatAmount('abc'), '0');
+  assert.equal(Fx.formatAmount(4294967295), '4.3B', 'a full u32 amount stays short');
+  assert.equal(Fx.formatAmount(1e15), '1000T');
+  assert.equal(Fx.formatAmount(Infinity), '0');
+  assert.equal(Fx.formatAmount(NaN), '0');
+});
+
+test('hostile or absurd options never break an effect', () => {
+  assert.equal(Fx.createZap({ amount: Infinity }).text, 'ZAP', 'infinite amount is treated as unknown');
+  for (const client of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    const z = Fx.createZap({ amount: 21, client, seed: 1 });
+    assert.equal(z.theme, 'default', client + ' falls back to the generic theme');
+    z.frame(2.5);
+    Fx.createLike({ client, seed: 1 }).frame(1.5);
+  }
 });
 
 test('zapTier grows with the amount', () => {

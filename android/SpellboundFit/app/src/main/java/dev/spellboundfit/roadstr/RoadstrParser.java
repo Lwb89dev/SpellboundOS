@@ -20,6 +20,9 @@ public final class RoadstrParser {
             "\\b(?:onto|on|su|verso|towards?)\\s+([^\\u2022|\\n()]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRAILING_ETA_RE = Pattern.compile(
             "\\s*(?:eta|arrivo)\\b.*$", Pattern.CASE_INSENSITIVE);
+    // "12 min left", "3 km left": remaining time or distance, not a left turn.
+    private static final Pattern REMAINING_RE = Pattern.compile(
+            "\\d+(?:[.,]\\d+)?\\s*(?:min|mins|h|hr|hrs|km|m|mi|ft)\\s+left\\b", Pattern.CASE_INSENSITIVE);
 
     private RoadstrParser() {}
 
@@ -46,7 +49,7 @@ public final class RoadstrParser {
     }
 
     private static int detectManeuver(String text) {
-        String low = text.toLowerCase(Locale.ROOT);
+        String low = REMAINING_RE.matcher(text).replaceAll(" ").toLowerCase(Locale.ROOT);
         if (containsAny(low, "arrived", "destination", "arrivato", "destinazione")) {
             return Protocol.NAV_ARRIVE;
         }
@@ -101,20 +104,20 @@ public final class RoadstrParser {
         if (dm.find()) {
             double val = Double.parseDouble(dm.group(1).replace(',', '.'));
             String unit = dm.group(2).toLowerCase(Locale.ROOT);
-            distM = "km".equals(unit) ? Math.round(val * 1000.0) : Math.round(val);
+            distM = clamp("km".equals(unit) ? Math.round(val * 1000.0) : Math.round(val), 0xFFFFFFFFL);
         }
 
         int eta = 0;
         Matcher em = ETA_RE.matcher(combined);
         if (em.find()) {
-            eta = Integer.parseInt(em.group(1));
+            eta = (int) parseClamped(em.group(1), 0xFFFF); // u16 on the wire
         }
 
         int exit = 0;
         if (maneuver == Protocol.NAV_ROUNDABOUT) {
             Matcher xm = EXIT_RE.matcher(combined);
             if (xm.find()) {
-                exit = Integer.parseInt(xm.group(1));
+                exit = (int) parseClamped(xm.group(1), 0xFF); // u8 on the wire
             }
         }
 
@@ -137,6 +140,16 @@ public final class RoadstrParser {
             street = street.substring(0, 63);
         }
         return new NavInstruction(maneuver, exit, distM, eta, street);
+    }
+
+    /** Digits from a notification are untrusted: never throw, saturate at the wire field's maximum. */
+    private static long parseClamped(String digits, long max) {
+        if (digits.length() > 18) return max;
+        return clamp(Long.parseLong(digits), max);
+    }
+
+    private static long clamp(long value, long max) {
+        return Math.max(0L, Math.min(value, max));
     }
 
     private static String trimPunct(String s) {
