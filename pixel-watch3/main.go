@@ -25,14 +25,16 @@ import (
 var demoEvents []byte
 
 type osRuntime struct {
-	logs *RingLog
-	sup  *Supervisor
+	logs  *RingLog
+	sup   *Supervisor
+	power *PowerManager
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	logs := newRingLog(defaultLogCap, kmsg)
 	sup := newSupervisor(ctx, logs)
-	return &osRuntime{logs: logs, sup: sup}
+	power := newPowerManager(defaultPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
+	return &osRuntime{logs: logs, sup: sup, power: power}
 }
 
 func main() {
@@ -115,6 +117,13 @@ func runInit() {
 
 func registerCoreServices(rt *osRuntime) {
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "power-mgr",
+		Description: "Battery monitor, backlight, wake locks and suspend",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.power.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -147,6 +156,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "notifications <relay> <Label=npub> [Label=npub...]")
 		fmt.Fprintln(out, "companion provision <archive> | companion serve <archive>")
 		fmt.Fprintln(out, "sys status | sys log [limit] | svc list | svc start|stop|restart <name>")
+		fmt.Fprintln(out, "power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -159,6 +169,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runSysCommand(out, args[1:], rt)
 	case "svc":
 		return runSvcCommand(out, args[1:], rt)
+	case "power":
+		return runPowerCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())

@@ -1,0 +1,731 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	defaultPowerSupplyDir = "/sys/class/power_supply"
+	defaultBacklightDir   = "/sys/class/backlight"
+	defaultPowerStatePath = "/sys/power/state"
+)
+
+// PowerState models the smartwatch display and CPU sleep lifecycle.
+type PowerState string
+
+const (
+	PowerActive    PowerState = "active"
+	PowerDim       PowerState = "dim"
+	PowerOff       PowerState = "screen-off"
+	PowerSuspended PowerState = "suspended"
+)
+
+// BatteryInfo summarizes sysfs battery and charger telemetry.
+type BatteryInfo struct {
+	Present       bool   `json:"present"`
+	Capacity      int    `json:"capacity"`        // 0..100, or -1 if unknown
+	Status        string `json:"status"`          // Charging, Discharging, Full, Not charging, Unknown
+	Charging      bool   `json:"charging"`
+	VoltageMV     int    `json:"voltage_mv"`      // millivolts, 0 if unavailable
+	CurrentMA     int    `json:"current_ma"`      // milliamps, 0 if unavailable
+	TempC         int    `json:"temp_c"`          // whole degrees Celsius, math.MinInt if unavailable
+	ChargerOnline bool   `json:"charger_online"`
+	SourceName    string `json:"source_name,omitempty"`
+}
+
+func (b BatteryInfo) Low() bool {
+	return b.Present && b.Capacity >= 0 && b.Capacity <= 15 && !b.Charging
+}
+
+func (b BatteryInfo) Critical() bool {
+	return b.Present && b.Capacity >= 0 && b.Capacity <= 5 && !b.Charging
+}
+
+func readBatteryInfo(powerSupplyDir string) BatteryInfo {
+	info := BatteryInfo{
+		Capacity: -1,
+		Status:   "Unknown",
+		TempC:    math.MinInt,
+	}
+	entries, err := os.ReadDir(powerSupplyDir)
+	if err != nil {
+		return info
+	}
+	for _, entry := range entries {
+		dir := filepath.Join(powerSupplyDir, entry.Name())
+		kind := readAttribute(dir, "type")
+		switch kind {
+		case "Battery":
+			if info.Present {
+				continue
+			}
+			info.Present = true
+			info.SourceName = entry.Name()
+			if capStr := readAttribute(dir, "capacity"); capStr != "" {
+				if v, err := strconv.Atoi(capStr); err == nil && v >= 0 && v <= 100 {
+					info.Capacity = v
+				}
+			}
+			if st := readAttribute(dir, "status"); st != "" {
+				info.Status = st
+				info.Charging = st == "Charging"
+			}
+			if uV, err := strconv.Atoi(readAttribute(dir, "voltage_now")); err == nil && uV > 0 {
+				info.VoltageMV = uV / 1000
+			}
+			if uA, err := strconv.Atoi(readAttribute(dir, "current_now")); err == nil {
+				info.CurrentMA = uA / 1000
+			}
+			if dC, err := strconv.Atoi(readAttribute(dir, "temp")); err == nil {
+				info.TempC = dC / 10
+			}
+		case "USB", "Mains", "Wireless":
+			if readAttribute(dir, "online") == "1" {
+				info.ChargerOnline = true
+			}
+		}
+	}
+	return info
+}
+
+// BacklightController manages a Linux /sys/class/backlight device.
+type BacklightController struct {
+	mu            sync.Mutex
+	dir           string
+	name          string
+	maxBrightness int
+	percent       int
+	available     bool
+}
+
+func discoverBacklight(backlightDir string) *BacklightController {
+	bc := &BacklightController{percent: 80}
+	entries, err := os.ReadDir(backlightDir)
+	if err != nil || len(entries) == 0 {
+		return bc
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, entry := range entries {
+		dir := filepath.Join(backlightDir, entry.Name())
+		maxVal, err := strconv.Atoi(readAttribute(dir, "max_brightness"))
+		if err != nil || maxVal <= 0 {
+			continue
+		}
+		bc.dir = dir
+		bc.name = entry.Name()
+		bc.maxBrightness = maxVal
+		bc.available = true
+		if curVal, err := strconv.Atoi(readAttribute(dir, "brightness")); err == nil && curVal >= 0 {
+			bc.percent = clampInt((curVal*100+maxVal/2)/maxVal, 0, 100)
+		}
+		break
+	}
+	return bc
+}
+
+func (b *BacklightController) Available() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.available
+}
+
+func (b *BacklightController) Name() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.name
+}
+
+func (b *BacklightController) Percent() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.percent
+}
+
+func (b *BacklightController) SetPercent(pct int) error {
+	pct = clampInt(pct, 0, 100)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.percent = pct
+	if !b.available {
+		return nil
+	}
+	raw := (b.maxBrightness * pct) / 100
+	if pct > 0 && raw == 0 {
+		raw = 1
+	}
+	if err := os.WriteFile(filepath.Join(b.dir, "brightness"), []byte(strconv.Itoa(raw)+"\n"), 0o644); err != nil {
+		return fmt.Errorf("set backlight %s: %w", b.name, err)
+	}
+	// Optionally toggle bl_power (0 = unblank, 4 = powerdown) if present.
+	blPower := filepath.Join(b.dir, "bl_power")
+	if _, err := os.Stat(blPower); err == nil {
+		val := "0\n"
+		if pct == 0 {
+			val = "4\n"
+		}
+		_ = os.WriteFile(blPower, []byte(val), 0o644)
+	}
+	return nil
+}
+
+// SuspendBackend abstracts reading and triggering Linux kernel sleep states.
+type SuspendBackend interface {
+	SupportedStates() []string
+	Suspend(mode string) error
+}
+
+type sysfsSuspendBackend struct {
+	path string
+}
+
+func (s sysfsSuspendBackend) SupportedStates() []string {
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(string(raw))
+}
+
+func (s sysfsSuspendBackend) Suspend(mode string) error {
+	if mode == "" {
+		return errors.New("empty suspend mode")
+	}
+	return os.WriteFile(s.path, []byte(mode+"\n"), 0o644)
+}
+
+// WakeLock prevents the watch from entering deep suspend while active.
+type WakeLock struct {
+	Token     string    `json:"token"`
+	Owner     string    `json:"owner"`
+	Reason    string    `json:"reason,omitempty"`
+	Acquired  time.Time `json:"acquired"`
+	ExpiresAt time.Time `json:"expires_at,omitempty"`
+}
+
+// PowerConfig defines timeouts and policy for watch power management.
+type PowerConfig struct {
+	DimTimeout           time.Duration
+	ScreenOffTimeout     time.Duration
+	SuspendTimeout       time.Duration
+	ActiveBrightness     int
+	DimBrightness        int
+	SuspendWhileCharging bool
+	AutoSuspend          bool
+}
+
+func defaultPowerConfig() PowerConfig {
+	return PowerConfig{
+		DimTimeout:           10 * time.Second,
+		ScreenOffTimeout:     20 * time.Second,
+		SuspendTimeout:       35 * time.Second,
+		ActiveBrightness:     80,
+		DimBrightness:        15,
+		SuspendWhileCharging: false,
+		AutoSuspend:          true,
+	}
+}
+
+// PowerSnapshot is a read-only view of the watch power manager state.
+type PowerSnapshot struct {
+	State            PowerState  `json:"state"`
+	Battery          BatteryInfo `json:"battery"`
+	BacklightName    string      `json:"backlight_name,omitempty"`
+	BacklightAvail   bool        `json:"backlight_available"`
+	BrightnessPct    int         `json:"brightness_pct"`
+	ActiveBrightPct  int         `json:"active_brightness_pct"`
+	IdleFor          time.Duration `json:"idle_for"`
+	WakeLocks        []WakeLock  `json:"wake_locks,omitempty"`
+	SupportedSleeps  []string    `json:"supported_sleeps,omitempty"`
+	SuspendCount     int         `json:"suspend_count"`
+	LastActivityFrom string      `json:"last_activity_from,omitempty"`
+}
+
+// PowerManager coordinates screen brightness, idle dimming/blanking, wake locks, and suspend.
+type PowerManager struct {
+	mu               sync.Mutex
+	cfg              PowerConfig
+	powerSupplyDir   string
+	backlight        *BacklightController
+	suspend          SuspendBackend
+	logs             *RingLog
+	now              func() time.Time
+	state            PowerState
+	lastActivity     time.Time
+	lastActivityFrom string
+	wakeLocks        map[string]WakeLock
+	lockSeq          atomic.Uint64
+	suspendCount     int
+	battery          BatteryInfo
+	warnedLow        bool
+	warnedCritical   bool
+	onStateChange    func(from, to PowerState)
+}
+
+func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspend SuspendBackend, logs *RingLog) *PowerManager {
+	if cfg.DimTimeout <= 0 {
+		cfg.DimTimeout = 10 * time.Second
+	}
+	if cfg.ScreenOffTimeout <= cfg.DimTimeout {
+		cfg.ScreenOffTimeout = cfg.DimTimeout + 10*time.Second
+	}
+	if cfg.SuspendTimeout <= cfg.ScreenOffTimeout {
+		cfg.SuspendTimeout = cfg.ScreenOffTimeout + 15*time.Second
+	}
+	if cfg.ActiveBrightness <= 0 {
+		cfg.ActiveBrightness = 80
+	}
+	if cfg.DimBrightness <= 0 {
+		cfg.DimBrightness = 15
+	}
+	if powerSupplyDir == "" {
+		powerSupplyDir = defaultPowerSupplyDir
+	}
+	if backlightDir == "" {
+		backlightDir = defaultBacklightDir
+	}
+	if suspend == nil {
+		suspend = sysfsSuspendBackend{path: defaultPowerStatePath}
+	}
+	nowFn := time.Now
+	pm := &PowerManager{
+		cfg:              cfg,
+		powerSupplyDir:   powerSupplyDir,
+		backlight:        discoverBacklight(backlightDir),
+		suspend:          suspend,
+		logs:             logs,
+		now:              nowFn,
+		state:            PowerActive,
+		lastActivity:     nowFn(),
+		lastActivityFrom: "boot",
+		wakeLocks:        make(map[string]WakeLock),
+	}
+	pm.battery = readBatteryInfo(powerSupplyDir)
+	return pm
+}
+
+func (p *PowerManager) SetOnStateChange(fn func(from, to PowerState)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.onStateChange = fn
+}
+
+func (p *PowerManager) SetActiveBrightness(pct int) error {
+	pct = clampInt(pct, 1, 100)
+	p.mu.Lock()
+	p.cfg.ActiveBrightness = pct
+	state := p.state
+	p.mu.Unlock()
+	if state == PowerActive {
+		return p.backlight.SetPercent(pct)
+	}
+	return nil
+}
+
+func (p *PowerManager) NotifyActivity(source string) {
+	p.mu.Lock()
+	now := p.now()
+	p.lastActivity = now
+	p.lastActivityFrom = source
+	prev := p.state
+	p.state = PowerActive
+	bright := p.cfg.ActiveBrightness
+	cb := p.onStateChange
+	p.mu.Unlock()
+
+	if prev != PowerActive {
+		_ = p.backlight.SetPercent(bright)
+		if p.logs != nil {
+			p.logs.Log("info", "power", "wake %s -> %s (by %s)", prev, PowerActive, source)
+		}
+		if cb != nil {
+			cb(prev, PowerActive)
+		}
+	}
+}
+
+func (p *PowerManager) AcquireWakeLock(owner, reason string, ttl time.Duration) string {
+	if owner == "" {
+		owner = "unknown"
+	}
+	token := fmt.Sprintf("wl-%d", p.lockSeq.Add(1))
+	p.mu.Lock()
+	now := p.now()
+	wl := WakeLock{
+		Token:    token,
+		Owner:    owner,
+		Reason:   reason,
+		Acquired: now,
+	}
+	if ttl > 0 {
+		wl.ExpiresAt = now.Add(ttl)
+	}
+	p.wakeLocks[token] = wl
+	p.mu.Unlock()
+
+	if p.logs != nil {
+		p.logs.Log("info", "power", "wakelock acquired %s owner=%s reason=%q ttl=%s", token, owner, reason, ttl)
+	}
+	return token
+}
+
+func (p *PowerManager) ReleaseWakeLock(token string) bool {
+	p.mu.Lock()
+	wl, existed := p.wakeLocks[token]
+	if existed {
+		delete(p.wakeLocks, token)
+	}
+	p.mu.Unlock()
+	if existed && p.logs != nil {
+		p.logs.Log("info", "power", "wakelock released %s owner=%s", token, wl.Owner)
+	}
+	return existed
+}
+
+func (p *PowerManager) pruneWakeLocksLocked(now time.Time) {
+	for token, wl := range p.wakeLocks {
+		if !wl.ExpiresAt.IsZero() && !now.Before(wl.ExpiresAt) {
+			delete(p.wakeLocks, token)
+			if p.logs != nil {
+				p.logs.Log("info", "power", "wakelock expired %s owner=%s", token, wl.Owner)
+			}
+		}
+	}
+}
+
+func (p *PowerManager) preferredSuspendMode() string {
+	states := p.suspend.SupportedStates()
+	for _, pref := range []string{"mem", "freeze", "standby"} {
+		for _, avail := range states {
+			if avail == pref {
+				return pref
+			}
+		}
+	}
+	return ""
+}
+
+// Step advances the power state machine according to elapsed idle time and battery status.
+func (p *PowerManager) Step() error {
+	bat := readBatteryInfo(p.powerSupplyDir)
+
+	p.mu.Lock()
+	now := p.now()
+	p.battery = bat
+	p.pruneWakeLocksLocked(now)
+
+	if bat.Critical() && !p.warnedCritical {
+		p.warnedCritical = true
+		if p.logs != nil {
+			p.logs.Log("err", "power", "battery critical: %d%%", bat.Capacity)
+		}
+	} else if !bat.Critical() {
+		p.warnedCritical = false
+	}
+	if bat.Low() && !p.warnedLow {
+		p.warnedLow = true
+		if p.logs != nil {
+			p.logs.Log("warn", "power", "battery low: %d%%", bat.Capacity)
+		}
+	} else if !bat.Low() {
+		p.warnedLow = false
+	}
+
+	idle := now.Sub(p.lastActivity)
+	prev := p.state
+	next := prev
+	targetBright := -1
+	trySuspend := false
+
+	switch {
+	case idle >= p.cfg.SuspendTimeout && p.cfg.AutoSuspend:
+		if len(p.wakeLocks) == 0 && (p.cfg.SuspendWhileCharging || (!bat.Charging && !bat.ChargerOnline)) {
+			trySuspend = true
+		} else if prev != PowerOff {
+			next = PowerOff
+			targetBright = 0
+		}
+	case idle >= p.cfg.ScreenOffTimeout:
+		if prev != PowerOff {
+			next = PowerOff
+			targetBright = 0
+		}
+	case idle >= p.cfg.DimTimeout:
+		if prev == PowerActive {
+			next = PowerDim
+			targetBright = p.cfg.DimBrightness
+		}
+	}
+
+	cb := p.onStateChange
+	if next != prev && !trySuspend {
+		p.state = next
+	}
+	p.mu.Unlock()
+
+	if targetBright >= 0 {
+		_ = p.backlight.SetPercent(targetBright)
+	}
+	if next != prev && !trySuspend {
+		if p.logs != nil {
+			p.logs.Log("info", "power", "state %s -> %s (idle=%s)", prev, next, idle.Truncate(time.Second))
+		}
+		if cb != nil {
+			cb(prev, next)
+		}
+	}
+	if trySuspend {
+		return p.SuspendNow(false)
+	}
+	return nil
+}
+
+// SuspendNow transitions the device to kernel sleep if no wake locks block it (unless force is true).
+func (p *PowerManager) SuspendNow(force bool) error {
+	p.mu.Lock()
+	now := p.now()
+	p.pruneWakeLocksLocked(now)
+	if !force && len(p.wakeLocks) > 0 {
+		count := len(p.wakeLocks)
+		p.mu.Unlock()
+		return fmt.Errorf("suspend blocked by %d active wake lock(s)", count)
+	}
+	prev := p.state
+	cb := p.onStateChange
+	p.mu.Unlock()
+
+	mode := p.preferredSuspendMode()
+	if mode == "" {
+		return errors.New("no supported kernel suspend state")
+	}
+
+	_ = p.backlight.SetPercent(0)
+	p.mu.Lock()
+	p.state = PowerSuspended
+	p.mu.Unlock()
+	if cb != nil && prev != PowerSuspended {
+		cb(prev, PowerSuspended)
+	}
+	if p.logs != nil {
+		p.logs.Log("notice", "power", "entering kernel suspend (%s)", mode)
+	}
+
+	err := p.suspend.Suspend(mode)
+
+	p.mu.Lock()
+	p.lastActivity = p.now()
+	if err == nil {
+		p.suspendCount++
+		p.lastActivityFrom = "resume"
+		p.state = PowerActive
+	} else {
+		p.state = PowerOff
+	}
+	bright := p.cfg.ActiveBrightness
+	resumedState := p.state
+	p.mu.Unlock()
+
+	if err != nil {
+		if p.logs != nil {
+			p.logs.Log("warn", "power", "suspend (%s) failed: %v", mode, err)
+		}
+		return err
+	}
+	_ = p.backlight.SetPercent(bright)
+	if p.logs != nil {
+		p.logs.Log("notice", "power", "resumed from suspend (%s)", mode)
+	}
+	if cb != nil {
+		cb(PowerSuspended, resumedState)
+	}
+	return nil
+}
+
+func (p *PowerManager) Snapshot() PowerSnapshot {
+	bat := readBatteryInfo(p.powerSupplyDir)
+	p.mu.Lock()
+	now := p.now()
+	p.battery = bat
+	p.pruneWakeLocksLocked(now)
+	locks := make([]WakeLock, 0, len(p.wakeLocks))
+	for _, wl := range p.wakeLocks {
+		locks = append(locks, wl)
+	}
+	sort.Slice(locks, func(i, j int) bool { return locks[i].Token < locks[j].Token })
+	snap := PowerSnapshot{
+		State:            p.state,
+		Battery:          bat,
+		BacklightName:    p.backlight.Name(),
+		BacklightAvail:   p.backlight.Available(),
+		BrightnessPct:    p.backlight.Percent(),
+		ActiveBrightPct:  p.cfg.ActiveBrightness,
+		IdleFor:          now.Sub(p.lastActivity).Truncate(time.Second),
+		WakeLocks:        locks,
+		SupportedSleeps:  p.suspend.SupportedStates(),
+		SuspendCount:     p.suspendCount,
+		LastActivityFrom: p.lastActivityFrom,
+	}
+	p.mu.Unlock()
+	return snap
+}
+
+func (p *PowerManager) Run(ctx context.Context) error {
+	if p.logs != nil {
+		p.logs.Log("info", "power", "power manager started (dim=%s off=%s suspend=%s)",
+			p.cfg.DimTimeout, p.cfg.ScreenOffTimeout, p.cfg.SuspendTimeout)
+	}
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			_ = p.Step()
+		}
+	}
+}
+
+func formatPowerStatus(out io.Writer, snap PowerSnapshot) {
+	fmt.Fprintf(out, "Power: state=%s idle=%s suspends=%d last_wake=%s\n",
+		snap.State, snap.IdleFor, snap.SuspendCount, snap.LastActivityFrom)
+	if snap.Battery.Present {
+		extra := ""
+		if snap.Battery.VoltageMV > 0 {
+			extra += fmt.Sprintf(" %dmV", snap.Battery.VoltageMV)
+		}
+		if snap.Battery.CurrentMA != 0 {
+			extra += fmt.Sprintf(" %dmA", snap.Battery.CurrentMA)
+		}
+		if snap.Battery.TempC != math.MinInt {
+			extra += fmt.Sprintf(" %dC", snap.Battery.TempC)
+		}
+		fmt.Fprintf(out, "Battery (%s): %d%% %s%s\n",
+			snap.Battery.SourceName, snap.Battery.Capacity, snap.Battery.Status, extra)
+	} else {
+		fmt.Fprintln(out, "Battery: unavailable")
+	}
+	if snap.BacklightAvail {
+		fmt.Fprintf(out, "Backlight (%s): %d%% (active=%d%%)\n",
+			snap.BacklightName, snap.BrightnessPct, snap.ActiveBrightPct)
+	} else {
+		fmt.Fprintf(out, "Backlight: software %d%% (no sysfs device)\n", snap.BrightnessPct)
+	}
+	if len(snap.SupportedSleeps) > 0 {
+		fmt.Fprintf(out, "Sleep states: %s\n", strings.Join(snap.SupportedSleeps, " "))
+	}
+	if len(snap.WakeLocks) == 0 {
+		fmt.Fprintln(out, "Wake locks: none")
+	} else {
+		fmt.Fprintln(out, "Wake locks:")
+		for _, wl := range snap.WakeLocks {
+			exp := "manual"
+			if !wl.ExpiresAt.IsZero() {
+				exp = "expires=" + wl.ExpiresAt.Format(time.RFC3339)
+			}
+			fmt.Fprintf(out, "  %s owner=%s reason=%q %s\n", wl.Token, wl.Owner, wl.Reason, exp)
+		}
+	}
+}
+
+func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.power == nil {
+		return errors.New("power manager unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
+		formatPowerStatus(out, rt.power.Snapshot())
+		return nil
+	}
+	switch args[0] {
+	case "wake":
+		rt.power.NotifyActivity("cli")
+		fmt.Fprintln(out, "Power: awake")
+		return nil
+	case "brightness":
+		if len(args) != 2 {
+			return errors.New("usage: power brightness <1-100>")
+		}
+		pct, err := strconv.Atoi(args[1])
+		if err != nil || pct < 1 || pct > 100 {
+			return errors.New("brightness must be an integer between 1 and 100")
+		}
+		if err := rt.power.SetActiveBrightness(pct); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Backlight set to %d%%\n", pct)
+		return nil
+	case "suspend":
+		force := len(args) == 2 && args[1] == "--force"
+		if len(args) > 2 || (len(args) == 2 && !force) {
+			return errors.New("usage: power suspend [--force]")
+		}
+		return rt.power.SuspendNow(force)
+	case "wakelock":
+		if len(args) < 2 {
+			return errors.New("usage: power wakelock list | acquire <owner> [seconds] | release <token>")
+		}
+		switch args[1] {
+		case "list":
+			snap := rt.power.Snapshot()
+			if len(snap.WakeLocks) == 0 {
+				fmt.Fprintln(out, "No active wake locks.")
+				return nil
+			}
+			for _, wl := range snap.WakeLocks {
+				fmt.Fprintf(out, "%s owner=%s reason=%q\n", wl.Token, wl.Owner, wl.Reason)
+			}
+			return nil
+		case "acquire":
+			if len(args) < 3 || len(args) > 4 {
+				return errors.New("usage: power wakelock acquire <owner> [seconds]")
+			}
+			var ttl time.Duration
+			if len(args) == 4 {
+				sec, err := strconv.Atoi(args[3])
+				if err != nil || sec < 0 {
+					return errors.New("seconds must be >= 0")
+				}
+				ttl = time.Duration(sec) * time.Second
+			}
+			token := rt.power.AcquireWakeLock(args[2], "cli", ttl)
+			fmt.Fprintln(out, token)
+			return nil
+		case "release":
+			if len(args) != 3 {
+				return errors.New("usage: power wakelock release <token>")
+			}
+			if !rt.power.ReleaseWakeLock(args[2]) {
+				return fmt.Errorf("unknown wake lock %q", args[2])
+			}
+			fmt.Fprintln(out, "released")
+			return nil
+		default:
+			return errors.New("usage: power wakelock list | acquire <owner> [seconds] | release <token>")
+		}
+	default:
+		return errors.New("usage: power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
+	}
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
