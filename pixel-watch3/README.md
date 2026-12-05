@@ -122,6 +122,13 @@ smartwatch:
   del board (`helios`/`sol`/`selene`/`luna`), slot A/B, display, input, radio,
   UDC USB, `pstore` e partizioni Android in sola lettura per il primo avvio.
   Comandi: `diag hardware [--json] | diag partitions | diag save [path]`.
+- **Feedback aptico e rete/Wi-Fi** (`haptics.go`, `net.go`): pattern tattili
+  differenziati per zap (scalati sui sat), like, commenti, chiamate, svolte e
+  corona (su `/sys/class/leds/vibrator` QTI, `evdev` `ff-memless` o backend
+  software) con mute DND; monitor di connettività `net-mgr` e client nativo
+  `wpa_supplicant` su socket Unix datagram con profili Wi-Fi privati `0600`.
+  Comandi: `haptics status | mute | unmute | play <pattern> [sats]`, `net
+  status | net wifi save|forget|scan|connect|disconnect ...`.
 
 Per lo smoke test completo in QEMU ARM64 di tutti i sottosistemi come PID 1:
 

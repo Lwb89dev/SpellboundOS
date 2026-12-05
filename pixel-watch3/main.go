@@ -32,6 +32,8 @@ type osRuntime struct {
 	power   *PowerManager
 	input   *InputManager
 	display *DisplayManager
+	haptics *HapticsManager
+	net     *NetworkManager
 	ui      *WatchUIShell
 	signer  *NIP46Manager
 	sync    *NostrSyncService
@@ -43,9 +45,11 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	sup := newSupervisor(ctx, logs)
 	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
 	bus := newEventBus(defaultBusHistoryCap, logs)
-	power := newPowerManager(store.Config().toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
+	cfg := store.Config()
+	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	display := newDisplayManager(defaultFBDevice, logs)
+	haptics := newHapticsManager(defaultVibratorDir, defaultInputDir, defaultSysInputDir, !cfg.HapticsMuted, logs)
 	rt := &osRuntime{
 		logs:    logs,
 		sup:     sup,
@@ -54,8 +58,10 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		power:   power,
 		input:   input,
 		display: display,
+		haptics: haptics,
 		signer:  newNIP46Manager(store),
 	}
+	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
@@ -127,6 +133,11 @@ func (rt *osRuntime) wireSubsystems() {
 		rt.bus.SetHook("ui-shell-router", func(ev OSEvent) {
 			if rt.ui != nil {
 				rt.ui.HandleBusEvent(ev)
+			}
+		})
+		rt.bus.SetHook("haptics-router", func(ev OSEvent) {
+			if rt.haptics != nil {
+				rt.haptics.HandleBusEvent(ev)
 			}
 		})
 	}
@@ -248,6 +259,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.sync.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "net-mgr",
+		Description: "Network link monitor and Wi-Fi control manager",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.net.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -286,6 +304,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
+		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -316,6 +335,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runSyncCommand(out, args[1:], rt)
 	case "diag":
 		return runDiagCommand(out, args[1:])
+	case "haptics":
+		return runHapticsCommand(out, args[1:], rt)
+	case "net":
+		return runNetCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
