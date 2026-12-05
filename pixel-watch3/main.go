@@ -37,6 +37,7 @@ type osRuntime struct {
 	net     *NetworkManager
 	ui      *WatchUIShell
 	signer  *NIP46Manager
+	outbox  *ActionOutbox
 	sync    *NostrSyncService
 	ipc     *IPCServer
 }
@@ -65,6 +66,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		signer:  newNIP46Manager(store),
 	}
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
+	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
@@ -144,11 +146,21 @@ func (rt *osRuntime) wireSubsystems() {
 			}
 		})
 		rt.bus.SetHook("clock-net-sync", func(ev OSEvent) {
-			if ev.Topic == "network" && ev.Type == "online" && rt.clock != nil && !rt.clock.Status().Synced {
+			if ev.Topic != "network" || ev.Type != "online" {
+				return
+			}
+			if rt.clock != nil && !rt.clock.Status().Synced {
 				go func() {
 					syncCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 					defer cancel()
 					_, _ = rt.clock.SyncSNTP(syncCtx, "")
+				}()
+			}
+			if rt.outbox != nil && len(rt.outbox.List()) > 0 {
+				go func() {
+					flushCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+					defer cancel()
+					_, _, _ = rt.outbox.Flush(flushCtx)
 				}()
 			}
 		})
@@ -319,6 +331,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
+		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -355,6 +368,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runNetCommand(out, args[1:], rt)
 	case "clock":
 		return runClockCommand(out, args[1:], rt)
+	case "outbox":
+		return runOutboxCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
