@@ -4832,3 +4832,36 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   Settled cards are captured as `07_nostr_like`, `08_nostr_zap` and
   `09_nostr_comment` under `build/sim-screenshots/`, and `--nostr-dir`
   renders the full frame sequences. [Pixel Watch 3 guide](pixel-watch3/README.md)
+
+## 2026-12-05 — SpellboundFx: lightning zaps, heart likes and Android classification
+
+- Added `fx/`, a dependency-free JavaScript effects engine. A zap is a
+  stepped leader tearing down through the black upper screen, a return stroke
+  slamming into the lower screen, ground arcs and sparks, and an energy
+  wavefront that ignites the received amount one font cell at a time, so the
+  number is built from the lightning. Bigger zaps get a branchier bolt, more
+  re-strikes and a harder shake. A like is a comet tracing a heart that
+  blooms, bursts and beats. Both use the real Outkast (orange) and Mialuna
+  (rose, lavender, cream) palettes. `frame(t)` is a pure function of time and
+  one software renderer serves Node proofs, the browser and the Android
+  WebView, so the tests check what is shown. The 5x7 font is generated from
+  `kernel/fb.c` and checked for drift. `make fx-test` and `make fx-demo`.
+  [Effects guide](fx/README.md)
+- The Android companion now classifies Nostr notifications. Mialuna's
+  localized phrases (six languages) and Outkast's "liked / replied to /
+  zapped your note for N sats" map to comment, like or zap with the amount
+  extracted; private messages, follows and other apps stay generic. The
+  phone sends the category and amount in the optional notification trailer
+  (the Java and Python encoders are pinned to the same literal frames), and
+  a new **Effetti** tab plays the effects in a locked-down WebView (no network
+  permission, navigation blocked) and can send the same notification to the
+  watch. The APK stages the shared `fx/` scripts at build time, so there is
+  one copy of the engine.
+- Verified: the Node suite (renderer, PNG, canvas player, font parity, the
+  WebView page against the real engine in a fake DOM), the JVM self-test and
+  the signed-APK build, including the asset list and the absence of the
+  INTERNET permission. That page test caught a real bug, a stale `root`
+  reference that would have broken the player in any browser. Not verified:
+  the effects in a real WebView on a device (no emulator or phone here), the
+  Gradle `stageFxAssets` task (only `build_apk.py` was run), and the C watch
+  UI still draws its simpler bolt rather than this engine's output.

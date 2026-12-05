@@ -24,7 +24,23 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        main {
+            // Shared effects scripts staged from <repo>/fx by stageFxAssets.
+            assets.srcDirs += layout.buildDirectory.dir('generated/fx-assets').get().asFile
+        }
+    }
 }
+
+// The effects engine lives once, in <repo>/fx. build_apk.py does the same staging.
+tasks.register('stageFxAssets', Copy) {
+    from("${rootDir}/../../fx") {
+        include 'font5x7.js', 'spellbound-fx.js', 'render-raster.js', 'render-canvas.js'
+    }
+    into layout.buildDirectory.dir('generated/fx-assets/fx')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'stageFxAssets' }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>SpellboundFx</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  /* The player sizes the canvas in effect pixels; the page stretches it to the frame. */
+  canvas { display: block; width: 100vw !important; height: 100vh !important; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<script src="font5x7.js"></script>
+<script src="spellbound-fx.js"></script>
+<script src="render-raster.js"></script>
+<script src="render-canvas.js"></script>
+<script>
+/*
+ * In-app preview of the watch effects. The app's native controls call
+ * SpellboundApp.play({kind, client, amount, author, note, round}) through
+ * evaluateJavascript. The page makes no network requests; the host WebView also
+ * blocks network loads and navigation, and the app has no INTERNET permission.
+ */
+(function () {
+  var canvas = document.getElementById('screen');
+  var player = null;
+
+  function play(options) {
+    var o = options || {};
+    var round = !!o.round;
+    var effect = SpellboundFx.create(o.kind === 'like' ? 'like' : 'zap', {
+      width: round ? 450 : 390,
+      height: 450,
+      client: o.client || 'default',
+      amount: Math.max(0, Number(o.amount) || 0),
+      author: String(o.author || ''),
+      note: String(o.note || ''),
+      seed: o.seed
+    });
+    if (player) {
+      player.stop();
+    }
+    player = SpellboundCanvas.createPlayer(canvas, effect, {
+      loop: true,
+      hold: 0.9,
+      round: round,
+      scale: 0.6,
+      devicePixelRatio: Math.min(2, window.devicePixelRatio || 1)
+    });
+    player.play();
+  }
+
+  window.SpellboundApp = {
+    play: play,
+    pause: function () { if (player) player.pause(); },
+    resume: function () { if (player) player.play(); }
+  };
+
+  play({ kind: 'zap', client: 'outkast', amount: 21000, author: 'npub1q...z4p' });
+})();
+</script>
+</body>
+</html>

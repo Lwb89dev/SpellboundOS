@@ -1,10 +1,12 @@
 """Compile all Android SpellboundFit Java sources against android.jar and verify
 JVM unit tests plus live Java <-> C encrypted wire interoperability."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 from tests.test_companion_secure import C_SECURE_WATCH_SRC
 
@@ -111,6 +113,34 @@ class AndroidCompanionTest(unittest.TestCase):
             self.assertIn("name='dev.spellboundfit'", res.stdout)
             self.assertIn("minSdkVersion:'26'", res.stdout)
             self.assertIn("targetSdkVersion:'35'", res.stdout)
+
+            # The effects preview ships as local assets: the app's own page plus the
+            # shared engine scripts staged from <repo>/fx (never a second copy in git).
+            page_path = os.path.join(root, 'android', 'SpellboundFit', 'app', 'src', 'main',
+                                     'assets', 'fx', 'effects.html')
+            with open(page_path, encoding='utf-8') as f:
+                page = f.read()
+            referenced = re.findall(r'<script src="([^"]+)"', page)
+            self.assertGreaterEqual(len(referenced), 4)
+            with zipfile.ZipFile(apk_path) as apk:
+                names = set(apk.namelist())
+                self.assertIn('assets/fx/effects.html', names)
+                for script in referenced:
+                    self.assertIn('assets/fx/' + script, names, f'{script} missing from the APK')
+                    with open(os.path.join(root, 'fx', script), 'rb') as src:
+                        self.assertEqual(apk.read('assets/fx/' + script), src.read(),
+                                         f'{script} must be the shared fx file')
+            # No network permission: the preview must stay local.
+            self.assertNotIn('android.permission.INTERNET', res.stdout)
+
+    def test_effects_page_runs_the_real_engine(self):
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node not available in PATH')
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        res = subprocess.run([node, '--test', os.path.join(root, 'fx', 'test', 'page.test.js')],
+                             capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
 
 if __name__ == '__main__':

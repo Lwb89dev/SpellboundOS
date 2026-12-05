@@ -14,6 +14,9 @@
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./render-raster.js'));
   else root.SpellboundCanvas = factory(root.SpellboundRaster);
 })(typeof self !== 'undefined' ? self : this, function (Raster) {
+  // `root` belongs to the UMD wrapper, not to this factory: resolve the global again.
+  const host = typeof self !== 'undefined' ? self : globalThis;
+
   // RGB8 image -> RGBA8 pixel data for ImageData / putImageData.
   function rgbToRgba(image, target) {
     const n = image.width * image.height;
@@ -31,8 +34,8 @@
     const opts = Object.assign({
       scale: 0.6, minScale: 0.35, maxScale: 1, adaptive: true,
       loop: true, hold: 1.2, speed: 1, round: false,
-      raf: typeof requestAnimationFrame === 'function' ? requestAnimationFrame.bind(root) : null,
-      caf: typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame.bind(root) : null,
+      raf: typeof requestAnimationFrame === 'function' ? requestAnimationFrame.bind(host) : null,
+      caf: typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame.bind(host) : null,
       now: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
       createCanvas: () => document.createElement('canvas'),
       devicePixelRatio: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,

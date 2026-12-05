@@ -66,6 +66,15 @@ what the device shows.
 | 0.95 – 2.30 | an energy wavefront ignites the amount cell by cell, nearest to the impact first |
 | 2.30 → | idle: the number breathes and micro-arcs crackle between its cells |
 
+## In the Android app
+
+The companion's **Effetti** tab plays these effects in a WebView, with native
+controls for effect, client and amount, and a button that sends the same
+notification to the watch. `android/SpellboundFit/app/src/main/assets/fx/effects.html`
+is the page; the engine scripts are not copied into git, `build_apk.py` (and the
+Gradle `stageFxAssets` task) stage them from this folder at build time.
+`test/page.test.js` runs that page against the real scripts in a fake DOM.
+
 ## Commands
 
 ```sh
