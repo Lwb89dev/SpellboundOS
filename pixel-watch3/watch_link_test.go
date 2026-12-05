@@ -47,7 +47,13 @@ func TestAndroidWatchControl(t *testing.T) {
 	main := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
 	test := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
 	sources := []string{"-d", classes, test}
-	for _, source := range []string{"protocol/Protocol.java", "protocol/SecureLink.java", "protocol/Records.java", "roadstr/RoadstrParser.java"} {
+	for _, source := range []string{
+		"protocol/Protocol.java",
+		"protocol/SecureLink.java",
+		"protocol/Records.java",
+		"roadstr/RoadstrParser.java",
+		"service/NostrNotificationClassifier.java",
+	} {
 		sources = append(sources, filepath.Join(main, source))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
