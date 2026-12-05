@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
@@ -23,32 +24,67 @@ import (
 //go:embed demo.json
 var demoEvents []byte
 
+type osRuntime struct {
+	logs *RingLog
+	sup  *Supervisor
+}
+
+func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
+	logs := newRingLog(defaultLogCap, kmsg)
+	sup := newSupervisor(ctx, logs)
+	return &osRuntime{logs: logs, sup: sup}
+}
+
 func main() {
 	if os.Getpid() == 1 {
 		runInit()
 		return
 	}
-	if err := run(os.Stdout, os.Args[1:]); err != nil {
+	rt := newOSRuntime(context.Background(), "")
+	if err := runWithRuntime(os.Stdout, os.Args[1:], rt); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
 func runInit() {
-	for _, mount := range []struct{ path, filesystem string }{
-		{"/proc", "proc"}, {"/sys", "sysfs"},
-	} {
-		if err := syscall.Mount(mount.filesystem, mount.path, mount.filesystem, 0, ""); err != nil {
-			fmt.Fprintln(os.Stderr, mount.path, err)
-		}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Mount /proc early so first-boot trial mode can inspect /proc/cmdline immediately.
+	if err := syscall.Mount("proc", "/proc", "proc", syscall.MS_NOSUID|syscall.MS_NOEXEC|syscall.MS_NODEV, ""); err != nil && !errors.Is(err, syscall.EBUSY) {
+		fmt.Fprintln(os.Stderr, "/proc", err)
 	}
 	if cmdline, err := os.ReadFile("/proc/cmdline"); err == nil {
 		if duration := trialDuration(string(cmdline)); duration > 0 {
+			if err := syscall.Mount("sysfs", "/sys", "sysfs", syscall.MS_NOSUID|syscall.MS_NOEXEC|syscall.MS_NODEV, ""); err != nil && !errors.Is(err, syscall.EBUSY) {
+				fmt.Fprintln(os.Stderr, "/sys", err)
+			}
 			runBootTrial(duration)
 		}
 	}
+
+	rt := newOSRuntime(ctx, kmsgPath)
+	bootstrapPID1(rt.logs)
+	startZombieReaper(ctx, rt.logs)
+	registerCoreServices(rt)
+	rt.sup.StartAll()
+
+	// Handle shutdown signals cleanly when running as PID 1.
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case sig := <-sigCh:
+			rt.logs.Log("notice", "init", "received signal %s", sig)
+			_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
+		}
+	}()
+
 	fmt.Println("SpellboundOS / Linux ARM64")
-	_ = run(os.Stdout, nil)
+	_ = runWithRuntime(os.Stdout, nil, rt)
 	scanner := bufio.NewScanner(os.Stdin)
 	for {
 		fmt.Print("spellbound> ")
@@ -58,9 +94,11 @@ func runInit() {
 		args := strings.Fields(scanner.Text())
 		var err error
 		if len(args) == 1 && args[0] == "poweroff" {
-			err = syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF)
+			err = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
+		} else if len(args) == 1 && args[0] == "reboot" {
+			err = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_RESTART)
 		} else if len(args) > 0 {
-			err = run(os.Stdout, args)
+			err = runWithRuntime(os.Stdout, args, rt)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -75,18 +113,52 @@ func runInit() {
 	}
 }
 
+func registerCoreServices(rt *osRuntime) {
+	_ = rt.sup.Register(ServiceSpec{
+		Name:        "sys-health",
+		Description: "Kernel and memory health monitor",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run: func(ctx context.Context) error {
+			rt.logs.Log("info", "sys-health", "system monitor ready")
+			ticker := time.NewTicker(60 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-ticker.C:
+					info := readSystemInfo()
+					rt.logs.Log("info", "sys-health", "uptime=%s free_ram=%dMiB procs=%d",
+						info.Uptime, info.FreeRAMBytes/(1024*1024), info.Procs)
+				}
+			}
+		},
+	})
+}
+
 func run(out io.Writer, args []string) error {
+	return runWithRuntime(out, args, newOSRuntime(context.Background(), ""))
+}
+
+func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	if len(args) == 0 || (len(args) == 1 && args[0] == "help") {
 		fmt.Fprintln(out, "demo | feed <relay> <npub-or-hex> | road <relay> <geohash> [geohash...]")
 		fmt.Fprintln(out, "notifications <relay> <Label=npub> [Label=npub...]")
 		fmt.Fprintln(out, "companion provision <archive> | companion serve <archive>")
+		fmt.Fprintln(out, "sys status | sys log [limit] | svc list | svc start|stop|restart <name>")
 		if os.Getpid() == 1 {
-			fmt.Fprintln(out, "poweroff")
+			fmt.Fprintln(out, "reboot | poweroff")
 		}
 		return nil
 	}
-	if args[0] == "companion" {
+	switch args[0] {
+	case "companion":
 		return runCompanion(out, args[1:])
+	case "sys":
+		return runSysCommand(out, args[1:], rt)
+	case "svc":
+		return runSvcCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
@@ -146,6 +218,80 @@ func run(out io.Writer, args []string) error {
 		return errors.New("unknown command, enter help")
 	}
 	return nil
+}
+
+func runSysCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if len(args) == 0 {
+		return errors.New("usage: sys status | sys log [limit]")
+	}
+	switch args[0] {
+	case "status":
+		if len(args) != 1 {
+			return errors.New("usage: sys status")
+		}
+		var services []ServiceStatus
+		if rt != nil && rt.sup != nil {
+			services = rt.sup.Snapshot()
+		}
+		formatSystemStatus(out, readSystemInfo(), services)
+		return nil
+	case "log":
+		limit := 32
+		if len(args) == 2 {
+			n, err := strconv.Atoi(args[1])
+			if err != nil || n <= 0 {
+				return errors.New("usage: sys log [positive-limit]")
+			}
+			limit = n
+		} else if len(args) > 2 {
+			return errors.New("usage: sys log [limit]")
+		}
+		if rt == nil || rt.logs == nil {
+			return nil
+		}
+		entries := rt.logs.Entries(limit)
+		if len(entries) == 0 {
+			fmt.Fprintln(out, "No log entries.")
+			return nil
+		}
+		for _, e := range entries {
+			fmt.Fprintf(out, "%s [%s] %s: %s\n",
+				e.Timestamp.Format(time.RFC3339), e.Level, e.Source, e.Message)
+		}
+		return nil
+	default:
+		return errors.New("usage: sys status | sys log [limit]")
+	}
+}
+
+func runSvcCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.sup == nil {
+		return errors.New("supervisor unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "list") {
+		services := rt.sup.Snapshot()
+		if len(services) == 0 {
+			fmt.Fprintln(out, "No services registered.")
+			return nil
+		}
+		for _, svc := range services {
+			fmt.Fprintf(out, "%-18s %-9s restarts=%d %s\n", svc.Name, svc.State, svc.Restarts, svc.Description)
+		}
+		return nil
+	}
+	if len(args) != 2 {
+		return errors.New("usage: svc list | svc start|stop|restart <name>")
+	}
+	switch args[0] {
+	case "start":
+		return rt.sup.Start(args[1])
+	case "stop":
+		return rt.sup.Stop(args[1], 3*time.Second)
+	case "restart":
+		return rt.sup.Restart(args[1], 3*time.Second)
+	default:
+		return errors.New("usage: svc list | svc start|stop|restart <name>")
+	}
 }
 
 func parseAuthor(input string) (nostr.PubKey, error) {
