@@ -38,7 +38,8 @@ type osRuntime struct {
 	net      *NetworkManager
 	usb      *USBGadgetManager
 	sensors  *SensorManager
-	ui      *WatchUIShell
+	thermal  *ThermalManager
+	ui       *WatchUIShell
 	signer  *NIP46Manager
 	relays  *RelayPool
 	outbox  *ActionOutbox
@@ -73,6 +74,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
 	rt.usb = newUSBGadgetManager(defaultConfigFSDir, defaultUDCDir, "/dev")
 	rt.sensors = newSensorManager(rt, defaultIIODir)
+	rt.thermal = newThermalManager(rt, defaultThermalDir)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, os.Getpid() == 1)
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
@@ -310,6 +312,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.sensors.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "thermal-mgr",
+		Description: "Wrist/SoC thermal zone monitor and OLED brightness guard",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.thermal.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "watchdog-mgr",
 		Description: "Hardware watchdog keepalive and boot-health tracker",
 		Restart:     RestartAlways,
@@ -358,7 +367,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
-		fmt.Fprintln(out, "sensors status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
+		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -401,6 +410,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runOutboxCommand(out, args[1:], rt)
 	case "sensors":
 		return runSensorsCommand(out, args[1:], rt)
+	case "thermal":
+		return runThermalCommand(out, args[1:], rt)
 	case "boot":
 		return runBootCommand(out, args[1:], rt)
 	case "usb":
