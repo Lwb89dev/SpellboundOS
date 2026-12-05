@@ -33,6 +33,8 @@ type osRuntime struct {
 	input   *InputManager
 	display *DisplayManager
 	ui      *WatchUIShell
+	signer  *NIP46Manager
+	sync    *NostrSyncService
 	ipc     *IPCServer
 }
 
@@ -52,8 +54,10 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		power:   power,
 		input:   input,
 		display: display,
+		signer:  newNIP46Manager(store),
 	}
 	rt.ui = newWatchUIShell(rt)
+	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
 	rt.wireSubsystems()
 	return rt
@@ -237,6 +241,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.ui.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "nostr-sync",
+		Description: "Power-aware Outkast/Mialuna and Roadstr background sync",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.sync.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -273,6 +284,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "input devices | recent | inject ... | display info | blank on|off | test-card [ppm]")
 		fmt.Fprintln(out, "ui status | screen <home|alerts|road|settings> | render <ppm>")
 		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
+		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -297,6 +309,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runConfigCommand(out, args[1:], rt)
 	case "bus":
 		return runBusCommand(out, args[1:], rt)
+	case "signer":
+		return runSignerCommand(out, args[1:], rt)
+	case "sync":
+		return runSyncCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
