@@ -11,7 +11,7 @@ OBJS := $(BOOT_OBJS) $(addprefix $(BUILD)/,trap_vector.o main.o trap.o timer.o s
 
 -include $(wildcard $(BUILD)/*.d)
 
-.PHONY: all qemu test test-host sim-demo android-apk clean
+.PHONY: all qemu test test-host sim-demo android-apk clean fx-test fx-demo
 all: $(BUILD)/spellbound.elf $(BUILD)/spellbound.bin
 
 GO ?= go
@@ -383,8 +383,18 @@ test-host: | $(BUILD)
 sim-demo:
 	python3 -m companion.cli --demo-dir build/sim-screenshots
 
+fx-test:
+	node fx/bin/gen-font.js --check
+	node --test fx/test/
+
+fx-demo:
+	node fx/bin/render-frames.js --kind zap --client outkast --amount 21000 --author npub1q...z4p --out build/fx --times 0.5,0.7,0.8,0.9,1.0,1.3,1.8,2.8 --sheet zap-outkast.png --cols 4
+	node fx/bin/render-frames.js --kind zap --client mialuna --amount 1000000 --author luna --out build/fx --times 0.8,0.92,1.6,2.8 --sheet zap-mialuna-1M.png --cols 4
+	node fx/bin/render-frames.js --kind like --client outkast --author satoshi --note "liked your note" --out build/fx --times 0.3,0.5,0.6,0.8,1.2,1.6 --sheet like-outkast.png --cols 3
+	node fx/bin/render-frames.js --kind like --client mialuna --author giulia --note "liked your story" --out build/fx --times 0.3,0.5,0.6,0.8,1.2,1.6 --sheet like-mialuna.png --cols 3
+
 android-apk:
 	python3 android/SpellboundFit/build_apk.py --out build/android/SpellboundFit-debug.apk
 
 clean:
-	rm -rf $(BUILD) build/host build/sim-screenshots build/android
+	rm -rf $(BUILD) build/host build/sim-screenshots build/android build/fx
