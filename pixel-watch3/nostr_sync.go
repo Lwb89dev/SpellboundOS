@@ -123,10 +123,11 @@ func (s *NostrSyncService) SyncOnce(ctx context.Context) error {
 							Type:   cat,
 							Source: "nostr:" + item.source,
 							Payload: map[string]any{
-								"event_id": item.id.Hex(),
-								"author":   item.source,
-								"summary":  item.content,
-								"sats":     item.amount,
+								"event_id":   item.id.Hex(),
+								"author":     item.source,
+								"author_hex": item.author.Hex(),
+								"summary":    item.content,
+								"sats":       item.amount,
 							},
 						})
 					}
@@ -187,6 +188,7 @@ func buildRoadSummaries(reports, votes []nostr.Event, now nostr.Timestamp) []Roa
 			}
 		}
 		out = append(out, RoadSummary{
+			ReportID:  reportID,
 			Category:  tagValue(report.Tags, "t"),
 			Geohash:   tagValue(report.Tags, "g"),
 			Score:     score,

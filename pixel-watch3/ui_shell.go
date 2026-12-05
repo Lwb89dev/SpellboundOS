@@ -67,6 +67,7 @@ type NavBanner struct {
 
 // RoadSummary is a compact verified Roadstr report item for the watch screen.
 type RoadSummary struct {
+	ReportID  string `json:"report_id,omitempty"`
 	Category  string `json:"category"`
 	Geohash   string `json:"geohash,omitempty"`
 	Score     int    `json:"score"`
@@ -96,6 +97,7 @@ type UIShellSnapshot struct {
 	ScrollIndex   int    `json:"scroll_index"`
 	OverlayActive bool   `json:"overlay_active"`
 	OverlayKind   string `json:"overlay_kind,omitempty"`
+	Toast         string `json:"toast,omitempty"`
 	NavActive     bool   `json:"nav_active"`
 	RoadCount     int    `json:"road_count"`
 	CallState     string `json:"call_state,omitempty"`
@@ -111,6 +113,8 @@ type WatchUIShell struct {
 	roadScroll   int
 	overlay      uiOverlay
 	overlayTTL   time.Duration
+	toastText    string
+	toastUntil   time.Time
 	nav          NavBanner
 	roadReports  []RoadSummary
 	call         CallBanner
@@ -246,7 +250,13 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 	}
 
 	var adjustBright int
+	var tapAction func()
 	switch ev.Type {
+	case string(InputTap):
+		x := int(int32FromAny(ev.Payload["x"]))
+		y := int(int32FromAny(ev.Payload["y"]))
+		tapAction = u.planTapActionLocked(x, y)
+		u.dirty = true
 	case string(InputSwipe):
 		dir, _ := ev.Payload["direction"].(string)
 		switch dir {
@@ -287,6 +297,9 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 	}
 	u.mu.Unlock()
 
+	if tapAction != nil {
+		tapAction()
+	}
 	if adjustBright != 0 && u.rt != nil && u.rt.power != nil {
 		cur := u.rt.power.Snapshot().ActiveBrightPct
 		next := clampInt(cur+adjustBright, 5, 100)
@@ -329,14 +342,143 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 	} else if u.screen == ScreenRoad {
 		scroll = u.roadScroll
 	}
+	toast := ""
+	if u.toastText != "" && u.now().Before(u.toastUntil) {
+		toast = u.toastText
+	}
 	return UIShellSnapshot{
 		Screen:        u.screen.String(),
 		ScrollIndex:   scroll,
 		OverlayActive: u.overlay.active,
 		OverlayKind:   u.overlay.kind,
+		Toast:         toast,
 		NavActive:     u.nav.Active,
 		RoadCount:     len(u.roadReports),
 		CallState:     u.call.State,
+	}
+}
+
+func (u *WatchUIShell) setToast(text string) {
+	u.mu.Lock()
+	u.toastText = text
+	u.toastUntil = u.now().Add(3 * time.Second)
+	u.dirty = true
+	u.mu.Unlock()
+}
+
+func (u *WatchUIShell) planTapActionLocked(x, y int) func() {
+	if u.rt == nil {
+		return nil
+	}
+	w, h := defaultWatchSize, defaultWatchSize
+	if u.rt.display != nil {
+		info := u.rt.display.Info()
+		if info.Width > 0 && info.Height > 0 {
+			w, h = info.Width, info.Height
+		}
+	}
+	switch u.screen {
+	case ScreenAlerts:
+		scroll := u.alertScroll
+		return func() {
+			if u.rt.store == nil || u.rt.outbox == nil {
+				return
+			}
+			alerts := u.rt.store.Alerts()
+			if len(alerts) == 0 {
+				return
+			}
+			idx := len(alerts) - 1 - clampInt(scroll, 0, len(alerts)-1)
+			item := alerts[idx]
+			if item.EventID == "" || item.AuthorHex == "" {
+				u.setToast("NO TARGET ID")
+				return
+			}
+			if _, err := u.rt.outbox.Enqueue(PendingAction{
+				Kind:            "reaction",
+				TargetEventID:   item.EventID,
+				TargetAuthorHex: item.AuthorHex,
+				Content:         "+",
+			}); err != nil {
+				if u.rt.logs != nil {
+					u.rt.logs.Log("warn", "ui-shell", "queue reaction failed: %v", err)
+				}
+				u.setToast("QUEUE FAILED")
+				return
+			}
+			if u.rt.haptics != nil {
+				_ = u.rt.haptics.Play(HapticTick, 0)
+			}
+			u.setToast("LIKED / QUEUED")
+		}
+	case ScreenRoad:
+		if u.nav.Active || len(u.roadReports) == 0 {
+			return nil
+		}
+		rep := u.roadReports[clampInt(u.roadScroll, 0, len(u.roadReports)-1)]
+		stillThere := x < w/2
+		return func() {
+			if u.rt.outbox == nil || rep.ReportID == "" {
+				u.setToast("NO REPORT ID")
+				return
+			}
+			if _, err := u.rt.outbox.Enqueue(PendingAction{
+				Kind:          "road_vote",
+				TargetEventID: rep.ReportID,
+				StillThere:    stillThere,
+			}); err != nil {
+				u.setToast("VOTE FAILED")
+				return
+			}
+			if u.rt.haptics != nil {
+				_ = u.rt.haptics.Play(HapticTick, 0)
+			}
+			if stillThere {
+				u.setToast("VOTED STILL")
+			} else {
+				u.setToast("VOTED GONE")
+			}
+		}
+	case ScreenSettings:
+		toggleHaptics := y < h/2
+		return func() {
+			if u.rt.store == nil {
+				return
+			}
+			if toggleHaptics {
+				cfg, err := u.rt.store.UpdateConfig(func(c *OSConfig) error {
+					c.HapticsMuted = !c.HapticsMuted
+					return nil
+				})
+				if err == nil {
+					if u.rt.haptics != nil {
+						u.rt.haptics.SetEnabled(!cfg.HapticsMuted)
+					}
+					if cfg.HapticsMuted {
+						u.setToast("HAPTICS MUTED")
+					} else {
+						u.setToast("HAPTICS ON")
+					}
+				}
+				return
+			}
+			cfg, err := u.rt.store.UpdateConfig(func(c *OSConfig) error {
+				c.AutoSuspend = !c.AutoSuspend
+				return nil
+			})
+			if err == nil {
+				if u.rt.power != nil {
+					u.rt.power.ApplyConfig(cfg.toPowerConfig())
+				}
+				if cfg.AutoSuspend {
+					u.setToast("AUTO SLEEP ON")
+				} else {
+					u.setToast("AUTO SLEEP OFF")
+				}
+			}
+		}
+	default:
+		return nil
 	}
 }
 
@@ -398,12 +540,21 @@ func (u *WatchUIShell) Render() error {
 	now := u.now()
 	screen := u.screen
 	overlay := u.overlay
+	toast := ""
+	if u.toastText != "" && now.Before(u.toastUntil) {
+		toast = u.toastText
+	}
 	nav := u.nav
 	road := append([]RoadSummary(nil), u.roadReports...)
 	alertScroll := u.alertScroll
 	roadScroll := u.roadScroll
 	u.dirty = false
 	u.mu.Unlock()
+
+	queuedCount := 0
+	if u.rt.outbox != nil {
+		queuedCount = len(u.rt.outbox.List())
+	}
 
 	dm := u.rt.display
 	dm.mu.Lock()
@@ -420,13 +571,17 @@ func (u *WatchUIShell) Render() error {
 
 	switch screen {
 	case ScreenHome:
-		renderHomeScreen(c, cx, cy, outerR, now, powerSnap, alerts, nav)
+		renderHomeScreen(c, cx, cy, outerR, now, powerSnap, alerts, nav, queuedCount)
 	case ScreenAlerts:
 		renderAlertsScreen(c, cx, cy, outerR, alerts, alertScroll)
 	case ScreenRoad:
 		renderRoadScreen(c, cx, cy, outerR, nav, road, roadScroll)
 	case ScreenSettings:
 		renderSettingsScreen(c, cx, cy, outerR, powerSnap, svcList)
+	}
+	if toast != "" {
+		c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
+		c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
 	}
 	drawPageDots(c, cx, c.Height-28, int(screen), int(screenCount))
 	return dm.backend.Flush(c)
@@ -452,7 +607,7 @@ func renderOverlay(c *Canvas, cx, cy, outerR int, ov uiOverlay) {
 	c.DrawTextCentered(cy+92, "TAP TO DISMISS", 1, colorMuted)
 }
 
-func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerSnapshot, alerts []CachedAlert, nav NavBanner) {
+func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerSnapshot, alerts []CachedAlert, nav NavBanner, queued int) {
 	c.DrawArc(cx, cy, outerR, 10, 1.0, colorSurface)
 	batFrac := 1.0
 	batCol := colorOrange
@@ -475,6 +630,8 @@ func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerS
 
 	if nav.Active {
 		c.DrawTextCentered(cy+66, fmt.Sprintf("NAV %s %dM", strings.ToUpper(nav.Maneuver), nav.DistanceM), 2, colorGreen)
+	} else if queued > 0 {
+		c.DrawTextCentered(cy+66, fmt.Sprintf("%d OUTBOX QUEUED", queued), 2, colorOrange)
 	} else if len(alerts) > 0 {
 		latest := alerts[len(alerts)-1]
 		c.DrawTextCentered(cy+66, fmt.Sprintf("%d ALERTS: %s", len(alerts), truncateASCII(latest.BadgeText(), 12)), 2, colorRose)

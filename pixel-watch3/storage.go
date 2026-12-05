@@ -87,6 +87,8 @@ type CachedAlert struct {
 	Category  string    `json:"category"` // zap, like, comment, generic
 	Source    string    `json:"source"`
 	Author    string    `json:"author,omitempty"`
+	AuthorHex string    `json:"author_hex,omitempty"`
+	EventID   string    `json:"event_id,omitempty"`
 	Summary   string    `json:"summary,omitempty"`
 	Sats      uint64    `json:"sats,omitempty"`
 }

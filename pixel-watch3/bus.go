@@ -323,6 +323,12 @@ func alertFromNotificationEvent(ev OSEvent) CachedAlert {
 		if author, ok := ev.Payload["author"].(string); ok {
 			alert.Author = author
 		}
+		if authorHex, ok := ev.Payload["author_hex"].(string); ok {
+			alert.AuthorHex = authorHex
+		}
+		if eventID, ok := ev.Payload["event_id"].(string); ok {
+			alert.EventID = eventID
+		}
 		if summary, ok := ev.Payload["summary"].(string); ok {
 			alert.Summary = summary
 		}

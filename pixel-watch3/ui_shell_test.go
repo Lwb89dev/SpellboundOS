@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"fiatjaf.com/nostr"
 )
 
 func TestWatchUIShellNavigationCrownBrightnessAndOverlays(t *testing.T) {
@@ -118,5 +120,72 @@ func TestUIShellCLIRender(t *testing.T) {
 	}
 	if !bytes.HasPrefix(raw, []byte("P6\n408 408\n255\n")) {
 		t.Fatalf("unexpected rendered UI PPM header")
+	}
+}
+
+func TestUIShellInteractiveTapActionsQueueOutboxAndToggleSettings(t *testing.T) {
+	psDir, blDir := makeFakeSysfsPower(t, "80", "Discharging", "0")
+	rt := newOSRuntime(context.Background(), "")
+	rt.store = newStateStore(t.TempDir(), "", rt.logs)
+	rt.power = newPowerManager(rt.store.Config().toPowerConfig(), psDir, blDir, &fakeSuspendBackend{}, rt.logs)
+	rt.display = newDisplayManager("/nonexistent/fb0", rt.logs)
+	rt.haptics = newHapticsManager("/nonexistent/vib", t.TempDir(), t.TempDir(), true, rt.logs)
+	rt.input = newInputManager(t.TempDir(), t.TempDir(), rt.power, rt.logs)
+	rt.outbox = newActionOutbox(rt)
+	rt.ui = newWatchUIShell(rt)
+	rt.wireSubsystems()
+
+	evID := strings.Repeat("a", 64)
+	authorHex := nostr.Generate().Public().Hex()
+	reportID := strings.Repeat("c", 64)
+	_ = rt.store.AppendAlert(CachedAlert{
+		Category:  "comment",
+		Author:    "Outkast",
+		AuthorHex: authorHex,
+		EventID:   evID,
+		Summary:   "hello watch",
+	})
+	rt.ui.SetRoadReports([]RoadSummary{
+		{ReportID: reportID, Category: "police", Geohash: "u09tv", Score: 2, Remaining: "30m"},
+	})
+
+	// 1. Tap on ScreenAlerts -> enqueues NIP-25 "+" reaction
+	if err := rt.ui.SetScreen(ScreenAlerts); err != nil {
+		t.Fatal(err)
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 204, Y: 204, Device: "touch"})
+	if snap := rt.ui.Snapshot(); snap.Toast != "LIKED / QUEUED" {
+		t.Fatalf("expected LIKED / QUEUED toast, got %q (logs=%+v)", snap.Toast, rt.logs.Entries(5))
+	}
+
+	// 2. Tap left half on ScreenRoad -> enqueues still_there vote; right half -> no_longer_there
+	if err := rt.ui.SetScreen(ScreenRoad); err != nil {
+		t.Fatal(err)
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 80, Y: 204, Device: "touch"})
+	if snap := rt.ui.Snapshot(); snap.Toast != "VOTED STILL" {
+		t.Fatalf("expected VOTED STILL toast, got %q", snap.Toast)
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 320, Y: 204, Device: "touch"})
+	if snap := rt.ui.Snapshot(); snap.Toast != "VOTED GONE" {
+		t.Fatalf("expected VOTED GONE toast, got %q", snap.Toast)
+	}
+
+	items := rt.outbox.List()
+	if len(items) != 3 || items[0].Kind != "reaction" || !items[1].StillThere || items[2].StillThere {
+		t.Fatalf("unexpected queued outbox actions: %+v", items)
+	}
+
+	// 3. Tap top/bottom on ScreenSettings -> toggles haptics mute and auto-suspend
+	if err := rt.ui.SetScreen(ScreenSettings); err != nil {
+		t.Fatal(err)
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 204, Y: 100, Device: "touch"})
+	if !rt.store.Config().HapticsMuted || rt.haptics.Status().Enabled {
+		t.Fatal("expected top tap on settings to mute haptics")
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 204, Y: 300, Device: "touch"})
+	if rt.store.Config().AutoSuspend {
+		t.Fatal("expected bottom tap on settings to disable auto-suspend")
 	}
 }
