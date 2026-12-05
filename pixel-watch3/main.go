@@ -35,6 +35,7 @@ type osRuntime struct {
 	display *DisplayManager
 	haptics *HapticsManager
 	net     *NetworkManager
+	sensors *SensorManager
 	ui      *WatchUIShell
 	signer  *NIP46Manager
 	outbox  *ActionOutbox
@@ -66,6 +67,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 		signer:  newNIP46Manager(store),
 	}
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
+	rt.sensors = newSensorManager(rt, defaultIIODir)
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
@@ -291,6 +293,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.net.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "sensor-mgr",
+		Description: "Linux IIO steps, HR, ambient light and wrist-raise monitor",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.sensors.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -332,6 +341,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
+		fmt.Fprintln(out, "sensors status | sample")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -370,6 +380,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runClockCommand(out, args[1:], rt)
 	case "outbox":
 		return runOutboxCommand(out, args[1:], rt)
+	case "sensors":
+		return runSensorsCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())

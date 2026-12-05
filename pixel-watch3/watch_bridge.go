@@ -210,7 +210,25 @@ func (b *osWatchBridge) status() watchStatus {
 			}
 		}
 	}
+	if b.rt != nil && b.rt.sensors != nil {
+		snap := b.rt.sensors.Snapshot()
+		s.supported = snap.SupportedMask & featureMask
+		s.enabled = snap.EnabledMask & s.supported
+		if snap.HasSteps {
+			s.steps = snap.Steps
+		}
+		if snap.HasHeartRate {
+			s.heartRate = snap.HeartRateBPM
+		}
+	}
 	return s
+}
+
+func (b *osWatchBridge) setFeature(feature byte, enabled bool) error {
+	if b.rt != nil && b.rt.sensors != nil {
+		return b.rt.sensors.SetFeature(feature, enabled)
+	}
+	return b.linuxWatch.setFeature(feature, enabled)
 }
 
 func (b *osWatchBridge) postNotification(n CompanionNotification) error {
