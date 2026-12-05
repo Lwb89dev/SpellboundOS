@@ -5,12 +5,14 @@ import android.app.PendingIntent;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.util.Log;
 import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.roadstr.RoadstrParser;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -22,12 +24,15 @@ public final class WatchNotificationListener extends NotificationListenerService
     private static volatile BleWatchClient activeClient;
     private static final Map<Long, PendingIntent[]> actionIntents = new ConcurrentHashMap<>();
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
+    /** Keys of notifications currently shown on the watch as turn-by-turn guidance. */
+    private static final Set<String> navigationKeys = ConcurrentHashMap.newKeySet();
     private static final AtomicInteger nextId = new AtomicInteger(1);
 
     public static synchronized void attachClient(BleWatchClient client) {
         if (client == activeClient) return;
         actionIntents.clear();
         notificationIds.clear();
+        navigationKeys.clear();
         activeClient = client;
     }
 
@@ -49,7 +54,15 @@ public final class WatchNotificationListener extends NotificationListenerService
     public void onNotificationPosted(StatusBarNotification sbn) {
         BleWatchClient client = activeClient;
         if (client == null || sbn == null) return;
+        // Notification text is untrusted input: a parsing bug must never take the app down.
+        try {
+            forward(client, sbn);
+        } catch (RuntimeException error) {
+            Log.w("SpellboundFit", "Notification not forwarded", error);
+        }
+    }
 
+    private void forward(BleWatchClient client, StatusBarNotification sbn) {
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return;
         Bundle extras = n.extras;
@@ -58,28 +71,40 @@ public final class WatchNotificationListener extends NotificationListenerService
         String title = titleCs == null ? "" : titleCs.toString();
         String body = textCs == null ? "" : textCs.toString();
         String pkg = sbn.getPackageName() == null ? "app" : sbn.getPackageName();
+        if (pkg.equals(getPackageName())) return;
+        // A group summary repeats its children, which are forwarded on their own.
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
 
-        // Check Roadstr / navigation turn-by-turn guidance first.
+        // Check Roadstr / navigation turn-by-turn guidance first (these are ongoing).
         if (pkg.contains("roadstr") || pkg.contains("maps")) {
             RoadstrParser.NavInstruction nav = RoadstrParser.parse(title, body);
             if (nav != null) {
-                client.sendFrame(nav.toFrame(client.nextSeq()));
+                if (client.sendFrame(nav.toFrame(client.nextSeq()))) navigationKeys.add(sbn.getKey());
                 return;
             }
         }
+        // Media players, downloads and foreground services re-post on every update and
+        // would flood the watch. Incoming calls stay: their Answer/Decline work from the watch.
+        if (sbn.isOngoing() && !Notification.CATEGORY_CALL.equals(n.category)) return;
 
         long id = notificationIds.computeIfAbsent(sbn.getKey(),
                 ignored -> Integer.toUnsignedLong(nextId.getAndIncrement()));
         List<String> labels = new ArrayList<>();
         PendingIntent[] intents = null;
         if (n.actions != null && n.actions.length > 0) {
-            int count = Math.min(n.actions.length, 4);
-            intents = new PendingIntent[count];
-            for (int i = 0; i < count; i++) {
-                CharSequence lbl = n.actions[i].title;
-                labels.add(lbl == null ? "Action" : lbl.toString());
-                intents[i] = n.actions[i].actionIntent;
+            List<PendingIntent> usable = new ArrayList<>();
+            for (Notification.Action action : n.actions) {
+                if (usable.size() == 4) break;
+                // "Reply" needs typed text, which the watch cannot provide: firing it
+                // without RemoteInput results would send an empty or broken reply.
+                if (action == null || action.actionIntent == null
+                        || (action.getRemoteInputs() != null && action.getRemoteInputs().length > 0)) {
+                    continue;
+                }
+                labels.add(action.title == null ? "Action" : action.title.toString());
+                usable.add(action.actionIntent);
             }
+            if (!usable.isEmpty()) intents = usable.toArray(new PendingIntent[0]);
         }
 
         String appName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
@@ -102,10 +127,11 @@ public final class WatchNotificationListener extends NotificationListenerService
     public void onNotificationRemoved(StatusBarNotification sbn) {
         BleWatchClient client = activeClient;
         if (client == null || sbn == null) return;
-        String pkg = sbn.getPackageName() == null ? "" : sbn.getPackageName();
-        if (pkg.contains("roadstr")) {
+        // Clear guidance only for a notification that actually drove it (Roadstr or Maps).
+        // The same key may also have been shown as a plain card while its text was not
+        // parseable, so the dismissal below still runs.
+        if (navigationKeys.remove(sbn.getKey())) {
             client.sendFrame(Protocol.encodeNavClear(client.nextSeq()));
-            return;
         }
         Long id = notificationIds.remove(sbn.getKey());
         if (id == null) return;
