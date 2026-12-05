@@ -62,8 +62,10 @@ public final class NostrNotificationClassifier {
         "hat dir", "enviou-te", "enviou te",
     };
 
+    // Group 2 is a millisat unit ("21000 msats"), group 3 a k / M multiplier ("2.1k sats").
     private static final Pattern AMOUNT = Pattern.compile(
-            "(\\d[\\d.,'\\u00a0\\u202f]*(?: \\d{3})*)\\s*([km])?\\s*(?:sats?|satoshis?)\\b");
+            "(\\d[\\d.,'\\u00a0\\u202f]*(?: \\d{3})*)\\s*"
+                    + "(?:(msats?|millisats?)|([km])?\\s*(?:sats?|satoshis?))\\b");
     private static final Pattern GROUPED = Pattern.compile("\\d{1,3}(?:[.,' \\u00a0\\u202f]\\d{3})+");
     private static final Pattern ZAP_WORD = Pattern.compile("\\bzaps?\\b");
 
@@ -119,7 +121,8 @@ public final class NostrNotificationClassifier {
     public static long amountSats(String text) {
         Matcher m = AMOUNT.matcher(normalize(text));
         if (!m.find()) return 0L;
-        return parseSats(m.group(1), m.group(2));
+        if (m.group(2) != null) return parseSats(m.group(1), null) / 1000L;
+        return parseSats(m.group(1), m.group(3));
     }
 
     static long parseSats(String number, String suffix) {
