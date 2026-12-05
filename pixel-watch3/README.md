@@ -84,14 +84,23 @@ sostituiti con quelli che vuoi interrogare.
 
 ```sh
 build/pixel-watch3/spellbound feed 'wss://RELAY' 'NPUB'
+build/pixel-watch3/spellbound notifications 'wss://RELAY' 'Outkast=NPUB' 'Mialuna=NPUB'
 build/pixel-watch3/spellbound road 'wss://RELAY' u09tv
 ```
 
-- **Outkast.** `feed` legge note pubbliche kind 1 di un autore tramite NIP-01.
-  Verifica ID e firma e scarta duplicati e risultati fuori filtro. La prossima
-  interazione dal polso è la reazione a una nota, con una conferma locale e
-  firma delegata a un signer NIP-46. [Outkast](https://github.com/Lwb89dev/outkast) ·
+- **Outkast e Mialuna.** `feed` legge note pubbliche kind 1 di un autore tramite
+  NIP-01. Verifica ID e firma e scarta duplicati e risultati fuori filtro.
+  `notifications` è la vista al polso delle interazioni in arrivo verso le
+  identità tracciate (per ora Outkast e Mialuna, indicate come `Etichetta=npub`):
+  commenti (kind 1 con tag `#p`), like (reazioni kind 7, NIP-25) e zap (ricevute
+  kind 9735, NIP-57, con l'importo in sat letto dal tag `description` della
+  richiesta di zap). Tutti i filtri viaggiano su una sola connessione `wss`
+  multiplexata in un'unica `REQ`; la connessione remota impone TLS 1.2 o
+  successivo. La reazione dal polso resta una conferma locale con firma delegata
+  a un signer NIP-46. [Outkast](https://github.com/Lwb89dev/outkast) ·
   [NIP-01](https://github.com/nostr-protocol/nips/blob/master/01.md) ·
+  [NIP-25](https://github.com/nostr-protocol/nips/blob/master/25.md) ·
+  [NIP-57](https://github.com/nostr-protocol/nips/blob/master/57.md) ·
   [NIP-46](https://github.com/nostr-protocol/nips/blob/master/46.md)
 - **Roadstr.** `road` legge le segnalazioni kind 1315 per `#g` e i voti
   1316 per gli ID `#e` delle segnalazioni ricevute. La vista applica durata
