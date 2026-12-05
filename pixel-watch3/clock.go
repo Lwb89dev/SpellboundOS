@@ -1,0 +1,370 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+const (
+	defaultRTCDevice = "/dev/rtc0"
+	defaultNTPServer = "pool.ntp.org:123"
+	ntpEpochDelta    = 2208988800 // seconds between 1900-01-01 and 1970-01-01
+	sntpPacketSize   = 48
+
+	rtcRdTimeIoctl  = 0x80247009 // _IOR('p', 0x09, struct rtc_time)
+	rtcSetTimeIoctl = 0x4024700A // _IOW('p', 0x0a, struct rtc_time)
+)
+
+// Linux struct rtc_time (36 bytes, uapi/linux/rtc.h).
+type linuxRTCTime struct {
+	Sec   int32
+	Min   int32
+	Hour  int32
+	Mday  int32
+	Mon   int32 // 0..11
+	Year  int32 // years since 1900
+	Wday  int32
+	Yday  int32
+	Isdst int32
+}
+
+func (r linuxRTCTime) toTime() time.Time {
+	return time.Date(
+		int(r.Year)+1900,
+		time.Month(r.Mon)+1,
+		int(r.Mday),
+		int(r.Hour),
+		int(r.Min),
+		int(r.Sec),
+		0,
+		time.UTC,
+	)
+}
+
+func timeToLinuxRTC(t time.Time) linuxRTCTime {
+	u := t.UTC()
+	return linuxRTCTime{
+		Sec:  int32(u.Second()),
+		Min:  int32(u.Minute()),
+		Hour: int32(u.Hour()),
+		Mday: int32(u.Day()),
+		Mon:  int32(u.Month() - 1),
+		Year: int32(u.Year() - 1900),
+		Wday: int32(u.Weekday()),
+		Yday: int32(u.YearDay() - 1),
+	}
+}
+
+func readLinuxRTC(devPath string) (time.Time, error) {
+	if devPath == "" {
+		devPath = defaultRTCDevice
+	}
+	f, err := os.Open(devPath)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer f.Close()
+	var rt linuxRTCTime
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), rtcRdTimeIoctl, uintptr(unsafe.Pointer(&rt))); errno != 0 {
+		return time.Time{}, errno
+	}
+	return rt.toTime(), nil
+}
+
+func writeLinuxRTC(devPath string, t time.Time) error {
+	if devPath == "" {
+		devPath = defaultRTCDevice
+	}
+	f, err := os.OpenFile(devPath, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rt := timeToLinuxRTC(t)
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), rtcSetTimeIoctl, uintptr(unsafe.Pointer(&rt))); errno != 0 {
+		return errno
+	}
+	return nil
+}
+
+// SNTPResult captures one verified RFC 4330 SNTP time measurement.
+type SNTPResult struct {
+	ServerTime time.Time     `json:"server_time"`
+	Offset     time.Duration `json:"offset"`
+	RTT        time.Duration `json:"rtt"`
+	Stratum    uint8         `json:"stratum"`
+}
+
+func encodeNTPTime(t time.Time) (sec uint32, frac uint32) {
+	u := t.UTC()
+	sec = uint32(u.Unix() + ntpEpochDelta)
+	frac = uint32((uint64(u.Nanosecond()) << 32) / 1_000_000_000)
+	return sec, frac
+}
+
+func decodeNTPTime(sec, frac uint32) time.Time {
+	unixSec := int64(sec) - ntpEpochDelta
+	nsec := (int64(frac) * 1_000_000_000) >> 32
+	return time.Unix(unixSec, nsec).UTC()
+}
+
+// querySNTP sends a single RFC 4330 SNTP v4 UDP query and computes clock offset and RTT.
+func querySNTP(ctx context.Context, server string) (SNTPResult, error) {
+	if server == "" {
+		server = defaultNTPServer
+	}
+	if _, _, err := net.SplitHostPort(server); err != nil {
+		server = net.JoinHostPort(server, "123")
+	}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	conn, err := dialer.DialContext(ctx, "udp", server)
+	if err != nil {
+		return SNTPResult{}, err
+	}
+	defer conn.Close()
+	if dl, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(dl)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	}
+
+	var req [sntpPacketSize]byte
+	req[0] = 0x23 // LI=0, VN=4, Mode=3 (client)
+	t1 := time.Now().UTC()
+	txSec, txFrac := encodeNTPTime(t1)
+	binary.BigEndian.PutUint32(req[40:44], txSec)
+	binary.BigEndian.PutUint32(req[44:48], txFrac)
+
+	if _, err := conn.Write(req[:]); err != nil {
+		return SNTPResult{}, err
+	}
+	var resp [sntpPacketSize]byte
+	n, err := conn.Read(resp[:])
+	t4 := time.Now().UTC()
+	if err != nil {
+		return SNTPResult{}, err
+	}
+	if n < sntpPacketSize {
+		return SNTPResult{}, errors.New("short SNTP response")
+	}
+	mode := resp[0] & 0x07
+	stratum := resp[1]
+	if mode != 4 || stratum == 0 || stratum > 15 {
+		return SNTPResult{}, fmt.Errorf("invalid SNTP response mode=%d stratum=%d", mode, stratum)
+	}
+	t2 := decodeNTPTime(binary.BigEndian.Uint32(resp[32:36]), binary.BigEndian.Uint32(resp[36:40]))
+	t3 := decodeNTPTime(binary.BigEndian.Uint32(resp[40:44]), binary.BigEndian.Uint32(resp[44:48]))
+
+	rtt := t4.Sub(t1) - t3.Sub(t2)
+	if rtt < 0 {
+		rtt = 0
+	}
+	offset := (t2.Sub(t1) + t3.Sub(t4)) / 2
+	return SNTPResult{
+		ServerTime: t3,
+		Offset:     offset,
+		RTT:        rtt,
+		Stratum:    stratum,
+	}, nil
+}
+
+// ClockStatus summarizes watch wall-clock and hardware RTC synchronization state.
+type ClockStatus struct {
+	Now        time.Time     `json:"now"`
+	Synced     bool          `json:"synced"`
+	Source     string        `json:"source"`
+	LastSyncAt time.Time     `json:"last_sync_at,omitempty"`
+	LastOffset time.Duration `json:"last_offset,omitempty"`
+	NTPServer  string        `json:"ntp_server"`
+	RTCDevice  string        `json:"rtc_device"`
+}
+
+// ClockManager synchronizes Linux system time and /dev/rtc0 from SNTP or the companion phone.
+type ClockManager struct {
+	mu           sync.Mutex
+	rtcDevice    string
+	ntpServer    string
+	allowSysSet  bool
+	synced       bool
+	source       string
+	lastSyncAt   time.Time
+	lastOffset   time.Duration
+	setSystemClk func(time.Time) error
+	logs         *RingLog
+}
+
+func newClockManager(rtcDevice, ntpServer string, allowSysSet bool, logs *RingLog) *ClockManager {
+	if rtcDevice == "" {
+		rtcDevice = defaultRTCDevice
+	}
+	if ntpServer == "" {
+		ntpServer = defaultNTPServer
+	}
+	return &ClockManager{
+		rtcDevice:   rtcDevice,
+		ntpServer:   ntpServer,
+		allowSysSet: allowSysSet,
+		source:      "system",
+		setSystemClk: func(t time.Time) error {
+			tv := syscall.NsecToTimeval(t.UnixNano())
+			return syscall.Settimeofday(&tv)
+		},
+		logs: logs,
+	}
+}
+
+func (c *ClockManager) RestoreFromRTC() error {
+	t, err := readLinuxRTC(c.rtcDevice)
+	if err != nil {
+		return err
+	}
+	if t.Year() < 2025 {
+		return fmt.Errorf("hardware RTC holds implausible year %d", t.Year())
+	}
+	c.mu.Lock()
+	allow := c.allowSysSet
+	setter := c.setSystemClk
+	c.mu.Unlock()
+
+	if allow && time.Now().Year() < 2025 {
+		if err := setter(t); err != nil {
+			return err
+		}
+	}
+	c.mu.Lock()
+	c.source = "rtc"
+	c.lastSyncAt = time.Now().UTC()
+	c.mu.Unlock()
+	if c.logs != nil {
+		c.logs.Log("info", "clock", "read hardware RTC %s", t.Format(time.RFC3339))
+	}
+	return nil
+}
+
+func (c *ClockManager) ApplyExternalTime(t time.Time, source string) error {
+	if t.Year() < 2025 {
+		return errors.New("refusing implausible timestamp before 2025")
+	}
+	offset := time.Until(t)
+	c.mu.Lock()
+	allow := c.allowSysSet
+	setter := c.setSystemClk
+	rtcDev := c.rtcDevice
+	c.mu.Unlock()
+
+	if allow {
+		if err := setter(t); err != nil {
+			return err
+		}
+		_ = writeLinuxRTC(rtcDev, t)
+	}
+	c.mu.Lock()
+	c.synced = true
+	c.source = source
+	c.lastSyncAt = time.Now().UTC()
+	c.lastOffset = offset
+	c.mu.Unlock()
+	if c.logs != nil {
+		c.logs.Log("info", "clock", "synced from %s (offset=%s)", source, offset.Truncate(time.Millisecond))
+	}
+	return nil
+}
+
+func (c *ClockManager) SyncSNTP(ctx context.Context, server string) (SNTPResult, error) {
+	c.mu.Lock()
+	if server == "" {
+		server = c.ntpServer
+	}
+	allow := c.allowSysSet
+	setter := c.setSystemClk
+	rtcDev := c.rtcDevice
+	c.mu.Unlock()
+
+	res, err := querySNTP(ctx, server)
+	if err != nil {
+		return SNTPResult{}, err
+	}
+	target := time.Now().UTC().Add(res.Offset)
+	if allow {
+		if err := setter(target); err != nil {
+			return res, err
+		}
+		_ = writeLinuxRTC(rtcDev, target)
+	}
+	c.mu.Lock()
+	c.synced = true
+	c.source = "sntp"
+	c.lastSyncAt = time.Now().UTC()
+	c.lastOffset = res.Offset
+	c.mu.Unlock()
+	if c.logs != nil {
+		c.logs.Log("info", "clock", "SNTP synced via %s offset=%s rtt=%s stratum=%d",
+			server, res.Offset.Truncate(time.Millisecond), res.RTT.Truncate(time.Millisecond), res.Stratum)
+	}
+	return res, nil
+}
+
+func (c *ClockManager) Status() ClockStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return ClockStatus{
+		Now:        time.Now().UTC(),
+		Synced:     c.synced,
+		Source:     c.source,
+		LastSyncAt: c.lastSyncAt,
+		LastOffset: c.lastOffset,
+		NTPServer:  c.ntpServer,
+		RTCDevice:  c.rtcDevice,
+	}
+}
+
+func runClockCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.clock == nil {
+		return errors.New("clock manager unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
+		st := rt.clock.Status()
+		fmt.Fprintf(out, "Clock: %s synced=%v source=%s offset=%s ntp=%s\n",
+			st.Now.Format(time.RFC3339), st.Synced, st.Source, st.LastOffset.Truncate(time.Millisecond), st.NTPServer)
+		return nil
+	}
+	switch args[0] {
+	case "sync":
+		if len(args) > 2 {
+			return errors.New("usage: clock sync [host:port]")
+		}
+		server := ""
+		if len(args) == 2 {
+			server = args[1]
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		res, err := rt.clock.SyncSNTP(ctx, server)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "SNTP synced: server_time=%s offset=%s rtt=%s stratum=%d\n",
+			res.ServerTime.Format(time.RFC3339), res.Offset.Truncate(time.Millisecond), res.RTT.Truncate(time.Millisecond), res.Stratum)
+		return nil
+	case "rtc":
+		t, err := readLinuxRTC(rt.clock.rtcDevice)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "RTC (%s): %s\n", rt.clock.rtcDevice, t.Format(time.RFC3339))
+		return nil
+	default:
+		return errors.New("usage: clock status | clock sync [host:port] | clock rtc")
+	}
+}
