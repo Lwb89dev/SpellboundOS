@@ -17,10 +17,23 @@
 #define CALL_CALLER_MAX     48u
 #define CALL_NUMBER_MAX     24u
 
+/* Nostr-aware notification categories. The watch UI plays a distinct entrance
+ * animation per category; GENERIC keeps the plain card used by messaging and
+ * Roadstr notifications. Kept in sync with companion/protocol.py and the Go
+ * notifCategory in pixel-watch3/notifications.go. */
+enum notify_category {
+    NOTIFY_CAT_GENERIC = 0,
+    NOTIFY_CAT_COMMENT = 1, /* a reply mentioning us (Nostr kind 1) */
+    NOTIFY_CAT_LIKE    = 2, /* a reaction (Nostr kind 7) */
+    NOTIFY_CAT_ZAP     = 3, /* a zap receipt (Nostr kind 9735) */
+};
+
 struct notification {
     uint32_t id;
     uint64_t timestamp_sec;
     bool unread;
+    uint8_t category;  /* enum notify_category */
+    uint32_t amount;   /* zap amount in whole satoshis (0 otherwise) */
     char app[NOTIFY_APP_MAX];
     char title[NOTIFY_TITLE_MAX];
     char body[NOTIFY_BODY_MAX];

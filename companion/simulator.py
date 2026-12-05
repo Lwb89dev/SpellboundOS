@@ -162,10 +162,35 @@ class WatchSimulator:
         return self.send_frame(encode_time_sync(self._next_seq(), unix_sec, tz_offset_min))
 
     def send_notification(self, notif_id: int, app: str, title: str, body: str,
-                          actions: list[str] | None = None) -> list[Frame]:
+                          actions: list[str] | None = None,
+                          category: int = 0, amount_sats: int = 0) -> list[Frame]:
         return self.send_frame(encode_notify_post(
-            self._next_seq(), notif_id, app, title, body, actions=actions
+            self._next_seq(), notif_id, app, title, body, actions=actions,
+            category=category, amount_sats=amount_sats
         ))
+
+    def send_nostr(self, notif_id: int, source: str, author: str, summary: str,
+                   category: int, amount_sats: int = 0) -> list[Frame]:
+        """Post a Nostr reaction notification (comment/like/zap) that plays an
+        animated card. `source` is the app (Outkast/Mialuna), `author` who
+        reacted, `summary` the reply text or zap note."""
+        return self.send_notification(
+            notif_id, source, author, summary,
+            category=category, amount_sats=amount_sats,
+        )
+
+    def capture_animation(self, out_dir: str, prefix: str, frames: int = 8,
+                          step_ticks: int = 5) -> list[str]:
+        """Advance the UI one render at a time, saving a PNG per frame so the
+        entrance animation can be inspected or assembled into a GIF."""
+        os.makedirs(out_dir, exist_ok=True)
+        paths: list[str] = []
+        for i in range(frames):
+            self.step(step_ticks)
+            path = os.path.join(out_dir, f'{prefix}_{i:02d}.png')
+            self.save_png(path)
+            paths.append(path)
+        return paths
 
     def send_roadstr(self, title: str, body: str) -> list[Frame]:
         inst = parse_roadstr_notification(title, body)

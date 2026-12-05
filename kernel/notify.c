@@ -30,6 +30,8 @@ static void sanitize_notification(struct notification *dst, const struct notific
     dst->id = src->id;
     dst->timestamp_sec = src->timestamp_sec;
     dst->unread = src->unread;
+    dst->category = src->category <= NOTIFY_CAT_ZAP ? src->category : NOTIFY_CAT_GENERIC;
+    dst->amount = src->amount;
     copy_cstr(dst->app, NOTIFY_APP_MAX, src->app);
     copy_cstr(dst->title, NOTIFY_TITLE_MAX, src->title);
     copy_cstr(dst->body, NOTIFY_BODY_MAX, src->body);

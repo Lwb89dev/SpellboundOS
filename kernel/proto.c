@@ -254,6 +254,13 @@ int proto_dispatch(const struct proto_frame *frame, const struct proto_tx *tx,
                 return -1;
             }
         }
+        /* Optional Nostr trailer: a category byte + a u32 satoshi amount.
+         * Older companions omit it and keep the generic card. */
+        if ((uint16_t)(off + 5u) <= len) {
+            n.category = p[off];
+            n.amount = rd_le32(&p[off + 1u]);
+            off += 5u;
+        }
         if (notify_post(&n) != 0) {
             send_reply(tx, PROTO_NACK, frame->seq, NULL, 0);
             return -1;
