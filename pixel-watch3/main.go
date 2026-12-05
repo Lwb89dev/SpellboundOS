@@ -27,21 +27,98 @@ var demoEvents []byte
 type osRuntime struct {
 	logs    *RingLog
 	sup     *Supervisor
+	store   *StateStore
+	bus     *EventBus
 	power   *PowerManager
 	input   *InputManager
 	display *DisplayManager
+	ipc     *IPCServer
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	logs := newRingLog(defaultLogCap, kmsg)
 	sup := newSupervisor(ctx, logs)
-	power := newPowerManager(defaultPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
+	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
+	bus := newEventBus(defaultBusHistoryCap, logs)
+	power := newPowerManager(store.Config().toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	display := newDisplayManager(defaultFBDevice, logs)
-	power.SetOnStateChange(func(_, to PowerState) {
-		_ = display.SetBlank(to == PowerOff || to == PowerSuspended)
-	})
-	return &osRuntime{logs: logs, sup: sup, power: power, input: input, display: display}
+	rt := &osRuntime{
+		logs:    logs,
+		sup:     sup,
+		store:   store,
+		bus:     bus,
+		power:   power,
+		input:   input,
+		display: display,
+	}
+	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
+	rt.wireSubsystems()
+	return rt
+}
+
+func (rt *osRuntime) wireSubsystems() {
+	if rt.power != nil {
+		rt.power.SetOnStateChange(func(from, to PowerState) {
+			if rt.display != nil {
+				_ = rt.display.SetBlank(to == PowerOff || to == PowerSuspended)
+			}
+			if rt.bus != nil {
+				rt.bus.Publish(OSEvent{
+					Topic:  "power",
+					Type:   "state_change",
+					Source: "power-mgr",
+					Payload: map[string]any{
+						"from": string(from),
+						"to":   string(to),
+					},
+				})
+			}
+		})
+	}
+	if rt.input != nil && rt.bus != nil {
+		rt.input.OnEvent(func(ev WatchInputEvent) {
+			rt.bus.Publish(OSEvent{
+				Topic:  "input",
+				Type:   string(ev.Kind),
+				Source: "input-mgr",
+				Payload: map[string]any{
+					"device":     ev.Device,
+					"x":          ev.X,
+					"y":          ev.Y,
+					"direction":  ev.Direction,
+					"delta":      ev.Delta,
+					"button":     ev.Button,
+					"long_press": ev.LongPress,
+				},
+			})
+		})
+	}
+	if rt.bus != nil {
+		rt.bus.SetHook("notification-router", func(ev OSEvent) {
+			if ev.Topic != "notification" {
+				return
+			}
+			alert := alertFromNotificationEvent(ev)
+			if rt.store != nil {
+				_ = rt.store.AppendAlert(alert)
+			}
+			if rt.power != nil {
+				rt.power.NotifyActivity("notification:" + alert.Category)
+			}
+			if rt.display != nil {
+				var snap PowerSnapshot
+				if rt.power != nil {
+					snap = rt.power.Snapshot()
+				}
+				svcCount := 0
+				if rt.sup != nil {
+					svcCount = len(rt.sup.Snapshot())
+				}
+				_ = rt.display.RenderStatusCard(time.Now(), snap, svcCount, alert.BadgeText())
+			}
+		})
+	}
 }
 
 func main() {
@@ -125,6 +202,13 @@ func runInit() {
 
 func registerCoreServices(rt *osRuntime) {
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "ipc-bus",
+		Description: "Local Unix domain socket OS event bus (/run/spellbound/bus.sock)",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.ipc.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "power-mgr",
 		Description: "Battery monitor, backlight, wake locks and suspend",
 		Restart:     RestartAlways,
@@ -173,6 +257,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "sys status | sys log [limit] | svc list | svc start|stop|restart <name>")
 		fmt.Fprintln(out, "power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
 		fmt.Fprintln(out, "input devices | recent | inject ... | display info | blank on|off | test-card [ppm]")
+		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -191,6 +276,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runInputCommand(out, args[1:], rt)
 	case "display":
 		return runDisplayCommand(out, args[1:], rt)
+	case "config":
+		return runConfigCommand(out, args[1:], rt)
+	case "bus":
+		return runBusCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())

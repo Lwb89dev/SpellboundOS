@@ -72,11 +72,49 @@ build/pixel-watch3/spellbound demo
 make pixel-watch3-qemu QEMU_ARM64_KERNEL=/percorso/al/kernel/Image
 ```
 
-In QEMU, al prompt `spellbound>`, usa `demo` e poi `poweroff`. Il target
-QEMU è offline. Il processo `/init` vive nell'initramfs insieme ai nodi
-console e monta `proc` e `sysfs`. La demo usa tre eventi sintetici firmati
-e un orologio fissato per riprodurre le scadenze. Il file generato
+In QEMU, al prompt `spellbound>`, usa `demo` e poi `poweroff`. Il processo
+`/init` vive nell'initramfs insieme ai nodi console e alla gerarchia base
+(`/dev`, `/dev/pts`, `/proc`, `/sys`, `/run`, `/tmp`, `/etc`,
+`/var/lib/spellbound`), imposta l'hostname `spellbound`, attiva `lo`, raccoglie
+gli zombie (`SIGCHLD`) e avvia i servizi supervisionati (`ipc-bus`,
+`power-mgr`, `input-mgr`, `sys-health`). La demo usa tre eventi sintetici
+firmati e un orologio fissato per riprodurre le scadenze. Il file generato
 `build/pixel-watch3/initramfs.cpio.gz` è il solo userspace.
+
+## Infrastruttura OS userspace
+
+Oltre ai comandi Nostr e companion, `/init` espone i sottosistemi di base dello
+smartwatch:
+
+- **Sistema e supervisor** (`init_sys.go`, `supervisor.go`): `sys status`,
+  `sys log [limit]`, `svc list | start|stop|restart <name>`, `reboot`,
+  `poweroff`.
+- **Power e suspend** (`power.go`): telemetria sysfs batteria/ricarica,
+  backlight, wake-lock con TTL e macchina a stati `active → dim → screen-off →
+  suspended` su `/sys/power/state`. Comandi: `power status | wake | brightness
+  <1-100> | suspend [--force] | wakelock ...`.
+- **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
+  touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici
+  collegati al wake del power manager; framebuffer `/dev/fb0` (RGB565/XRGB8888)
+  con fallback offscreen `408×408` e rendering della status card OLED. Comandi:
+  `input devices | recent | inject ...`, `display info | blank on|off |
+  test-card [ppm]`.
+- **Configurazione, cache offline ed Event Bus IPC** (`storage.go`, `bus.go`):
+  scrittura atomica su `/var/lib/spellbound` (con fallback su `/run/spellbound`),
+  pub/sub interno e socket Unix `/run/spellbound/bus.sock` in NDJSON. Le
+  notifiche pubblicate sul bus svegliano il display, vengono salvate nella
+  cache offline e aggiornano la status card OLED. Comandi: `config show | set
+  <k> <v> | reset`, `bus history [n] | alerts | publish <topic> <type> [k=v...]`.
+
+Per lo smoke test completo in QEMU ARM64 di tutti i sottosistemi come PID 1:
+
+```sh
+python3 pixel-watch3/qemu_os_smoke.py \
+  --qemu build/pixel-watch3/qemu-root/usr/bin/qemu-system-aarch64 \
+  --ld-library-path build/pixel-watch3/qemu-root/usr/lib \
+  --kernel build/pixel-watch3/Image-virt \
+  --initramfs build/pixel-watch3/initramfs.cpio.gz
+```
 
 Per provare una lettura in rete da Linux, indica esplicitamente il relay e
 la chiave pubblica o le celle geografiche da cercare. I segnaposto vanno
