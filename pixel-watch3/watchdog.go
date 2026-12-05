@@ -156,7 +156,7 @@ func (w *WatchdogManager) loadBootState() {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for _, dir := range []string{w.rt.store.dir, w.rt.store.fallback} {
+	for _, dir := range w.rt.store.SearchDirs() {
 		if dir == "" {
 			continue
 		}
@@ -176,7 +176,7 @@ func (w *WatchdogManager) saveBootStateLocked() error {
 	if w.rt == nil || w.rt.store == nil {
 		return nil
 	}
-	dir, err := w.rt.store.activeDirLocked()
+	dir, err := w.rt.store.StateDir()
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func (w *WatchdogManager) ArchivePstoreCrashes() int {
 	if err != nil || len(entries) == 0 {
 		return 0
 	}
-	stateDir, err := w.rt.store.activeDirLocked()
+	stateDir, err := w.rt.store.StateDir()
 	if err != nil {
 		return 0
 	}
@@ -286,7 +286,7 @@ func (w *WatchdogManager) ArchivedCrashes() []string {
 	if w.rt == nil || w.rt.store == nil {
 		return nil
 	}
-	for _, dir := range []string{w.rt.store.dir, w.rt.store.fallback} {
+	for _, dir := range w.rt.store.SearchDirs() {
 		if dir == "" {
 			continue
 		}
@@ -311,6 +311,33 @@ func (w *WatchdogManager) Pet() error {
 	w.petCount++
 	w.lastPetAt = time.Now().UTC()
 	w.mu.Unlock()
+	return nil
+}
+
+func (w *WatchdogManager) Arm() error {
+	w.mu.Lock()
+	if w.dev != nil {
+		w.mu.Unlock()
+		return nil
+	}
+	timeout := w.timeoutSec
+	w.mu.Unlock()
+
+	hw, err := openLinuxWatchdog(defaultWatchdogDevice, altWatchdogDevice)
+	if err != nil {
+		return err
+	}
+	if actual, err := hw.SetTimeout(timeout); err == nil && actual > 0 {
+		timeout = actual
+	}
+	w.mu.Lock()
+	w.dev = hw
+	w.armed = true
+	w.timeoutSec = timeout
+	w.mu.Unlock()
+	if w.rt != nil && w.rt.logs != nil {
+		w.rt.logs.Log("info", "watchdog", "armed %s timeout=%ds", hw.Name(), timeout)
+	}
 	return nil
 }
 
@@ -362,10 +389,15 @@ func (w *WatchdogManager) coreServicesHealthy() bool {
 }
 
 func (w *WatchdogManager) Run(ctx context.Context) error {
-	interval := time.Duration(max(2, w.timeoutSec/3)) * time.Second
+	w.mu.Lock()
+	timeoutSec := w.timeoutSec
+	healthyDelay := w.healthyDelay
+	w.mu.Unlock()
+
+	interval := time.Duration(max(2, timeoutSec/3)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	healthyTimer := time.NewTimer(w.healthyDelay)
+	healthyTimer := time.NewTimer(healthyDelay)
 	defer healthyTimer.Stop()
 
 	_ = w.Pet()
@@ -404,6 +436,12 @@ func runBootCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		fmt.Fprintln(out, "Boot marked healthy.")
 		return nil
+	case "arm":
+		if err := rt.watchdog.Arm(); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Watchdog armed (%s)\n", rt.watchdog.Status().Backend)
+		return nil
 	case "pet":
 		if err := rt.watchdog.Pet(); err != nil {
 			return err
@@ -421,6 +459,6 @@ func runBootCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		return nil
 	default:
-		return errors.New("usage: boot status | mark-healthy | pet | crashes")
+		return errors.New("usage: boot status | mark-healthy | arm | pet | crashes")
 	}
 }

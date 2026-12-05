@@ -452,7 +452,8 @@ func (p *PowerManager) Step() error {
 
 	switch {
 	case idle >= p.cfg.SuspendTimeout && p.cfg.AutoSuspend:
-		if len(p.wakeLocks) == 0 && (p.cfg.SuspendWhileCharging || (!bat.Charging && !bat.ChargerOnline)) {
+		// Never auto-suspend when battery/charger telemetry is unavailable (unknown dock state).
+		if len(p.wakeLocks) == 0 && bat.Present && (p.cfg.SuspendWhileCharging || (!bat.Charging && !bat.ChargerOnline)) {
 			trySuspend = true
 		} else if prev != PowerOff {
 			next = PowerOff

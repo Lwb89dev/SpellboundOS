@@ -324,7 +324,7 @@ func (n *NetworkManager) loadProfiles() {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for _, dir := range []string{n.rt.store.dir, n.rt.store.fallback} {
+	for _, dir := range n.rt.store.SearchDirs() {
 		if dir == "" {
 			continue
 		}
@@ -348,7 +348,7 @@ func (n *NetworkManager) saveProfilesLocked() error {
 	if n.rt == nil || n.rt.store == nil {
 		return nil
 	}
-	dir, err := n.rt.store.activeDirLocked()
+	dir, err := n.rt.store.StateDir()
 	if err != nil {
 		return err
 	}

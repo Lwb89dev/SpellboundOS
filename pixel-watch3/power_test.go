@@ -177,6 +177,24 @@ func TestPowerManagerSkipsAutoSuspendWhileCharging(t *testing.T) {
 	}
 }
 
+func TestPowerManagerSkipsAutoSuspendWithoutBatteryTelemetry(t *testing.T) {
+	susp := &fakeSuspendBackend{states: []string{"mem"}}
+	pm := newPowerManager(defaultPowerConfig(), t.TempDir(), t.TempDir(), susp, nil)
+	base := time.Date(2026, 12, 5, 20, 0, 0, 0, time.UTC)
+	pm.now = func() time.Time { return base.Add(2 * time.Minute) }
+	pm.lastActivity = base
+
+	if err := pm.Step(); err != nil {
+		t.Fatal(err)
+	}
+	if len(susp.calls) != 0 {
+		t.Fatalf("must not auto-suspend when battery/charger telemetry is absent, got %v", susp.calls)
+	}
+	if pm.Snapshot().State != PowerOff {
+		t.Fatalf("expected safe PowerOff (no suspend) without battery sysfs, got %s", pm.Snapshot().State)
+	}
+}
+
 func TestPowerCLICommands(t *testing.T) {
 	psDir, blDir := makeFakeSysfsPower(t, "90", "Discharging", "0")
 	susp := &fakeSuspendBackend{states: []string{"freeze"}}

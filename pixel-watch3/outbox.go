@@ -121,7 +121,7 @@ func (o *ActionOutbox) load() {
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	for _, dir := range []string{o.rt.store.dir, o.rt.store.fallback} {
+	for _, dir := range o.rt.store.SearchDirs() {
 		if dir == "" {
 			continue
 		}
@@ -144,7 +144,7 @@ func (o *ActionOutbox) saveLocked() error {
 	if o.rt == nil || o.rt.store == nil {
 		return nil
 	}
-	dir, err := o.rt.store.activeDirLocked()
+	dir, err := o.rt.store.StateDir()
 	if err != nil {
 		return err
 	}

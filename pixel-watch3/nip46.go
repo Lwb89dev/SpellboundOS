@@ -134,7 +134,7 @@ func (m *NIP46Manager) load() {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, dir := range []string{m.store.dir, m.store.fallback} {
+	for _, dir := range m.store.SearchDirs() {
 		if dir == "" {
 			continue
 		}
@@ -174,7 +174,7 @@ func (m *NIP46Manager) saveLocked() error {
 	if m.store == nil {
 		return nil
 	}
-	dir, err := m.store.activeDirLocked()
+	dir, err := m.store.StateDir()
 	if err != nil {
 		return err
 	}
