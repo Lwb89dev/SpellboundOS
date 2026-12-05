@@ -2,9 +2,15 @@
 import argparse
 import os
 
-from companion.protocol import CallState
+from companion.protocol import (
+    NOTIFY_CAT_COMMENT,
+    NOTIFY_CAT_LIKE,
+    NOTIFY_CAT_ZAP,
+    CallState,
+)
 from companion.simulator import (
     KEY_SHORT_CLICK,
+    SCREEN_NOTIFICATIONS,
     SCREEN_QUICK_SETTINGS,
     SCREEN_WATCHFACE,
     WatchSimulator,
@@ -65,14 +71,63 @@ def generate_demo_screenshots(out_dir: str) -> list[str]:
     return outputs
 
 
+# Focus reactions: (name prefix, source app, category, summary, zap sats, who).
+NOSTR_REACTIONS = [
+    ('like', 'Mialuna', NOTIFY_CAT_LIKE, 'satoshi liked your note', 0, 'npub1q...j0lv'),
+    ('zap', 'Outkast', NOTIFY_CAT_ZAP, 'keep building', 21000, 'npub1q...z4p'),
+    ('comment', 'Outkast', NOTIFY_CAT_COMMENT, 'love this, ci sto!', 0, 'npub1q...c0m'),
+]
+
+
+def generate_nostr_animations(out_dir: str, frames: int = 18) -> list[str]:
+    """Render the entrance animation of each Nostr reaction card (comment, like,
+    zap) as a sequence of PNG frames, focused on Outkast and Mialuna."""
+    os.makedirs(out_dir, exist_ok=True)
+    outputs: list[str] = []
+    for i, (prefix, source, category, summary, sats, who) in enumerate(NOSTR_REACTIONS):
+        sim = WatchSimulator()
+        sim.establish_secure_link()
+        sim.sync_time(1795255200, tz_offset_min=60)
+        sim.send_nostr(200 + i, source, who, summary, category=category, amount_sats=sats)
+        sim.lib.sim_set_screen(SCREEN_NOTIFICATIONS)
+        outputs.extend(sim.capture_animation(out_dir, prefix, frames=frames))
+    return outputs
+
+
+def generate_nostr_screenshots(out_dir: str) -> list[str]:
+    """Render one settled PNG per Nostr reaction card into out_dir, numbered to
+    follow the six demo screens."""
+    os.makedirs(out_dir, exist_ok=True)
+    outputs: list[str] = []
+    names = ['07_nostr_like', '08_nostr_zap', '09_nostr_comment']
+    for i, (_prefix, source, category, summary, sats, who) in enumerate(NOSTR_REACTIONS):
+        sim = WatchSimulator()
+        sim.establish_secure_link()
+        sim.sync_time(1795255200, tz_offset_min=60)
+        sim.send_nostr(200 + i, source, who, summary, category=category, amount_sats=sats)
+        sim.lib.sim_set_screen(SCREEN_NOTIFICATIONS)
+        for _ in range(20):  # let the entrance animation settle on its final frame
+            sim.step(5)
+        path = os.path.join(out_dir, names[i] + '.png')
+        sim.save_png(path)
+        outputs.append(path)
+    return outputs
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description='SpellboundOS Desktop Watch Simulator')
     parser.add_argument('--demo-dir', help='Render all 6 watch screens as PNGs into directory')
+    parser.add_argument('--nostr-dir', help='Render Nostr like/zap/comment animation frames into directory')
     parser.add_argument('--shell', help='Execute a SpellboundOS shell command and print output')
     args = parser.parse_args()
 
     if args.demo_dir:
         files = generate_demo_screenshots(args.demo_dir)
+        files += generate_nostr_screenshots(args.demo_dir)
+        for f in files:
+            print(f'rendered: {f}')
+    elif args.nostr_dir:
+        files = generate_nostr_animations(args.nostr_dir)
         for f in files:
             print(f'rendered: {f}')
     elif args.shell:

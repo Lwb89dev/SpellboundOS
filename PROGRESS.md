@@ -4807,3 +4807,28 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   interoperability and APK signature checks pass. The physical Bluetooth
   path and the Pixel Watch sensor and GPS drivers remain unverified.
   [Companion guide](android/SpellboundFit/README.md)
+
+## 2026-12-05 — Nostr interactions: multiplexed reader and animated cards
+
+- Added a Nostr notifications reader to the Pixel Watch 3 userspace. The
+  `notifications` command watches incoming comments (kind 1 `#p` mentions),
+  likes (kind 7 reactions) and zaps (kind 9735 receipts) for one or more
+  tracked identities — the focus is Outkast and Mialuna, each given as a
+  `Label=npub` pair. All three filters travel over a single `wss`
+  subscription multiplexed into one `REQ` instead of a connection per
+  author, and remote relays now require TLS 1.2 or later. Zap amounts are
+  read from the NIP-57 zap-request `description` tag. Verified with a mock
+  relay that the three filters arrive in one subscription, that forged or
+  off-target events are dropped, and that a zap's satoshi amount is parsed.
+- Gave the watch UI animated reaction cards. Notifications carry a category
+  (comment/like/zap) and a satoshi amount over a backward-compatible
+  protocol trailer, and the compositor plays a distinct entrance animation
+  per category: a bouncing red heart with a pulse ring for likes, a
+  flashing lightning bolt with a satoshi counter that climbs to the total
+  for zaps, and a growing speech bubble with typing dots for comments.
+  Verified in the desktop simulator that each card animates between frames,
+  renders its expected colour, and that generic notifications stay static;
+  the C host UI suite and the companion wire-format tests still pass.
+  Settled cards are captured as `07_nostr_like`, `08_nostr_zap` and
+  `09_nostr_comment` under `build/sim-screenshots/`, and `--nostr-dir`
+  renders the full frame sequences. [Pixel Watch 3 guide](pixel-watch3/README.md)

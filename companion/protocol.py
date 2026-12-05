@@ -101,8 +101,17 @@ def encode_time_sync(seq: int, unix_sec: int, tz_offset_min: int = 0) -> bytes:
     return encode_frame(MsgType.TIME_SYNC, seq, payload)
 
 
+# Nostr notification categories (match kernel/notify.h enum notify_category and
+# the Go notifCategory in pixel-watch3/notifications.go).
+NOTIFY_CAT_GENERIC = 0
+NOTIFY_CAT_COMMENT = 1
+NOTIFY_CAT_LIKE = 2
+NOTIFY_CAT_ZAP = 3
+
+
 def encode_notify_post(seq: int, notif_id: int, app: str, title: str, body: str,
-                       timestamp_sec: int = 0, actions: list[str] | None = None) -> bytes:
+                       timestamp_sec: int = 0, actions: list[str] | None = None,
+                       category: int = NOTIFY_CAT_GENERIC, amount_sats: int = 0) -> bytes:
     acts = (actions or [])[:4]
     parts = [
         struct.pack('<II', notif_id & 0xFFFFFFFF, timestamp_sec & 0xFFFFFFFF),
@@ -113,6 +122,10 @@ def encode_notify_post(seq: int, notif_id: int, app: str, title: str, body: str,
     ]
     for a in acts:
         parts.append(_pack_len_str(a, 19))
+    # Optional Nostr trailer; omitted for generic notifications so older firmware
+    # and the existing wire tests stay byte-identical.
+    if category != NOTIFY_CAT_GENERIC or amount_sats:
+        parts.append(struct.pack('<BI', category & 0xFF, amount_sats & 0xFFFFFFFF))
     return encode_frame(MsgType.NOTIFY_POST, seq, b''.join(parts))
 
 

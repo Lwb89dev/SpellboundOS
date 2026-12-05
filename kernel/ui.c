@@ -50,6 +50,9 @@ void ui_set_screen(struct ui_state *ui, enum ui_screen screen) {
     if (ui->screen != screen) {
         ui->screen = screen;
         ui->needs_redraw = true;
+        if (screen == UI_SCREEN_NOTIFICATIONS) {
+            ui->anim_notif_id = 0; /* replay the entrance animation on entry */
+        }
     }
 }
 
@@ -135,6 +138,7 @@ bool ui_handle_input(struct ui_state *ui, struct power_state *power,
                     ui->screen = UI_SCREEN_NOTIFICATIONS;
                     ui->selected_notif = 0;
                     ui->selected_action = 0;
+                    ui->anim_notif_id = 0;
                 } else if (ui->screen == UI_SCREEN_NOTIFICATIONS) {
                     struct nav_state nav;
                     ui->screen = nav_get(&nav) ? UI_SCREEN_NAVIGATION : UI_SCREEN_QUICK_SETTINGS;
@@ -254,13 +258,118 @@ static void render_watchface(const struct ui_state *ui, struct fb *fb,
     fb_draw_text(fb, hx, bot_y, hbuf, FB_ORANGE, FB_BLACK, false, 1);
 }
 
-static void render_notifications(const struct ui_state *ui, struct fb *fb) {
+/* ---- Nostr reaction cards (like / zap / comment) with entrance animation ---- */
+
+/* Bouncy entrance scale as a percentage: grows past 100% then settles to 100%
+ * across UI_ANIM_FRAMES frames. */
+static uint32_t anim_scale_pct(uint32_t phase) {
+    if (phase >= UI_ANIM_FRAMES) return 100u;
+    uint32_t peak = (2u * UI_ANIM_FRAMES) / 3u;
+    if (peak == 0u) return 100u;
+    if (phase <= peak) {
+        return (115u * phase) / peak;
+    }
+    uint32_t rest = UI_ANIM_FRAMES - peak;
+    return 115u - (15u * (phase - peak)) / (rest ? rest : 1u);
+}
+
+static void draw_heart(struct fb *fb, int32_t cx, int32_t cy, int32_t r, uint16_t color) {
+    if (r < 3) r = 3;
+    fb_fill_circle(fb, cx - r / 2, cy - r / 3, r / 2 + 1, color);
+    fb_fill_circle(fb, cx + r / 2, cy - r / 3, r / 2 + 1, color);
+    fb_fill_triangle(fb, cx - r, cy - r / 6, cx + r, cy - r / 6, cx, cy + r, color);
+}
+
+static void draw_bolt(struct fb *fb, int32_t cx, int32_t cy, int32_t h, uint16_t color) {
+    if (h < 8) h = 8;
+    int32_t w = h * 3 / 5;
+    /* Upper slab slanting down-left and a lower slab offset below it read as a
+     * lightning bolt pointing down. */
+    fb_fill_triangle(fb, cx + w / 3, cy - h / 2, cx - w / 2, cy + h / 10, cx + w / 8, cy + h / 10, color);
+    fb_fill_triangle(fb, cx + w / 3, cy - h / 2, cx + w / 8, cy + h / 10, cx + w / 2, cy - h / 6, color);
+    fb_fill_triangle(fb, cx + w / 6, cy - h / 10, cx - w / 8, cy - h / 10, cx - w / 3, cy + h / 2, color);
+    fb_fill_triangle(fb, cx + w / 6, cy - h / 10, cx - w / 3, cy + h / 2, cx + w / 10, cy - h / 10, color);
+}
+
+static void draw_source_badge(struct fb *fb, const char *app) {
+    const char *src = (app && app[0]) ? app : "Nostr";
+    int32_t sw = (int32_t)fb_text_width(src, 1);
+    fb_draw_text(fb, (int32_t)fb->width - sw - 6, 5, src, FB_CYAN, FB_DARK_GRAY, false, 1);
+}
+
+static void render_nostr_card(const struct ui_state *ui, struct fb *fb,
+                              const struct notification *n) {
     fb_clear(fb, FB_BLACK);
     fb_fill_rect(fb, 0, 0, fb->width, 18, FB_DARK_GRAY);
     fb_draw_text(fb, 6, 5, "ALERTS", FB_ACCENT, FB_DARK_GRAY, false, 1);
+    draw_source_badge(fb, n->app);
 
+    uint32_t phase = ui->anim_phase;
+    int32_t cx = (int32_t)fb->width / 2;
+    int32_t base = (int32_t)fb->height / 7;
+    int32_t gy = 30 + base + 8;
+
+    switch (n->category) {
+    case NOTIFY_CAT_LIKE: {
+        if (phase < UI_ANIM_FRAMES) {
+            int32_t ring = base + (base * (int32_t)phase) / (int32_t)UI_ANIM_FRAMES;
+            uint16_t rc = (phase < UI_ANIM_FRAMES / 2u) ? FB_RED : FB_DARK_GRAY;
+            fb_circle(fb, cx, gy, ring, rc);
+        }
+        int32_t r = base * (int32_t)anim_scale_pct(phase) / 100;
+        draw_heart(fb, cx, gy, r, FB_RED);
+        break;
+    }
+    case NOTIFY_CAT_ZAP: {
+        int32_t hgt = (base * 2) * (int32_t)anim_scale_pct(phase) / 100;
+        /* Flash white while charging up, then rest on yellow. */
+        uint16_t bc = (phase < UI_ANIM_FRAMES && phase % 4u >= 2u) ? FB_WHITE : FB_YELLOW;
+        draw_bolt(fb, cx, gy, hgt, bc);
+        uint32_t shown = n->amount;
+        if (phase < UI_ANIM_FRAMES) shown = (n->amount * phase) / UI_ANIM_FRAMES;
+        char sat[24];
+        fmt_u32(sat, 12, shown);
+        uint32_t l = 0; while (sat[l]) l++;
+        const char *suffix = " SATS";
+        for (uint32_t k = 0; suffix[k] && l + 1u < sizeof sat; k++) sat[l++] = suffix[k];
+        sat[l] = '\0';
+        draw_centered_text(fb, gy + base + 10, sat, FB_YELLOW, 2);
+        break;
+    }
+    case NOTIFY_CAT_COMMENT:
+    default: {
+        uint32_t s = anim_scale_pct(phase);
+        int32_t bw = ((int32_t)fb->width - 44) * (int32_t)s / 100;
+        int32_t bh = (base * 2) * (int32_t)s / 100;
+        if (bw < 24) bw = 24;
+        if (bh < 16) bh = 16;
+        int32_t bx = cx - bw / 2;
+        int32_t by = gy - bh / 2;
+        fb_fill_round_rect(fb, bx, by, bw, bh, 8, FB_BLUE);
+        fb_fill_triangle(fb, bx + 14, by + bh - 1, bx + 30, by + bh - 1, bx + 10, by + bh + 14, FB_BLUE);
+        if (phase + 4u < UI_ANIM_FRAMES) {
+            int32_t dots = 1 + (int32_t)(phase % 3u);
+            for (int32_t d = 0; d < dots; d++) {
+                fb_fill_circle(fb, cx - 14 + d * 14, gy, 3, FB_WHITE);
+            }
+        } else {
+            draw_centered_text(fb, gy - 3, "REPLY", FB_WHITE, 1);
+        }
+        break;
+    }
+    }
+
+    /* Who reacted, then the content preview (reply text or zap note). */
+    fb_draw_text(fb, 12, (int32_t)fb->height - 42, n->title, FB_WHITE, FB_BLACK, false, 1);
+    fb_draw_text(fb, 12, (int32_t)fb->height - 28, n->body, FB_GRAY, FB_BLACK, false, 1);
+}
+
+static void render_notifications(const struct ui_state *ui, struct fb *fb) {
     uint32_t total = notify_count();
     if (total == 0) {
+        fb_clear(fb, FB_BLACK);
+        fb_fill_rect(fb, 0, 0, fb->width, 18, FB_DARK_GRAY);
+        fb_draw_text(fb, 6, 5, "ALERTS", FB_ACCENT, FB_DARK_GRAY, false, 1);
         draw_centered_text(fb, fb->height / 2 - 4, "No notifications", FB_GRAY, 1);
         return;
     }
@@ -268,6 +377,14 @@ static void render_notifications(const struct ui_state *ui, struct fb *fb) {
     struct notification n;
     if (!notify_get_at(idx, &n)) return;
 
+    if (n.category != NOTIFY_CAT_GENERIC) {
+        render_nostr_card(ui, fb, &n);
+        return;
+    }
+
+    fb_clear(fb, FB_BLACK);
+    fb_fill_rect(fb, 0, 0, fb->width, 18, FB_DARK_GRAY);
+    fb_draw_text(fb, 6, 5, "ALERTS", FB_ACCENT, FB_DARK_GRAY, false, 1);
     fb_fill_round_rect(fb, 6, 24, (int32_t)fb->width - 12, (int32_t)fb->height - 54, 6, FB_DARK_GRAY);
     fb_draw_text(fb, 12, 30, n.app, FB_CYAN, FB_DARK_GRAY, false, 1);
     fb_draw_text(fb, 12, 42, n.title, FB_WHITE, FB_DARK_GRAY, false, 1);
@@ -435,6 +552,29 @@ bool ui_render(struct ui_state *ui, struct fb *fb, const struct power_state *pow
     if (ui->screen == UI_SCREEN_WATCHFACE && unix_sec != ui->last_rendered_sec) {
         ui->needs_redraw = true;
     }
+
+    /* Drive the Nostr reaction card's entrance animation: keep redrawing and
+     * advancing the phase until the animation completes, then rest. */
+    bool animating = false;
+    if (ui->screen == UI_SCREEN_NOTIFICATIONS) {
+        uint32_t total = notify_count();
+        uint32_t idx = ui->selected_notif < total ? ui->selected_notif : 0;
+        struct notification sel;
+        if (notify_get_at(idx, &sel) && sel.category != NOTIFY_CAT_GENERIC) {
+            if (ui->anim_notif_id != sel.id) {
+                ui->anim_notif_id = sel.id;
+                ui->anim_phase = 0;
+                ui->needs_redraw = true;
+                animating = true;
+            } else if (ui->anim_phase <= UI_ANIM_FRAMES) {
+                /* Render through the terminal phase (full zap total, settled
+                 * scale) before coming to rest. */
+                ui->needs_redraw = true;
+                animating = true;
+            }
+        }
+    }
+
     if (!ui->needs_redraw) {
         return false;
     }
@@ -455,6 +595,11 @@ bool ui_render(struct ui_state *ui, struct fb *fb, const struct power_state *pow
     case UI_SCREEN_QUICK_SETTINGS:
         render_quick_settings(ui, fb, power);
         break;
+    }
+
+    if (animating) {
+        /* Advance past UI_ANIM_FRAMES so the next render comes to rest. */
+        ui->anim_phase++;
     }
 
     ui->last_rendered_sec = unix_sec;
