@@ -9,6 +9,7 @@ from companion.protocol import (
     NOTIFY_CAT_COMMENT,
     NOTIFY_CAT_LIKE,
     NOTIFY_CAT_ZAP,
+    encode_notify_post,
 )
 from companion.simulator import SCREEN_NOTIFICATIONS, WatchSimulator
 
@@ -84,6 +85,24 @@ class NostrUiTest(unittest.TestCase):
                 self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'), path)
                 blobs.append(data)
             self.assertEqual(len(set(blobs)), 3, 'each reaction should look different')
+
+
+class NotifyWireVectorTest(unittest.TestCase):
+    """The same literal frames are asserted by the Android JVM self-test
+    (SpellboundFitSelfTest.runNostrChecks), pinning Java and Python together."""
+
+    ZAP_HEX = ('53420120070035002a000000a06b016b074d69616c756e61046c756e611473656e74'
+               '20796f752032312c303030207361747301044f70656e0308520000c75c7e07')
+    GENERIC_HEX = ('53420120070030002a000000a06b016b074d69616c756e61046c756e611473656e74'
+                   '20796f752032312c303030207361747301044f70656eee4c9580')
+
+    def test_trailer_frame_is_five_bytes_longer_and_pinned(self):
+        args = (7, 42, 'Mialuna', 'luna', 'sent you 21,000 sats', 1795255200, ['Open'])
+        zap = encode_notify_post(*args, category=NOTIFY_CAT_ZAP, amount_sats=21000)
+        generic = encode_notify_post(*args)
+        self.assertEqual(zap.hex(), self.ZAP_HEX)
+        self.assertEqual(generic.hex(), self.GENERIC_HEX)
+        self.assertEqual(len(zap), len(generic) + 5)
 
 
 if __name__ == '__main__':

@@ -204,6 +204,21 @@ test('like heart blooms with overshoot, beats, and drifts little hearts up', () 
   assert.ok(l.frame(l.timeline.burst + 0.2).items.filter((i) => i.k === 'ring').length === 2, 'two burst rings');
 });
 
+test('a zap whose amount is unknown says ZAP instead of a false 0', () => {
+  const z = Fx.createZap({ amount: 0, client: 'mialuna', seed: 2 });
+  assert.equal(z.known, false);
+  assert.equal(z.text, 'ZAP');
+  assert.ok(z.cells.length > 0);
+  const known = Fx.createZap({ amount: 21, seed: 2 });
+  assert.equal(known.known, true);
+  assert.equal(known.text, '21');
+  for (let t = 0; t <= z.duration; t += 0.25) {
+    for (const it of z.frame(t).items) {
+      for (const p of it.pts || []) assert.ok(Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    }
+  }
+});
+
 test('create() dispatches and rejects unknown kinds', () => {
   assert.equal(Fx.create('zap', { amount: 1 }).kind, 'zap');
   assert.equal(Fx.create('like', {}).kind, 'like');
