@@ -29,8 +29,9 @@ type osRuntime struct {
 	sup     *Supervisor
 	store   *StateStore
 	bus     *EventBus
-	clock   *ClockManager
-	power   *PowerManager
+	clock    *ClockManager
+	watchdog *WatchdogManager
+	power    *PowerManager
 	input   *InputManager
 	display *DisplayManager
 	haptics *HapticsManager
@@ -68,6 +69,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	}
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
 	rt.sensors = newSensorManager(rt, defaultIIODir)
+	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, os.Getpid() == 1)
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
@@ -201,6 +203,7 @@ func runInit() {
 	rt := newOSRuntime(ctx, kmsgPath)
 	bootstrapPID1(rt.logs)
 	_ = rt.clock.RestoreFromRTC()
+	rt.watchdog.RecordBootStart()
 	startZombieReaper(ctx, rt.logs)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
@@ -215,6 +218,7 @@ func runInit() {
 			return
 		case sig := <-sigCh:
 			rt.logs.Log("notice", "init", "received signal %s", sig)
+			_ = rt.watchdog.Disarm()
 			_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
 		}
 	}()
@@ -230,8 +234,10 @@ func runInit() {
 		args := strings.Fields(scanner.Text())
 		var err error
 		if len(args) == 1 && args[0] == "poweroff" {
+			_ = rt.watchdog.Disarm()
 			err = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
 		} else if len(args) == 1 && args[0] == "reboot" {
+			_ = rt.watchdog.Disarm()
 			err = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_RESTART)
 		} else if len(args) > 0 {
 			err = runWithRuntime(os.Stdout, args, rt)
@@ -300,6 +306,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.sensors.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "watchdog-mgr",
+		Description: "Hardware watchdog keepalive and boot-health tracker",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.watchdog.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "sys-health",
 		Description: "Kernel and memory health monitor",
 		Restart:     RestartAlways,
@@ -341,7 +354,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
-		fmt.Fprintln(out, "sensors status | sample")
+		fmt.Fprintln(out, "sensors status | sample | boot status | mark-healthy | pet | crashes")
 		if os.Getpid() == 1 {
 			fmt.Fprintln(out, "reboot | poweroff")
 		}
@@ -382,6 +395,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runOutboxCommand(out, args[1:], rt)
 	case "sensors":
 		return runSensorsCommand(out, args[1:], rt)
+	case "boot":
+		return runBootCommand(out, args[1:], rt)
 	}
 
 	now := nostr.Timestamp(time.Now().Unix())
