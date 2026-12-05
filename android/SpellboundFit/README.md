@@ -85,3 +85,15 @@ La suite Android compila l'app, verifica firma APK e interoperabilità con il
 peer C preesistente. La suite Linux prova l'autenticazione e i comandi
 Java ↔ Go, il rifiuto del replay, l'archivio cifrato e registrazione e
 frammentazione GATT su un D-Bus di prova.
+
+## Notifiche Nostr ed effetti
+
+La companion riconosce like, commenti e zap di Mialuna e Outkast (frasi
+localizzate di Mialuna, "liked / replied to / zapped your note" di Outkast) e
+li invia al watch con categoria e importo, così parte l'animazione giusta.
+Messaggi privati, nuovi follower e altre app restano notifiche normali.
+
+La scheda **Effetti** mostra in anteprima il fulmine dello zap e il cuore del
+like, con i colori dei due client, e può inviare la stessa notifica
+all'orologio. L'anteprima gira in una WebView locale, senza rete, con gli
+script condivisi di `fx/` copiati nell'APK in fase di build.

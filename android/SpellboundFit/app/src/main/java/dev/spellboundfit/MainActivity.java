@@ -30,10 +30,16 @@ import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -55,7 +61,9 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     private static final int REQUEST_BLE = 1001;
     private static final int HOME = 0;
     private static final int SENSORS = 1;
-    private static final int SETTINGS = 2;
+    private static final int EFFECTS = 2;
+    private static final int SETTINGS = 3;
+    private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
 
     private PairingStore pairing;
     private BluetoothAdapter adapter;
@@ -74,6 +82,17 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
+
+    // Effects preview: one WebView kept alive across re-renders so playback is not restarted.
+    private WebView effectsWeb;
+    private LinearLayout effectsPanel;
+    private LinearLayout effectsControls;
+    private boolean effectsLoaded;
+    private String effectsPending;
+    private String fxKind = "zap";
+    private String fxClient = "outkast";
+    private long fxAmount = 21000;
+    private int fxSent;
 
     private int background, surface, foreground, muted, accent, tint, line, hero;
 
@@ -125,7 +144,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         scroll.addView(body);
         navigation = new LinearLayout(this);
         navigation.setBackgroundColor(surface);
-        navigation.setPadding(dp(12), dp(6), dp(12), dp(6));
+        navigation.setPadding(dp(8), dp(6), dp(8), dp(6));
         shell.addView(navigation);
         setContentView(shell);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -152,7 +171,25 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     }
 
     @Override
+    protected void onPause() {
+        if (effectsWeb != null) effectsWeb.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (effectsWeb != null) effectsWeb.onResume();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (effectsWeb != null) {
+            ViewGroup parent = (ViewGroup) effectsWeb.getParent();
+            if (parent != null) parent.removeView(effectsWeb);
+            effectsWeb.destroy();
+            effectsWeb = null;
+        }
         stopScan();
         detach();
         timer.removeCallbacksAndMessages(null);
@@ -160,14 +197,22 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     }
 
     private void render() {
+        if (tab == EFFECTS && effectsPanel != null && effectsPanel.getParent() == body) {
+            // Telemetry and connection updates must not restart the animation that is playing.
+            rebuildEffectControls();
+            return;
+        }
         int position = scroll.getScrollY();
         body.removeAllViews();
         navigation.removeAllViews();
-        String[] names = {"Orologio", "Sensori", "Impostazioni"};
+        String[] names = {"Orologio", "Sensori", "Effetti", "Impostazioni"};
         for (int i = 0; i < names.length; i++) {
             final int destination = i;
             Button item = button(names[i], destination == tab ? tint : surface,
                     destination == tab ? accent : muted);
+            item.setTextSize(13);
+            item.setMaxLines(1);
+            item.setPadding(dp(2), dp(6), dp(2), dp(6));
             item.setSelected(destination == tab);
             item.setOnClickListener(v -> {
                 if (tab == destination) return;
@@ -182,6 +227,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         body.addView(text(names[tab], 32, foreground, true));
         if (tab == HOME) renderWatch();
         if (tab == SENSORS) renderSensors();
+        if (tab == EFFECTS) renderEffects();
         if (tab == SETTINGS) renderSettings();
         scroll.scrollTo(0, position);
     }
@@ -280,6 +326,153 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         row.addView(toggle);
         row.setMinimumHeight(dp(66));
         card.addView(row);
+    }
+
+    private void renderEffects() {
+        if (effectsPanel == null) buildEffectsPanel();
+        rebuildEffectControls();
+        add(body, effectsPanel, 8);
+        // A WebView that was off screen has not been advancing: start the show from the top.
+        playEffect();
+    }
+
+    private void buildEffectsPanel() {
+        effectsPanel = column();
+        effectsPanel.addView(text("Come appare sull’orologio quando arriva uno zap o un like "
+                + "da Outkast e Mialuna.", 14, muted, false));
+
+        FrameLayout frame = new FrameLayout(this);
+        GradientDrawable screen = new GradientDrawable();
+        screen.setColor(Color.BLACK);
+        screen.setCornerRadius(dp(28));
+        screen.setStroke(dp(2), line);
+        frame.setBackground(screen);
+        frame.setClipToOutline(true);
+
+        effectsWeb = new WebView(this);
+        WebSettings web = effectsWeb.getSettings();
+        // The page is a local asset and needs no network, file or content access.
+        web.setJavaScriptEnabled(true);
+        web.setAllowFileAccess(false);
+        web.setAllowContentAccess(false);
+        web.setBlockNetworkLoads(true);
+        web.setDomStorageEnabled(false);
+        web.setSupportZoom(false);
+        effectsWeb.setBackgroundColor(Color.BLACK);
+        effectsWeb.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        effectsWeb.setVerticalScrollBarEnabled(false);
+        effectsWeb.setContentDescription("Anteprima dell’animazione sull’orologio");
+        effectsWeb.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                effectsLoaded = true;
+                if (effectsPending != null) {
+                    view.evaluateJavascript(effectsPending, null);
+                    effectsPending = null;
+                }
+            }
+        });
+        frame.addView(effectsWeb, new FrameLayout.LayoutParams(-1, -1));
+        effectsLoaded = false;
+        effectsWeb.loadUrl(FX_PAGE);
+
+        // Same aspect as the watch face (390 x 450), capped on wide screens.
+        int width = Math.min(dp(340), getResources().getDisplayMetrics().widthPixels - dp(48));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(width, width * 450 / 390);
+        size.topMargin = dp(14);
+        size.gravity = Gravity.CENTER_HORIZONTAL;
+        effectsPanel.addView(frame, size);
+
+        effectsControls = column();
+        add(effectsPanel, effectsControls, 8);
+    }
+
+    private void rebuildEffectControls() {
+        effectsControls.removeAllViews();
+        boolean zap = "zap".equals(fxKind);
+        effectsControls.addView(text("Effetto", 13, muted, false));
+        add(effectsControls, chips(new String[]{"Fulmine · zap", "Cuore · like"}, zap ? 0 : 1, which -> {
+            fxKind = which == 0 ? "zap" : "like";
+            playEffect();
+            rebuildEffectControls();
+        }), 6);
+        add(effectsControls, text("Client", 13, muted, false), 14);
+        add(effectsControls, chips(new String[]{"Outkast", "Mialuna"}, "outkast".equals(fxClient) ? 0 : 1, which -> {
+            fxClient = which == 0 ? "outkast" : "mialuna";
+            playEffect();
+            rebuildEffectControls();
+        }), 6);
+        if (zap) {
+            long[] amounts = {21, 2100, 21000, 1000000};
+            int selected = 2;
+            for (int i = 0; i < amounts.length; i++) if (amounts[i] == fxAmount) selected = i;
+            add(effectsControls, text("Importo in sats", 13, muted, false), 14);
+            add(effectsControls, chips(new String[]{"21", "2,1k", "21k", "1M"}, selected, which -> {
+                fxAmount = amounts[which];
+                playEffect();
+                rebuildEffectControls();
+            }), 6);
+        }
+        Button replay = button("Riproduci", tint, accent);
+        replay.setOnClickListener(v -> playEffect());
+        add(effectsControls, replay, 18);
+        boolean ready = state == BleWatchClient.State.READY;
+        Button send = button(ready ? "Invia all’orologio" : "Invia all’orologio (non connesso)", surface, accent);
+        send.setEnabled(ready);
+        send.setOnClickListener(v -> sendEffectToWatch());
+        add(effectsControls, send, 6);
+    }
+
+    private LinearLayout chips(String[] labels, int selected, java.util.function.IntConsumer onPick) {
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < labels.length; i++) {
+            final int which = i;
+            Button chip = button(labels[i], i == selected ? tint : surface, i == selected ? accent : muted);
+            chip.setSelected(i == selected);
+            chip.setOnClickListener(v -> onPick.accept(which));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+            params.setMarginEnd(dp(i == labels.length - 1 ? 0 : 6));
+            row.addView(chip, params);
+        }
+        return row;
+    }
+
+    private String effectAuthor() {
+        boolean zap = "zap".equals(fxKind);
+        if ("mialuna".equals(fxClient)) return zap ? "luna" : "giulia";
+        return zap ? "npub1q...z4p" : "satoshi";
+    }
+
+    /** Runs the effect in the preview. Every value comes from the fixed choices above. */
+    private void playEffect() {
+        boolean zap = "zap".equals(fxKind);
+        String note = zap ? "" : "mialuna".equals(fxClient) ? "liked your story" : "liked your note";
+        String script = "SpellboundApp.play({kind:'" + fxKind + "',client:'" + fxClient + "',amount:"
+                + (zap ? fxAmount : 0) + ",author:'" + effectAuthor() + "',note:'" + note + "'})";
+        if (effectsWeb == null) return;
+        if (effectsLoaded) effectsWeb.evaluateJavascript(script, null);
+        else effectsPending = script;
+    }
+
+    /** Posts the same notification Outkast or Mialuna would produce, to play it on the watch. */
+    private void sendEffectToWatch() {
+        if (client == null) return;
+        boolean zap = "zap".equals(fxKind);
+        boolean mialuna = "mialuna".equals(fxClient);
+        String sats = String.format(Locale.US, "%,d", fxAmount);
+        String text = zap
+                ? (mialuna ? "sent you " + sats + " sats" : "zapped your note for a total of " + sats + " sats")
+                : (mialuna ? "liked your story" : "liked your note");
+        long id = 0xFE000000L + (fxSent++ & 0xFFFFFFL);
+        byte[] frame = Protocol.encodeNotifyPost(client.nextSeq(), id, System.currentTimeMillis() / 1000L,
+                mialuna ? "Mialuna" : "Outkast", effectAuthor(), text, Collections.<String>emptyList(),
+                zap ? Protocol.NOTIFY_CAT_ZAP : Protocol.NOTIFY_CAT_LIKE, zap ? fxAmount : 0L);
+        if (send(frame)) message("Inviato all’orologio");
     }
 
     private void renderSettings() {
