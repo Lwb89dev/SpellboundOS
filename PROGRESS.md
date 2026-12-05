@@ -4891,3 +4891,72 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - Verified with JVM regression checks (each failed before its fix), the fx
   suite, the Android compile with `-Werror`, the Java ↔ C interop and the
   signed APK build. Not verified on a device.
+
+## 2026-12-05 — Pixel Watch 3 OS infrastructure and Day-1 safety pass
+
+- Built out the standalone ARM64 userspace under `pixel-watch3/` from a
+  minimal REPL into a modular smartwatch OS runtime running as PID 1 with 10
+  supervised services (`ipc-bus`, `power-mgr`, `input-mgr`, `ui-shell`,
+  `nostr-sync`, `net-mgr`, `sensor-mgr`, `thermal-mgr`, `watchdog-mgr` and
+  `sys-health`):
+  - **Bootstrap & supervisor** (`init_sys.go`, `supervisor.go`,
+    `build_initramfs.py`): mounts `/proc`, `/sys`, `/dev`, `/dev/pts`, `/run`,
+    `/tmp` and optional `pstore`/`configfs`; brings up `lo`, sets hostname
+    `spellbound`, reaps zombies on `SIGCHLD`, keeps a bounded ring log with
+    `/dev/kmsg` mirroring, and shuts down cleanly with `sync()`. Expanded
+    reproducible initramfs layout with `/etc/os-release`, `/etc/hostname` and
+    optional `--ca-bundle` support.
+  - **Power, thermal, watchdog & clock** (`power.go`, `thermal.go`,
+    `watchdog.go`, `clock.go`): sysfs battery/charger telemetry, backlight
+    control, TTL wake locks and `active → dim → screen-off → suspended`
+    lifecycle; wrist/SoC thermal zone throttling with OLED brightness caps;
+    `/dev/watchdog0` keepalive, boot-health counter with safe-mode detection
+    and `/sys/fs/pstore` crash archiving; RFC 4330 SNTP client and `/dev/rtc0`
+    time restore/sync.
+  - **Display, input, haptics, sensors & USB** (`display.go`, `display_drm.go`,
+    `ui_shell.go`, `input.go`, `haptics.go`, `sensors.go`, `usb_gadget.go`):
+    pure-Go DRM/KMS dumb-buffer backend (`/dev/dri/card0` with `DIRTYFB`) with
+    fallback to `/dev/fb0` and a `408×408` memory canvas; 4-screen circular
+    OLED UI shell (`home`, `alerts`, `road`, `settings`) with Nostr/call
+    overlays and tap/crown/swipe actions; 64-bit `evdev` decoder (touch,
+    hi-res crown, buttons); QTI sysfs / `ff-memless` / software haptics scaled
+    by zap sats; Linux IIO sensors (steps, heart rate, lux auto-brightness,
+    wrist-raise wake); ConfigFS USB gadget bring-up (`acm`, `ecm`, `composite`).
+  - **Nostr, NIP-46, companion bridge & networking** (`bus.go`, `storage.go`,
+    `watch_bridge.go`, `nip46.go`, `nostr_sync.go`, `outbox.go`,
+    `relay_pool.go`, `net.go`): atomic JSON state/config store with RAM
+    fallback; non-blocking event bus and NDJSON Unix IPC socket
+    (`/run/spellbound/bus.sock`); companion protocol bridge decoding Android
+    `PROTO_NOTIFY_POST` (including Nostr category + satoshi trailer),
+    `PROTO_NAV_UPDATE`/`CLEAR` and `PROTO_CALL_STATE` while reporting live
+    battery/steps/HR telemetry; NIP-46 remote signer client (`bunker://` over
+    NIP-44, keeping user `nsec` off the watch), persistent offline action
+    outbox with NIP-20 `OK` publishing, multi-relay pool with per-relay
+    backoff, and native `wpa_supplicant` unixgram Wi-Fi client.
+  - **Host & Day-1 tooling** (`diag.go`, `preflight.py`, `watchctl.py`,
+    `qemu_os_smoke.py`, `test_python_tools.py`): read-only hardware and A/B
+    partition inventory, Day-1 preflight verifier (host tools, ARM64 ELF
+    initramfs, Android v4 boot headers and stock SHA-256 checksums), Unix IPC
+    and raw-`termios` USB serial capture client, and full QEMU ARM64 PID 1
+    smoke test.
+- Debug and Day-1 safety pass: fixed `StateStore` concurrent directory access
+  and a mock `wpa_supplicant` test race caught by `go test -race`; sealed
+  `runBootTrial` so timed trial boots never fall through into full init; made
+  hardware `/dev/watchdog0` arming opt-in (`spellbound.watchdog=1` or
+  `boot arm`); defaulted `auto_suspend` to `false` and blocked auto-suspend
+  when battery/charger sysfs telemetry is absent so USB bring-up sessions
+  cannot sleep unexpectedly. Rebuilt both `trial-boot.img` (6.12.69) and
+  `trial-boot-msm.img` (5.15.164) with the hardened initramfs.
+- Verified: `go vet` and `go test -race -count=1 ./...` (52 tests passing,
+  zero data races, including Java ↔ Go companion interop, BlueZ, NIP-46/NIP-44
+  bunker, multi-relay pool, outbox, SNTP UDP, DRM/RTC/FF ABI sizes, IIO
+  sensors and thermal/power/watchdog lifecycles); Python tooling suite (3/3
+  tests including PTY serial capture); `preflight.py` (`Overall ready: YES`,
+  all four `CP3A.260905.002` stock SHA-256s verified); full 10-service ARM64
+  QEMU PID 1 smoke test (`qemu_os_smoke.py`); and QEMU `SPELLBOUND_PID1_READY`
+  boot verification on both rebuilt `trial-boot.img` (6.12.69) and
+  `trial-boot-msm.img` (5.15.164). Not verified: real Pixel Watch 3 hardware
+  (fastboot acceptance, physical DRM/fbdev panel, Monaco USB gadget, touch,
+  crown, vibrator, Wi-Fi/BLE radios and battery/IIO drivers); public `wss://`
+  relays inside the initramfs will also need `--ca-bundle` passed to
+  `build_initramfs.py`. [Pixel Watch 3 guide](pixel-watch3/README.md)
