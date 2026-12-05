@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the static Linux init and early console devices as newc."""
+"""Package the static Linux init, early console devices, and base rootfs as newc."""
 
 import argparse
 import gzip
@@ -7,6 +7,15 @@ import os
 import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+
+OS_RELEASE = (
+    'NAME="SpellboundOS"\n'
+    'ID=spellbound\n'
+    'PRETTY_NAME="SpellboundOS (Pixel Watch 3)"\n'
+    'HOME_URL="https://github.com/Lwb89dev/SpellboundOS"\n'
+).encode("ascii")
+
+HOSTNAME = b"spellbound\n"
 
 
 def write_entry(archive, inode, name, mode, data=b"", major=0, minor=0):
@@ -21,21 +30,45 @@ def write_entry(archive, inode, name, mode, data=b"", major=0, minor=0):
     archive.write(b"\0" * (-len(data) % 4))
 
 
+def build_entries(init_bytes: bytes, ca_bundle: bytes | None = None):
+    entries = [
+        ("dev", stat.S_IFDIR | 0o755),
+        ("dev/pts", stat.S_IFDIR | 0o755),
+        ("proc", stat.S_IFDIR | 0o555),
+        ("sys", stat.S_IFDIR | 0o555),
+        ("run", stat.S_IFDIR | 0o755),
+        ("run/spellbound", stat.S_IFDIR | 0o755),
+        ("tmp", stat.S_IFDIR | 0o1777),
+        ("root", stat.S_IFDIR | 0o700),
+        ("etc", stat.S_IFDIR | 0o755),
+        ("etc/spellbound", stat.S_IFDIR | 0o755),
+        ("etc/ssl", stat.S_IFDIR | 0o755),
+        ("etc/ssl/certs", stat.S_IFDIR | 0o755),
+        ("var", stat.S_IFDIR | 0o755),
+        ("var/lib", stat.S_IFDIR | 0o755),
+        ("var/lib/spellbound", stat.S_IFDIR | 0o700),
+        ("dev/console", stat.S_IFCHR | 0o600, b"", 5, 1),
+        ("dev/null", stat.S_IFCHR | 0o666, b"", 1, 3),
+        ("dev/zero", stat.S_IFCHR | 0o666, b"", 1, 5),
+        ("etc/hostname", stat.S_IFREG | 0o644, HOSTNAME),
+        ("etc/os-release", stat.S_IFREG | 0o644, OS_RELEASE),
+    ]
+    if ca_bundle:
+        entries.append(("etc/ssl/certs/ca-certificates.crt", stat.S_IFREG | 0o644, ca_bundle))
+    entries.append(("init", stat.S_IFREG | 0o755, init_bytes))
+    entries.append(("TRAILER!!!", 0))
+    return entries
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("init", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ca-bundle", type=Path, default=None, help="Optional PEM CA bundle to embed at /etc/ssl/certs/ca-certificates.crt")
     args = parser.parse_args()
     init = args.init.read_bytes()
-    entries = [
-        ("dev", stat.S_IFDIR | 0o755),
-        ("proc", stat.S_IFDIR | 0o755),
-        ("sys", stat.S_IFDIR | 0o755),
-        ("dev/console", stat.S_IFCHR | 0o600, b"", 5, 1),
-        ("dev/null", stat.S_IFCHR | 0o666, b"", 1, 3),
-        ("init", stat.S_IFREG | 0o755, init),
-        ("TRAILER!!!", 0),
-    ]
+    ca_bundle = args.ca_bundle.read_bytes() if args.ca_bundle is not None else None
+    entries = build_entries(init, ca_bundle=ca_bundle)
     with NamedTemporaryFile(dir=args.output.parent, delete=False) as temporary:
         try:
             with gzip.GzipFile(filename="", fileobj=temporary, mode="wb", mtime=0) as archive:
