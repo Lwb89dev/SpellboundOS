@@ -123,6 +123,10 @@ func promptSecret(label string) ([]byte, error) {
 }
 
 func runCompanion(out io.Writer, args []string) error {
+	return runCompanionWithRuntime(out, args, nil)
+}
+
+func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
@@ -166,7 +170,12 @@ func runCompanion(out io.Writer, args []string) error {
 	}
 	clear(passphrase)
 	defer clear(psk)
-	device := linuxWatch{powerSupply: "/sys/class/power_supply", allowClockSet: len(args) == 3}
+	var device watchDevice
+	if rt != nil {
+		device = newOSWatchBridge(rt, len(args) == 3)
+	} else {
+		device = linuxWatch{powerSupply: "/sys/class/power_supply", allowClockSet: len(args) == 3}
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	return serveBlueZ(ctx, out, psk, device)

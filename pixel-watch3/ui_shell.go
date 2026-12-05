@@ -200,6 +200,9 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 	case "input":
 		u.handleInput(ev)
 	case "notification":
+		if ev.Type == "dismiss" {
+			return
+		}
 		u.ShowNotificationOverlay(alertFromNotificationEvent(ev))
 	case "nav":
 		if ev.Type == "clear" {
