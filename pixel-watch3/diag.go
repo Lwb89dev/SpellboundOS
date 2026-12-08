@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -91,6 +92,9 @@ func collectHardwareReport(root string) HardwareReport {
 	rep.USBUDC = listDirNames(p("/sys/class/udc"))
 	rep.PstoreFiles = listDirNames(p("/sys/fs/pstore"))
 	rep.Partitions = discoverBootPartitions(p("/dev/block/by-name"), p("/dev/block/bootdevice/by-name"))
+	if len(rep.Partitions) == 0 {
+		rep.Partitions = discoverSysBlockPartitions(p("/sys/block"))
+	}
 	return rep
 }
 
@@ -178,6 +182,73 @@ func discoverBootPartitions(dirs ...string) []PartitionInfo {
 	return out
 }
 
+func discoverSysBlockPartitions(sysBlockDir string) []PartitionInfo {
+	devs, err := os.ReadDir(sysBlockDir)
+	if err != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var out []PartitionInfo
+	for _, dev := range devs {
+		devName := dev.Name()
+		if !strings.HasPrefix(devName, "mmcblk") && !strings.HasPrefix(devName, "sd") {
+			continue
+		}
+		devPath := filepath.Join(sysBlockDir, devName)
+		subs, err := os.ReadDir(devPath)
+		if err != nil {
+			continue
+		}
+		for _, sub := range subs {
+			if !strings.HasPrefix(sub.Name(), devName) || sub.Name() == devName {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(devPath, sub.Name(), "uevent"))
+			if err != nil {
+				continue
+			}
+			var partName, blkDev string
+			for _, line := range strings.Split(string(raw), "\n") {
+				if v, ok := strings.CutPrefix(line, "PARTNAME="); ok {
+					partName = strings.TrimSpace(v)
+				} else if v, ok := strings.CutPrefix(line, "DEVNAME="); ok {
+					blkDev = "/dev/" + strings.TrimSpace(v)
+				}
+			}
+			if partName == "" || seen[partName] || !isInterestingPartition(partName) {
+				continue
+			}
+			seen[partName] = true
+			if blkDev == "" {
+				blkDev = "/dev/" + sub.Name()
+			}
+			out = append(out, PartitionInfo{Name: partName, Target: blkDev})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func parseInsmodArgs(args []string) (targets []string, params map[string]string) {
+	params = make(map[string]string)
+	var lastMod string
+	for _, tok := range args {
+		if strings.Contains(tok, "=") && !strings.HasSuffix(tok, ".ko") {
+			if lastMod != "" {
+				if params[lastMod] != "" {
+					params[lastMod] += " " + tok
+				} else {
+					params[lastMod] = tok
+				}
+			}
+			continue
+		}
+		lastMod = filepath.Base(tok)
+		targets = append(targets, lastMod)
+	}
+	return targets, params
+}
+
 func isInterestingPartition(name string) bool {
 	for _, prefix := range interestingPartitionPrefixes {
 		if name == prefix || strings.HasPrefix(name, prefix+"_") {
@@ -221,6 +292,130 @@ func runDiagCommand(out io.Writer, args []string) error {
 		return nil
 	}
 	switch args[0] {
+	case "cmdline":
+		raw, err := os.ReadFile("/proc/cmdline")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(out, strings.TrimSpace(string(raw)))
+		return nil
+	case "pstore":
+		limit := 80
+		if len(args) == 2 {
+			n, err := strconv.Atoi(args[1])
+			if err != nil || n <= 0 {
+				return errors.New("usage: diag pstore [positive-lines]")
+			}
+			limit = n
+		} else if len(args) > 2 {
+			return errors.New("usage: diag pstore [lines]")
+		}
+		files := listDirNames("/sys/fs/pstore")
+		if len(files) == 0 {
+			fmt.Fprintln(out, "pstore: empty")
+			return nil
+		}
+		for _, name := range files {
+			path := filepath.Join("/sys/fs/pstore", name)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				fmt.Fprintf(out, "=== %s (read error: %v) ===\n", name, err)
+				continue
+			}
+			lines := strings.Split(strings.TrimRight(string(raw), "\r\n"), "\n")
+			total := len(lines)
+			if total > limit {
+				lines = lines[total-limit:]
+			}
+			fmt.Fprintf(out, "=== %s (%d bytes, showing %d/%d lines) ===\n", name, len(raw), len(lines), total)
+			for _, line := range lines {
+				fmt.Fprintln(out, line)
+			}
+		}
+		return nil
+	case "sysfs":
+		if len(args) != 2 {
+			return errors.New("usage: diag sysfs <path>")
+		}
+		clean := filepath.Clean(args[1])
+		allowed := strings.HasPrefix(clean, "/sys/") || clean == "/sys" ||
+			strings.HasPrefix(clean, "/proc/") || clean == "/proc" ||
+			strings.HasPrefix(clean, "/dev/dri") || strings.HasPrefix(clean, "/dev/input")
+		if !allowed {
+			return errors.New("diag sysfs: path must be under /sys, /proc, /dev/dri, or /dev/input")
+		}
+		info, err := os.Stat(clean)
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			entries, err := os.ReadDir(clean)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				fmt.Fprintln(out, e.Name())
+			}
+			return nil
+		}
+		raw, err := os.ReadFile(clean)
+		if err != nil {
+			return err
+		}
+		if len(raw) > 8192 {
+			raw = raw[:8192]
+		}
+		fmt.Fprintln(out, strings.TrimRight(string(raw), "\r\n"))
+		return nil
+	case "insmod":
+		if len(args) < 2 {
+			return errors.New("usage: diag insmod <module.ko> [key=val ...] [module2.ko...]")
+		}
+		targets, params := parseInsmodArgs(args[1:])
+		var errs []string
+		loaded, failed := loadVendorTargetsWithParams("/lib/modules", targets, params, func(msg string) {
+			errs = append(errs, msg)
+		})
+		fmt.Fprintf(out, "insmod %v: loaded=%d failed=%d\n", targets, loaded, failed)
+		for _, e := range errs {
+			fmt.Fprintf(out, "  %s\n", e)
+		}
+		return nil
+	case "load-stage":
+		if len(args) != 2 {
+			return errors.New("usage: diag load-stage <h1|h2|h3>")
+		}
+		var errs []string
+		loaded, failed, err := loadVendorStageModules(args[1], "/lib/modules", func(msg string) {
+			errs = append(errs, msg)
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Stage %s modules: loaded=%d failed=%d\n", args[1], loaded, failed)
+		for _, e := range errs {
+			fmt.Fprintf(out, "  %s\n", e)
+		}
+		return nil
+	case "dmesg":
+		limit := 40
+		if len(args) == 2 {
+			n, err := strconv.Atoi(args[1])
+			if err != nil || n <= 0 {
+				return errors.New("usage: diag dmesg [positive-lines]")
+			}
+			limit = n
+		} else if len(args) > 2 {
+			return errors.New("usage: diag dmesg [lines]")
+		}
+		lines, err := readKernelDmesg(limit)
+		if err != nil {
+			return err
+		}
+		for _, line := range lines {
+			fmt.Fprintln(out, line)
+		}
+		return nil
 	case "partitions":
 		if len(args) != 1 {
 			return errors.New("usage: diag partitions")
@@ -257,6 +452,6 @@ func runDiagCommand(out io.Writer, args []string) error {
 		fmt.Fprintf(out, "Saved hardware report to %s\n", target)
 		return nil
 	default:
-		return errors.New("usage: diag hardware [--json] | diag partitions | diag save [path]")
+		return errors.New("usage: diag hardware [--json] | cmdline | pstore [lines] | sysfs <path> | insmod <mod.ko...> | load-stage <h1|h2|h3> | dmesg [lines] | partitions | save [path]")
 	}
 }

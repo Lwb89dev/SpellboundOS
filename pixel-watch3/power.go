@@ -137,6 +137,24 @@ func discoverBacklight(backlightDir string) *BacklightController {
 	return bc
 }
 
+func (b *BacklightController) Rediscover(backlightDir string) bool {
+	if backlightDir == "" {
+		backlightDir = defaultBacklightDir
+	}
+	fresh := discoverBacklight(backlightDir)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !fresh.available {
+		return b.available
+	}
+	b.dir = fresh.dir
+	b.name = fresh.name
+	b.maxBrightness = fresh.maxBrightness
+	b.percent = fresh.percent
+	b.available = true
+	return true
+}
+
 func (b *BacklightController) Available() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -259,6 +277,7 @@ type PowerManager struct {
 	mu               sync.Mutex
 	cfg              PowerConfig
 	powerSupplyDir   string
+	backlightDir     string
 	backlight        *BacklightController
 	suspend          SuspendBackend
 	logs             *RingLog
@@ -304,6 +323,7 @@ func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspe
 	pm := &PowerManager{
 		cfg:              cfg,
 		powerSupplyDir:   powerSupplyDir,
+		backlightDir:     backlightDir,
 		backlight:        discoverBacklight(backlightDir),
 		suspend:          suspend,
 		logs:             logs,
@@ -315,6 +335,19 @@ func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspe
 	}
 	pm.battery = readBatteryInfo(powerSupplyDir)
 	return pm
+}
+
+// RediscoverBacklight re-scans sysfs for newly probed panel backlight devices.
+func (p *PowerManager) RediscoverBacklight() (string, int, bool) {
+	p.mu.Lock()
+	dir := p.backlightDir
+	bc := p.backlight
+	p.mu.Unlock()
+	if bc == nil {
+		return "", 0, false
+	}
+	avail := bc.Rediscover(dir)
+	return bc.Name(), bc.Percent(), avail
 }
 
 func (p *PowerManager) SetOnStateChange(fn func(from, to PowerState)) {

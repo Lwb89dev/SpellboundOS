@@ -4989,3 +4989,27 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Known limitations & next steps (M2 — Stages H1–H3):**
   - Persistent flashing remains strictly unauthorized (`PERSISTENT_FLASH_AUTHORIZED: NO`).
   - Next: fix PID 1 early mount-ordering bug (`pixel-watch3/main.go:228`), add an interactive RAM-only diagnostic shell over `/dev/ttyGS0` (`watchctl.py capture`), validate real battery/charger/thermal/RTC/eMMC read-only telemetry (Stages H1–H2), and bring up the 456×456 OLED (`msm_drm.ko` + `display_drm.go`), Novatek touch (`touch_nt383x0.ko`), and crown (`petc_pixart_pat9xxx`) in RAM (Stage H3).
+
+
+## 2026-12-08 — Pixel Watch 3 (`sol`) M2 Hardware Bring-Up Verified (Stages H1–H3)
+
+- **What was implemented & verified:**
+  - Fixed PID 1 early mount ordering in `pixel-watch3/main.go` (`bootstrapPID1` now runs before `newOSRuntimeWithLogs`), armed `spellbound.safety_reboot=N` prior to dynamic module loading, moved `haptics-router` to a bounded async channel, and disabled automatic `clock-net-sync` SNTP / `outbox.Flush` unless `SPELLBOUND_DEVNET=1`.
+  - Added interactive USB CDC-ACM diagnostic console (`serveUSBSerialConsole` on `/dev/ttyGS0` with panic recovery), `finit_module` parameter support (`loadVendorTargetsWithParams`), `diag cmdline`, `diag pstore`, `diag sysfs`, `diag insmod`, `diag load-stage`, `diag dmesg`, and read-only `/sys/block/mmcblk*/mmcblk*p*/uevent` (`PARTNAME=`) partition discovery in `pixel-watch3/{first_boot.go,diag.go}`.
+  - Hardened DRM/KMS display stack in `pixel-watch3/{display_drm.go,display.go,power.go}`: added `runtime.KeepAlive` around ioctl pointer slices, DSI/preferred-mode selection, read-only `display probe`, runtime `display reinit` with dynamic backlight discovery (`BacklightController.Rediscover`), naturally aligned 32-bit framebuffer stores (`writeAligned32`) for ARM64 write-combined DRM dumb buffers, valid `drmClipRect` for `DRM_IOCTL_MODE_DIRTYFB`, missing `'J'`/`'Q'` glyphs, deterministic event bus hook ordering (`bus.go`), and `evdevFFBackend.Vibrate` duration sleep (`haptics.go`).
+  - Added optional 5th `[CMDLINE]` argument to `pixel-watch3/build-first-boot-6.6.sh` and built `build/pixel-watch3/m2-boot-6.6.img` (SHA-256 `79b488f6d043db0c7522c5359bba63ce574da7226a9a3b3a5d879df616d5167f`, cmdline `rdinit=/spellbound_init spellbound.m2=h1 spellbound.safety_reboot=300 msm_drm.dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:`).
+- **Exact test commands & results:**
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -mod=readonly ./... && mise x go@1.27.4 -- go vet -mod=readonly ./...` → **PASS** (0 races)
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - QEMU ARM64 PTY interactive smoke (`diag cmdline`, `diag pstore`, `diag sysfs`, `display probe`, `display reinit`, `display test-card`, `sys status`, `poweroff`) → **PASS**
+- **Physical hardware evidence (Gate D, RAM-only, zero persistent writes):**
+  - Full SpellboundOS PID 1 booted on physical `Google Sol DVT 1.0` (`6.6.118-android15-8-ge6d21220be73-ab15042318-4k`): **10/10 services running** (`restarts=0`, RAM `109.1 / 1729.3 MiB`).
+  - **Stage H1 (Thermal & pstore):** `xo-therm 28.9°C`, `audio-therm 27.5°C`, `sdm-skin-therm 27.5°C` (`nominal`); `/sys/fs/pstore/console-ramoops-0` readable.
+  - **Stage H2 (RTC, Read-Only eMMC, Battery):** `rtc-pm8xxx.ko` → `/dev/rtc0` active; `cqhci.ko + sdhci-msm.ko` → all **20** eMMC boot/system/userdata partitions discovered read-only via sysfs (`boot_a/b`, `init_boot_a/b`, `vendor_*`, `dtbo_*`, `vbmeta*`, `modem_a/b`, `super`, `userdata`); `sw5100_bms.ko + google-bms.ko + google-battery.ko` → live battery telemetry **`Battery (battery): 98% 4453mV 26-27°C`**.
+  - **Stage H3 (456×456 OLED DRM/KMS, Backlight, Touch, Buttons):**
+    - `msm_drm.ko` with `dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:` → `/dev/dri/card0` `conn[32]` DSI-1 `456x456@60Hz` (`456x456x60cmd`, `stride=1920`, `panel0-backlight` discovered & set to `60%`/`70%`).
+    - Owner visually confirmed live circular OLED SpellboundOS watchface & screens rendering cleanly on real hardware (`frames=25+`, zero crash/reset).
+    - `pm8941-pwrkey.ko + qcom-pon.ko + wear_touch_interface.ko + touch_nt383x0.ko` → `/dev/input/event0 (qpnp_pon)`, `/dev/input/event1 (gpio-keys)`, `/dev/input/event2 (NVTCapacitiveTouchScreen, IRQ 133)` active and monitored by `input-mgr`.
+- **Known limitations & next steps (M3 — Privacy & Network Isolation + Offline Core):**
+  - Rotary crown (`petc_pixart_pat9xxx`) and haptics IC (`cs40l26`) modules live in `/vendor/lib/modules` (not `vendor_kernel_boot`) and will be probed once read-only vendor module staging is tested; persistent flashing remains strictly unauthorized (`PERSISTENT_FLASH_AUTHORIZED: NO`).
+  - Next (M3): enforce strict `devnet` build-tag isolation for all watch-originated networking so default production builds have zero Internet/Wi-Fi/SNTP/relay code active, fix protocol feature bit 2 collision (`Protocol.java` vs `sensors.go`), route `TIME_SYNC` through `ClockManager`, fix `Outbox.Flush()` race, and harden offline clock/storage.

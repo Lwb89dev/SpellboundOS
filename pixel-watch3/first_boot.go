@@ -3,10 +3,14 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -19,8 +23,8 @@ const (
 	moduleInitIgnoreVermagic    = 1 << 1
 )
 
-// vendorUSBTargetModules lists the minimal Monaco/PM5100/USB kernel modules from
-// stock vendor_kernel_boot needed to bring up USB peripheral diagnostics in RAM.
+// vendorUSBTargetModules lists Stage H1 Monaco/PM5100/USB + read-only eMMC modules
+// from stock vendor_kernel_boot.
 var vendorUSBTargetModules = []string{
 	"qcom-reboot-reason.ko",
 	"qcom-apcs-ipc-mailbox.ko",
@@ -49,6 +53,35 @@ var vendorUSBTargetModules = []string{
 	"dwc3-msm.ko",
 }
 
+// vendorH2TargetModules adds Stage H2 safety/power/RTC/storage(RO) modules.
+var vendorH2TargetModules = []string{
+	"gbms_virt_storage.ko",
+	"gvotable.ko",
+	"logbuffer.ko",
+	"google-bms.ko",
+	"google-battery.ko",
+	"google-charger.ko",
+	"sw5100_bms.ko",
+	"rtc-pm8xxx.ko",
+	"cqhci.ko",
+	"sdhci-msm.ko",
+}
+
+// vendorH3TargetModules adds Stage H3 display (DRM/MIPI-DSI/MCU) + touch + buttons modules.
+var vendorH3TargetModules = []string{
+	"i2c-msm-geni.ko",
+	"msm_gpi.ko",
+	"pm8941-pwrkey.ko",
+	"qcom-pon.ko",
+	"dispcc-monaco.ko",
+	"panel_event_notifier.ko",
+	"mcu_transport.ko",
+	"mcu_display.ko",
+	"msm_drm.ko",
+	"wear_touch_interface.ko",
+	"touch_nt383x0.ko",
+}
+
 // vendorUSBBlockedModules are intentionally skipped during diagnostic RAM boot:
 // google-extcon-shim.ko enforces google,force-disabled-at-init, whereas our
 // built-in pass-through extcon-google-shim binds to google,extcon-usb-shim.
@@ -56,11 +89,55 @@ var vendorUSBBlockedModules = map[string]bool{
 	"google-extcon-shim.ko": true,
 }
 
+func vendorStageTargetModules(stage string) ([]string, error) {
+	switch strings.ToLower(strings.TrimSpace(stage)) {
+	case "h1", "usb":
+		return append([]string(nil), vendorUSBTargetModules...), nil
+	case "h2", "power":
+		out := make([]string, 0, len(vendorUSBTargetModules)+len(vendorH2TargetModules))
+		out = append(out, vendorUSBTargetModules...)
+		out = append(out, vendorH2TargetModules...)
+		return out, nil
+	case "h3", "display":
+		out := make([]string, 0, len(vendorUSBTargetModules)+len(vendorH2TargetModules)+len(vendorH3TargetModules))
+		out = append(out, vendorUSBTargetModules...)
+		out = append(out, vendorH2TargetModules...)
+		out = append(out, vendorH3TargetModules...)
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unknown hardware stage %q (use h1|h2|h3)", stage)
+	}
+}
+
 func trialDuration(cmdline string) time.Duration {
 	for _, arg := range strings.Fields(cmdline) {
 		if value, ok := strings.CutPrefix(arg, "spellbound.trial="); ok {
 			seconds, err := strconv.Atoi(value)
 			if err == nil && seconds >= 1 && seconds <= 120 {
+				return time.Duration(seconds) * time.Second
+			}
+		}
+	}
+	return 0
+}
+
+func m2StageFromCmdline(cmdline string) string {
+	for _, arg := range strings.Fields(cmdline) {
+		if value, ok := strings.CutPrefix(arg, "spellbound.m2="); ok {
+			switch strings.ToLower(strings.TrimSpace(value)) {
+			case "h1", "h2", "h3":
+				return strings.ToLower(strings.TrimSpace(value))
+			}
+		}
+	}
+	return ""
+}
+
+func safetyRebootDuration(cmdline string) time.Duration {
+	for _, arg := range strings.Fields(cmdline) {
+		if value, ok := strings.CutPrefix(arg, "spellbound.safety_reboot="); ok {
+			seconds, err := strconv.Atoi(value)
+			if err == nil && seconds >= 30 && seconds <= 1800 {
 				return time.Duration(seconds) * time.Second
 			}
 		}
@@ -119,22 +196,27 @@ func resolveModuleLoadOrder(deps map[string][]string, targets []string, blocked 
 	return order
 }
 
-func finitModuleFD(fd uintptr, flags uintptr) error {
-	empty := [1]byte{0}
-	_, _, errno := syscall.Syscall(sysFinitModule, fd, uintptr(unsafe.Pointer(&empty[0])), flags)
+func finitModuleFD(fd uintptr, params string, flags uintptr) error {
+	paramBytes := append([]byte(params), 0)
+	_, _, errno := syscall.Syscall(sysFinitModule, fd, uintptr(unsafe.Pointer(&paramBytes[0])), flags)
+	runtime.KeepAlive(paramBytes)
 	if errno != 0 {
 		return errno
 	}
 	return nil
 }
 
-func loadVendorBootUSBModules(modDir string, logFn func(string)) (loaded, failed int) {
+func loadVendorTargets(modDir string, targets []string, logFn func(string)) (loaded, failed int) {
+	return loadVendorTargetsWithParams(modDir, targets, nil, logFn)
+}
+
+func loadVendorTargetsWithParams(modDir string, targets []string, modParams map[string]string, logFn func(string)) (loaded, failed int) {
 	depRaw, err := os.ReadFile(filepath.Join(modDir, "modules.dep"))
 	if err != nil {
 		return 0, 0
 	}
 	deps := parseModulesDep(string(depRaw))
-	order := resolveModuleLoadOrder(deps, vendorUSBTargetModules, vendorUSBBlockedModules)
+	order := resolveModuleLoadOrder(deps, targets, vendorUSBBlockedModules)
 	flags := uintptr(moduleInitIgnoreModversions | moduleInitIgnoreVermagic)
 	for _, name := range order {
 		path := filepath.Join(modDir, name)
@@ -142,7 +224,11 @@ func loadVendorBootUSBModules(modDir string, logFn func(string)) (loaded, failed
 		if err != nil {
 			continue
 		}
-		loadErr := finitModuleFD(f.Fd(), flags)
+		params := ""
+		if modParams != nil {
+			params = modParams[name]
+		}
+		loadErr := finitModuleFD(f.Fd(), params, flags)
 		f.Close()
 		if loadErr == nil || errors.Is(loadErr, syscall.EEXIST) {
 			loaded++
@@ -156,10 +242,127 @@ func loadVendorBootUSBModules(modDir string, logFn func(string)) (loaded, failed
 	return loaded, failed
 }
 
+func loadVendorBootUSBModules(modDir string, logFn func(string)) (loaded, failed int) {
+	return loadVendorTargets(modDir, vendorUSBTargetModules, logFn)
+}
+
+func loadVendorStageModules(stage, modDir string, logFn func(string)) (loaded, failed int, err error) {
+	targets, err := vendorStageTargetModules(stage)
+	if err != nil {
+		return 0, 0, err
+	}
+	loaded, failed = loadVendorTargets(modDir, targets, logFn)
+	return loaded, failed, nil
+}
+
+func readKernelDmesg(limit int) ([]string, error) {
+	fd, err := syscall.Open("/dev/kmsg", syscall.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer syscall.Close(fd)
+
+	var lines []string
+	buf := make([]byte, 4096)
+	for i := 0; i < 4096; i++ {
+		n, err := syscall.Read(fd, buf)
+		if err != nil {
+			if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EWOULDBLOCK) {
+				break
+			}
+			if errors.Is(err, syscall.EPIPE) {
+				continue
+			}
+			break
+		}
+		if n <= 0 {
+			break
+		}
+		raw := strings.TrimRight(string(buf[:n]), "\r\n")
+		if _, msg, ok := strings.Cut(raw, ";"); ok {
+			lines = append(lines, msg)
+		} else {
+			lines = append(lines, raw)
+		}
+	}
+	if limit > 0 && len(lines) > limit {
+		lines = lines[len(lines)-limit:]
+	}
+	return lines, nil
+}
+
 func writeTrialKmsg(msg string) {
 	if log, err := os.OpenFile("/dev/kmsg", os.O_WRONLY, 0); err == nil {
 		fmt.Fprintln(log, "<5>"+msg)
 		log.Close()
+	}
+}
+
+// serveUSBSerialConsole exposes the interactive SpellboundOS shell over /dev/ttyGS0
+// during RAM-only diagnostic bring-up (never enabled in production profile).
+func serveUSBSerialConsole(ctx context.Context, rt *osRuntime) {
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		fd, err := syscall.Open("/dev/ttyGS0", syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(300 * time.Millisecond):
+				continue
+			}
+		}
+		// Switch to blocking I/O once opened so bufio.Scanner reads cleanly without busy-looping.
+		_ = syscall.SetNonblock(fd, false)
+		f := os.NewFile(uintptr(fd), "/dev/ttyGS0")
+		if f == nil {
+			_ = syscall.Close(fd)
+			continue
+		}
+		writeTrialKmsg("SPELLBOUND_M2: USB serial console ready on /dev/ttyGS0")
+		_, _ = fmt.Fprintln(f, "\r\nSpellboundOS / Linux ARM64 (USB diagnostic console)")
+		_, _ = fmt.Fprint(f, "spellbound> ")
+		scanner := bufio.NewScanner(f)
+		for scanner.Scan() {
+			if ctx.Err() != nil {
+				break
+			}
+			line := strings.TrimSpace(scanner.Text())
+			args := strings.Fields(line)
+			if len(args) == 1 && args[0] == "poweroff" {
+				_, _ = fmt.Fprintln(f, "Initiating poweroff...")
+				_ = rt.watchdog.Disarm()
+				_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
+				break
+			}
+			if len(args) == 1 && args[0] == "reboot" {
+				_, _ = fmt.Fprintln(f, "Initiating reboot...")
+				_ = rt.watchdog.Disarm()
+				_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_RESTART)
+				break
+			}
+			if len(args) > 0 {
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							_, _ = fmt.Fprintf(f, "panic recovered in %q: %v\n%s\n", line, r, string(debug.Stack()))
+						}
+					}()
+					if err := runWithRuntime(f, args, rt); err != nil {
+						_, _ = fmt.Fprintf(f, "error: %v\n", err)
+					}
+				}()
+			}
+			_, _ = fmt.Fprint(f, "spellbound> ")
+		}
+		_ = f.Close()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
 }
 

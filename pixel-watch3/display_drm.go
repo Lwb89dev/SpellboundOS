@@ -3,9 +3,13 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -14,7 +18,9 @@ import (
 const (
 	defaultDRMDevice = "/dev/dri/card0"
 
-	drmModeConnected = 1
+	drmModeConnected     = 1
+	drmModeConnectorDSI  = 16
+	drmModeTypePreferred = 1 << 3
 
 	drmIoctlModeGetResources = 0xC04064A0 // _IOWR('d', 0xA0, 64)
 	drmIoctlModeSetCRTC      = 0xC06864A2 // _IOWR('d', 0xA2, 104)
@@ -140,6 +146,140 @@ type drmModeFBDirtyCmd struct {
 	ClipsPtr uint64
 }
 
+type drmClipRect struct {
+	X1 uint16
+	Y1 uint16
+	X2 uint16
+	Y2 uint16
+}
+
+func drmModeName(raw [32]byte) string {
+	if idx := bytes.IndexByte(raw[:], 0); idx >= 0 {
+		return string(raw[:idx])
+	}
+	return string(raw[:])
+}
+
+func selectPreferredDRMMode(modes []drmModeModeInfo) drmModeModeInfo {
+	if len(modes) == 0 {
+		return drmModeModeInfo{}
+	}
+	best := modes[0]
+	bestPref := best.Type&drmModeTypePreferred != 0
+	bestArea := int(best.HDisplay) * int(best.VDisplay)
+	for _, m := range modes[1:] {
+		pref := m.Type&drmModeTypePreferred != 0
+		area := int(m.HDisplay) * int(m.VDisplay)
+		if (pref && !bestPref) || (pref == bestPref && area > bestArea) {
+			best = m
+			bestPref = pref
+			bestArea = area
+		}
+	}
+	return best
+}
+
+// writeAligned32 copies src into dst using 4-byte naturally aligned stores so
+// writes into ARM64 write-combined/device-mapped DRM buffers never issue
+// unaligned multi-word/SIMD accesses.
+func writeAligned32(dst, src []byte) {
+	n := min(len(dst), len(src))
+	words := n / 4
+	if words > 0 && uintptr(unsafe.Pointer(&dst[0]))%4 == 0 {
+		dstWords := unsafe.Slice((*uint32)(unsafe.Pointer(&dst[0])), words)
+		for i := 0; i < words; i++ {
+			off := i * 4
+			dstWords[i] = binary.LittleEndian.Uint32(src[off : off+4])
+		}
+		for i := words * 4; i < n; i++ {
+			dst[i] = src[i]
+		}
+		return
+	}
+	for i := 0; i < n; i++ {
+		dst[i] = src[i]
+	}
+}
+
+// probeLinuxDRM inspects DRM/KMS connectors, CRTCs, and modes strictly read-only.
+func probeLinuxDRM(path string) (string, error) {
+	if path == "" {
+		path = defaultDRMDevice
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fd := f.Fd()
+
+	var res drmModeCardRes
+	if err := drmIoctl(fd, drmIoctlModeGetResources, unsafe.Pointer(&res)); err != nil {
+		return "", fmt.Errorf("drm getresources: %w", err)
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "DRM %s: conns=%d crtcs=%d encs=%d fbs=%d limits=%dx%d..%dx%d\n",
+		path, res.CountConns, res.CountCRTCs, res.CountEncoders, res.CountFBs,
+		res.MinWidth, res.MinHeight, res.MaxWidth, res.MaxHeight)
+	if res.CountConns == 0 {
+		return sb.String(), nil
+	}
+
+	conns := make([]uint32, res.CountConns)
+	crtcs := make([]uint32, max(1, int(res.CountCRTCs)))
+	encs := make([]uint32, max(1, int(res.CountEncoders)))
+	fbs := make([]uint32, max(1, int(res.CountFBs)))
+	res.ConnectorIDPtr = uint64(uintptr(unsafe.Pointer(&conns[0])))
+	if res.CountCRTCs > 0 {
+		res.CRTCIDPtr = uint64(uintptr(unsafe.Pointer(&crtcs[0])))
+	}
+	if res.CountEncoders > 0 {
+		res.EncoderIDPtr = uint64(uintptr(unsafe.Pointer(&encs[0])))
+	}
+	if res.CountFBs > 0 {
+		res.FBIDPtr = uint64(uintptr(unsafe.Pointer(&fbs[0])))
+	}
+	err = drmIoctl(fd, drmIoctlModeGetResources, unsafe.Pointer(&res))
+	runtime.KeepAlive(conns)
+	runtime.KeepAlive(crtcs)
+	runtime.KeepAlive(encs)
+	runtime.KeepAlive(fbs)
+	if err != nil {
+		return "", fmt.Errorf("drm populate resources: %w", err)
+	}
+	fmt.Fprintf(&sb, "  CRTC IDs: %v\n", crtcs[:res.CountCRTCs])
+
+	for _, cid := range conns {
+		var conn drmModeGetConnector
+		conn.ConnectorID = cid
+		if err := drmIoctl(fd, drmIoctlModeGetConnector, unsafe.Pointer(&conn)); err != nil {
+			fmt.Fprintf(&sb, "  conn[%d]: error %v\n", cid, err)
+			continue
+		}
+		var modes []drmModeModeInfo
+		if conn.CountModes > 0 {
+			modes = make([]drmModeModeInfo, conn.CountModes)
+			connEncs := make([]uint32, max(1, int(conn.CountEncoders)))
+			conn.ModesPtr = uint64(uintptr(unsafe.Pointer(&modes[0])))
+			if conn.CountEncoders > 0 {
+				conn.EncodersPtr = uint64(uintptr(unsafe.Pointer(&connEncs[0])))
+			}
+			conn.CountProps = 0
+			_ = drmIoctl(fd, drmIoctlModeGetConnector, unsafe.Pointer(&conn))
+			runtime.KeepAlive(modes)
+			runtime.KeepAlive(connEncs)
+		}
+		fmt.Fprintf(&sb, "  conn[%d]: type=%d.%d status=%d enc=%d mm=%dx%d modes=%d\n",
+			cid, conn.ConnectorType, conn.ConnectorTypeID, conn.Connection, conn.EncoderID,
+			conn.MMWidth, conn.MMHeight, len(modes))
+		for i, m := range modes {
+			fmt.Fprintf(&sb, "    mode[%d]: %dx%d@%dHz clock=%d type=0x%x flags=0x%x name=%q\n",
+				i, m.HDisplay, m.VDisplay, m.VRefresh, m.Clock, m.Type, m.Flags, drmModeName(m.Name))
+		}
+	}
+	return sb.String(), nil
+}
+
 func drmIoctl(fd uintptr, req uintptr, arg unsafe.Pointer) error {
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, req, uintptr(arg))
 	if errno != 0 {
@@ -194,13 +334,22 @@ func openLinuxDRM(path string) (*LinuxDRMBackend, error) {
 		res.FBIDPtr = uint64(uintptr(unsafe.Pointer(&fbs[0])))
 	}
 	if err := drmIoctl(fd, drmIoctlModeGetResources, unsafe.Pointer(&res)); err != nil {
+		runtime.KeepAlive(conns)
+		runtime.KeepAlive(crtcs)
+		runtime.KeepAlive(encs)
+		runtime.KeepAlive(fbs)
 		_ = f.Close()
 		return nil, fmt.Errorf("drm populate resources: %w", err)
 	}
+	runtime.KeepAlive(conns)
+	runtime.KeepAlive(crtcs)
+	runtime.KeepAlive(encs)
+	runtime.KeepAlive(fbs)
 
 	var chosenConn uint32
 	var chosenCRTC uint32
 	var chosenMode drmModeModeInfo
+	var chosenType uint32
 	found := false
 
 	for _, cid := range conns {
@@ -220,23 +369,43 @@ func openLinuxDRM(path string) (*LinuxDRMBackend, error) {
 		}
 		// Zero props counts so kernel skips prop copy.
 		conn.CountProps = 0
-		if err := drmIoctl(fd, drmIoctlModeGetConnector, unsafe.Pointer(&conn)); err != nil {
+		err := drmIoctl(fd, drmIoctlModeGetConnector, unsafe.Pointer(&conn))
+		runtime.KeepAlive(modes)
+		runtime.KeepAlive(connEncs)
+		if err != nil {
 			continue
 		}
-		chosenConn = cid
-		chosenMode = modes[0]
+		candMode := selectPreferredDRMMode(modes)
+		var candCRTC uint32
 		if conn.EncoderID != 0 {
 			var enc drmModeGetEncoder
 			enc.EncoderID = conn.EncoderID
-			if drmIoctl(fd, drmIoctlModeGetEncoder, unsafe.Pointer(&enc)) == nil && enc.CRTCID != 0 {
-				chosenCRTC = enc.CRTCID
+			if drmIoctl(fd, drmIoctlModeGetEncoder, unsafe.Pointer(&enc)) == nil {
+				if enc.CRTCID != 0 {
+					candCRTC = enc.CRTCID
+				} else if enc.PossibleCRTCs != 0 {
+					for i, crtcID := range crtcs {
+						if enc.PossibleCRTCs&(1<<uint(i)) != 0 {
+							candCRTC = crtcID
+							break
+						}
+					}
+				}
 			}
 		}
-		if chosenCRTC == 0 {
-			chosenCRTC = crtcs[0]
+		if candCRTC == 0 {
+			candCRTC = crtcs[0]
 		}
-		found = true
-		break
+		if !found || (conn.ConnectorType == drmModeConnectorDSI && chosenType != drmModeConnectorDSI) {
+			chosenConn = cid
+			chosenMode = candMode
+			chosenCRTC = candCRTC
+			chosenType = conn.ConnectorType
+			found = true
+			if conn.ConnectorType == drmModeConnectorDSI {
+				break
+			}
+		}
 	}
 	if !found {
 		_ = f.Close()
@@ -315,15 +484,18 @@ func openLinuxDRM(path string) (*LinuxDRMBackend, error) {
 func (d *LinuxDRMBackend) applyCRTC(blank bool) error {
 	var crtc drmModeCRTC
 	crtc.CRTCID = d.crtcID
+	var connID uint32
 	if !blank {
-		connID := d.connID
+		connID = d.connID
 		crtc.SetConnectorsPtr = uint64(uintptr(unsafe.Pointer(&connID)))
 		crtc.CountConnectors = 1
 		crtc.FBID = d.fbID
 		crtc.ModeValid = 1
 		crtc.Mode = d.mode
 	}
-	return drmIoctl(d.file.Fd(), drmIoctlModeSetCRTC, unsafe.Pointer(&crtc))
+	err := drmIoctl(d.file.Fd(), drmIoctlModeSetCRTC, unsafe.Pointer(&crtc))
+	runtime.KeepAlive(&connID)
+	return err
 }
 
 func (d *LinuxDRMBackend) Info() DisplayInfo {
@@ -336,11 +508,21 @@ func (d *LinuxDRMBackend) Flush(c *Canvas) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	frame := c.ConvertXRGB8888(d.info.LineLength)
-	n := min(len(frame), len(d.mem))
-	copy(d.mem[:n], frame[:n])
+	writeAligned32(d.mem, frame)
 	// Mark framebuffer dirty for MIPI DSI command-mode OLED panels (ignore ENOSYS).
-	dirty := drmModeFBDirtyCmd{FBID: d.fbID}
+	clip := drmClipRect{
+		X1: 0,
+		Y1: 0,
+		X2: uint16(d.info.Width),
+		Y2: uint16(d.info.Height),
+	}
+	dirty := drmModeFBDirtyCmd{
+		FBID:     d.fbID,
+		NumClips: 1,
+		ClipsPtr: uint64(uintptr(unsafe.Pointer(&clip))),
+	}
 	_ = drmIoctl(d.file.Fd(), drmIoctlModeDirtyFB, unsafe.Pointer(&dirty))
+	runtime.KeepAlive(&clip)
 	d.info.FramesDrawn++
 	return nil
 }

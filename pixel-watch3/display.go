@@ -182,12 +182,14 @@ var font5x7 = map[rune][7]uint8{
 	'G': {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F},
 	'H': {0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11},
 	'I': {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E},
+	'J': {0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C},
 	'K': {0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11},
 	'L': {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F},
 	'M': {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11},
 	'N': {0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11},
 	'O': {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E},
 	'P': {0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10},
+	'Q': {0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D},
 	'R': {0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11},
 	'S': {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E},
 	'T': {0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04},
@@ -522,57 +524,82 @@ func (l *LinuxFBBackend) Close() error {
 // DisplayManager owns the watch canvas and active framebuffer backend.
 type DisplayManager struct {
 	mu      sync.Mutex
+	fbPath  string
 	backend DisplayBackend
 	canvas  *Canvas
 	logs    *RingLog
 }
 
-func newDisplayManager(fbPath string, logs *RingLog) *DisplayManager {
+func openDisplayBackend(fbPath string, logs *RingLog) DisplayBackend {
 	tryDRM := fbPath == "" || fbPath == defaultFBDevice
 	if fbPath == "" {
 		fbPath = defaultFBDevice
 	}
-	var backend DisplayBackend
+	var drmErr error
 	if tryDRM {
 		if drm, err := openLinuxDRM(defaultDRMDevice); err == nil {
-			backend = drm
 			if logs != nil {
 				info := drm.Info()
 				logs.Log("info", "display", "opened DRM/KMS %s (%dx%d %dbpp)", defaultDRMDevice, info.Width, info.Height, info.BitsPerPx)
 			}
-		}
-	}
-	if backend == nil {
-		if fb, err := openLinuxFB(fbPath); err == nil {
-			backend = fb
-			if logs != nil {
-				info := fb.Info()
-				logs.Log("info", "display", "opened %s (%dx%d %dbpp)", fbPath, info.Width, info.Height, info.BitsPerPx)
-			}
+			return drm
 		} else {
-			backend = newMemoryDisplayBackend(defaultWatchSize, defaultWatchSize, 32)
-			if logs != nil {
-				logs.Log("info", "display", "drm/fbdev unavailable (%v); using %dx%d memory backend", err, defaultWatchSize, defaultWatchSize)
-			}
+			drmErr = err
 		}
 	}
+	if fb, err := openLinuxFB(fbPath); err == nil {
+		if logs != nil {
+			info := fb.Info()
+			logs.Log("info", "display", "opened %s (%dx%d %dbpp)", fbPath, info.Width, info.Height, info.BitsPerPx)
+		}
+		return fb
+	} else {
+		if logs != nil {
+			logs.Log("info", "display", "drm(%v)/fbdev(%v) unavailable; using %dx%d memory backend", drmErr, err, defaultWatchSize, defaultWatchSize)
+		}
+		return newMemoryDisplayBackend(defaultWatchSize, defaultWatchSize, 32)
+	}
+}
+
+func newDisplayManager(fbPath string, logs *RingLog) *DisplayManager {
+	backend := openDisplayBackend(fbPath, logs)
 	info := backend.Info()
 	return &DisplayManager{
+		fbPath:  fbPath,
 		backend: backend,
 		canvas:  newCanvas(info.Width, info.Height),
 		logs:    logs,
 	}
 }
 
+// Reinit re-probes DRM/KMS and fbdev after dynamic display module loading.
+func (d *DisplayManager) Reinit() DisplayInfo {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.backend != nil {
+		_ = d.backend.Close()
+	}
+	d.backend = openDisplayBackend(d.fbPath, d.logs)
+	info := d.backend.Info()
+	d.canvas = newCanvas(info.Width, info.Height)
+	return info
+}
+
 func (d *DisplayManager) Info() DisplayInfo {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.backend.Info()
 }
 
 func (d *DisplayManager) SetBlank(blank bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.backend.SetBlank(blank)
 }
 
 func (d *DisplayManager) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.backend.Close()
 }
 
@@ -638,6 +665,32 @@ func runDisplayCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	switch args[0] {
+	case "probe":
+		if len(args) != 1 {
+			return errors.New("usage: display probe")
+		}
+		fmt.Fprintf(out, "sysfs drm: %v\n", listDirNames("/sys/class/drm"))
+		fmt.Fprintf(out, "sysfs backlight: %v\n", listDirNames(defaultBacklightDir))
+		report, err := probeLinuxDRM(defaultDRMDevice)
+		if err != nil {
+			fmt.Fprintf(out, "DRM probe error: %v\n", err)
+			return nil
+		}
+		fmt.Fprint(out, report)
+		return nil
+	case "reinit":
+		if len(args) != 1 {
+			return errors.New("usage: display reinit")
+		}
+		info := rt.display.Reinit()
+		fmt.Fprintf(out, "Display reinitialized: backend=%s %dx%d %dbpp stride=%d\n",
+			info.Backend, info.Width, info.Height, info.BitsPerPx, info.LineLength)
+		if rt.power != nil {
+			if name, pct, ok := rt.power.RediscoverBacklight(); ok {
+				fmt.Fprintf(out, "Backlight discovered: %s (%d%%)\n", name, pct)
+			}
+		}
+		return nil
 	case "blank":
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
 			return errors.New("usage: display blank on|off")
@@ -673,6 +726,6 @@ func runDisplayCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Rendered test card (frames=%d)\n", info.FramesDrawn)
 		return nil
 	default:
-		return errors.New("usage: display info | blank on|off | test-card [output.ppm]")
+		return errors.New("usage: display info | probe | reinit | blank on|off | test-card [output.ppm]")
 	}
 }
