@@ -241,6 +241,9 @@ type HapticsStatus struct {
 // HapticsManager coordinates tactile patterns with DND muting and non-blocking playback.
 type HapticsManager struct {
 	mu          sync.Mutex
+	vibDir      string
+	inputDir    string
+	sysInputDir string
 	backend     HapticsBackend
 	enabled     bool
 	playedCount uint64
@@ -249,24 +252,42 @@ type HapticsManager struct {
 	logs        *RingLog
 }
 
-func newHapticsManager(vibDir, inputDir, sysInputDir string, enabled bool, logs *RingLog) *HapticsManager {
-	var backend HapticsBackend
+func probeHapticsBackend(vibDir, inputDir, sysInputDir string) HapticsBackend {
 	if sysfs := openSysfsVibrator(vibDir); sysfs != nil {
-		backend = sysfs
-	} else if ff := discoverEvdevFF(inputDir, sysInputDir); ff != nil {
-		backend = ff
-	} else {
-		backend = &softwareHapticsBackend{}
+		return sysfs
 	}
+	if ff := discoverEvdevFF(inputDir, sysInputDir); ff != nil {
+		return ff
+	}
+	return &softwareHapticsBackend{}
+}
+
+func newHapticsManager(vibDir, inputDir, sysInputDir string, enabled bool, logs *RingLog) *HapticsManager {
+	backend := probeHapticsBackend(vibDir, inputDir, sysInputDir)
 	if logs != nil {
 		logs.Log("info", "haptics", "initialized backend=%s enabled=%v", backend.Name(), enabled)
 	}
 	return &HapticsManager{
-		backend: backend,
-		enabled: enabled,
-		sleep:   time.Sleep,
-		logs:    logs,
+		vibDir:      vibDir,
+		inputDir:    inputDir,
+		sysInputDir: sysInputDir,
+		backend:     backend,
+		enabled:     enabled,
+		sleep:       time.Sleep,
+		logs:        logs,
 	}
+}
+
+// Reinit re-probes sysfs vibrator and evdev force-feedback devices after dynamic driver load.
+func (h *HapticsManager) Reinit() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.backend = probeHapticsBackend(h.vibDir, h.inputDir, h.sysInputDir)
+	name := h.backend.Name()
+	if h.logs != nil {
+		h.logs.Log("info", "haptics", "reinitialized backend=%s", name)
+	}
+	return name
 }
 
 func (h *HapticsManager) SetEnabled(enabled bool) {
@@ -357,6 +378,10 @@ func runHapticsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	switch args[0] {
+	case "reinit":
+		name := rt.haptics.Reinit()
+		fmt.Fprintf(out, "Haptics reinitialized: backend=%s\n", name)
+		return nil
 	case "mute":
 		rt.haptics.SetEnabled(false)
 		if rt.store != nil {

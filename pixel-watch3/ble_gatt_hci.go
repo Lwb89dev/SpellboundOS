@@ -59,6 +59,10 @@ const (
 	attErrAttrNotFound    = 0x0A
 	attErrReqNotSupported = 0x06
 
+	gattHandleGAPStart     = 0x0001
+	gattHandleGAPNameDecl  = 0x0002
+	gattHandleGAPNameVal   = 0x0003
+	gattHandleGAPEnd       = 0x0003
 	gattHandleServiceStart = 0x0010
 	gattHandleWriteDecl    = 0x0011
 	gattHandleWriteVal     = 0x0012
@@ -455,6 +459,7 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 		s.stateMu.Lock()
 		s.attMTU = eff
 		s.stateMu.Unlock()
+		s.logf("info", "ATT MTU exchanged: client=%d server=%d eff=%d", clientMTU, bleServerMaxMTU, eff)
 		rsp := []byte{attExchangeMTURsp, byte(bleServerMaxMTU), byte(bleServerMaxMTU >> 8)}
 		_ = s.sendATTPDU(handle, rsp)
 
@@ -466,27 +471,64 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 		startH := binary.LittleEndian.Uint16(pdu[1:3])
 		endH := binary.LittleEndian.Uint16(pdu[3:5])
 		groupUUID := binary.LittleEndian.Uint16(pdu[5:7])
-		if groupUUID == 0x2800 && startH <= gattHandleServiceStart && endH >= gattHandleServiceStart {
-			rsp := make([]byte, 2+20)
-			rsp[0] = attReadByGroupTypeRsp
-			rsp[1] = 20 // 2 start + 2 end + 16 UUID
-			binary.LittleEndian.PutUint16(rsp[2:4], gattHandleServiceStart)
-			binary.LittleEndian.PutUint16(rsp[4:6], gattHandleServiceEnd)
-			copy(rsp[6:22], uuidServiceLE[:])
-			_ = s.sendATTPDU(handle, rsp)
-			return
+		if groupUUID == 0x2800 {
+			if startH <= gattHandleGAPStart && endH >= gattHandleGAPStart {
+				rsp := make([]byte, 2+6)
+				rsp[0] = attReadByGroupTypeRsp
+				rsp[1] = 6 // 2 start + 2 end + 2 UUID (0x1800 GAP)
+				binary.LittleEndian.PutUint16(rsp[2:4], gattHandleGAPStart)
+				binary.LittleEndian.PutUint16(rsp[4:6], gattHandleGAPEnd)
+				binary.LittleEndian.PutUint16(rsp[6:8], 0x1800)
+				_ = s.sendATTPDU(handle, rsp)
+				return
+			}
+			if startH <= gattHandleServiceStart && endH >= gattHandleServiceStart {
+				rsp := make([]byte, 2+20)
+				rsp[0] = attReadByGroupTypeRsp
+				rsp[1] = 20 // 2 start + 2 end + 16 UUID
+				binary.LittleEndian.PutUint16(rsp[2:4], gattHandleServiceStart)
+				binary.LittleEndian.PutUint16(rsp[4:6], gattHandleServiceEnd)
+				copy(rsp[6:22], uuidServiceLE[:])
+				_ = s.sendATTPDU(handle, rsp)
+				return
+			}
 		}
 		s.sendATTError(handle, op, startH, attErrAttrNotFound)
 
 	case attReadByTypeReq:
-		// Characteristic Discovery (UUID 0x2803)
+		// Characteristic Discovery (UUID 0x2803) and GAP Device Name (UUID 0x2A00)
 		if len(pdu) < 7 {
 			return
 		}
 		startH := binary.LittleEndian.Uint16(pdu[1:3])
 		endH := binary.LittleEndian.Uint16(pdu[3:5])
+		if len(pdu) != 7 {
+			s.sendATTError(handle, op, startH, attErrAttrNotFound)
+			return
+		}
 		typeUUID := binary.LittleEndian.Uint16(pdu[5:7])
+		if typeUUID == 0x2A00 && startH <= gattHandleGAPNameVal && endH >= gattHandleGAPNameVal {
+			name := []byte(s.localName)
+			rsp := make([]byte, 2+2+len(name))
+			rsp[0] = attReadByTypeRsp
+			rsp[1] = byte(2 + len(name))
+			binary.LittleEndian.PutUint16(rsp[2:4], gattHandleGAPNameVal)
+			copy(rsp[4:], name)
+			_ = s.sendATTPDU(handle, rsp)
+			return
+		}
 		if typeUUID == 0x2803 {
+			if startH <= gattHandleGAPNameDecl && endH >= gattHandleGAPNameDecl {
+				rsp := make([]byte, 2+7)
+				rsp[0] = attReadByTypeRsp
+				rsp[1] = 7 // 2 decl + 1 props + 2 val + 2 UUID (0x2A00)
+				binary.LittleEndian.PutUint16(rsp[2:4], gattHandleGAPNameDecl)
+				rsp[4] = 0x02 // Read
+				binary.LittleEndian.PutUint16(rsp[5:7], gattHandleGAPNameVal)
+				binary.LittleEndian.PutUint16(rsp[7:9], 0x2A00)
+				_ = s.sendATTPDU(handle, rsp)
+				return
+			}
 			// Return one 21-byte entry at a time (2 decl handle + 1 props + 2 val handle + 16 UUID).
 			if startH <= gattHandleWriteDecl && endH >= gattHandleWriteDecl {
 				rsp := make([]byte, 2+21)
@@ -536,6 +578,10 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 			return
 		}
 		attrH := binary.LittleEndian.Uint16(pdu[1:3])
+		if attrH == gattHandleGAPNameVal {
+			_ = s.sendATTPDU(handle, append([]byte{attReadRsp}, []byte(s.localName)...))
+			return
+		}
 		if attrH == gattHandleNotifyCCCD {
 			s.stateMu.Lock()
 			en := s.notifying
@@ -562,6 +608,7 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 			s.link = watchLink{}
 			s.pending = nil
 			s.stateMu.Unlock()
+			s.logf("info", "ATT CCCD notifications=%v", enabled)
 			if op == attWriteReq {
 				_ = s.sendATTPDU(handle, []byte{attWriteRsp})
 			}
@@ -605,6 +652,7 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 		}
 		packet := append([]byte(nil), s.pending[2:length+2]...)
 		s.pending = s.pending[length+2:]
+		wasAuth := s.link.authenticated
 		reply, err := s.link.reply(s.psk, packet, s.device)
 		if err != nil {
 			s.link = watchLink{}
@@ -612,6 +660,9 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 			s.stateMu.Unlock()
 			s.logf("warn", "secure link rejected packet: %v", err)
 			return
+		}
+		if !wasAuth && s.link.authenticated {
+			s.logf("info", "BLE companion session AUTHENTICATED (protocol v%d X25519)", s.link.version)
 		}
 		replies = append(replies, reply)
 	}
