@@ -23,8 +23,14 @@ configs=("$script_dir/first-boot-base.config")
 required=(ARCH_QCOM ARM64_4K_PAGES BLK_DEV_INITRD DEVTMPFS INITRAMFS_FORCE
     SERIAL_AMBA_PL011_CONSOLE USB_G_SERIAL)
 if [[ -f "$monaco_config" ]]; then
+    shim_patch="$script_dir/patches/msm-5.15-google-extcon-shim.patch"
+    if [[ -f "$shim_patch" && ! -f "$source_dir/drivers/extcon/extcon-google-shim.c" ]]; then
+        patch -d "$source_dir" -p1 < "$shim_patch"
+    fi
     configs=("$monaco_config" "${configs[@]}" "$script_dir/first-boot.config")
-    required+=(ARCH_MONACO SDW_GCC_MONACO QCOM_GDSC_REGULATOR QCOM_EUD QPNP_SMBLITE
+    required+=(ARCH_MONACO SDW_GCC_MONACO QCOM_APCS_IPC RPMSG_QCOM_SMD
+        QCOM_GDSC_REGULATOR REGULATOR_STUB PINCTRL_QCOM_SPMI_PMIC
+        QCOM_SPMI_ADC5_GEN3 QTI_QBG EXTCON_GOOGLE_SHIM QCOM_EUD QPNP_SMBLITE
         USB_DWC3_MSM MSM_HSUSB_PHY)
 fi
 
