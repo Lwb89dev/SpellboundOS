@@ -44,6 +44,7 @@ public final class Protocol {
     public static final int FEATURE_HEART_RATE = 1;
     public static final int FEATURE_STEPS = 2;
     public static final int FEATURE_GNSS = 4;
+    public static final int FEATURE_AUTO_BRIGHTNESS = 8;
 
     public static final int NAV_NONE = 0;
     public static final int NAV_STRAIGHT = 1;

@@ -20,10 +20,11 @@ import (
 const (
 	defaultIIODir = "/sys/bus/iio/devices"
 
-	// Feature bitmask matching watch_device.go / Android companion (bits 0..2).
+	// Feature bitmask matching Protocol.java / kernel/proto.h (bits 0..3).
 	sensorFeatureHR         byte = 1 << 0
 	sensorFeatureSteps      byte = 1 << 1
-	sensorFeatureAutoBright byte = 1 << 2
+	sensorFeatureGNSS       byte = 1 << 2
+	sensorFeatureAutoBright byte = 1 << 3
 )
 
 // AccelSample holds 3-axis acceleration in m/s^2.

@@ -27,10 +27,12 @@ var demoEvents []byte
 type osRuntime struct {
 	rootCtx  context.Context
 	logs     *RingLog
+	privacy  *PrivacyPolicy
 	sup     *Supervisor
 	store   *StateStore
 	bus     *EventBus
 	clock    *ClockManager
+	alarms   *AlarmManager
 	watchdog *WatchdogManager
 	power    *PowerManager
 	input   *InputManager
@@ -57,10 +59,12 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 		logs = newRingLog(defaultLogCap, "")
 	}
 	sup := newSupervisor(ctx, logs)
+	privacy := newPrivacyPolicy(logs)
 	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
 	bus := newEventBus(defaultBusHistoryCap, logs)
 	cfg := store.Config()
 	clock := newClockManager(defaultRTCDevice, defaultNTPServer, os.Getpid() == 1, logs)
+	clock.SetPrivacyPolicy(privacy)
 	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	display := newDisplayManager(defaultFBDevice, logs)
@@ -68,6 +72,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt := &osRuntime{
 		rootCtx: ctx,
 		logs:    logs,
+		privacy: privacy,
 		sup:     sup,
 		store:   store,
 		bus:     bus,
@@ -79,6 +84,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 		signer:  newNIP46Manager(store),
 		relays:  newRelayPool(),
 	}
+	rt.alarms = newAlarmManager(rt)
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)
 	rt.usb = newUSBGadgetManager(defaultConfigFSDir, defaultUDCDir, "/dev")
 	rt.sensors = newSensorManager(rt, defaultIIODir)
@@ -181,7 +187,7 @@ func (rt *osRuntime) wireSubsystems() {
 			default:
 			}
 		})
-		if os.Getenv("SPELLBOUND_DEVNET") == "1" {
+		if rt.privacy.DirectNetworkAllowed() {
 			rt.bus.SetHook("clock-net-sync", func(ev OSEvent) {
 				if ev.Topic != "network" || ev.Type != "online" {
 					return
@@ -368,6 +374,13 @@ func registerCoreServices(rt *osRuntime) {
 		Run:         rt.input.Run,
 	})
 	_ = rt.sup.Register(ServiceSpec{
+		Name:        "alarm-mgr",
+		Description: "Offline standalone watch alarms, countdown timer, and stopwatch",
+		Restart:     RestartAlways,
+		Autostart:   true,
+		Run:         rt.alarms.Run,
+	})
+	_ = rt.sup.Register(ServiceSpec{
 		Name:        "ui-shell",
 		Description: "Circular OLED watch UI compositor and overlay manager",
 		Restart:     RestartAlways,
@@ -449,7 +462,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now | relay list|add|remove|health")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
-		fmt.Fprintln(out, "clock status | sync [host:port] | rtc")
+		fmt.Fprintln(out, "clock status | sync [host:port] | rtc | alarm list|add|remove|toggle | timer ... | stopwatch ...")
+		fmt.Fprintln(out, "privacy status")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
 		if os.Getpid() == 1 {
@@ -490,6 +504,14 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runNetCommand(out, args[1:], rt)
 	case "clock":
 		return runClockCommand(out, args[1:], rt)
+	case "alarm":
+		return runAlarmCommand(out, args[1:], rt)
+	case "timer":
+		return runTimerCommand(out, args[1:], rt)
+	case "stopwatch":
+		return runStopwatchCommand(out, args[1:], rt)
+	case "privacy":
+		return runPrivacyCommand(out, args[1:], rt)
 	case "outbox":
 		return runOutboxCommand(out, args[1:], rt)
 	case "sensors":
@@ -515,6 +537,11 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		if len(args) != 3 {
 			return errors.New("usage: feed <relay> <npub-or-hex>")
 		}
+		if rt != nil && rt.privacy != nil {
+			if err := rt.privacy.CheckDirectNetwork("cli.feed", args[1]); err != nil {
+				return err
+			}
+		}
 		author, err := parseAuthor(args[2])
 		if err != nil {
 			return err
@@ -530,6 +557,11 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		if len(args) < 3 {
 			return errors.New("usage: notifications <relay> <Label=npub> [Label=npub...]")
 		}
+		if rt != nil && rt.privacy != nil {
+			if err := rt.privacy.CheckDirectNetwork("cli.notifications", args[1]); err != nil {
+				return err
+			}
+		}
 		ids, err := parseIdentities(args[2:])
 		if err != nil {
 			return err
@@ -542,6 +574,11 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	case "road":
 		if len(args) < 3 || len(args) > 11 {
 			return errors.New("usage: road <relay> <one to nine geohashes>")
+		}
+		if rt != nil && rt.privacy != nil {
+			if err := rt.privacy.CheckDirectNetwork("cli.road", args[1]); err != nil {
+				return err
+			}
 		}
 		for _, cell := range args[2:] {
 			if len(cell) < 4 || len(cell) > 6 || strings.ContainsFunc(cell, func(r rune) bool {

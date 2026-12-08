@@ -20,7 +20,7 @@ const (
 	msgQuery    = 0x60
 	msgSet      = 0x61
 	msgStatus   = 0x62
-	featureMask = 7
+	featureMask = 0x0F // HR(1) | Steps(2) | GNSS(4) | AutoBright(8)
 )
 
 type watchStatus struct {
@@ -34,6 +34,10 @@ type watchDevice interface {
 	status() watchStatus
 	setFeature(feature byte, enabled bool) error
 	setTime(seconds int64) error
+}
+
+type watchTimeTZSink interface {
+	setTimeWithTZ(seconds int64, tzOffsetMin int16) error
 }
 
 func (s watchStatus) encode() []byte {
@@ -66,8 +70,17 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 	case msgTime:
 		if len(frame.payload) == 10 {
 			seconds := binary.LittleEndian.Uint64(frame.payload)
-			if seconds <= math.MaxInt64 && device.setTime(int64(seconds)) == nil {
-				reply.kind = msgAck
+			tzOffsetMin := int16(binary.LittleEndian.Uint16(frame.payload[8:10]))
+			if seconds <= math.MaxInt64 {
+				var err error
+				if tzSink, ok := device.(watchTimeTZSink); ok {
+					err = tzSink.setTimeWithTZ(int64(seconds), tzOffsetMin)
+				} else {
+					err = device.setTime(int64(seconds))
+				}
+				if err == nil {
+					reply.kind = msgAck
+				}
 			}
 		}
 	case msgNotifyPost:

@@ -101,6 +101,7 @@ func TestActionOutboxOfflineQueueNIP46SignAndPublish(t *testing.T) {
 	bunkerURI := fmt.Sprintf("bunker://%s?relay=%s", bunkerPK.Hex(), url.QueryEscape(relayWS))
 
 	rt := newOSRuntime(context.Background(), "")
+	rt.privacy.setTestAllowDirectNet(true)
 	rt.store = newStateStore(t.TempDir(), "", rt.logs)
 	rt.signer = newNIP46Manager(rt.store)
 	rt.outbox = newActionOutbox(rt)
