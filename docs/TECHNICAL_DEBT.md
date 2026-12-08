@@ -24,8 +24,7 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
 
 8. ~~**Non-Deterministic EventBus Hook Ordering (`pixel-watch3/bus.go:118-121`)**~~ — **FIXED (M2, `b00a421`)**: ordered via `hookOrder []string`.
 
-9. **Protocol Forward Secrecy Gap (`watch_link.go`, `SecureLink.java`, `companion/secure_link.py`)**
-   - `SpellboundFit-v1-session` derives session keys solely from a static 32-byte PSK + cleartext nonces (no ephemeral X25519 DH). Plan versioned `v2` protocol upgrade with authenticated ephemeral key exchange.
+9. ~~**Protocol Forward Secrecy Gap (`watch_link.go`, `SecureLink.java`, `companion/secure_link.py`)**~~ — **FIXED (M4)**: added Protocol `v2` (`0x11`/`0x12`) authenticated ephemeral X25519 DH + PSK handshake (`X25519.java` ↔ Go `crypto/ecdh.X25519()`), verified live in `TestAndroidWatchProtocolV2X25519AndChunks` alongside chunked transfer framing (`0x70`/`0x71`). Legacy `v1` retained for RV32 UART compatibility.
 
 10. ~~**DRM `unsafe.Pointer` Lifetime Hazard (`pixel-watch3/display_drm.go`)**~~ — **FIXED (M2, `b00a421`)**: guarded with `runtime.KeepAlive(...)` and aligned 32-bit stores (`writeAligned32`).
 
@@ -38,8 +37,8 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
     - `pairing_vault.go:29` uses scrypt `N=131072` (128 MiB RAM during unlock), which is heavy for a wearable RAM budget; consider tuning or Argon2id/scrypt parameters appropriate for watch RAM.
 
 14. **BLE Companion Service & Android Lifecycle Gaps**
-    - `bluez.go` is not registered as a supervised service and `build_initramfs.py` does not package `dbus-daemon`/`bluetoothd`.
-    - `android/SpellboundFit` owns `BleWatchClient` inside `MainActivity` instead of a foreground `Service`, causing background disconnects.
+    - **Android Foreground Service FIXED (M4):** `CompanionForegroundService` (`connectedDevice`) now owns `BleWatchClient` with exponential backoff reconnect, auto `TIME_SYNC`, and per-app `NotificationFilterStore`.
+    - **Watch-side remaining (Stage H4):** Pixel Watch 3 uses Broadcom BT (`goog,nitrous` + QUPv3 SE5 UART + `.hcd` firmware in `/vendor/firmware`); packaging/bringing up watch BLE HCI + GATT peripheral (`bluez` or direct Go HCI/ATT GATT) on physical hardware is the next Stage H4 step.
 
 15. ~~**Non-Interactive QEMU Smoke Hang in `Makefile:82`**~~ — **FIXED (M3)**: added `-monitor none < /dev/null` to `pixel-watch3-first-boot-smoke`.
 

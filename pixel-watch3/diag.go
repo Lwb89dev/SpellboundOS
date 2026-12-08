@@ -299,6 +299,17 @@ func runDiagCommand(out io.Writer, args []string) error {
 		}
 		fmt.Fprintln(out, strings.TrimSpace(string(raw)))
 		return nil
+	case "bt-probe":
+		fmt.Fprintf(out, "Bluetooth HCI: %v\n", listDirNames("/sys/class/bluetooth"))
+		fmt.Fprintf(out, "RFKill nodes:  %v\n", listDirNames("/sys/class/rfkill"))
+		for _, rf := range listDirNames("/sys/class/rfkill") {
+			dir := filepath.Join("/sys/class/rfkill", rf)
+			fmt.Fprintf(out, "  %s: name=%s type=%s state=%s\n",
+				rf, readAttribute(dir, "name"), readAttribute(dir, "type"), readAttribute(dir, "state"))
+		}
+		fmt.Fprintf(out, "UART ttyHS*:   %v\n", listMatchingNames("/dev", "ttyHS"))
+		fmt.Fprintf(out, "Serial bus:    %v\n", listDirNames("/sys/bus/serial/devices"))
+		return nil
 	case "pstore":
 		limit := 80
 		if len(args) == 2 {

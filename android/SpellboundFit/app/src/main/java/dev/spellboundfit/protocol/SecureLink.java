@@ -21,14 +21,21 @@ public final class SecureLink {
     public static final byte MSG_HELLO = 0x01;
     public static final byte MSG_HELLO_ACK = 0x02;
     public static final byte MSG_DATA = 0x03;
+    public static final byte MSG_HELLO_V2 = 0x11;
+    public static final byte MSG_HELLO_ACK_V2 = 0x12;
 
     private static final byte[] KDF_INFO = "SpellboundFit-v1-session".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] KDF_INFO_V2 = "SpellboundFit-v2-session".getBytes(StandardCharsets.UTF_8);
     private static final byte[] PROOF_LABEL = "WATCH-OK".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] PROOF_LABEL_V2 = "WATCH-OK-V2".getBytes(StandardCharsets.UTF_8);
     private static final BigInteger POLY_P = BigInteger.ONE.shiftLeft(130).subtract(BigInteger.valueOf(5));
     private static final BigInteger MASK_128 = BigInteger.ONE.shiftLeft(128).subtract(BigInteger.ONE);
 
     private final byte[] psk;
     private byte[] phoneNonce;
+    private byte[] phoneEphemeralPriv;
+    private byte[] phoneEphemeralPub;
+    private int protocolVersion;
     private byte[] txKey;
     private byte[] rxKey;
     private long txCounter;
@@ -46,11 +53,18 @@ public final class SecureLink {
         return established;
     }
 
+    public int getProtocolVersion() {
+        return protocolVersion;
+    }
+
     public void reset() {
         if (phoneNonce != null) Arrays.fill(phoneNonce, (byte) 0);
+        if (phoneEphemeralPriv != null) Arrays.fill(phoneEphemeralPriv, (byte) 0);
+        if (phoneEphemeralPub != null) Arrays.fill(phoneEphemeralPub, (byte) 0);
         if (txKey != null) Arrays.fill(txKey, (byte) 0);
         if (rxKey != null) Arrays.fill(rxKey, (byte) 0);
-        phoneNonce = txKey = rxKey = null;
+        phoneNonce = phoneEphemeralPriv = phoneEphemeralPub = txKey = rxKey = null;
+        protocolVersion = 0;
         txCounter = rxNextCounter = 0;
         established = false;
     }
@@ -64,15 +78,49 @@ public final class SecureLink {
         }
         reset();
         this.phoneNonce = n;
+        this.protocolVersion = 1;
         byte[] out = new byte[17];
         out[0] = MSG_HELLO;
         System.arraycopy(n, 0, out, 1, 16);
         return out;
     }
 
+    /** Builds a v2 HELLO carrying an ephemeral X25519 public key for forward secrecy. */
+    public byte[] buildHelloV2(byte[] customNonce, byte[] customEphemeralPriv) {
+        byte[] n = customNonce != null ? Arrays.copyOf(customNonce, 16) : new byte[16];
+        if (customNonce == null) {
+            new SecureRandom().nextBytes(n);
+        } else if (customNonce.length != 16) {
+            throw new IllegalArgumentException("Nonce must be 16 bytes");
+        }
+        byte[] priv = customEphemeralPriv != null
+                ? Arrays.copyOf(customEphemeralPriv, 32)
+                : X25519.generatePrivateKey();
+        if (customEphemeralPriv != null && customEphemeralPriv.length != 32) {
+            throw new IllegalArgumentException("Ephemeral private key must be 32 bytes");
+        }
+        byte[] pub = X25519.publicFromPrivate(priv);
+        reset();
+        this.phoneNonce = n;
+        this.phoneEphemeralPriv = priv;
+        this.phoneEphemeralPub = pub;
+        this.protocolVersion = 2;
+        byte[] out = new byte[49];
+        out[0] = MSG_HELLO_V2;
+        System.arraycopy(n, 0, out, 1, 16);
+        System.arraycopy(pub, 0, out, 17, 32);
+        return out;
+    }
+
     public void finishHandshake(byte[] helloAck) {
-        if (phoneNonce == null || established || helloAck == null
-                || helloAck.length != 49 || helloAck[0] != MSG_HELLO_ACK) {
+        if (phoneNonce == null || established || helloAck == null || helloAck.length < 1) {
+            throw new IllegalArgumentException("Invalid HELLO_ACK packet");
+        }
+        if (protocolVersion == 2 && helloAck[0] == MSG_HELLO_ACK_V2) {
+            finishHandshakeV2(helloAck);
+            return;
+        }
+        if (protocolVersion != 1 || helloAck.length != 49 || helloAck[0] != MSG_HELLO_ACK) {
             throw new IllegalArgumentException("Invalid HELLO_ACK packet");
         }
         byte[] watchNonce = Arrays.copyOfRange(helloAck, 1, 17);
@@ -92,6 +140,59 @@ public final class SecureLink {
         byte[] expected = hmacSha256(w2p, msg);
         if (!MessageDigest.isEqual(expected, proof)) {
             throw new SecurityException("Watch authentication proof mismatch");
+        }
+        this.txKey = p2w;
+        this.rxKey = w2p;
+        this.txCounter = 0;
+        this.rxNextCounter = 0;
+        this.established = true;
+    }
+
+    private void finishHandshakeV2(byte[] helloAck) {
+        if (phoneEphemeralPriv == null || phoneEphemeralPub == null || helloAck.length != 81) {
+            throw new IllegalArgumentException("Invalid HELLO_ACK_V2 packet");
+        }
+        byte[] watchNonce = Arrays.copyOfRange(helloAck, 1, 17);
+        byte[] watchPub = Arrays.copyOfRange(helloAck, 17, 49);
+        byte[] proof = Arrays.copyOfRange(helloAck, 49, 81);
+
+        byte[] shared = X25519.scalarMult(phoneEphemeralPriv, watchPub);
+        Arrays.fill(phoneEphemeralPriv, (byte) 0);
+        phoneEphemeralPriv = null;
+        if (X25519.isAllZero(shared)) {
+            throw new SecurityException("Rejected low-order X25519 peer public key");
+        }
+
+        byte[] salt = new byte[32];
+        System.arraycopy(this.phoneNonce, 0, salt, 0, 16);
+        System.arraycopy(watchNonce, 0, salt, 16, 16);
+
+        byte[] ikm = new byte[64];
+        System.arraycopy(this.psk, 0, ikm, 0, 32);
+        System.arraycopy(shared, 0, ikm, 32, 32);
+        Arrays.fill(shared, (byte) 0);
+
+        byte[] transcript = new byte[96];
+        System.arraycopy(this.phoneNonce, 0, transcript, 0, 16);
+        System.arraycopy(watchNonce, 0, transcript, 16, 16);
+        System.arraycopy(this.phoneEphemeralPub, 0, transcript, 32, 32);
+        System.arraycopy(watchPub, 0, transcript, 64, 32);
+
+        byte[] info = new byte[KDF_INFO_V2.length + transcript.length];
+        System.arraycopy(KDF_INFO_V2, 0, info, 0, KDF_INFO_V2.length);
+        System.arraycopy(transcript, 0, info, KDF_INFO_V2.length, transcript.length);
+
+        byte[] okm = hkdfSha256(salt, ikm, info, 64);
+        Arrays.fill(ikm, (byte) 0);
+        byte[] p2w = Arrays.copyOfRange(okm, 0, 32);
+        byte[] w2p = Arrays.copyOfRange(okm, 32, 64);
+
+        byte[] proofMsg = new byte[PROOF_LABEL_V2.length + transcript.length];
+        System.arraycopy(PROOF_LABEL_V2, 0, proofMsg, 0, PROOF_LABEL_V2.length);
+        System.arraycopy(transcript, 0, proofMsg, PROOF_LABEL_V2.length, transcript.length);
+        byte[] expected = hmacSha256(w2p, proofMsg);
+        if (!MessageDigest.isEqual(expected, proof)) {
+            throw new SecurityException("Watch v2 authentication proof mismatch");
         }
         this.txKey = p2w;
         this.rxKey = w2p;

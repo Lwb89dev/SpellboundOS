@@ -127,10 +127,17 @@ func runCompanion(out io.Writer, args []string) error {
 }
 
 func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
+	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
+		hci := listDirNames("/sys/class/bluetooth")
+		_, dbusErr := os.Stat("/run/dbus/system_bus_socket")
+		fmt.Fprintf(out, "Companion BLE: protocol=v1+v2(X25519) service=%s\n", serviceUUID)
+		fmt.Fprintf(out, "  BlueZ D-Bus socket: %v  HCI adapters: %v\n", dbusErr == nil, hci)
+		return nil
+	}
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
-		return errors.New("usage: companion provision <archive> | companion serve <archive> [--allow-clock-set]")
+		return errors.New("usage: companion status | companion provision <archive> | companion serve <archive> [--allow-clock-set]")
 	}
 	passphrase, err := promptSecret("Watch archive passphrase: ")
 	if err != nil {
