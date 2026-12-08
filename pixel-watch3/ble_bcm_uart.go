@@ -28,6 +28,9 @@ const (
 	tcsets2Ioctl = 0x402C542B // _IOW('T', 0x2B, struct termios2)
 	cbaudMask    = 0x0000100F
 	cbaudBother  = 0x00001000
+	b115200Flag  = 0x00001002
+	b921600Flag  = 0x00001007
+	b3000000Flag = 0x0000100D
 	crtsctsFlag  = 0x80000000
 	cs8Flag      = 0x00000030
 	creadFlag    = 0x00000080
@@ -46,7 +49,7 @@ type linuxTermios2 struct {
 	Ospeed uint32
 }
 
-func configureUARTBaud(fd uintptr, baud uint32, flowControl bool) error {
+func configureUARTBaud(fd uintptr, baud uint32, flowControl bool, vtimeDeciSec uint8) error {
 	var t linuxTermios2
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcgets2Ioctl, uintptr(unsafe.Pointer(&t))); errno != 0 {
 		return fmt.Errorf("TCGETS2: %w", errno)
@@ -59,11 +62,25 @@ func configureUARTBaud(fd uintptr, baud uint32, flowControl bool) error {
 		t.Cflag |= crtsctsFlag
 	}
 	t.Cflag &^= cbaudMask
-	t.Cflag |= cbaudBother
+	switch baud {
+	case 115200:
+		t.Cflag |= b115200Flag
+	case 921600:
+		t.Cflag |= b921600Flag
+	case 3000000:
+		t.Cflag |= b3000000Flag
+	default:
+		t.Cflag |= cbaudBother
+	}
 	t.Ispeed = baud
 	t.Ospeed = baud
-	t.Cc[6] = 1 // VMIN = 1
-	t.Cc[5] = 0 // VTIME = 0
+	if vtimeDeciSec > 0 {
+		t.Cc[6] = 0            // VMIN = 0
+		t.Cc[5] = vtimeDeciSec // VTIME in tenths of a second
+	} else {
+		t.Cc[6] = 1 // VMIN = 1
+		t.Cc[5] = 0 // VTIME = 0
+	}
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, fd, tcsets2Ioctl, uintptr(unsafe.Pointer(&t))); errno != 0 {
 		return fmt.Errorf("TCSETS2 baud=%d: %w", baud, errno)
 	}
@@ -169,7 +186,7 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 		return nil, fmt.Errorf("open %s: %w", port, err)
 	}
 	f := os.NewFile(uintptr(fd), port)
-	if err := configureUARTBaud(f.Fd(), 115200, true); err != nil {
+	if err := configureUARTBaud(f.Fd(), 115200, true, 20); err != nil {
 		f.Close()
 		return nil, err
 	}
@@ -184,11 +201,22 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 	}
 
 	if hcdBytes, err := os.ReadFile(hcdPath); err == nil && len(hcdBytes) > 0 {
-		// Speed up download to 3 Mbps per /vendor/etc/bluetooth/firmware_config.json.
-		baudParams := []byte{0x00, 0x00, 0xC0, 0xC6, 0x2D, 0x00} // 3,000,000 bps LE
+		if logFn != nil {
+			logFn(fmt.Sprintf("Loaded %s (%d bytes)", filepath.Base(hcdPath), len(hcdBytes)))
+		}
+		// Switch to 3,000,000 bps per /vendor/etc/bluetooth/firmware_config.json.
+		baudParams := []byte{0x00, 0x00, 0xC0, 0xC6, 0x2D, 0x00}
 		if _, err := bcmHCICommandSync(f, r, bcmOpUpdateBaudRate, baudParams); err == nil {
-			_ = configureUARTBaud(f.Fd(), 3000000, true)
-			time.Sleep(20 * time.Millisecond)
+			if cfgErr := configureUARTBaud(f.Fd(), 3000000, true, 20); cfgErr != nil {
+				f.Close()
+				return nil, fmt.Errorf("host UART 3Mbps switch failed: %w", cfgErr)
+			}
+			time.Sleep(30 * time.Millisecond)
+			if logFn != nil {
+				logFn("Switched BCM4381A1 + UART to 3000000 bps")
+			}
+		} else if logFn != nil {
+			logFn(fmt.Sprintf("Baud update skipped (%v), continuing at 115200", err))
 		}
 		if _, err := bcmHCICommandSync(f, r, bcmOpDownloadMiniDrv, nil); err != nil {
 			f.Close()
@@ -200,23 +228,36 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 			f.Close()
 			return nil, err
 		}
+		if logFn != nil {
+			logFn(fmt.Sprintf("Streamed %d HCD patch records; launching RAM...", recs))
+		}
 		// Launch RAM (some .hcd files include Launch_RAM as their final record; ignore error if already launched).
 		_, _ = bcmHCICommandSync(f, r, bcmOpLaunchRAM, []byte{0xFF, 0xFF, 0xFF, 0xFF})
 		time.Sleep(250 * time.Millisecond)
 		// Controller resets UART to 115200 after Launch_RAM.
-		_ = configureUARTBaud(f.Fd(), 115200, true)
+		if err := configureUARTBaud(f.Fd(), 115200, true, 20); err != nil {
+			f.Close()
+			return nil, err
+		}
 		r.Reset(f)
 		if _, err := bcmHCICommandSync(f, r, hciOpReset, nil); err != nil {
 			f.Close()
 			return nil, fmt.Errorf("post-firmware HCI_Reset: %w", err)
 		}
 		if logFn != nil {
-			logFn(fmt.Sprintf("BCM4381A1 firmware loaded (%d records from %s)", recs, filepath.Base(hcdPath)))
+			logFn(fmt.Sprintf("BCM4381A1 RAM firmware LIVE (%d records from %s)!", recs, filepath.Base(hcdPath)))
 		}
 	}
 
-	// Set a deterministic locally-administered MAC address (02:53:42:57:03:01, LSB first on wire).
+	// Set a deterministic locally-administered MAC address (02:53:42:57:03:01, LSB first on wire)
+	// and read back the controller's active BD_ADDR for verification.
 	bdAddr := []byte{0x01, 0x03, 0x57, 0x42, 0x53, 0x02}
 	_, _ = bcmHCICommandSync(f, r, bcmOpWriteBDAddr, bdAddr)
+	if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
+		logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
+			got[5], got[4], got[3], got[2], got[1], got[0]))
+	}
+	// Restore blocking reads (VMIN=1, VTIME=0) for continuous HCI H4 event/ACL loop.
+	_ = configureUARTBaud(f.Fd(), 115200, true, 0)
 	return f, nil
 }
