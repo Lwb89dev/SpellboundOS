@@ -77,8 +77,11 @@ func TestReadRelay(t *testing.T) {
 	defer server.Close()
 	relay := "ws" + strings.TrimPrefix(server.URL, "http")
 
+	rt := newOSRuntime(context.Background(), "")
+	rt.privacy.setTestAllowDirectNet(true)
+
 	var out bytes.Buffer
-	if err := run(&out, []string{"feed", relay, note.PubKey.Hex()}); err != nil {
+	if err := runWithRuntime(&out, []string{"feed", relay, note.PubKey.Hex()}, rt); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "Test note") != 1 ||
@@ -86,7 +89,7 @@ func TestReadRelay(t *testing.T) {
 		t.Fatalf("unexpected notes: %s", &out)
 	}
 	out.Reset()
-	if err := run(&out, []string{"road", relay, "u09tv"}); err != nil {
+	if err := runWithRuntime(&out, []string{"road", relay, "u09tv"}, rt); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "traffic_jam") {

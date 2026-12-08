@@ -96,6 +96,7 @@ func TestNetworkManagerProfilesAndCLI(t *testing.T) {
 	}
 
 	rt := newOSRuntime(context.Background(), "")
+	rt.privacy.setTestAllowDirectNet(true)
 	rt.store = newStateStore(t.TempDir(), "", rt.logs)
 	rt.net = newNetworkManager(rt, defaultSysNetDir, resolv)
 	rt.net.wpaCtrlDirs = []string{dir}

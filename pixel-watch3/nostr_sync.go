@@ -77,6 +77,11 @@ func (s *NostrSyncService) SyncOnce(ctx context.Context) error {
 	if cfg.RelayURL == "" || (len(cfg.Identities) == 0 && len(cfg.Geohashes) == 0) {
 		return nil
 	}
+	if s.rt.privacy != nil {
+		if err := s.rt.privacy.CheckDirectNetwork("nostr-sync", cfg.RelayURL); err != nil {
+			return err
+		}
+	}
 
 	var wlToken string
 	if s.rt.power != nil {

@@ -89,9 +89,9 @@ pixel-watch3-first-boot-6.6: $(PIXEL_BUILD)/initramfs-spellbound-66.cpio.gz
 
 pixel-watch3-first-boot-smoke:
 	@test -r "$(PIXEL_SMOKE_KERNEL)" || { echo "Run pixel-watch3-first-boot first"; exit 1; }
-	@timeout 75s $(QEMU_ARM64) -machine virt -cpu cortex-a53 -m 512M -nographic -nic none -no-reboot \
+	@timeout 75s $(QEMU_ARM64) -machine virt -cpu cortex-a53 -m 512M -nographic -monitor none -nic none -no-reboot \
 		-kernel "$(PIXEL_SMOKE_KERNEL)" \
-		-append "console=ttyAMA0" > "$(PIXEL_FIRST_BOOT)/qemu.log" 2>&1 \
+		-append "console=ttyAMA0" < /dev/null > "$(PIXEL_FIRST_BOOT)/qemu.log" 2>&1 \
 		|| { tail -60 "$(PIXEL_FIRST_BOOT)/qemu.log"; exit 1; }
 	@grep -F 'SPELLBOUND_PID1_READY / timed reboot in 45s' "$(PIXEL_FIRST_BOOT)/qemu.log"
 	@grep -F 'SPELLBOUND_REBOOT' "$(PIXEL_FIRST_BOOT)/qemu.log"

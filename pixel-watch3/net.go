@@ -506,6 +506,11 @@ func runNetCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Forgot Wi-Fi profile %q\n", args[2])
 		return nil
 	case "scan":
+		if rt.privacy != nil {
+			if err := rt.privacy.CheckDirectNetwork("wifi.scan", "wpa_supplicant"); err != nil {
+				return err
+			}
+		}
 		client, err := rt.net.findWPAClient()
 		if err != nil {
 			return err
@@ -525,6 +530,11 @@ func runNetCommand(out io.Writer, args []string, rt *osRuntime) error {
 	case "connect":
 		if len(args) < 3 || len(args) > 4 {
 			return errors.New("usage: net wifi connect <ssid> [psk]")
+		}
+		if rt.privacy != nil {
+			if err := rt.privacy.CheckDirectNetwork("wifi.connect", args[2]); err != nil {
+				return err
+			}
 		}
 		psk := ""
 		if len(args) == 4 {

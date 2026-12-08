@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"strings"
+	"time"
 )
 
 const (
@@ -229,6 +230,17 @@ func (b *osWatchBridge) setFeature(feature byte, enabled bool) error {
 		return b.rt.sensors.SetFeature(feature, enabled)
 	}
 	return b.linuxWatch.setFeature(feature, enabled)
+}
+
+func (b *osWatchBridge) setTime(seconds int64) error {
+	return b.setTimeWithTZ(seconds, 0)
+}
+
+func (b *osWatchBridge) setTimeWithTZ(seconds int64, tzOffsetMin int16) error {
+	if b.rt != nil && b.rt.clock != nil {
+		return b.rt.clock.ApplyCompanionTime(time.Unix(seconds, 0).UTC(), tzOffsetMin)
+	}
+	return b.linuxWatch.setTime(seconds)
 }
 
 func (b *osWatchBridge) postNotification(n CompanionNotification) error {
