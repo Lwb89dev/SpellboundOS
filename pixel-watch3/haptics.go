@@ -332,6 +332,10 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		if ev.Type == "ringing" {
 			_ = h.Play(HapticCall, 0)
 		}
+	case "clock":
+		if ev.Type == "alarm" || ev.Type == "timer" {
+			_ = h.Play(HapticCall, 0)
+		}
 	case "input":
 		if ev.Type == string(InputCrown) {
 			_ = h.Play(HapticTick, 0)

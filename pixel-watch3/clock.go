@@ -181,16 +181,18 @@ func querySNTP(ctx context.Context, server string) (SNTPResult, error) {
 
 // ClockStatus summarizes watch wall-clock and hardware RTC synchronization state.
 type ClockStatus struct {
-	Now        time.Time     `json:"now"`
-	Synced     bool          `json:"synced"`
-	Source     string        `json:"source"`
-	LastSyncAt time.Time     `json:"last_sync_at,omitempty"`
-	LastOffset time.Duration `json:"last_offset,omitempty"`
-	NTPServer  string        `json:"ntp_server"`
-	RTCDevice  string        `json:"rtc_device"`
+	Now         time.Time     `json:"now"`
+	LocalNow    time.Time     `json:"local_now"`
+	TZOffsetMin int16         `json:"tz_offset_min"`
+	Synced      bool          `json:"synced"`
+	Source      string        `json:"source"`
+	LastSyncAt  time.Time     `json:"last_sync_at,omitempty"`
+	LastOffset  time.Duration `json:"last_offset,omitempty"`
+	NTPServer   string        `json:"ntp_server"`
+	RTCDevice   string        `json:"rtc_device"`
 }
 
-// ClockManager synchronizes Linux system time and /dev/rtc0 from SNTP or the companion phone.
+// ClockManager synchronizes Linux system time and /dev/rtc0 from the companion phone (or devnet SNTP).
 type ClockManager struct {
 	mu           sync.Mutex
 	rtcDevice    string
@@ -198,9 +200,11 @@ type ClockManager struct {
 	allowSysSet  bool
 	synced       bool
 	source       string
+	tzOffsetMin  int16
 	lastSyncAt   time.Time
 	lastOffset   time.Duration
 	setSystemClk func(time.Time) error
+	privacy      *PrivacyPolicy
 	logs         *RingLog
 }
 
@@ -252,6 +256,36 @@ func (c *ClockManager) RestoreFromRTC() error {
 	return nil
 }
 
+func (c *ClockManager) SetPrivacyPolicy(p *PrivacyPolicy) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.privacy = p
+}
+
+func (c *ClockManager) LocalTime(utc time.Time) time.Time {
+	c.mu.Lock()
+	offMin := c.tzOffsetMin
+	c.mu.Unlock()
+	if offMin == 0 {
+		return utc.UTC()
+	}
+	loc := time.FixedZone("LOCAL", int(offMin)*60)
+	return utc.In(loc)
+}
+
+func (c *ClockManager) ApplyCompanionTime(t time.Time, tzOffsetMin int16) error {
+	if tzOffsetMin < -720 || tzOffsetMin > 840 {
+		return fmt.Errorf("invalid timezone offset %d minutes", tzOffsetMin)
+	}
+	if err := c.ApplyExternalTime(t, "companion"); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.tzOffsetMin = tzOffsetMin
+	c.mu.Unlock()
+	return nil
+}
+
 func (c *ClockManager) ApplyExternalTime(t time.Time, source string) error {
 	if t.Year() < 2025 {
 		return errors.New("refusing implausible timestamp before 2025")
@@ -289,7 +323,14 @@ func (c *ClockManager) SyncSNTP(ctx context.Context, server string) (SNTPResult,
 	allow := c.allowSysSet
 	setter := c.setSystemClk
 	rtcDev := c.rtcDevice
+	privacy := c.privacy
 	c.mu.Unlock()
+
+	if privacy != nil {
+		if err := privacy.CheckDirectNetwork("clock.sntp", server); err != nil {
+			return SNTPResult{}, err
+		}
+	}
 
 	res, err := querySNTP(ctx, server)
 	if err != nil {
@@ -318,14 +359,21 @@ func (c *ClockManager) SyncSNTP(ctx context.Context, server string) (SNTPResult,
 func (c *ClockManager) Status() ClockStatus {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	nowUTC := time.Now().UTC()
+	localNow := nowUTC
+	if c.tzOffsetMin != 0 {
+		localNow = nowUTC.In(time.FixedZone("LOCAL", int(c.tzOffsetMin)*60))
+	}
 	return ClockStatus{
-		Now:        time.Now().UTC(),
-		Synced:     c.synced,
-		Source:     c.source,
-		LastSyncAt: c.lastSyncAt,
-		LastOffset: c.lastOffset,
-		NTPServer:  c.ntpServer,
-		RTCDevice:  c.rtcDevice,
+		Now:         nowUTC,
+		LocalNow:    localNow,
+		TZOffsetMin: c.tzOffsetMin,
+		Synced:      c.synced,
+		Source:      c.source,
+		LastSyncAt:  c.lastSyncAt,
+		LastOffset:  c.lastOffset,
+		NTPServer:   c.ntpServer,
+		RTCDevice:   c.rtcDevice,
 	}
 }
 

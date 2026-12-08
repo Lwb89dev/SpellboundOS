@@ -5013,3 +5013,22 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Known limitations & next steps (M3 — Privacy & Network Isolation + Offline Core):**
   - Rotary crown (`petc_pixart_pat9xxx`) and haptics IC (`cs40l26`) modules live in `/vendor/lib/modules` (not `vendor_kernel_boot`) and will be probed once read-only vendor module staging is tested; persistent flashing remains strictly unauthorized (`PERSISTENT_FLASH_AUTHORIZED: NO`).
   - Next (M3): enforce strict `devnet` build-tag isolation for all watch-originated networking so default production builds have zero Internet/Wi-Fi/SNTP/relay code active, fix protocol feature bit 2 collision (`Protocol.java` vs `sensors.go`), route `TIME_SYNC` through `ClockManager`, fix `Outbox.Flush()` race, and harden offline clock/storage.
+
+
+## 2026-12-08 — Milestone M3: Privacy Network Isolation, Offline Alarms/Timer/Stopwatch & Core Fixes
+
+- **What was implemented & verified:**
+  - **Hard Production Privacy Isolation (`privacy_policy.go`, `privacy_profile_prod.go`, `privacy_profile_devnet.go`):** Default builds compile under `production-offline` (`!devnet`), enforcing default-deny `PrivacyPolicy` across `ClockManager.SyncSNTP`, `NostrSyncService.SyncOnce`, `ActionOutbox.Flush`, `net wifi scan|connect`, and CLI `feed`/`road`/`notifications` (`ErrProductionOfflineMode`) with blocked-attempt telemetry via `privacy status`. Direct diagnostic networking requires building with `-tags devnet` AND setting `SPELLBOUND_DEVNET=1`.
+  - **Standalone Offline Timekeeping (`alarms.go`, `clock.go`, `haptics.go`, `main.go`):** Added supervised `alarm-mgr` service (11th core service) with atomically persisted daily alarms (`alarms.json`), standalone countdown timer, and stopwatch with laps (`alarm`, `timer`, `stopwatch` CLI) firing `clock:alarm`/`clock:timer` events to wake the display and play haptics with the phone completely off.
+  - **Core Reliability & Interop Fixes:**
+    - Resolved protocol feature bit 2 collision: aligned `sensorFeatureGNSS = 1<<2` with `Protocol.FEATURE_GNSS = 4` and moved `sensorFeatureAutoBright = 1<<3` (`Protocol.FEATURE_AUTO_BRIGHTNESS = 8`, `featureMask = 0x0F`).
+    - Routed companion `TIME_SYNC` (`uint64 unixSec` + `int16 tzOffsetMin`) in `watch_device.go`/`watch_bridge.go` through `ClockManager.ApplyCompanionTime` (updating system clock, `/dev/rtc0`, and local timezone offset).
+    - Fixed `ActionOutbox.Flush()` lost-update & double-send concurrency race (`ErrOutboxFlushInProgress` guard + ID-based merge preserving concurrently enqueued entries).
+    - Fixed `Makefile` `pixel-watch3-first-boot-smoke` non-TTY hang (`-monitor none < /dev/null`).
+- **Exact test commands & results:**
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -mod=readonly ./... && go vet -mod=readonly ./...` (`production-offline`) → **PASS** (0 races)
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -tags devnet -mod=readonly ./... && go vet -tags devnet -mod=readonly ./...` (`devnet`) → **PASS**
+  - `python3 -m unittest tests/test_android_companion.py tests/test_companion_proto.py tests/test_companion_secure.py tests/test_notification_protocol.py -v` → **16/16 PASS** (incl. signed Android APK build & Java↔C encrypted interop)
+  - QEMU ARM64 M3 interactive PTY smoke (`alarm-mgr`, `privacy status`, `clock sync` blocked, `alarm`/`timer`/`stopwatch`) → **PASS**
+- **Next steps (M4 — Companion Protocol v2, Foreground BLE Service & Universal Notifications):**
+  - Upgrade encrypted companion link to protocol `v2` (ephemeral X25519 forward secrecy, fragmentation/resume), move Android `BleWatchClient` into a resilient foreground `Service`, implement universal per-app notification filtering & action forwarding, and investigate BlueZ/HCI BLE bring-up on Pixel Watch 3 (`Stage H4`).

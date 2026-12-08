@@ -47,8 +47,9 @@ func TestIIOSensorsAutoBrightnessWristRaiseAndCompanionTelemetry(t *testing.T) {
 	// Enable auto-brightness via companion bridge SetFeature.
 	bridge := newOSWatchBridge(rt, false)
 	st := bridge.status()
-	if st.steps != 4321 || st.heartRate != 68 || st.supported != featureMask {
-		t.Fatalf("unexpected bridge sensor telemetry: %+v", st)
+	wantSupported := sensorFeatureHR | sensorFeatureSteps | sensorFeatureAutoBright
+	if st.steps != 4321 || st.heartRate != 68 || st.supported != wantSupported {
+		t.Fatalf("unexpected bridge sensor telemetry: %+v (want supported=0x%x)", st, wantSupported)
 	}
 	if err := bridge.setFeature(sensorFeatureAutoBright, true); err != nil {
 		t.Fatalf("enable auto-brightness failed: %v", err)

@@ -102,11 +102,15 @@ func publishRelayEvent(ctx context.Context, relay string, ev nostr.Event) error 
 	return errors.New("relay did not acknowledge EVENT with OK")
 }
 
+// ErrOutboxFlushInProgress prevents concurrent Flush calls from double-sending actions.
+var ErrOutboxFlushInProgress = errors.New("outbox flush already in progress")
+
 // ActionOutbox queues offline watch reactions, replies, and Roadstr votes and flushes them via NIP-46.
 type ActionOutbox struct {
-	mu      sync.Mutex
-	rt      *osRuntime
-	entries []PendingAction
+	mu       sync.Mutex
+	rt       *osRuntime
+	entries  []PendingAction
+	flushing bool
 }
 
 func newActionOutbox(rt *osRuntime) *ActionOutbox {
@@ -216,21 +220,43 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 	if len(relays) == 0 {
 		return 0, len(o.List()), errors.New("no relay configured (use: relay add wss://...)")
 	}
+	if o.rt.privacy != nil {
+		if err := o.rt.privacy.CheckDirectNetwork("outbox.flush", relays[0]); err != nil {
+			return 0, len(o.List()), err
+		}
+	}
 	if !o.rt.signer.Status().Configured {
 		return 0, len(o.List()), errors.New("no NIP-46 remote signer configured (use: signer pair bunker://...)")
 	}
 
-	pending := o.List()
-	if len(pending) == 0 {
+	o.mu.Lock()
+	if o.flushing {
+		rem := len(o.entries)
+		o.mu.Unlock()
+		return 0, rem, ErrOutboxFlushInProgress
+	}
+	if len(o.entries) == 0 {
+		o.mu.Unlock()
 		return 0, 0, nil
 	}
+	o.flushing = true
+	pending := make([]PendingAction, len(o.entries))
+	copy(pending, o.entries)
+	o.mu.Unlock()
+
+	defer func() {
+		o.mu.Lock()
+		o.flushing = false
+		o.mu.Unlock()
+	}()
 
 	if o.rt.power != nil {
 		wl := o.rt.power.AcquireWakeLock("outbox-flush", "publish nostr actions", 20*time.Second)
 		defer o.rt.power.ReleaseWakeLock(wl)
 	}
 
-	var kept []PendingAction
+	sentIDs := make(map[string]bool, len(pending))
+	failedByID := make(map[string]PendingAction, len(pending))
 	var errs []error
 	for _, act := range pending {
 		var signed nostr.Event
@@ -252,7 +278,7 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 		if signErr != nil {
 			act.Attempts++
 			act.LastError = signErr.Error()
-			kept = append(kept, act)
+			failedByID[act.ID] = act
 			errs = append(errs, signErr)
 			continue
 		}
@@ -265,11 +291,12 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 		if pubErr != nil {
 			act.Attempts++
 			act.LastError = pubErr.Error()
-			kept = append(kept, act)
+			failedByID[act.ID] = act
 			errs = append(errs, pubErr)
 			continue
 		}
 		sent++
+		sentIDs[act.ID] = true
 		if o.rt.bus != nil {
 			o.rt.bus.Publish(OSEvent{
 				Topic:  "outbox",
@@ -284,14 +311,27 @@ func (o *ActionOutbox) Flush(ctx context.Context) (sent int, remaining int, err 
 		}
 	}
 
+	// Merge results without losing entries enqueued concurrently during Flush.
 	o.mu.Lock()
-	o.entries = kept
+	merged := make([]PendingAction, 0, len(o.entries))
+	for _, cur := range o.entries {
+		if sentIDs[cur.ID] {
+			continue
+		}
+		if updated, ok := failedByID[cur.ID]; ok {
+			merged = append(merged, updated)
+		} else {
+			merged = append(merged, cur)
+		}
+	}
+	o.entries = merged
 	saveErr := o.saveLocked()
+	remaining = len(o.entries)
 	o.mu.Unlock()
 	if saveErr != nil {
 		errs = append(errs, saveErr)
 	}
-	return sent, len(kept), errors.Join(errs...)
+	return sent, remaining, errors.Join(errs...)
 }
 
 func runOutboxCommand(out io.Writer, args []string, rt *osRuntime) error {

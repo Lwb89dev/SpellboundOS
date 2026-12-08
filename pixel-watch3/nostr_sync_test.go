@@ -219,6 +219,7 @@ func TestNostrSyncServicePollsDedupsAndUpdatesUI(t *testing.T) {
 	relayWS := "ws" + strings.TrimPrefix(srv.URL, "http")
 	psDir, blDir := makeFakeSysfsPower(t, "88", "Discharging", "0")
 	rt := newOSRuntime(context.Background(), "")
+	rt.privacy.setTestAllowDirectNet(true)
 	rt.store = newStateStore(t.TempDir(), "", rt.logs)
 	rt.power = newPowerManager(rt.store.Config().toPowerConfig(), psDir, blDir, &fakeSuspendBackend{}, rt.logs)
 	rt.display = newDisplayManager("/nonexistent/fb0", rt.logs)

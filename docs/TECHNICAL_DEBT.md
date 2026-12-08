@@ -4,27 +4,15 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
 
 ## 1. Critical / High Priority (Fix Before Physical Hardware Bring-Up Beyond Trial Boot)
 
-1. **PID 1 Boot Initialization Ordering Bug (`pixel-watch3/main.go:228-229`)**
-   - `runInit()` calls `newOSRuntime(ctx, kmsgPath)` *before* `bootstrapPID1(rt.logs)` mounts `/dev` (`devtmpfs`), `/sys` (`sysfs`), `/run`, and creates `/var/lib/spellbound`.
-   - Impact: On real hardware, `newDisplayManager`, `newPowerManager`, `newHapticsManager`, `newSensorManager`, `newThermalManager`, and `newWatchdogManager` probe empty `/dev` and `/sys` directories and fall back to memory/software modes.
-   - Note: Does **not** affect `runBootTrial()` (first physical RAM boot), because `runInit()` mounts `/proc`, `/sys`, and `runBootTrial()` mounts `devtmpfs` before `newOSRuntime()` is ever reached.
-   - Fix: Mount essential filesystems and create runtime directories *before* constructing `osRuntime`.
+1. ~~**PID 1 Boot Initialization Ordering Bug (`pixel-watch3/main.go:228-229`)**~~ — **FIXED (M2, `b00a421`)**: `bootstrapPID1` now runs before `newOSRuntimeWithLogs`.
 
-2. **Protocol Feature Bit 2 Collision (`android/.../Protocol.java:46` vs `pixel-watch3/sensors.go:26`)**
-   - Android defines bit 2 (`0x04`) as `FEATURE_GNSS`; Go watch userspace defines bit 2 (`0x04`) as `sensorFeatureAutoBright`.
-   - Fix: Align bit assignments across `Protocol.java`, `watch_device.go`, `sensors.go`, and `companion/protocol.py` (assign a distinct bit for auto-brightness).
+2. ~~**Protocol Feature Bit 2 Collision (`android/.../Protocol.java:46` vs `pixel-watch3/sensors.go:26`)**~~ — **FIXED (M3)**: `sensorFeatureGNSS = 1<<2` matches `Protocol.FEATURE_GNSS = 4`; `sensorFeatureAutoBright = 1<<3` matches `Protocol.FEATURE_AUTO_BRIGHTNESS = 8`.
 
-3. **Network-Isolation Violation in Default Production Build (`main.go`, `clock.go`, `nostr_sync.go`, `net.go`, `outbox.go`, `nip46.go`)**
-   - `nostr-sync` and `net-mgr` autostart unconditionally (`main.go:312-325`); `clock-net-sync` auto-dials hardcoded `pool.ntp.org:123` (`clock.go:21`) and flushes `outbox` on `network/online` (`main.go:158-176`).
-   - Fix: Introduce build profiles (`production` default-deny with zero external dialers; `devnet` build tag isolating direct Nostr/SNTP/Wi-Fi research code) + automated no-outbound-socket tests.
+3. ~~**Network-Isolation Violation in Default Production Build (`main.go`, `clock.go`, `nostr_sync.go`, `net.go`, `outbox.go`, `nip46.go`)**~~ — **FIXED (M3)**: `production-offline` (`!devnet`) compile-time default-deny `PrivacyPolicy` blocks all watch-originated SNTP, Wi-Fi, Nostr relay, and outbox network attempts; `-tags devnet` + `SPELLBOUND_DEVNET=1` required for diagnostic networking.
 
-4. **`evdevFFBackend.Vibrate` Cancels Effect Immediately (`pixel-watch3/haptics.go:183-212`)**
-   - Uploads force-feedback effect (`EVIOCSFF`), writes play event, then immediately runs `defer eviocRmFF` and `defer f.Close()`, stopping vibration before playback completes.
-   - Fix: Retain effect duration wait (asynchronously) or persistent FF fd before removing effect.
+4. ~~**`evdevFFBackend.Vibrate` Cancels Effect Immediately (`pixel-watch3/haptics.go:183-212`)**~~ — **FIXED (M2, `b00a421`)**: sleeps `durationMS` before removing effect.
 
-5. **Synchronous Haptics Blocking EventBus (`pixel-watch3/haptics.go:285-336`, `bus.go:134-136`)**
-   - `HandleBusEvent` calls `Play()` synchronously inside `EventBus.Publish()`, blocking publishers for up to ~400ms via `time.Sleep`.
-   - Fix: Dispatch haptic playback onto a bounded single-worker goroutine with drop-oldest/coalescing semantics.
+5. ~~**Synchronous Haptics Blocking EventBus (`pixel-watch3/haptics.go:285-336`, `bus.go:134-136`)**~~ — **FIXED (M2, `b00a421`)**: dispatched onto a bounded async goroutine channel.
 
 6. **Unverified NIP-57 Zap Amounts (`pixel-watch3/notifications.go:167-187`)**
    - `zapAmountSats` trusts `description` tag `amount` without parsing/matching the `bolt11` invoice or validating the zap receipt signer (`pubkey`) against the recipient's LNURL zapper key.
@@ -32,23 +20,18 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
 
 ## 2. Medium Priority (Reliability, Security & Correctness)
 
-7. **Outbox Lost-Update & Double-Send Race (`pixel-watch3/outbox.go:223-290`)**
-   - `Flush()` releases the mutex during network calls and blindly overwrites `o.entries = kept`, dropping concurrent `Enqueue()` calls and risking duplicate publish on concurrent `Flush()`.
+7. ~~**Outbox Lost-Update & Double-Send Race (`pixel-watch3/outbox.go:223-290`)**~~ — **FIXED (M3)**: guarded with `flushing` flag (`ErrOutboxFlushInProgress`) and ID-based merge preserving concurrently enqueued entries.
 
-8. **Non-Deterministic EventBus Hook Ordering (`pixel-watch3/bus.go:118-121`)**
-   - `EventBus.hooks` uses a Go `map`, causing `ui-shell-router` and `notification-router` to execute in random order. Use an ordered slice.
+8. ~~**Non-Deterministic EventBus Hook Ordering (`pixel-watch3/bus.go:118-121`)**~~ — **FIXED (M2, `b00a421`)**: ordered via `hookOrder []string`.
 
 9. **Protocol Forward Secrecy Gap (`watch_link.go`, `SecureLink.java`, `companion/secure_link.py`)**
    - `SpellboundFit-v1-session` derives session keys solely from a static 32-byte PSK + cleartext nonces (no ephemeral X25519 DH). Plan versioned `v2` protocol upgrade with authenticated ephemeral key exchange.
 
-10. **DRM `unsafe.Pointer` Lifetime Hazard (`pixel-watch3/display_drm.go:188-196, 217-223, 320-326`)**
-    - Converts slice/local pointers to `uint64` fields in ioctl structs without `runtime.KeepAlive(...)`.
+10. ~~**DRM `unsafe.Pointer` Lifetime Hazard (`pixel-watch3/display_drm.go`)**~~ — **FIXED (M2, `b00a421`)**: guarded with `runtime.KeepAlive(...)` and aligned 32-bit stores (`writeAligned32`).
 
-11. **Missing Font Glyphs `'J'` and `'Q'` (`pixel-watch3/display.go:159-200`)**
-    - Watch bitmap font omits `'J'` and `'Q'`, rendering blank spaces; also diverges from `kernel/fb.c` / `fx/font5x7.js` (which have complete 0x20..0x7E ASCII).
+11. ~~**Missing Font Glyphs `'J'` and `'Q'` (`pixel-watch3/display.go`)**~~ — **FIXED (M2, `b00a421`)**.
 
-12. **`TIME_SYNC` Bypasses `ClockManager` & Ignores Timezone (`pixel-watch3/watch_device.go:67-72, 143-148`)**
-    - Calls `syscall.Settimeofday` directly, skipping `/dev/rtc0` sync and timezone offset handling.
+12. ~~**`TIME_SYNC` Bypasses `ClockManager` & Ignores Timezone (`pixel-watch3/watch_device.go`)**~~ — **FIXED (M3)**: routes `uint64 unixSec` + `int16 tzOffsetMin` through `ClockManager.ApplyCompanionTime`.
 
 13. **Watch Credential Storage & Memory Budget**
     - `nip46.json` and `wifi.json` store secrets in plaintext `0600` JSON (only `pairing_vault.go` encrypts).
@@ -58,8 +41,7 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
     - `bluez.go` is not registered as a supervised service and `build_initramfs.py` does not package `dbus-daemon`/`bluetoothd`.
     - `android/SpellboundFit` owns `BleWatchClient` inside `MainActivity` instead of a foreground `Service`, causing background disconnects.
 
-15. **Non-Interactive QEMU Smoke Hang in `Makefile:82`**
-    - `make pixel-watch3-first-boot-smoke` runs `qemu-system-aarch64 -nographic` without `-monitor none < /dev/null`, causing QEMU to stall on stdin in non-TTY subshells/CI.
+15. ~~**Non-Interactive QEMU Smoke Hang in `Makefile:82`**~~ — **FIXED (M3)**: added `-monitor none < /dev/null` to `pixel-watch3-first-boot-smoke`.
 
 16. **Minor Issues**
     - `storage.go:391` allows non-loopback `ws://` via `config set relay`.
