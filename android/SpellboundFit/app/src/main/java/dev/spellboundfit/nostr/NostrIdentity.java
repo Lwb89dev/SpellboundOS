@@ -1,0 +1,287 @@
+package dev.spellboundfit.nostr;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.Arrays;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Phone-only Nostr identity and explicit local signature check. */
+public final class NostrIdentity {
+    public static final int AMBER_LOGIN = 1101;
+    public static final int AMBER_SIGN = 1102;
+    private static final String AMBER = "com.greenart7c3.nostrsigner";
+    private static final String ALIAS = "spellboundfit.nostr.identity";
+    private static final AtomicLong NEXT_CALL = new AtomicLong();
+
+    static {
+        System.loadLibrary("spellbound_nostr");
+    }
+
+    private final Activity activity;
+    private final SharedPreferences store;
+    private final Runnable changed;
+    private final Consumer<String> message;
+    private final Consumer<String> authorize;
+    private volatile long activeCall;
+    private boolean closed;
+    private boolean signatureConfirmed;
+    private String pendingAmberEvent;
+
+    public NostrIdentity(Activity activity, Runnable changed, Consumer<String> message,
+                         Consumer<String> authorize, String pendingAmberEvent) {
+        this.activity = activity;
+        this.changed = changed;
+        this.message = message;
+        this.authorize = authorize;
+        this.pendingAmberEvent = pendingAmberEvent;
+        store = activity.getSharedPreferences("nostr_identity", Context.MODE_PRIVATE);
+    }
+
+    private native byte[] process(long id, byte[] request);
+    private native void cancel(long id);
+
+    @SuppressWarnings("unused") // Invoked on the native worker by the JNI bridge.
+    private boolean isCallActive(long id) { return activeCall == id; }
+
+    @SuppressWarnings("unused") // Invoked on the native worker by the JNI bridge.
+    private void onSignerAuthorization(long id, String url) {
+        activity.runOnUiThread(() -> {
+            if (!closed && id != 0 && activeCall == id) authorize.accept(url);
+        });
+    }
+
+    public String method() { return store.getString("method", ""); }
+    public String npub() { return store.getString("npub", ""); }
+    public boolean busy() { return activeCall != 0; }
+    public boolean signatureConfirmed() { return signatureConfirmed; }
+    public String pendingAmberEvent() { return pendingAmberEvent; }
+
+    public void loginAmber() {
+        Intent request = amberIntent("get_public_key", "");
+        request.putExtra("permissions", "[]");
+        launchAmber(request, AMBER_LOGIN);
+    }
+
+    private Intent amberIntent(String type, String payload) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:" + payload))
+                .setPackage(AMBER).putExtra("type", type);
+    }
+
+    private void launchAmber(Intent intent, int code) {
+        try {
+            activity.startActivityForResult(intent, code);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            pendingAmberEvent = null;
+            message.accept("Amber non è disponibile su questo telefono.");
+        }
+    }
+
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != AMBER_LOGIN && requestCode != AMBER_SIGN) return;
+        String draft = pendingAmberEvent;
+        pendingAmberEvent = null;
+        if (resultCode != Activity.RESULT_OK || data == null || data.getBooleanExtra("rejected", false)) {
+            message.accept("Richiesta Amber annullata.");
+            return;
+        }
+        if (requestCode == AMBER_LOGIN) {
+            String result = data.getStringExtra("result");
+            if (result == null || result.trim().isEmpty()) result = data.getStringExtra("signature");
+            login("amber", result == null ? "" : result);
+        } else if (draft != null) {
+            String signed = data.getStringExtra("event");
+            if (signed == null || signed.trim().isEmpty()) signed = data.getStringExtra("result");
+            submit(json("operation", "verify", "event", draft, "value", signed),
+                    this::signatureResult, "Il risultato di Amber non corrisponde alla richiesta.");
+        }
+    }
+
+    public void login(String method, String value) {
+        String operation = "bunker".equals(method) ? "connect" : "nsec".equals(method) ? "secret" : "public";
+        submit(json("operation", operation, "value", value), reply -> {
+            String protectedValue = switch (method) {
+                case "bunker" -> reply.getJSONObject("session").toString();
+                case "nsec" -> value.trim();
+                default -> "";
+            };
+            save(method, reply.getString("pubkey"), reply.getString("npub"), protectedValue);
+            signatureConfirmed = false;
+            message.accept("Identità Nostr collegata.");
+        }, switch (method) {
+            case "bunker" -> "Il bunker non ha confermato l’accesso. Controlla il link e l’autorizzazione del firmatario.";
+            case "nsec" -> "Chiave nsec non valida.";
+            default -> "Chiave pubblica Nostr non valida.";
+        });
+    }
+
+    public void checkSignature() {
+        if (busy() || method().isEmpty() || "npub".equals(method())) return;
+        signatureConfirmed = false;
+        JSONObject draft = json("pubkey", store.getString("pubkey", ""), "kind", 20000,
+                "created_at", System.currentTimeMillis() / 1000L, "tags", new JSONArray(),
+                "content", "SpellboundFit local check " + UUID.randomUUID());
+        if ("amber".equals(method())) {
+            pendingAmberEvent = draft.toString();
+            launchAmber(amberIntent("sign_event", draft.toString())
+                    .putExtra("current_user", draft.optString("pubkey")), AMBER_SIGN);
+            return;
+        }
+        try {
+            String secret = decrypt();
+            JSONObject request = "nsec".equals(method())
+                    ? json("operation", "sign_local", "event", draft.toString(), "value", secret)
+                    : json("operation", "sign_remote", "event", draft.toString(), "session", new JSONObject(secret));
+            submit(request, this::signatureResult, "Firma non valida o firmatario non disponibile.");
+        } catch (Exception error) {
+            message.accept("Archivio Nostr inaccessibile. Accedi di nuovo per ripristinarlo.");
+        }
+    }
+
+    private void signatureResult(JSONObject reply) throws JSONException {
+        reply.getString("event");
+        signatureConfirmed = true;
+        message.accept("Firma Nostr verificata. Evento di prova non pubblicato.");
+    }
+
+    private interface Result { void accept(JSONObject reply) throws Exception; }
+
+    private void submit(JSONObject request, Result result, String failure) {
+        if (busy() || closed) return;
+        long id = NEXT_CALL.incrementAndGet();
+        activeCall = id;
+        changed.run();
+        byte[] raw = request.toString().getBytes(StandardCharsets.UTF_8);
+        new Thread(() -> {
+            JSONObject parsed = null;
+            try {
+                byte[] output = process(id, raw);
+                if (output != null) {
+                    try {
+                        parsed = new JSONObject(new String(output, StandardCharsets.UTF_8));
+                    } finally {
+                        Arrays.fill(output, (byte) 0);
+                    }
+                }
+            } catch (JSONException | RuntimeException error) {
+                // A failed request never overwrites the active identity.
+            } finally {
+                Arrays.fill(raw, (byte) 0);
+            }
+            JSONObject reply = parsed;
+            activity.runOnUiThread(() -> {
+                if (closed || activeCall != id) return;
+                activeCall = 0;
+                try {
+                    if (reply == null || reply.has("error")) message.accept(failure);
+                    else result.accept(reply);
+                } catch (Exception error) {
+                    message.accept("Impossibile salvare o leggere l’identità Nostr.");
+                }
+                changed.run();
+            });
+        }, "spellbound-nostr").start();
+    }
+
+    public void cancelActive() {
+        long id = activeCall;
+        activeCall = 0;
+        if (id != 0) cancel(id);
+        if (!closed) changed.run();
+    }
+
+    public void close() {
+        closed = true;
+        cancelActive();
+    }
+
+    public void logout() {
+        signatureConfirmed = false;
+        cancelActive();
+        try {
+            if (!store.edit().clear().commit()) throw new GeneralSecurityException("identity write failed");
+            keystore().deleteEntry(ALIAS);
+            message.accept("Identità rimossa dal telefono.");
+        } catch (Exception error) {
+            message.accept("Impossibile rimuovere completamente l’identità.");
+        }
+        changed.run();
+    }
+
+    private void save(String method, String pubkey, String npub, String secured) throws Exception {
+        SharedPreferences.Editor edit = store.edit().clear().putString("method", method)
+                .putString("pubkey", pubkey).putString("npub", npub);
+        if (!secured.isEmpty()) {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            cipher.updateAAD((method + ":" + pubkey).getBytes(StandardCharsets.UTF_8));
+            byte[] plaintext = secured.getBytes(StandardCharsets.UTF_8);
+            try {
+                edit.putString("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
+                edit.putString("ciphertext", Base64.encodeToString(cipher.doFinal(plaintext), Base64.NO_WRAP));
+            } finally {
+                Arrays.fill(plaintext, (byte) 0);
+            }
+        }
+        if (!edit.commit()) throw new GeneralSecurityException("identity write failed");
+    }
+
+    private String decrypt() throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, key(false),
+                new GCMParameterSpec(128, Base64.decode(store.getString("iv", ""), Base64.NO_WRAP)));
+        cipher.updateAAD((method() + ":" + store.getString("pubkey", "")).getBytes(StandardCharsets.UTF_8));
+        byte[] bytes = cipher.doFinal(Base64.decode(store.getString("ciphertext", ""), Base64.NO_WRAP));
+        try {
+            return new String(bytes, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private static KeyStore keystore() throws Exception {
+        KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
+        keys.load(null);
+        return keys;
+    }
+
+    private static SecretKey key(boolean create) throws Exception {
+        KeyStore keys = keystore();
+        SecretKey existing = (SecretKey) keys.getKey(ALIAS, null);
+        if (existing != null || !create) return existing;
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return generator.generateKey();
+    }
+
+    private static JSONObject json(Object... fields) {
+        JSONObject out = new JSONObject();
+        try {
+            for (int i = 0; i < fields.length; i += 2) out.put((String) fields[i], fields[i + 1]);
+        } catch (JSONException error) {
+            throw new IllegalArgumentException(error);
+        }
+        return out;
+    }
+}

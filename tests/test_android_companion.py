@@ -130,8 +130,16 @@ class AndroidCompanionTest(unittest.TestCase):
                     with open(os.path.join(root, 'fx', script), 'rb') as src:
                         self.assertEqual(apk.read('assets/fx/' + script), src.read(),
                                          f'{script} must be the shared fx file')
-            # No network permission: the preview must stay local.
-            self.assertNotIn('android.permission.INTERNET', res.stdout)
+            # Bunker uses phone-side networking, while the effects preview stays local.
+            self.assertRegex(res.stdout, r"name='dev.spellboundfit' versionCode='3'")
+            with zipfile.ZipFile(apk_path) as apk:
+                self.assertEqual(len(apk.read('assets/face/font.bin')), 95 * 7)
+                for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'):
+                    self.assertIn(f'lib/{abi}/libspellbound_nostr.so', apk.namelist())
+            activity = os.path.join(root, 'android', 'SpellboundFit', 'app', 'src', 'main',
+                                    'java', 'dev', 'spellboundfit', 'MainActivity.java')
+            with open(activity, encoding='utf-8') as file:
+                self.assertIn('web.setBlockNetworkLoads(true)', file.read())
 
     def test_effects_page_runs_the_real_engine(self):
         node = shutil.which('node')

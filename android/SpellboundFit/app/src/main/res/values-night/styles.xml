@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="SpellboundTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#D8BCFF</item>
-        <item name="android:windowBackground">#15131B</item>
+        <item name="android:colorAccent">#FF6238</item>
+        <item name="android:windowBackground">#101114</item>
         <item name="android:fontFamily">sans</item>
     </style>
 </resources>

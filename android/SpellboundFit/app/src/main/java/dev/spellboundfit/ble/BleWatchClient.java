@@ -41,6 +41,7 @@ public final class BleWatchClient {
         void onTelemetry(Protocol.Telemetry telemetry);
         void onDeviceStatus(int seq, Protocol.DeviceStatus status);
         void onReply(int seq, boolean accepted);
+        void onChunkAck(int seq, Protocol.ChunkAck ack);
         void onNotifyAction(Protocol.NotifyActionEvent event);
     }
 
@@ -216,6 +217,9 @@ public final class BleWatchClient {
                             if (frame.type == Protocol.MSG_NACK && frame.payload.length == 14) {
                                 listener.onDeviceStatus(frame.seq, Protocol.decodeDeviceStatus(frame.payload));
                             }
+                            break;
+                        case Protocol.MSG_CHUNK_ACK:
+                            listener.onChunkAck(frame.seq, Protocol.decodeChunkAck(frame.payload));
                             break;
                         case Protocol.MSG_NOTIFY_ACTION:
                             listener.onNotifyAction(Protocol.decodeNotifyAction(frame.payload));
