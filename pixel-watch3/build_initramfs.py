@@ -30,7 +30,7 @@ def write_entry(archive, inode, name, mode, data=b"", major=0, minor=0):
     archive.write(b"\0" * (-len(data) % 4))
 
 
-def build_entries(init_bytes: bytes, ca_bundle: bytes | None = None):
+def build_entries(init_bytes: bytes, ca_bundle: bytes | None = None, init_name: str = "init"):
     entries = [
         ("dev", stat.S_IFDIR | 0o755),
         ("dev/pts", stat.S_IFDIR | 0o755),
@@ -55,7 +55,7 @@ def build_entries(init_bytes: bytes, ca_bundle: bytes | None = None):
     ]
     if ca_bundle:
         entries.append(("etc/ssl/certs/ca-certificates.crt", stat.S_IFREG | 0o644, ca_bundle))
-    entries.append(("init", stat.S_IFREG | 0o755, init_bytes))
+    entries.append((init_name.lstrip("/"), stat.S_IFREG | 0o755, init_bytes))
     entries.append(("TRAILER!!!", 0))
     return entries
 
@@ -65,10 +65,11 @@ def main():
     parser.add_argument("init", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--ca-bundle", type=Path, default=None, help="Optional PEM CA bundle to embed at /etc/ssl/certs/ca-certificates.crt")
+    parser.add_argument("--init-name", default="init", help="Init binary path inside initramfs (default: init)")
     args = parser.parse_args()
     init = args.init.read_bytes()
     ca_bundle = args.ca_bundle.read_bytes() if args.ca_bundle is not None else None
-    entries = build_entries(init, ca_bundle=ca_bundle)
+    entries = build_entries(init, ca_bundle=ca_bundle, init_name=args.init_name)
     with NamedTemporaryFile(dir=args.output.parent, delete=False) as temporary:
         try:
             with gzip.GzipFile(filename="", fileobj=temporary, mode="wb", mtime=0) as archive:

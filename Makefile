@@ -23,6 +23,7 @@ PIXEL_KERNEL ?=
 PIXEL_BUILD := $(CURDIR)/build/pixel-watch3
 PIXEL_FIRST_BOOT := $(PIXEL_BUILD)/first-boot
 PIXEL_COMMON_SOURCE ?= $(PIXEL_FIRST_BOOT)/common
+PIXEL_COMMON66_SOURCE ?= $(PIXEL_FIRST_BOOT)/common-6.6
 PIXEL_MSM_SOURCE ?= $(PIXEL_FIRST_BOOT)/msm
 PIXEL_KERNEL_JOBS ?= 8
 PIXEL_BOOT_OUTPUT ?= $(PIXEL_BUILD)/trial-boot.img
@@ -30,7 +31,7 @@ PIXEL_SMOKE_KERNEL ?= $(PIXEL_FIRST_BOOT)/kernel-common/arch/arm64/boot/Image
 PIXEL_SOURCES := $(wildcard pixel-watch3/*.go) pixel-watch3/go.mod pixel-watch3/go.sum pixel-watch3/demo.json
 
 .PHONY: pixel-watch3-initramfs pixel-watch3-host pixel-watch3-test pixel-watch3-qemu pixel-watch3-trial-image pixel-watch3-first-boot
-.PHONY: pixel-watch3-first-boot-msm pixel-watch3-first-boot-smoke pixel-watch3-companion
+.PHONY: pixel-watch3-first-boot-msm pixel-watch3-first-boot-6.6 pixel-watch3-first-boot-smoke pixel-watch3-companion
 pixel-watch3-initramfs: $(PIXEL_BUILD)/initramfs.cpio.gz
 pixel-watch3-host: $(PIXEL_BUILD)/spellbound
 pixel-watch3-companion: $(PIXEL_BUILD)/spellbound-arm64
@@ -48,6 +49,9 @@ $(PIXEL_BUILD)/spellbound: $(PIXEL_SOURCES)
 
 $(PIXEL_BUILD)/initramfs.cpio.gz: $(PIXEL_BUILD)/init pixel-watch3/build_initramfs.py
 	$(PYTHON) pixel-watch3/build_initramfs.py "$<" "$@"
+
+$(PIXEL_BUILD)/initramfs-spellbound-66.cpio.gz: $(PIXEL_BUILD)/init pixel-watch3/build_initramfs.py
+	$(PYTHON) pixel-watch3/build_initramfs.py --init-name spellbound_init "$<" "$@"
 
 pixel-watch3-test:
 	cd pixel-watch3 && $(GO) test -mod=readonly ./...
@@ -76,6 +80,12 @@ pixel-watch3-first-boot-msm: pixel-watch3-initramfs
 		"$(PIXEL_BUILD)/initramfs.cpio.gz" "$(PIXEL_KERNEL_JOBS)"
 	$(MAKE) pixel-watch3-trial-image PIXEL_KERNEL="$(PIXEL_FIRST_BOOT)/kernel/arch/arm64/boot/Image" \
 		PIXEL_BOOT_OUTPUT="$(PIXEL_BUILD)/trial-boot-msm.img"
+
+pixel-watch3-first-boot-6.6: $(PIXEL_BUILD)/initramfs-spellbound-66.cpio.gz
+	bash pixel-watch3/build-first-boot-6.6.sh "$(PIXEL_COMMON66_SOURCE)" "$(PIXEL_FIRST_BOOT)/kernel-6.6" \
+		"$(PIXEL_BUILD)/initramfs-spellbound-66.cpio.gz" "$(PIXEL_KERNEL_JOBS)"
+	$(MAKE) pixel-watch3-trial-image PIXEL_KERNEL="$(PIXEL_FIRST_BOOT)/kernel-6.6/arch/arm64/boot/Image" \
+		PIXEL_BOOT_OUTPUT="$(PIXEL_BUILD)/trial-boot-6.6.img"
 
 pixel-watch3-first-boot-smoke:
 	@test -r "$(PIXEL_SMOKE_KERNEL)" || { echo "Run pixel-watch3-first-boot first"; exit 1; }

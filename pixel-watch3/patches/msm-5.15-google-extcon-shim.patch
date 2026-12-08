@@ -1,0 +1,193 @@
+From: SpellboundOS Bring-Up <spellbound@localhost>
+Subject: [PATCH] extcon: add pass-through driver for google,extcon-shim on Pixel Watch 3
+
+Pixel Watch 3 DTBO overlays override usb0.extcon with a google,extcon-usb-shim
+node (compatible = "google,extcon-shim") referencing google,supplier-extcon =
+<&pm5100_charger>. Combined with fw_devlink.strict=1 in the stock command line,
+the absence of a driver bound to "google,extcon-shim" prevents dwc3-msm from
+ever probing during RAM diagnostic boot.
+
+Provide a minimal GPL-2.0-only pass-through extcon driver that binds to
+"google,extcon-shim", registers an extcon_dev for EXTCON_USB / EXTCON_USB_HOST,
+mirrors the supplier extcon (pm5100_charger) once available, and falls back to
+asserting EXTCON_USB in peripheral diagnostic mode if the supplier extcon is
+absent on a mismatched DTB.
+
+---
+ drivers/extcon/Kconfig              |   9 +++
+ drivers/extcon/Makefile             |   1 +
+ drivers/extcon/extcon-google-shim.c | 117 ++++++++++++++++++++++++++++++++++++
+ 3 files changed, 127 insertions(+)
+ create mode 100644 drivers/extcon/extcon-google-shim.c
+
+diff --git a/drivers/extcon/Kconfig b/drivers/extcon/Kconfig
+index 8e17f9e..a2b3c4d 100644
+--- a/drivers/extcon/Kconfig
++++ b/drivers/extcon/Kconfig
+@@ -186,5 +186,13 @@ config EXTCON_USBC_TUSB320
+ 	help
+ 	  Say Y here to enable support for USB Type C cable detection extcon
+ 	  support using a TUSB320.
+ 
++config EXTCON_GOOGLE_SHIM
++	tristate "Google extcon USB pass-through shim"
++	depends on OF
++	help
++	  Say Y here to bind to google,extcon-shim device-tree nodes used on
++	  Google Pixel Watch 3 platforms, forwarding USB VBUS/host state from
++	  google,supplier-extcon so dwc3-msm can probe under fw_devlink.strict=1.
++
+ endif
+diff --git a/drivers/extcon/Makefile b/drivers/extcon/Makefile
+index 1b390d9..c5f8a21 100644
+--- a/drivers/extcon/Makefile
++++ b/drivers/extcon/Makefile
+@@ -25,3 +25,4 @@ obj-$(CONFIG_EXTCON_SM5502)	+= extcon-sm5502.o
+ obj-$(CONFIG_EXTCON_USB_GPIO)	+= extcon-usb-gpio.o
+ obj-$(CONFIG_EXTCON_USBC_CROS_EC) += extcon-usbc-cros-ec.o
+ obj-$(CONFIG_EXTCON_USBC_TUSB320) += extcon-usbc-tusb320.o
++obj-$(CONFIG_EXTCON_GOOGLE_SHIM) += extcon-google-shim.o
+diff --git a/drivers/extcon/extcon-google-shim.c b/drivers/extcon/extcon-google-shim.c
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/drivers/extcon/extcon-google-shim.c
+@@ -0,0 +1,136 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Minimal pass-through extcon driver for google,extcon-shim DTBO nodes.
++ */
++
++#include <linux/extcon-provider.h>
++#include <linux/module.h>
++#include <linux/notifier.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/workqueue.h>
++
++static const unsigned int google_extcon_shim_cables[] = {
++	EXTCON_USB,
++	EXTCON_USB_HOST,
++	EXTCON_NONE,
++};
++
++struct google_extcon_shim {
++	struct device *dev;
++	struct extcon_dev *edev;
++	struct extcon_dev *supplier;
++	struct notifier_block usb_nb;
++	struct notifier_block host_nb;
++	struct delayed_work bind_work;
++	int retries;
++};
++
++static int google_extcon_shim_usb_notify(struct notifier_block *nb,
++					 unsigned long event, void *ptr)
++{
++	struct google_extcon_shim *shim =
++		container_of(nb, struct google_extcon_shim, usb_nb);
++
++	extcon_set_state_sync(shim->edev, EXTCON_USB, !!event);
++	return NOTIFY_DONE;
++}
++
++static int google_extcon_shim_host_notify(struct notifier_block *nb,
++					  unsigned long event, void *ptr)
++{
++	struct google_extcon_shim *shim =
++		container_of(nb, struct google_extcon_shim, host_nb);
++
++	extcon_set_state_sync(shim->edev, EXTCON_USB_HOST, !!event);
++	return NOTIFY_DONE;
++}
++
++static void google_extcon_shim_bind_work(struct work_struct *work)
++{
++	struct google_extcon_shim *shim =
++		container_of(work, struct google_extcon_shim, bind_work.work);
++	struct device_node *sup_np;
++	struct extcon_dev *sup;
++
++	sup_np = of_parse_phandle(shim->dev->of_node, "google,supplier-extcon", 0);
++	if (sup_np) {
++		sup = extcon_find_edev_by_node(sup_np);
++		of_node_put(sup_np);
++		if (!IS_ERR(sup)) {
++			shim->supplier = sup;
++			shim->usb_nb.notifier_call = google_extcon_shim_usb_notify;
++			shim->host_nb.notifier_call = google_extcon_shim_host_notify;
++			devm_extcon_register_notifier(shim->dev, sup, EXTCON_USB,
++						      &shim->usb_nb);
++			devm_extcon_register_notifier(shim->dev, sup, EXTCON_USB_HOST,
++						      &shim->host_nb);
++			extcon_set_state_sync(shim->edev, EXTCON_USB,
++					      extcon_get_state(sup, EXTCON_USB) > 0);
++			extcon_set_state_sync(shim->edev, EXTCON_USB_HOST,
++					      extcon_get_state(sup, EXTCON_USB_HOST) > 0);
++			dev_info(shim->dev, "bound to supplier extcon\n");
++			return;
++		}
++		if (PTR_ERR(sup) == -EPROBE_DEFER && shim->retries < 8) {
++			shim->retries++;
++			schedule_delayed_work(&shim->bind_work, msecs_to_jiffies(250));
++			return;
++		}
++	}
++
++	/* Fallback for diagnostic RAM boot when supplier extcon is unavailable. */
++	dev_info(shim->dev, "supplier extcon unavailable; asserting EXTCON_USB\n");
++	extcon_set_state_sync(shim->edev, EXTCON_USB, true);
++}
++
++static int google_extcon_shim_probe(struct platform_device *pdev)
++{
++	struct google_extcon_shim *shim;
++	int ret;
++
++	shim = devm_kzalloc(&pdev->dev, sizeof(*shim), GFP_KERNEL);
++	if (!shim)
++		return -ENOMEM;
++
++	shim->dev = &pdev->dev;
++	shim->edev = devm_extcon_dev_allocate(&pdev->dev, google_extcon_shim_cables);
++	if (IS_ERR(shim->edev))
++		return PTR_ERR(shim->edev);
++
++	ret = devm_extcon_dev_register(&pdev->dev, shim->edev);
++	if (ret < 0)
++		return ret;
++
++	platform_set_drvdata(pdev, shim);
++	INIT_DELAYED_WORK(&shim->bind_work, google_extcon_shim_bind_work);
++	schedule_delayed_work(&shim->bind_work, msecs_to_jiffies(100));
++	return 0;
++}
++
++static int google_extcon_shim_remove(struct platform_device *pdev)
++{
++	struct google_extcon_shim *shim = platform_get_drvdata(pdev);
++
++	cancel_delayed_work_sync(&shim->bind_work);
++	return 0;
++}
++
++static const struct of_device_id google_extcon_shim_of_match[] = {
++	{ .compatible = "google,extcon-shim" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, google_extcon_shim_of_match);
++
++static struct platform_driver google_extcon_shim_driver = {
++	.probe = google_extcon_shim_probe,
++	.remove = google_extcon_shim_remove,
++	.driver = {
++		.name = "google-extcon-shim",
++		.of_match_table = google_extcon_shim_of_match,
++	},
++};
++module_platform_driver(google_extcon_shim_driver);
++
++MODULE_DESCRIPTION("Google extcon USB pass-through shim");
++MODULE_LICENSE("GPL v2");
+-- 
+2.47.0

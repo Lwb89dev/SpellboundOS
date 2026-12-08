@@ -4960,3 +4960,32 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   crown, vibrator, Wi-Fi/BLE radios and battery/IIO drivers); public `wss://`
   relays inside the initramfs will also need `--ca-bundle` passed to
   `build_initramfs.py`. [Pixel Watch 3 guide](pixel-watch3/README.md)
+
+
+## 2026-12-08 — Pixel Watch 3 (`sol`) M0 Audit & M1 First Physical RAM Boot Verified
+
+- **What was implemented & verified:**
+  - Branched `pixel-watch3-bringup` cleanly from `main` (`e92943f`) and completed full read-only repository audit, license verification (MIT userspace, permissive Go deps, zero Google Play Services / `INTERNET` permission in `android/SpellboundFit/`), and upstream review (`WOA-Project`, `GlieseOS`, `AsteroidOS`, Google watch images/OTA).
+  - Identified the connected physical hardware via read-only ADB & Fastboot: Pixel Watch 3 **45 mm Wi-Fi/Bluetooth** (`sol`, SKU `GGE4J`, family `solios`, HW `MP1.0`, SoC `sw5100`/`monaco`, 456×456 OLED via `/dev/dri/card0`, 1.70 GiB RAM, 21.42 GiB `userdata`), stock firmware `CP2A.260603.001.S1` (Android 17, patch `2026-06-05`, stock kernel `6.6.118-android15-8-ge6d21220be73-ab15042318-4k`, bootloader `seluna-5.28-15165501`, active slot `_b`, `slot-unbootable:a=yes`). Confirmed local SHA-256-verified `solios` `CP3A.260905.002` archives (`2026-08-05`, `seluna-6.08`) are strictly forward-compatible (no downgrade).
+  - Completed Gate B (physical Fastboot → Stock Recovery → Wear OS boot loop verified) and owner-approved Gate C (OEM bootloader unlock).
+  - Diagnosed why the prebuilt `5.15.164` MSM RAM candidate failed to enumerate USB (missing `QCOM_APCS_IPC`/`RPMSG_QCOM_SMD`/`QCOM_SPMI_ADC5_GEN3`/`QTI_QBG` built-in + `solios` DTBO `fragment@17` `google,extcon-usb-shim` blocking `dwc3-msm` under `fw_devlink.strict=1`, and 5.15 early panic against stock 6.6.118 DTB).
+  - Built hybrid RAM trial image `build/pixel-watch3/trial-boot-6.6.img` from official AOSP `android15-6.6` commit `e6d21220be73` (`CONFIG_INITRAMFS_FORCE=n`, `rdinit=/spellbound_init`, `CONFIG_RD_LZ4=y`, `CONFIG_MODULE_FORCE_LOAD=y`, built-in GPL-2.0 pass-through `extcon-google-shim.c`, `USB_G_SERIAL=y`, `USB_CONFIGFS_ACM=y`) plus selective topological `finit_module` loader in `pixel-watch3/first_boot.go` (skipping `google-extcon-shim.ko`).
+- **Files added/changed:** `docs/{REPOSITORY_AUDIT,ARCHITECTURE,HARDWARE_SUPPORT_MATRIX,TECHNICAL_DEBT,IMPLEMENTATION_ROADMAP,RECOVERY_PLAYBOOK,BOOT_CHAIN,PARTITION_MAP,DEVICE_PROFILE,FLASH_RISK_REGISTER}.md`, `pixel-watch3/{first_boot.go,first_boot_syscall_arm64.go,first_boot_syscall_other.go,first_boot_test.go,build_initramfs.py,first-boot.config,build-first-boot.sh,first-boot-6.6.config,build-first-boot-6.6.sh}`, `pixel-watch3/patches/msm-5.15-google-extcon-shim.patch`, `Makefile`, `PROGRESS.md`.
+- **Exact test commands & results:**
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -mod=readonly ./... && mise x go@1.27.4 -- go vet -mod=readonly ./...` → **PASS** (0 races)
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - `python3 -m unittest discover -s tests` → **2,462/2,462 PASS**
+  - `make fx-test` → **36/36 PASS** (`font5x7.js` parity verified)
+  - `make test-host` → **14/14 PASS** (ASan + UBSan)
+  - `python3 pixel-watch3/preflight.py` → **`Overall ready: YES`**
+  - QEMU ARM64: full 10-service `qemu_os_smoke.py` **PASS**, 6.12.69 45s smoke **PASS**, 5.15.164 45s smoke **PASS**, 6.6.118 hybrid-ramdisk (`-initrd` + `init=/init` + `rdinit=/spellbound_init`) 45s smoke **PASS**.
+- **Physical hardware evidence (Gate D, RAM-only, zero persistent partition writes):**
+  - Image: `build/pixel-watch3/trial-boot-6.6.img`, SHA-256 `cb8f2ff19b074e7262a2ce8b90ea0d0f1da59f479b448a5abb3dd945fffe7bd2`.
+  - Fastboot: `Sending 'boot.img' (34020 KB) OKAY [0.897s]`, `Booting OKAY [12.103s]`.
+  - Host USB enumeration (~2.2s after handoff): `ID 0525:a4a7 Netchip Technology, Inc. Linux-USB Serial Gadget (CDC ACM mode)` → `/dev/ttyACM0`.
+  - Live serial output (44 consecutive 1-second heartbeats):
+    `SPELLBOUND_PID1_READY kernel=6.6.118-android15-8-ge6d21220be73-ab15042318-4k dt="Google Sol DVT 1.0" mods=45/0 udc=4e00000.dwc3`
+  - Clean 45-second timed reboot and verified return to stock Wear OS at normal temperature.
+- **Known limitations & next steps (M2 — Stages H1–H3):**
+  - Persistent flashing remains strictly unauthorized (`PERSISTENT_FLASH_AUTHORIZED: NO`).
+  - Next: fix PID 1 early mount-ordering bug (`pixel-watch3/main.go:228`), add an interactive RAM-only diagnostic shell over `/dev/ttyGS0` (`watchctl.py capture`), validate real battery/charger/thermal/RTC/eMMC read-only telemetry (Stages H1–H2), and bring up the 456×456 OLED (`msm_drm.ko` + `display_drm.go`), Novatek touch (`touch_nt383x0.ko`), and crown (`petc_pixart_pat9xxx`) in RAM (Stage H3).
