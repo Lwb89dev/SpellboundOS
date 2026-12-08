@@ -5078,3 +5078,22 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   restart, and login plus approved NIP-55 signing with the official Amber
   Offline 6.6.9 build and a disposable test identity.
 - No physical watch boot or BLE radio session was used for this milestone.
+
+## 2026-12-08 — Milestone M4 (Part 2): Stage H3b/H4 LIVE Over-the-Air Encrypted BLE v2 X25519, Crown & CS40L26 Haptics on Physical Pixel Watch 3
+
+- **What was implemented & verified LIVE on physical `Google Sol DVT 1.0` (`sol`, RAM-only `fastboot boot`, zero persistent flash writes):**
+  - **Read-only Android `super` (`liblp` v10) + multi-extent `dm-linear` (`DM_READONLY_FLAG`) mount (`pixel-watch3/super_ro.go`, `diag mount-vendor-ro`, `diag insmod-vendor`):** Mounted `vendor_dlkm_b` (`/dev/dm-0`, 4 extents, 251 kernel modules) at `/vendor_dlkm` RO and `vendor_b` (`/dev/dm-1`, 6 extents, including `/vendor/firmware/BCM4381A1_SIP.hcd` & `cs40l26_7.2.93.wmfw`) at `/vendor` RO.
+  - **Rotary Crown & Cirrus Logic Haptics (`pixel-watch3/haptics.go`):** Loaded `pat9xxx.ko` (`/dev/input/event3` `pixart_pat9xxx`) and `cs40l26-i2c.ko` (`/dev/input/event4` `cs40l26_input`, `evdev-ff:event4`). Added `FF_GAIN` + `FF_PERIODIC`/`FF_SINE` fallback in `evdevFFBackend.Vibrate` matching CS40L26's `capabilities/ff = 124020000 0` and verified live `tick` and `zap` tactile playback.
+  - **Broadcom BCM4381A1 UART H4 Firmware Loader (`pixel-watch3/ble_bcm_uart.go`):** Powered `rfkill0` (`nitrous_bluetooth`), switched BCM4381A1 + Qualcomm `msm_geni_serial` `/dev/ttyHS0` to 3 Mbps, streamed all 1,987 records of `BCM4381A1_SIP.hcd` (`322,063` bytes, `Launch_RAM 0xFC4E`), cleanly reset GENI SE5 across close/reopen with `power/control=auto`, confirmed post-firmware `HCI_Reset` at 115200 bps (`rts=true`), set `BD_ADDR`, and locked `/sys/class/tty/ttyHS0/device/power/control` to `on` (`runtime_status=active`) so Qualcomm runtime PM never autosuspends and drops incoming BLE HCI/ATT frames.
+  - **Zero-Bloat Pure-Go BLE GATT Peripheral (`pixel-watch3/ble_gatt_hci.go`, `ble_gatt_hci_test.go`):** Implemented HCI H4 + L2CAP + ATT/GATT directly in static Go (zero BlueZ, zero D-Bus, zero glibc), including `HCI_LE_Read_Buffer_Size` dynamic ACL fragmentation (`pktLen=251`), `HCI_Write_LE_Host_Support`, `LE Enhanced Connection Complete` (`0x0A`/`0x1D`), and immediate `HCI_LE_Remote_Connection_Parameter_Request_Reply` (`0x2020`) to prevent 40s `HCI_ERR_LMP_RESPONSE_TIMEOUT (0x22)`.
+  - **Live Physical RF BLE v2 X25519 Session (Pixel 10 `SpellboundFit` ↔ Pixel Watch 3 `SpellboundOS`):**
+    - `BLE advertising active (name="SB Watch" service=8d53a401-52c0-4b71-9e2f-aee7cfde4800)`
+    - `BLE peer connected (sub=0x0a handle=0x0040)`
+    - `ATT MTU exchanged: client=517 server=247 eff=247`
+    - `ATT CCCD notifications=true`
+    - **`BLE companion session AUTHENTICATED (protocol v2 X25519)`**
+    - **`clock: synced from companion` → `Clock: 2026-12-08T21:31:09Z synced=true source=companion`**
+- **Exact test commands & results:**
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race ./...` → **PASS** (0 races, incl. `TestHCIGATTServerEndToEndV2X25519` & `TestHaptics*`)
+  - `mise x go@1.27.4 -- python3 -m unittest tests/test_android_companion.py` → **3/3 PASS** (signed APK + native Nostr JNI + Java↔Go encrypted v2 X25519 + `.spellface` install)
+  - Live physical hardware RAM-boot sessions (`m4-ble-session10.log`, `m4-ble-session11.log`) → **PASS** (11/11 services, `restarts=0`, live OLED + crown + CS40L26 haptics + encrypted BLE v2 X25519 + clock sync).
