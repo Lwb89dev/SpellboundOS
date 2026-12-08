@@ -254,6 +254,20 @@ func activeSlotSuffix() string {
 	return "_b"
 }
 
+func isMountPoint(path string) bool {
+	raw, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[1] == path {
+			return true
+		}
+	}
+	return false
+}
+
 func mountStockVendorRO() (summary []string, err error) {
 	superDev := findSuperDevice()
 	slot := activeSlotSuffix()
@@ -265,7 +279,8 @@ func mountStockVendorRO() (summary []string, err error) {
 		{"vendor" + slot, "/vendor"},
 	}
 	for _, t := range targets {
-		if entries, e := os.ReadDir(t.mnt); e == nil && len(entries) > 0 {
+		if isMountPoint(t.mnt) {
+			entries, _ := os.ReadDir(t.mnt)
 			summary = append(summary, fmt.Sprintf("%s already mounted (%d entries)", t.mnt, len(entries)))
 			continue
 		}

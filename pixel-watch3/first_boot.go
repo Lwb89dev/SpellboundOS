@@ -221,6 +221,9 @@ func loadVendorTargetsWithParams(modDir string, targets []string, modParams map[
 	for _, name := range order {
 		path := filepath.Join(modDir, name)
 		f, err := os.Open(path)
+		if err != nil && modDir != "/lib/modules" {
+			f, err = os.Open(filepath.Join("/lib/modules", name))
+		}
 		if err != nil {
 			continue
 		}
@@ -337,7 +340,16 @@ func serveUSBSerialConsole(ctx context.Context, rt *osRuntime) {
 				_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
 				break
 			}
-			if len(args) == 1 && args[0] == "reboot" {
+			if len(args) >= 1 && args[0] == "reboot" {
+				if len(args) == 2 && args[1] == "bootloader" {
+					_, _ = fmt.Fprintln(f, "Initiating reboot to bootloader...")
+					_ = rt.watchdog.Disarm()
+					arg := append([]byte("bootloader"), 0)
+					_, _, _ = syscall.Syscall6(syscall.SYS_REBOOT,
+						0xfee1dead, 0x28121969, 0xA1B2C3D4, uintptr(unsafe.Pointer(&arg[0])), 0, 0)
+					runtime.KeepAlive(arg)
+					break
+				}
 				_, _ = fmt.Fprintln(f, "Initiating reboot...")
 				_ = rt.watchdog.Disarm()
 				_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_RESTART)
