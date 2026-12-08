@@ -148,24 +148,26 @@ func bcmHCICommandSync(rw io.ReadWriter, r *bufio.Reader, opcode uint16, params 
 }
 
 // bcmDownloadHCD streams a Broadcom .hcd patch file (opcode u16 LE + len u8 + params) over HCI H4.
-func bcmDownloadHCD(rw io.ReadWriter, r *bufio.Reader, hcdBytes []byte) (int, error) {
+func bcmDownloadHCD(rw io.ReadWriter, r *bufio.Reader, hcdBytes []byte) (int, uint16, error) {
 	off := 0
 	count := 0
+	var lastOp uint16
 	for off+3 <= len(hcdBytes) {
 		opcode := binary.LittleEndian.Uint16(hcdBytes[off : off+2])
 		plen := int(hcdBytes[off+2])
 		off += 3
 		if off+plen > len(hcdBytes) {
-			return count, errors.New("truncated Broadcom .hcd record")
+			return count, lastOp, errors.New("truncated Broadcom .hcd record")
 		}
 		params := hcdBytes[off : off+plen]
 		off += plen
 		if _, err := bcmHCICommandSync(rw, r, opcode, params); err != nil {
-			return count, fmt.Errorf("hcd record %d (op=0x%04x): %w", count, opcode, err)
+			return count, lastOp, fmt.Errorf("hcd record %d (op=0x%04x): %w", count, opcode, err)
 		}
+		lastOp = opcode
 		count++
 	}
-	return count, nil
+	return count, lastOp, nil
 }
 
 // openBroadcomUART initializes Pixel Watch 3's BCM4381A1 controller on /dev/ttyHS0
@@ -180,6 +182,11 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 	if rf, err := toggleBluetoothRFKill(); err == nil && logFn != nil {
 		logFn("BT rfkill enabled: " + rf)
 	}
+	// Keep nitrous UART awake (disable LPM auto-sleep so incoming BLE ACL/HCI events never stall).
+	_ = os.WriteFile("/proc/bluetooth/sleep/lpm", []byte("0\n"), 0o644)
+	_ = os.WriteFile("/proc/bluetooth/sleep/btwake", []byte("1\n"), 0o644)
+	_ = os.WriteFile("/proc/bluetooth/sleep/btwrite", []byte("1\n"), 0o644)
+	time.Sleep(50 * time.Millisecond)
 
 	fd, err := syscall.Open(port, syscall.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
@@ -223,41 +230,77 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 			return nil, fmt.Errorf("download minidriver: %w", err)
 		}
 		time.Sleep(50 * time.Millisecond)
-		recs, err := bcmDownloadHCD(f, r, hcdBytes)
+		recs, lastOp, err := bcmDownloadHCD(f, r, hcdBytes)
 		if err != nil {
 			f.Close()
 			return nil, err
 		}
 		if logFn != nil {
-			logFn(fmt.Sprintf("Streamed %d HCD patch records; launching RAM...", recs))
+			logFn(fmt.Sprintf("Streamed %d HCD patch records (lastOp=0x%04x); launching RAM...", recs, lastOp))
 		}
-		// Launch RAM (some .hcd files include Launch_RAM as their final record; ignore error if already launched).
-		_, _ = bcmHCICommandSync(f, r, bcmOpLaunchRAM, []byte{0xFF, 0xFF, 0xFF, 0xFF})
-		time.Sleep(250 * time.Millisecond)
-		// Controller resets UART to 115200 after Launch_RAM.
-		if err := configureUARTBaud(f.Fd(), 115200, true, 20); err != nil {
-			f.Close()
-			return nil, err
+		if lastOp != bcmOpLaunchRAM {
+			_, _ = bcmHCICommandSync(f, r, bcmOpLaunchRAM, []byte{0xFF, 0xFF, 0xFF, 0xFF})
 		}
-		r.Reset(f)
-		if _, err := bcmHCICommandSync(f, r, hciOpReset, nil); err != nil {
+		// Close and re-open Qualcomm msm_geni_serial after Launch_RAM (mirrors Android libbt-vendor
+		// userial_vendor.cc so GENI RX DMA and RTS/CTS state reset cleanly for the RAM firmware).
+		_ = f.Close()
+		time.Sleep(350 * time.Millisecond)
+		_ = os.WriteFile("/proc/bluetooth/sleep/lpm", []byte("0\n"), 0o644)
+		_ = os.WriteFile("/proc/bluetooth/sleep/btwake", []byte("1\n"), 0o644)
+		_ = os.WriteFile("/proc/bluetooth/sleep/btwrite", []byte("1\n"), 0o644)
+
+		newFD, err := syscall.Open(port, syscall.O_RDWR|syscall.O_NOCTTY, 0)
+		if err != nil {
+			return nil, fmt.Errorf("reopen %s after Launch_RAM: %w", port, err)
+		}
+		f = os.NewFile(uintptr(newFD), port)
+		r = bufio.NewReaderSize(f, 4096)
+
+		type probeCfg struct {
+			baud uint32
+			rts  bool
+		}
+		activeCfg := probeCfg{}
+		var resetErr error
+		for _, cand := range []probeCfg{{115200, true}, {115200, false}, {3000000, true}, {3000000, false}} {
+			if err := configureUARTBaud(f.Fd(), cand.baud, cand.rts, 15); err != nil {
+				resetErr = err
+				continue
+			}
+			time.Sleep(50 * time.Millisecond)
+			r.Reset(f)
+			if _, err := bcmHCICommandSync(f, r, hciOpReset, nil); err == nil {
+				activeCfg = cand
+				break
+			} else {
+				resetErr = err
+			}
+		}
+		if activeCfg.baud == 0 {
 			f.Close()
-			return nil, fmt.Errorf("post-firmware HCI_Reset: %w", err)
+			return nil, fmt.Errorf("post-firmware HCI_Reset: %w", resetErr)
 		}
 		if logFn != nil {
-			logFn(fmt.Sprintf("BCM4381A1 RAM firmware LIVE (%d records from %s)!", recs, filepath.Base(hcdPath)))
+			logFn(fmt.Sprintf("BCM4381A1 RAM firmware LIVE at %d bps (rts=%v, %d records from %s)!",
+				activeCfg.baud, activeCfg.rts, recs, filepath.Base(hcdPath)))
 		}
+		bdAddr := []byte{0x01, 0x03, 0x57, 0x42, 0x53, 0x02}
+		_, _ = bcmHCICommandSync(f, r, bcmOpWriteBDAddr, bdAddr)
+		if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
+			logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
+				got[5], got[4], got[3], got[2], got[1], got[0]))
+		}
+		_ = configureUARTBaud(f.Fd(), activeCfg.baud, activeCfg.rts, 0)
+		return f, nil
 	}
 
-	// Set a deterministic locally-administered MAC address (02:53:42:57:03:01, LSB first on wire)
-	// and read back the controller's active BD_ADDR for verification.
+	// Fallback if no .hcd file was found:
 	bdAddr := []byte{0x01, 0x03, 0x57, 0x42, 0x53, 0x02}
 	_, _ = bcmHCICommandSync(f, r, bcmOpWriteBDAddr, bdAddr)
 	if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
 		logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
 			got[5], got[4], got[3], got[2], got[1], got[0]))
 	}
-	// Restore blocking reads (VMIN=1, VTIME=0) for continuous HCI H4 event/ACL loop.
 	_ = configureUARTBaud(f.Fd(), 115200, true, 0)
 	return f, nil
 }

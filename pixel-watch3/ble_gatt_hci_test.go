@@ -129,9 +129,9 @@ func TestBCMDownloadHCD(t *testing.T) {
 		}
 	}()
 
-	n, err := bcmDownloadHCD(hostEnd, bufio.NewReader(hostEnd), hcd)
-	if err != nil || n != 2 {
-		t.Fatalf("bcmDownloadHCD n=%d err=%v", n, err)
+	n, lastOp, err := bcmDownloadHCD(hostEnd, bufio.NewReader(hostEnd), hcd)
+	if err != nil || n != 2 || lastOp != 0xFC4E {
+		t.Fatalf("bcmDownloadHCD n=%d lastOp=0x%04x err=%v", n, lastOp, err)
 	}
 }
 
@@ -231,10 +231,14 @@ func TestHCIGATTServerEndToEndV2X25519(t *testing.T) {
 	if rsp := readACLATT(); rsp[0] != attExchangeMTURsp {
 		t.Fatalf("expected MTU rsp, got 0x%02x", rsp[0])
 	}
-	// 2. Primary Service Discovery
+	// 2. Primary Service Discovery (0x0001 -> GAP 0x1800, then 0x0004 -> SpellboundFit 128-bit UUID)
 	sendATT([]byte{attReadByGroupTypeReq, 0x01, 0x00, 0xFF, 0xFF, 0x00, 0x28})
+	if rsp := readACLATT(); rsp[0] != attReadByGroupTypeRsp || binary.LittleEndian.Uint16(rsp[6:8]) != 0x1800 {
+		t.Fatalf("unexpected GAP service discovery rsp: %x", rsp)
+	}
+	sendATT([]byte{attReadByGroupTypeReq, 0x04, 0x00, 0xFF, 0xFF, 0x00, 0x28})
 	if rsp := readACLATT(); rsp[0] != attReadByGroupTypeRsp || !bytes.Equal(rsp[6:22], uuidServiceLE[:]) {
-		t.Fatalf("unexpected service discovery rsp: %x", rsp)
+		t.Fatalf("unexpected SpellboundFit service discovery rsp: %x", rsp)
 	}
 	// 3. Enable CCCD notifications on handle 0x0015
 	sendATT([]byte{attWriteReq, byte(gattHandleNotifyCCCD), 0x00, 0x01, 0x00})
