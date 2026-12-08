@@ -22,20 +22,26 @@ const (
 	hciEvtDisconnComplete = 0x05
 	hciEvtCmdComplete     = 0x0E
 	hciEvtCmdStatus       = 0x0F
-	hciEvtLEMeta          = 0x3E
-	hciLESubConnComplete  = 0x01
-	hciLESubEnhConnComp   = 0x0A
+	hciEvtNumCompPkts     = 0x13
+	hciEvtLEMeta              = 0x3E
+	hciLESubConnComplete      = 0x01
+	hciLESubRemoteConnParamRq = 0x06
+	hciLESubEnhConnComp       = 0x0A
+	hciLESubEnhConnCompV2     = 0x1D
 
-	hciOpReset          = 0x0C03
-	hciOpSetEventMask   = 0x0C01
-	hciOpReadLocalVer   = 0x1001
-	hciOpReadBDAddr     = 0x1009
-	hciOpLESetEventMask = 0x2001
-	hciOpLESetRandAddr  = 0x2005
-	hciOpLESetAdvParams = 0x2006
-	hciOpLESetAdvData   = 0x2008
-	hciOpLESetScanResp  = 0x2009
-	hciOpLESetAdvEnable = 0x200A
+	hciOpReset                     = 0x0C03
+	hciOpSetEventMask              = 0x0C01
+	hciOpWriteLEHostSupport        = 0x0C6D
+	hciOpReadLocalVer              = 0x1001
+	hciOpReadBDAddr                = 0x1009
+	hciOpLESetEventMask            = 0x2001
+	hciOpLEReadBufferSize          = 0x2002
+	hciOpLESetRandAddr             = 0x2005
+	hciOpLESetAdvParams            = 0x2006
+	hciOpLESetAdvData              = 0x2008
+	hciOpLESetScanResp             = 0x2009
+	hciOpLESetAdvEnable            = 0x200A
+	hciOpLERemoteConnParamReqReply = 0x2020
 
 	l2capCIDATT = 0x0004
 
@@ -96,10 +102,11 @@ type HCIGATTServer struct {
 
 	writeMu    sync.Mutex
 	stateMu    sync.Mutex
-	connHandle uint16
-	connected  bool
-	attMTU     int
-	notifying  bool
+	connHandle    uint16
+	connected     bool
+	attMTU        int
+	maxACLPayload int
+	notifying     bool
 	link       watchLink
 	pending    []byte
 	l2capBuf   []byte
@@ -125,9 +132,10 @@ func newHCIGATTServer(transport io.ReadWriteCloser, psk []byte, device watchDevi
 		psk:       append([]byte(nil), psk...),
 		device:    device,
 		localName: localName,
-		logs:      logs,
-		attMTU:    23,
-		cmdWaitCh: make(chan hciCmdResp, 4),
+		logs:          logs,
+		attMTU:        23,
+		maxACLPayload: 248,
+		cmdWaitCh:     make(chan hciCmdResp, 4),
 	}
 }
 
@@ -216,12 +224,29 @@ func buildLEScanRespData(name string) []byte {
 }
 
 func (s *HCIGATTServer) startAdvertising(ctx context.Context) error {
-	// Set Event Mask (enable Disconnection Complete + LE Meta Event bit 61)
+	// Set Event Mask (enable Disconnection Complete + LE Meta Event bit 61).
 	mask := []byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F}
-	_, _ = s.sendCommand(ctx, hciOpSetEventMask, mask)
-	// LE Set Event Mask (enable Connection Complete + Enhanced Connection Complete)
+	if _, err := s.sendCommand(ctx, hciOpSetEventMask, mask); err != nil {
+		s.logf("warn", "HCI_Set_Event_Mask: %v", err)
+	}
+	// Enable LE Supported (Host) bit on dual-mode controllers (best-effort).
+	_, _ = s.sendCommand(ctx, hciOpWriteLEHostSupport, []byte{0x01, 0x00})
+	// LE Set Event Mask (enable Connection Complete + Enhanced Connection Complete).
 	leMask := []byte{0xFF, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
-	_, _ = s.sendCommand(ctx, hciOpLESetEventMask, leMask)
+	if _, err := s.sendCommand(ctx, hciOpLESetEventMask, leMask); err != nil {
+		s.logf("warn", "HCI_LE_Set_Event_Mask: %v", err)
+	}
+	// Query LE ACL buffer size so sendATTPDU never overflows the controller's ACL FIFO.
+	if bufParams, err := s.sendCommand(ctx, hciOpLEReadBufferSize, nil); err == nil && len(bufParams) >= 3 {
+		aclLen := int(binary.LittleEndian.Uint16(bufParams[0:2]))
+		aclPkts := int(bufParams[2])
+		if aclLen >= 27 {
+			s.stateMu.Lock()
+			s.maxACLPayload = min(248, aclLen)
+			s.stateMu.Unlock()
+		}
+		s.logf("info", "BLE controller LE ACL buffer: pktLen=%d numPkts=%d", aclLen, aclPkts)
+	}
 
 	// Disable advertising first (ignore error if already disabled).
 	_, _ = s.sendCommand(ctx, hciOpLESetAdvEnable, []byte{0x00})
@@ -341,7 +366,7 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 			return
 		}
 		sub := payload[0]
-		if (sub == hciLESubConnComplete || sub == hciLESubEnhConnComp) && payload[1] == 0x00 {
+		if (sub == hciLESubConnComplete || sub == hciLESubEnhConnComp || sub == hciLESubEnhConnCompV2) && payload[1] == 0x00 {
 			handle := binary.LittleEndian.Uint16(payload[2:4]) & 0x0FFF
 			s.stateMu.Lock()
 			s.connHandle = handle
@@ -353,8 +378,24 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 			s.l2capBuf = nil
 			s.l2capWant = 0
 			s.stateMu.Unlock()
-			s.logf("info", "BLE peer connected (handle=0x%04x)", handle)
+			s.logf("info", "BLE peer connected (sub=0x%02x handle=0x%04x)", sub, handle)
+		} else if sub == hciLESubRemoteConnParamRq && len(payload) >= 11 {
+			// Accept peer's LL Connection Parameter Request immediately; ignoring it triggers
+			// HCI_ERR_LMP_RESPONSE_TIMEOUT (0x22) after 40s on Android BLE centrals.
+			var reply [14]byte
+			copy(reply[0:10], payload[1:11]) // handle, interval_min, interval_max, latency, timeout
+			go func(params [14]byte) {
+				reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				if _, err := s.sendCommand(reqCtx, hciOpLERemoteConnParamReqReply, params[:]); err != nil {
+					s.logf("warn", "LE Remote Conn Param Reply failed: %v", err)
+				}
+			}(reply)
+		} else {
+			s.logf("info", "HCI LE Meta event sub=0x%02x status=0x%02x len=%d", sub, payload[1], len(payload))
 		}
+	case hciEvtNumCompPkts:
+		// Routine controller TX buffer credit return.
 	case hciEvtDisconnComplete:
 		if len(payload) < 4 {
 			return
@@ -377,6 +418,8 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 			defer cancel()
 			_ = s.startAdvertising(advCtx)
 		}()
+	default:
+		s.logf("info", "HCI event 0x%02x len=%d", evCode, len(payload))
 	}
 }
 
@@ -412,6 +455,8 @@ func (s *HCIGATTServer) handleACLData(handleFlags uint16, data []byte) {
 
 	if cid == l2capCIDATT && len(pdu) > 0 {
 		s.handleATTPDU(handle, pdu)
+	} else if len(pdu) > 0 {
+		s.logf("info", "BLE non-ATT L2CAP cid=0x%04x len=%d op=0x%02x", cid, len(pdu), pdu[0])
 	}
 }
 
@@ -421,8 +466,12 @@ func (s *HCIGATTServer) sendATTPDU(handle uint16, attPDU []byte) error {
 	binary.LittleEndian.PutUint16(l2cap[2:4], l2capCIDATT)
 	copy(l2cap[4:], attPDU)
 
-	// Fragment ACL packets to <= 251 bytes per controller buffer safely.
-	const maxACLPayload = 248
+	s.stateMu.Lock()
+	maxACLPayload := s.maxACLPayload
+	s.stateMu.Unlock()
+	if maxACLPayload < 27 {
+		maxACLPayload = 27
+	}
 	for off := 0; off < len(l2cap); off += maxACLPayload {
 		end := min(off+maxACLPayload, len(l2cap))
 		chunk := l2cap[off:end]
