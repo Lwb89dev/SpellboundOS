@@ -131,13 +131,59 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		hci := listDirNames("/sys/class/bluetooth")
 		_, dbusErr := os.Stat("/run/dbus/system_bus_socket")
 		fmt.Fprintf(out, "Companion BLE: protocol=v1+v2(X25519) service=%s\n", serviceUUID)
-		fmt.Fprintf(out, "  BlueZ D-Bus socket: %v  HCI adapters: %v\n", dbusErr == nil, hci)
+		fmt.Fprintf(out, "  BlueZ D-Bus socket: %v  HCI adapters: %v  UART: %v\n",
+			dbusErr == nil, hci, listMatchingNames("/dev", "ttyHS"))
+		return nil
+	}
+	if args[0] == "ble-start" {
+		var psk []byte
+		if len(args) == 3 && args[1] == "--psk" {
+			var err error
+			psk, err = hex.DecodeString(args[2])
+			if err != nil || len(psk) != vaultKey {
+				return errors.New("psk must be 64 hex characters (32 bytes)")
+			}
+		} else if len(args) == 1 {
+			psk = make([]byte, vaultKey)
+			if _, err := rand.Read(psk); err != nil {
+				return err
+			}
+		} else {
+			return errors.New("usage: companion ble-start [--psk <64hex>]")
+		}
+		uartFile, err := openBroadcomUART(defaultBTUARTPort, defaultBCMFirmware, func(msg string) {
+			fmt.Fprintln(out, "  "+msg)
+		})
+		if err != nil {
+			return err
+		}
+		var device watchDevice
+		var logs *RingLog
+		rootCtx := context.Background()
+		if rt != nil {
+			device = newOSWatchBridge(rt, true)
+			logs = rt.logs
+			if rt.rootCtx != nil {
+				rootCtx = rt.rootCtx
+			}
+		} else {
+			device = linuxWatch{powerSupply: defaultPowerSupplyDir, allowClockSet: true}
+		}
+		srv := newHCIGATTServer(uartFile, psk, device, "SB Watch", logs)
+		go func() {
+			defer uartFile.Close()
+			if err := srv.Run(rootCtx); err != nil && logs != nil {
+				logs.Log("warn", "ble-hci", "BLE GATT server exited: %v", err)
+			}
+		}()
+		fmt.Fprintf(out, "BLE GATT peripheral started (name=\"SB Watch\", addr=02:53:42:57:03:01, proto=v2-X25519)\n")
+		fmt.Fprintf(out, "Pairing key (paste into SpellboundFit): %s\n", hex.EncodeToString(psk))
 		return nil
 	}
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
-		return errors.New("usage: companion status | companion provision <archive> | companion serve <archive> [--allow-clock-set]")
+		return errors.New("usage: companion status | ble-start [--psk <64hex>] | provision <archive> | serve <archive> [--allow-clock-set]")
 	}
 	passphrase, err := promptSecret("Watch archive passphrase: ")
 	if err != nil {

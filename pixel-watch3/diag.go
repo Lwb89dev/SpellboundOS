@@ -310,6 +310,26 @@ func runDiagCommand(out io.Writer, args []string) error {
 		fmt.Fprintf(out, "UART ttyHS*:   %v\n", listMatchingNames("/dev", "ttyHS"))
 		fmt.Fprintf(out, "Serial bus:    %v\n", listDirNames("/sys/bus/serial/devices"))
 		return nil
+	case "mount-vendor-ro":
+		summary, err := mountStockVendorRO()
+		for _, line := range summary {
+			fmt.Fprintln(out, line)
+		}
+		return err
+	case "insmod-vendor":
+		if len(args) < 2 {
+			return errors.New("usage: diag insmod-vendor <module.ko> [key=val ...]")
+		}
+		targets, params := parseInsmodArgs(args[1:])
+		var errs []string
+		loaded, failed := loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", targets, params, func(msg string) {
+			errs = append(errs, msg)
+		})
+		fmt.Fprintf(out, "insmod-vendor %v: loaded=%d failed=%d\n", targets, loaded, failed)
+		for _, e := range errs {
+			fmt.Fprintf(out, "  %s\n", e)
+		}
+		return nil
 	case "pstore":
 		limit := 80
 		if len(args) == 2 {
