@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/cipher"
+	"crypto/ecdh"
 	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/rand"
@@ -19,6 +20,8 @@ const (
 	wireHello     = 1
 	wireProof     = 2
 	wireData      = 3
+	wireHelloV2   = 0x11
+	wireProofV2   = 0x12
 	wireHeader    = 9
 	frameOverhead = 12
 	maxPayload    = 256
@@ -29,10 +32,17 @@ type watchLink struct {
 	send, receive cipher.AEAD
 	tx, rx        uint64
 	authenticated bool
+	version       int
 }
 
 func (session *watchLink) hello(psk, packet []byte) ([]byte, error) {
-	if len(packet) != 17 || packet[0] != wireHello || session.receive != nil {
+	if session.receive != nil || len(packet) < 1 {
+		return nil, errors.New("invalid pairing hello")
+	}
+	if packet[0] == wireHelloV2 {
+		return session.helloV2(psk, packet)
+	}
+	if len(packet) != 17 || packet[0] != wireHello {
 		return nil, errors.New("invalid pairing hello")
 	}
 	var salt [32]byte
@@ -53,10 +63,78 @@ func (session *watchLink) hello(psk, packet []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	session.version = 1
 	proof := hmac.New(sha256.New, keys[32:])
 	proof.Write([]byte("WATCH-OK"))
 	proof.Write(salt[:])
 	reply := append([]byte{wireProof}, salt[16:]...)
+	return proof.Sum(reply), nil
+}
+
+// helloV2 performs an authenticated X25519 + PSK ephemeral handshake with forward secrecy.
+func (session *watchLink) helloV2(psk, packet []byte) ([]byte, error) {
+	if len(packet) != 49 || packet[0] != wireHelloV2 {
+		return nil, errors.New("invalid pairing hello v2")
+	}
+	peerPub, err := ecdh.X25519().NewPublicKey(packet[17:49])
+	if err != nil {
+		return nil, errors.New("invalid X25519 peer public key")
+	}
+	watchPriv, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	shared, err := watchPriv.ECDH(peerPub)
+	if err != nil {
+		return nil, errors.New("X25519 key agreement failed")
+	}
+	defer clear(shared)
+
+	var salt [32]byte
+	copy(salt[:16], packet[1:17])
+	if _, err := io.ReadFull(rand.Reader, salt[16:]); err != nil {
+		return nil, err
+	}
+	watchPub := watchPriv.PublicKey().Bytes()
+
+	ikm := make([]byte, 64)
+	copy(ikm[:32], psk)
+	copy(ikm[32:], shared)
+	defer clear(ikm)
+
+	var transcript [96]byte
+	copy(transcript[0:16], salt[:16])
+	copy(transcript[16:32], salt[16:])
+	copy(transcript[32:64], packet[17:49])
+	copy(transcript[64:96], watchPub)
+
+	info := make([]byte, 0, len("SpellboundFit-v2-session")+len(transcript))
+	info = append(info, "SpellboundFit-v2-session"...)
+	info = append(info, transcript[:]...)
+
+	keys, err := hkdf.Key(sha256.New, ikm, salt[:], string(info), 64)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(keys)
+	session.receive, err = chacha20poly1305.New(keys[:32])
+	if err != nil {
+		return nil, err
+	}
+	session.send, err = chacha20poly1305.New(keys[32:])
+	if err != nil {
+		return nil, err
+	}
+	session.version = 2
+
+	proof := hmac.New(sha256.New, keys[32:])
+	proof.Write([]byte("WATCH-OK-V2"))
+	proof.Write(transcript[:])
+
+	reply := make([]byte, 0, 81)
+	reply = append(reply, wireProofV2)
+	reply = append(reply, salt[16:]...)
+	reply = append(reply, watchPub...)
 	return proof.Sum(reply), nil
 }
 

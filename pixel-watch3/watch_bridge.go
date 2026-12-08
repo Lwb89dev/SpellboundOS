@@ -185,7 +185,8 @@ func decodeCallState(payload []byte) (CallBanner, error) {
 // osWatchBridge connects the encrypted BLE companion link to SpellboundOS runtime subsystems.
 type osWatchBridge struct {
 	linuxWatch
-	rt *osRuntime
+	rt     *osRuntime
+	chunks *ChunkReassembler
 }
 
 func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
@@ -194,7 +195,8 @@ func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
 			powerSupply:   defaultPowerSupplyDir,
 			allowClockSet: allowClockSet,
 		},
-		rt: rt,
+		rt:     rt,
+		chunks: newChunkReassembler(),
 	}
 }
 
@@ -241,6 +243,33 @@ func (b *osWatchBridge) setTimeWithTZ(seconds int64, tzOffsetMin int16) error {
 		return b.rt.clock.ApplyCompanionTime(time.Unix(seconds, 0).UTC(), tzOffsetMin)
 	}
 	return b.linuxWatch.setTime(seconds)
+}
+
+func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
+	if b.chunks == nil {
+		b.chunks = newChunkReassembler()
+	}
+	if len(payload) < 2 {
+		return nil, errors.New("chunk payload too short")
+	}
+	tid := binary.LittleEndian.Uint16(payload[0:2])
+	next, done, err := b.chunks.FeedChunk(payload)
+	if err != nil {
+		return nil, err
+	}
+	if done != nil && b.rt != nil && b.rt.bus != nil {
+		b.rt.bus.Publish(OSEvent{
+			Topic:  "companion",
+			Type:   "chunk_transfer_complete",
+			Source: "watch-bridge",
+			Payload: map[string]any{
+				"transfer_id": done.TransferID,
+				"kind":        done.Kind,
+				"bytes":       len(done.Data),
+			},
+		})
+	}
+	return encodeChunkAck(tid, next, done != nil), nil
 }
 
 func (b *osWatchBridge) postNotification(n CompanionNotification) error {

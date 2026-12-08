@@ -16,7 +16,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-final class PairingStore {
+public final class PairingStore {
     private static final String ALIAS = "dev.spellboundfit.pairing.aes";
     private static final String SEALED_KEY = "pairing_sealed";
     private static final String LEGACY_KEY = "psk_hex";
@@ -29,15 +29,15 @@ final class PairingStore {
 
     private final SharedPreferences preferences;
 
-    PairingStore(Context context) {
+    public PairingStore(Context context) {
         preferences = context.getSharedPreferences("spellboundfit_prefs", Context.MODE_PRIVATE);
     }
 
-    String address() {
+    public String address() {
         return preferences.getString(ADDRESS, "");
     }
 
-    boolean hasPairing() {
+    public boolean hasPairing() {
         return preferences.contains(SEALED_KEY);
     }
 
@@ -94,7 +94,7 @@ final class PairingStore {
                 .remove(LEGACY_KEY));
     }
 
-    byte[] load() throws GeneralSecurityException, IOException {
+    public byte[] load() throws GeneralSecurityException, IOException {
         String encoded = preferences.getString(SEALED_KEY, null);
         if (encoded == null) return null;
         byte[] envelope = Base64.decode(encoded, Base64.NO_WRAP);

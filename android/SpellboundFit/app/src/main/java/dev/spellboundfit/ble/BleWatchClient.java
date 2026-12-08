@@ -75,6 +75,10 @@ public final class BleWatchClient {
         return seqCounter.incrementAndGet() & 0xFFFF;
     }
 
+    public synchronized int getProtocolVersion() {
+        return secureLink.getProtocolVersion();
+    }
+
     public synchronized void connect(Context context, BluetoothDevice device) {
         clear();
         setState(State.CONNECTING);
@@ -291,7 +295,8 @@ public final class BleWatchClient {
         public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
             synchronized (BleWatchClient.this) {
                 if (gatt != source || !CCCD.equals(descriptor.getUuid())) return;
-                if (status != BluetoothGatt.GATT_SUCCESS || !enqueue(secureLink.buildHello(null))) fail();
+                byte[] hello = legacy ? secureLink.buildHello(null) : secureLink.buildHelloV2(null, null);
+                if (status != BluetoothGatt.GATT_SUCCESS || !enqueue(hello)) fail();
             }
         }
 
