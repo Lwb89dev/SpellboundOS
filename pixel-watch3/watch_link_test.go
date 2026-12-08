@@ -50,6 +50,7 @@ func TestAndroidWatchControl(t *testing.T) {
 	for _, source := range []string{
 		"protocol/Protocol.java",
 		"protocol/SecureLink.java",
+		"protocol/X25519.java",
 		"protocol/Records.java",
 		"roadstr/RoadstrParser.java",
 		"service/NostrNotificationClassifier.java",
@@ -139,5 +140,107 @@ func TestPairingVault(t *testing.T) {
 	envelope[len(envelope)-1] ^= 1
 	if _, err := openPairing(passphrase, envelope); err == nil {
 		t.Fatal("tampered archive accepted")
+	}
+}
+
+func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("JDK unavailable")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("JVM unavailable")
+	}
+	classes := t.TempDir()
+	mainDir := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
+	testSrc := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
+	sources := []string{"-d", classes, testSrc}
+	for _, source := range []string{
+		"protocol/Protocol.java",
+		"protocol/SecureLink.java",
+		"protocol/X25519.java",
+		"protocol/Records.java",
+		"roadstr/RoadstrParser.java",
+		"service/NostrNotificationClassifier.java",
+	} {
+		sources = append(sources, filepath.Join(mainDir, source))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
+		t.Fatalf("compile phone peer v2: %v\n%s", err, output)
+	}
+
+	rt := newOSRuntime(ctx, "")
+	rt.store = newStateStore(t.TempDir(), "", rt.logs)
+	rt.clock.allowSysSet = true
+	rt.clock.setSystemClk = func(time.Time) error { return nil }
+	bridge := newOSWatchBridge(rt, true)
+
+	phone := exec.CommandContext(ctx, java, "-cp", classes, "dev.spellboundfit.SpellboundFitSelfTest", "--watch-v2")
+	var stderr bytes.Buffer
+	phone.Stderr = &stderr
+	toPhone, err := phone.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromPhone, err := phone.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := phone.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		phone.Wait()
+	}()
+
+	psk := bytes.Repeat([]byte{0x5A}, 32)
+	var session watchLink
+	// Expect 7 packets: HELLO_V2, PING, TIME_SYNC, NOTIFY_POST, and 3 CHUNK frames.
+	for i := 0; i < 7; i++ {
+		var length uint16
+		if err := binary.Read(fromPhone, binary.LittleEndian, &length); err != nil {
+			t.Fatalf("read v2 packet %d: %v (stderr: %s)", i, err, stderr.String())
+		}
+		packet := make([]byte, length)
+		if _, err := io.ReadFull(fromPhone, packet); err != nil {
+			t.Fatal(err)
+		}
+		reply, err := session.reply(psk, packet, bridge)
+		if err != nil {
+			t.Fatalf("v2 reply %d failed: %v", i, err)
+		}
+		wire := binary.LittleEndian.AppendUint16(nil, uint16(len(reply)))
+		if _, err := toPhone.Write(append(wire, reply...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	toPhone.Close()
+	if err := phone.Wait(); err != nil {
+		t.Fatalf("phone v2 peer failed: %v\n%s", err, stderr.String())
+	}
+	if session.version != 2 || !session.authenticated {
+		t.Fatalf("expected authenticated v2 session, got ver=%d auth=%v", session.version, session.authenticated)
+	}
+	clk := rt.clock.Status()
+	if !clk.Synced || clk.Source != "companion" || clk.TZOffsetMin != 60 {
+		t.Fatalf("expected companion TIME_SYNC via v2, got %+v", clk)
+	}
+	alerts := rt.store.Alerts()
+	if len(alerts) != 1 || alerts[0].Category != "zap" || alerts[0].Sats != 21000 {
+		t.Fatalf("expected zap alert via v2 link, got %+v", alerts)
+	}
+	hist := rt.bus.History(20)
+	foundChunk := false
+	for _, ev := range hist {
+		if ev.Topic == "companion" && ev.Type == "chunk_transfer_complete" {
+			foundChunk = true
+		}
+	}
+	if !foundChunk {
+		t.Fatalf("expected companion:chunk_transfer_complete event on bus")
 	}
 }

@@ -75,6 +75,9 @@ public final class WatchNotificationListener extends NotificationListenerService
         // A group summary repeats its children, which are forwarded on their own.
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
 
+        NotificationFilterStore.recordSeen(this, pkg);
+        if (!NotificationFilterStore.isAllowed(this, pkg)) return;
+
         // Check Roadstr / navigation turn-by-turn guidance first (these are ongoing).
         if (pkg.contains("roadstr") || pkg.contains("maps")) {
             RoadstrParser.NavInstruction nav = RoadstrParser.parse(title, body);

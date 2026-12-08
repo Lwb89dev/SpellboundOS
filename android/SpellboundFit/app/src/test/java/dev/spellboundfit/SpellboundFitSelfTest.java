@@ -3,6 +3,7 @@ package dev.spellboundfit;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
+import dev.spellboundfit.protocol.X25519;
 import dev.spellboundfit.roadstr.RoadstrParser;
 import dev.spellboundfit.service.NostrNotificationClassifier;
 import java.io.DataInputStream;
@@ -28,6 +29,22 @@ public final class SpellboundFitSelfTest {
     }
 
     private static void runUnitChecks() {
+        // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)
+        byte[] alicePriv = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+        byte[] alicePub = X25519.publicFromPrivate(alicePriv);
+        check(Arrays.equals(alicePub, hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")),
+                "RFC 7748 Alice public key");
+        byte[] bobPriv = hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
+        byte[] bobPub = X25519.publicFromPrivate(bobPriv);
+        check(Arrays.equals(bobPub, hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")),
+                "RFC 7748 Bob public key");
+        byte[] sharedAB = X25519.scalarMult(alicePriv, bobPub);
+        byte[] sharedBA = X25519.scalarMult(bobPriv, alicePub);
+        check(Arrays.equals(sharedAB, sharedBA)
+                        && Arrays.equals(sharedAB, hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")),
+                "RFC 7748 X25519 shared secret");
+        check(Protocol.FEATURE_GNSS == 4 && Protocol.FEATURE_AUTO_BRIGHTNESS == 8,
+                "Protocol feature bits non-colliding");
         // 1. IEEE CRC-32 check value
         byte[] digits = "123456789".getBytes(StandardCharsets.US_ASCII);
         check(Protocol.crc32(digits, 0, digits.length) == 0xCBF43926L, "CRC32 check");
@@ -261,9 +278,49 @@ public final class SpellboundFitSelfTest {
             runInteropMode();
         } else if (args.length > 0 && "--watch-control".equals(args[0])) {
             runWatchControlMode();
+        } else if (args.length > 0 && "--watch-v2".equals(args[0])) {
+            runWatchV2Mode();
         } else {
             runUnitChecks();
             System.out.println("PASS: Android SpellboundFit Java Protocol, SecureLink and RoadstrParser");
+        }
+    }
+
+    private static void runWatchV2Mode() throws Exception {
+        byte[] psk = new byte[32];
+        Arrays.fill(psk, (byte) 0x5A);
+        SecureLink link = new SecureLink(psk);
+        DataInputStream in = new DataInputStream(System.in);
+        DataOutputStream out = new DataOutputStream(System.out);
+
+        // 1. Ephemeral X25519 v2 handshake with real Go watch
+        sendPkt(out, link.buildHelloV2(null, null));
+        link.finishHandshake(recvPkt(in));
+        check(link.isEstablished() && link.getProtocolVersion() == 2, "Java<->Go v2 X25519 handshake");
+
+        // 2. Authenticated ping
+        check(exchange(in, out, link, Protocol.encodePing(1)).type == Protocol.MSG_PONG, "v2 PING->PONG");
+
+        // 3. Offline TIME_SYNC with timezone offset
+        check(exchange(in, out, link, Protocol.encodeTimeSync(2, 1796750400L, 60)).type == Protocol.MSG_ACK,
+                "v2 TIME_SYNC->ACK");
+
+        // 4. Universal notification + Nostr zap
+        byte[] zap = Protocol.encodeNotifyPost(3, 777L, 1796750400L, "Outkast", "satoshi",
+                "zapped 21000 sats", Arrays.asList("Open"), Protocol.NOTIFY_CAT_ZAP, 21000L);
+        check(exchange(in, out, link, zap).type == Protocol.MSG_ACK, "v2 NOTIFY_POST->ACK");
+
+        // 5. Multi-chunk transfer (~700 bytes -> 3 chunks) with CRC32 verification
+        byte[] blob = new byte[700];
+        for (int i = 0; i < blob.length; i++) blob[i] = (byte) ((i * 31) & 0xFF);
+        List<byte[]> chunks = Protocol.encodeChunkFrames(10, 42, 1, blob);
+        check(chunks.size() == 3, "Expected 3 chunks for 700B payload");
+        for (int i = 0; i < chunks.size(); i++) {
+            Protocol.Frame rep = exchange(in, out, link, chunks.get(i));
+            check(rep.type == Protocol.MSG_CHUNK_ACK, "Expected MSG_CHUNK_ACK for chunk " + i);
+            Protocol.ChunkAck ack = Protocol.decodeChunkAck(rep.payload);
+            check(ack.transferId == 42 && ack.nextExpected == i + 1 && ack.complete == (i == chunks.size() - 1),
+                    "ChunkAck mismatch at chunk " + i);
         }
     }
 

@@ -40,6 +40,10 @@ type watchTimeTZSink interface {
 	setTimeWithTZ(seconds int64, tzOffsetMin int16) error
 }
 
+type watchChunkSink interface {
+	receiveChunk(payload []byte) ([]byte, error)
+}
+
 func (s watchStatus) encode() []byte {
 	out := []byte{s.supported, s.enabled & s.supported, s.battery, s.charging}
 	out = binary.LittleEndian.AppendUint32(out, s.steps)
@@ -112,6 +116,13 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 		if call, err := decodeCallState(frame.payload); err == nil {
 			if sink, ok := device.(watchEventSink); !ok || sink.updateCall(call) == nil {
 				reply.kind = msgAck
+			}
+		}
+	case msgChunk:
+		if cs, ok := device.(watchChunkSink); ok {
+			if ackPayload, err := cs.receiveChunk(frame.payload); err == nil {
+				reply.kind = msgChunkAck
+				reply.payload = ackPayload
 			}
 		}
 	}

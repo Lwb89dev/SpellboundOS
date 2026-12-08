@@ -5032,3 +5032,20 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - QEMU ARM64 M3 interactive PTY smoke (`alarm-mgr`, `privacy status`, `clock sync` blocked, `alarm`/`timer`/`stopwatch`) → **PASS**
 - **Next steps (M4 — Companion Protocol v2, Foreground BLE Service & Universal Notifications):**
   - Upgrade encrypted companion link to protocol `v2` (ephemeral X25519 forward secrecy, fragmentation/resume), move Android `BleWatchClient` into a resilient foreground `Service`, implement universal per-app notification filtering & action forwarding, and investigate BlueZ/HCI BLE bring-up on Pixel Watch 3 (`Stage H4`).
+
+
+## 2026-12-08 — Milestone M4 (Part 1): Protocol v2 X25519 + Chunks, Android Foreground BLE Service & Per-App Notifications Installed on Pixel 10
+
+- **What was implemented & verified:**
+  - **Protocol v2 Ephemeral X25519 Forward Secrecy (`X25519.java`, `SecureLink.java`, `watch_link.go`):** Implemented pure-Java RFC 7748 X25519 matching Go `crypto/ecdh.X25519()` byte-for-byte (`wireHelloV2 = 0x11`, `wireProofV2 = 0x12`), combining static 32-byte PSK authentication with ephemeral X25519 DH + transcript-bound HKDF-SHA256 & HMAC proof (rejecting low-order all-zero shared secrets). Legacy `v1` preserved for RV32 UART compatibility.
+  - **Resumable Chunked Transfer Framing (`Protocol.java`, `watch_chunks.go`, `watch_device.go`, `watch_bridge.go`):** Added `MSG_CHUNK (0x70)` / `MSG_CHUNK_ACK (0x71)` supporting up to 256 KiB transfers with whole-payload CRC32 verification and idempotent chunk resume (`companion:chunk_transfer_complete` bus event).
+  - **Android Companion Upgrades (`CompanionForegroundService.java`, `NotificationFilterStore.java`, `BleWatchClient.java`, `WatchNotificationListener.java`, `MainActivity.java`, `AndroidManifest.xml`, `PairingStore.java`):**
+    - Moved `BleWatchClient` into resilient `CompanionForegroundService` (`foregroundServiceType="connectedDevice"`, zero `INTERNET` permission, exponential backoff auto-reconnect, automatic `TIME_SYNC` + `DEVICE_QUERY` on `READY`).
+    - Added universal per-app notification filtering (`NotificationFilterStore`) with Settings UI toggles for recently seen apps + one-tap test notification button + `FEATURE_AUTO_BRIGHTNESS` sensor switch.
+  - **Watch Diagnostics (`pairing_vault.go`, `diag.go`):** Added `companion status` and read-only `diag bt-probe` (`/sys/class/bluetooth`, `/sys/class/rfkill`, `/dev/ttyHS*`, `/sys/bus/serial/devices`) for Stage H4 Broadcom `btbcm` (`goog,nitrous` / QUPv3 SE5 UART) bring-up.
+- **Exact test commands & results:**
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -mod=readonly ./... && go vet -mod=readonly ./...` (incl. live Java↔Go `TestAndroidWatchProtocolV2X25519AndChunks` & `TestAndroidWatchControl`) → **PASS** (0 races)
+  - `python3 -m unittest tests/test_android_companion.py -v` (RFC 7748 X25519 test vector, Java↔C encrypted interop, `javac -Xlint:all -Werror`, signed APK build) → **3/3 PASS**
+  - Installed & launched signed `SpellboundFit-debug.apk` (`dev.spellboundfit`, zero `INTERNET` permission) directly on connected Pixel 10 (`frankel`) via `adb install -r` → **Success**.
+- **Next step (M4 Part 2 — Stage H4 Watch BLE Radio Bring-Up):**
+  - Enable Linux Bluetooth/HCI UART + Broadcom `btbcm` (`goog,nitrous` / `rfkill` / `msm_geni_serial` / stock Broadcom `.hcd` firmware from read-only `/vendor/firmware`) in the Pixel Watch 3 6.6.118 RAM image and implement a zero-bloat native Linux HCI/ATT GATT peripheral (or BlueZ) so the Pixel Watch 3 advertises `8d53a401-52c0-4b71-9e2f-aee7cfde4800` and completes a **live physical BLE v2 X25519 connection** with `SpellboundFit` on the Pixel 10!

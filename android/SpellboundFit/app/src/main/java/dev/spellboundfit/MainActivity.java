@@ -47,17 +47,19 @@ import android.widget.TextView;
 import android.widget.Toast;
 import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.protocol.Protocol;
-import dev.spellboundfit.service.WatchNotificationListener;
+import dev.spellboundfit.service.CompanionForegroundService;
+import dev.spellboundfit.service.NotificationFilterStore;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
 
-public final class MainActivity extends Activity implements BleWatchClient.Listener {
+public final class MainActivity extends Activity implements CompanionForegroundService.Observer {
     private static final int REQUEST_BLE = 1001;
     private static final int HOME = 0;
     private static final int SENSORS = 1;
@@ -71,8 +73,8 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     private ScanCallback scan;
     private final Handler timer = new Handler(Looper.getMainLooper());
     private Runnable permissionAction;
-    private BleWatchClient client;
     private BleWatchClient.State state = BleWatchClient.State.IDLE;
+    private int protocolVersion;
     private Protocol.Telemetry telemetry;
     private Protocol.DeviceStatus capabilities;
     private int pendingFeature = -1;
@@ -161,6 +163,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         } catch (GeneralSecurityException | IOException error) {
             message("Impossibile trasferire la chiave nell’archivio cifrato.");
         }
+        CompanionForegroundService.setObserver(this);
         render();
     }
 
@@ -191,7 +194,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
             effectsWeb = null;
         }
         stopScan();
-        detach();
+        CompanionForegroundService.setObserver(null);
         timer.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -277,8 +280,8 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         time.setOnClickListener(v -> {
             long now = System.currentTimeMillis();
             int offset = TimeZone.getDefault().getOffset(now) / 60000;
-            int seq = client.nextSeq();
-            if (send(Protocol.encodeTimeSync(seq, now / 1000, offset))) {
+            int seq = CompanionForegroundService.nextSeq();
+            if (seq >= 0 && send(Protocol.encodeTimeSync(seq, now / 1000, offset))) {
                 pendingClock = seq;
                 timer.postDelayed(clockTimeout, 5000);
                 render();
@@ -292,6 +295,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         LinearLayout sensors = card(surface, 24);
         feature(sensors, "Frequenza cardiaca", Protocol.FEATURE_HEART_RATE);
         feature(sensors, "Conteggio passi", Protocol.FEATURE_STEPS);
+        feature(sensors, "Luminosità automatica", Protocol.FEATURE_AUTO_BRIGHTNESS);
         add(body, sensors, 18);
         section("Posizione");
         LinearLayout location = card(surface, 24);
@@ -316,8 +320,8 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         toggle.setChecked(supported && (capabilities.enabled & flag) != 0);
         toggle.setEnabled(supported && pendingFeature < 0 && state == BleWatchClient.State.READY);
         toggle.setOnCheckedChangeListener((button, on) -> {
-            int seq = client.nextSeq();
-            if (send(Protocol.encodeDeviceSet(seq, flag, on))) {
+            int seq = CompanionForegroundService.nextSeq();
+            if (seq >= 0 && send(Protocol.encodeDeviceSet(seq, flag, on))) {
                 pendingFeature = seq;
                 timer.postDelayed(statusTimeout, 5000);
             }
@@ -461,7 +465,8 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
 
     /** Posts the same notification Outkast or Mialuna would produce, to play it on the watch. */
     private void sendEffectToWatch() {
-        if (client == null) return;
+        int seq = CompanionForegroundService.nextSeq();
+        if (seq < 0) return;
         boolean zap = "zap".equals(fxKind);
         boolean mialuna = "mialuna".equals(fxClient);
         String sats = String.format(Locale.US, "%,d", fxAmount);
@@ -469,7 +474,7 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
                 ? (mialuna ? "sent you " + sats + " sats" : "zapped your note for a total of " + sats + " sats")
                 : (mialuna ? "liked your story" : "liked your note");
         long id = 0xFE000000L + (fxSent++ & 0xFFFFFFL);
-        byte[] frame = Protocol.encodeNotifyPost(client.nextSeq(), id, System.currentTimeMillis() / 1000L,
+        byte[] frame = Protocol.encodeNotifyPost(seq, id, System.currentTimeMillis() / 1000L,
                 mialuna ? "Mialuna" : "Outkast", effectAuthor(), text, Collections.<String>emptyList(),
                 zap ? Protocol.NOTIFY_CAT_ZAP : Protocol.NOTIFY_CAT_LIKE, zap ? fxAmount : 0L);
         if (send(frame)) message("Inviato all’orologio");
@@ -493,20 +498,51 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
         }
         add(body, device, 18);
         LinearLayout bridge = card(surface, 24);
-        bridge.addView(text("Notifiche e Roadstr", 19, foreground, true));
-        add(bridge, text("Inoltra al watch le notifiche e le indicazioni di svolta.", 14, muted, false), 6);
+        bridge.addView(text("Notifiche universali e Roadstr", 19, foreground, true));
+        add(bridge, text("Inoltra tutte le app (Signal, Nostr, messaggi, chiamate, Roadstr) con filtri locali per-app.", 14, muted, false), 6);
         Button permission = button("Accesso alle notifiche", tint, accent);
         permission.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         add(bridge, permission, 14);
+        boolean ready = state == BleWatchClient.State.READY;
+        Button testNotif = button(ready ? "Invia notifica di test" : "Invia notifica di test (non connesso)", surface, accent);
+        testNotif.setEnabled(ready);
+        testNotif.setOnClickListener(v -> {
+            int seq = CompanionForegroundService.nextSeq();
+            if (seq >= 0 && send(Protocol.encodeNotifyPost(seq, 0xFD000001L, System.currentTimeMillis() / 1000L,
+                    "SpellboundFit", "Collegamento attivo", "Notifica di prova dal telefono",
+                    Collections.<String>emptyList()))) {
+                message("Notifica di prova inviata");
+            }
+        });
+        add(bridge, testNotif, 8);
+        List<String> apps = NotificationFilterStore.recentPackages(this);
+        Set<String> mutedApps = NotificationFilterStore.mutedPackages(this);
+        if (!apps.isEmpty()) {
+            add(bridge, text("Filtri per-app (attivo = inoltra)", 15, foreground, true), 14);
+            for (String pkg : apps) {
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                String shortName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
+                LinearLayout desc = column();
+                desc.addView(text(shortName, 14, foreground, true));
+                desc.addView(text(pkg, 11, muted, false));
+                row.addView(desc, new LinearLayout.LayoutParams(0, -2, 1));
+                Switch sw = new Switch(this);
+                sw.setChecked(!mutedApps.contains(pkg));
+                sw.setOnCheckedChangeListener((b, allowed) -> NotificationFilterStore.setMuted(this, pkg, !allowed));
+                row.addView(sw);
+                add(bridge, row, 8);
+            }
+        }
         add(body, bridge, 14);
     }
 
     private String status() {
         switch (state) {
-            case CONNECTING: return "Connessione Bluetooth";
-            case AUTHENTICATING: return "Verifica delle chiavi";
-            case READY: return "Connessione cifrata attiva";
-            case FAILED: return "Connessione interrotta o chiave non valida";
+            case CONNECTING: return "Connessione Bluetooth (servizio attivo)";
+            case AUTHENTICATING: return "Verifica chiavi X25519";
+            case READY: return protocolVersion >= 2 ? "Connessione cifrata attiva (v2 X25519)" : "Connessione cifrata attiva (v1)";
+            case FAILED: return "Riconnessione automatica in corso…";
             default: return pairing.hasPairing() ? "Disconnesso" : "Da associare";
         }
     }
@@ -561,39 +597,19 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     }
 
     private void connect() {
-        byte[] key = null;
-        try {
-            key = pairing.load();
-            if (key == null) return;
-            BluetoothAdapter bluetooth = adapter;
-            detach();
-            client = new BleWatchClient(key);
-            client.setListener(this);
-            client.connect(this, bluetooth.getRemoteDevice(pairing.address()));
-        } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
-            message("Associazione illeggibile. Apri Impostazioni per configurarla di nuovo.");
-        } finally {
-            if (key != null) Arrays.fill(key, (byte) 0);
-        }
-    }
-
-    private void detach() {
-        WatchNotificationListener.attachClient(null);
-        if (client != null) {
-            client.setListener(null);
-            client.disconnect();
-            client = null;
-        }
+        if (!pairing.hasPairing()) return;
+        CompanionForegroundService.startConnection(this);
     }
 
     private void disconnect() {
-        detach();
+        CompanionForegroundService.stopConnection(this);
         timer.removeCallbacks(statusTimeout);
         timer.removeCallbacks(clockTimeout);
         pendingFeature = pendingClock = -1;
         telemetry = null;
         capabilities = null;
         state = BleWatchClient.State.IDLE;
+        protocolVersion = 0;
         render();
     }
 
@@ -731,31 +747,23 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     };
 
     private boolean send(byte[] frame) {
-        if (client != null && client.sendFrame(frame)) return true;
+        if (CompanionForegroundService.sendFrame(frame)) return true;
         message("Comando non inviato");
         return false;
     }
 
     private void queryStatus() {
-        if (client != null) send(Protocol.encodeDeviceQuery(client.nextSeq()));
-    }
-
-    private void onCurrentClient(Runnable action) {
-        BleWatchClient source = client;
-        runOnUiThread(() -> {
-            if (!isDestroyed() && source != null && source == client) action.run();
-        });
+        int seq = CompanionForegroundService.nextSeq();
+        if (seq >= 0) send(Protocol.encodeDeviceQuery(seq));
     }
 
     @Override
-    public void onConnectionChanged(BleWatchClient.State newState) {
-        onCurrentClient(() -> {
+    public void onServiceStateChanged(BleWatchClient.State newState, int protoVer) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
             state = newState;
-            if (state == BleWatchClient.State.READY) {
-                WatchNotificationListener.attachClient(client);
-                queryStatus();
-            } else {
-                WatchNotificationListener.attachClient(null);
+            protocolVersion = protoVer;
+            if (state != BleWatchClient.State.READY) {
                 timer.removeCallbacks(statusTimeout);
                 timer.removeCallbacks(clockTimeout);
                 pendingFeature = pendingClock = -1;
@@ -767,16 +775,18 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     }
 
     @Override
-    public void onTelemetry(Protocol.Telemetry status) {
-        onCurrentClient(() -> {
+    public void onServiceTelemetry(Protocol.Telemetry status) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
             telemetry = status;
             render();
         });
     }
 
     @Override
-    public void onDeviceStatus(int seq, Protocol.DeviceStatus status) {
-        onCurrentClient(() -> {
+    public void onServiceDeviceStatus(int seq, Protocol.DeviceStatus status) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
             if (pendingFeature == seq) {
                 timer.removeCallbacks(statusTimeout);
                 pendingFeature = -1;
@@ -788,8 +798,9 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
     }
 
     @Override
-    public void onReply(int seq, boolean accepted) {
-        onCurrentClient(() -> {
+    public void onServiceReply(int seq, boolean accepted) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
             if (pendingClock == seq) {
                 timer.removeCallbacks(clockTimeout);
                 pendingClock = -1;
@@ -802,11 +813,6 @@ public final class MainActivity extends Activity implements BleWatchClient.Liste
                 render();
             }
         });
-    }
-
-    @Override
-    public void onNotifyAction(Protocol.NotifyActionEvent event) {
-        onCurrentClient(() -> WatchNotificationListener.executeWatchAction(event));
     }
 
     private int dp(float value) {

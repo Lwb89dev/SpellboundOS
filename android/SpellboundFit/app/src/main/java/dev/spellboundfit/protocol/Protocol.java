@@ -41,6 +41,10 @@ public final class Protocol {
     public static final int MSG_DEVICE_QUERY = 0x60;
     public static final int MSG_DEVICE_SET = 0x61;
     public static final int MSG_DEVICE_STATUS = 0x62;
+    public static final int MSG_CHUNK = 0x70;
+    public static final int MSG_CHUNK_ACK = 0x71;
+    public static final int CHUNK_HEADER_LEN = 11;
+    public static final int MAX_CHUNK_DATA = MAX_PAYLOAD - CHUNK_HEADER_LEN;
     public static final int FEATURE_HEART_RATE = 1;
     public static final int FEATURE_STEPS = 2;
     public static final int FEATURE_GNSS = 4;
@@ -274,6 +278,51 @@ public final class Protocol {
         long id = b.getInt() & 0xFFFFFFFFL;
         int idx = b.get() & 0xFF;
         return new NotifyActionEvent(id, idx);
+    }
+
+    public static final class ChunkAck {
+        public final int transferId;
+        public final int nextExpected;
+        public final boolean complete;
+
+        public ChunkAck(int transferId, int nextExpected, boolean complete) {
+            this.transferId = transferId;
+            this.nextExpected = nextExpected;
+            this.complete = complete;
+        }
+    }
+
+    public static List<byte[]> encodeChunkFrames(int startSeq, int transferId, int kind, byte[] data) {
+        if (data == null || data.length == 0 || data.length > 256 * 1024) {
+            throw new IllegalArgumentException("Chunk transfer data must be 1..262144 bytes");
+        }
+        long dataCrc = crc32(data, 0, data.length);
+        int total = (data.length + MAX_CHUNK_DATA - 1) / MAX_CHUNK_DATA;
+        List<byte[]> frames = new ArrayList<>(total);
+        for (int idx = 0; idx < total; idx++) {
+            int off = idx * MAX_CHUNK_DATA;
+            int len = Math.min(MAX_CHUNK_DATA, data.length - off);
+            ByteBuffer bb = ByteBuffer.allocate(CHUNK_HEADER_LEN + len).order(ByteOrder.LITTLE_ENDIAN);
+            bb.putShort((short) (transferId & 0xFFFF));
+            bb.put((byte) (kind & 0xFF));
+            bb.putShort((short) (idx & 0xFFFF));
+            bb.putShort((short) (total & 0xFFFF));
+            bb.putInt((int) (dataCrc & 0xFFFFFFFFL));
+            bb.put(data, off, len);
+            frames.add(encodeFrame(MSG_CHUNK, (startSeq + idx) & 0xFFFF, bb.array()));
+        }
+        return frames;
+    }
+
+    public static ChunkAck decodeChunkAck(byte[] payload) {
+        if (payload == null || payload.length < 5) {
+            throw new IllegalArgumentException("ChunkAck payload too short");
+        }
+        ByteBuffer bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        int tid = bb.getShort() & 0xFFFF;
+        int next = bb.getShort() & 0xFFFF;
+        boolean done = bb.get() != 0;
+        return new ChunkAck(tid, next, done);
     }
 
     public static final class StreamDecoder {
