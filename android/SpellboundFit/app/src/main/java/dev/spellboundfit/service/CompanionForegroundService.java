@@ -22,11 +22,13 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.TimeZone;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Resilient Foreground Service that owns the encrypted BLE link to SpellboundOS
  * so notifications, time sync, and watch actions keep working when MainActivity
- * is backgrounded or closed. Uses zero Internet permissions.
+ * is backgrounded or closed. All transport in this service is local BLE.
  */
 public final class CompanionForegroundService extends Service implements BleWatchClient.Listener {
     public static final String ACTION_CONNECT = "dev.spellboundfit.ACTION_CONNECT";
@@ -55,6 +57,75 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private BleWatchClient client;
     private boolean wantConnected;
     private int reconnectAttempt;
+    private FaceTransfer face;
+    private int faceId;
+    private final Runnable faceTimeout = () -> finishFace("Conferma non ricevuta. Controlla la watch face prima di riprovare.");
+
+    private static final class FaceTransfer {
+        final int id;
+        final List<byte[]> chunks;
+        final Consumer<String> result;
+        int index;
+        int seq;
+
+        FaceTransfer(int id, byte[] image, Consumer<String> result) {
+            this.id = id;
+            this.chunks = Protocol.chunkPayloads(id, Protocol.CHUNK_KIND_WATCH_FACE, image);
+            this.result = result;
+        }
+    }
+
+    public static boolean canInstallFace() {
+        return latestState == BleWatchClient.State.READY && latestProtoVersion >= 2 &&
+                latestCapabilities != null && (latestCapabilities.supported & Protocol.CAPABILITY_WATCH_FACE) != 0;
+    }
+
+    public static void installFace(byte[] data, Consumer<String> onResult) {
+        CompanionForegroundService svc = instance;
+        if (svc == null || !canInstallFace() || svc.client == null) {
+            onResult.accept("Connetti un orologio compatibile con le watch face.");
+            return;
+        }
+        if (svc.face != null) {
+            onResult.accept("È già in corso un trasferimento.");
+            return;
+        }
+        svc.face = new FaceTransfer(++svc.faceId & 0xFFFF, data, onResult);
+        svc.sendFaceChunk();
+    }
+
+    private void sendFaceChunk() {
+        face.seq = client.nextSeq();
+        byte[] frame = Protocol.encodeFrame(Protocol.MSG_CHUNK, face.seq, face.chunks.get(face.index));
+        if (client.sendFrame(frame)) handler.postDelayed(faceTimeout, 8000);
+        else finishFace("Trasferimento interrotto. Riconnetti l’orologio e riprova.");
+    }
+
+    private void finishFace(String error) {
+        FaceTransfer transfer = face;
+        face = null;
+        handler.removeCallbacks(faceTimeout);
+        if (transfer != null) transfer.result.accept(error);
+    }
+
+    @Override
+    public void onChunkAck(int seq, Protocol.ChunkAck ack) {
+        handler.post(() -> {
+            if (face == null || face.seq != seq || ack.transferId != face.id) return;
+            int next = face.index + 1;
+            boolean last = next == face.chunks.size();
+            if (ack.nextExpected != next || ack.complete != last) {
+                finishFace("Conferma non valida dall’orologio.");
+                return;
+            }
+            handler.removeCallbacks(faceTimeout);
+            if (last) finishFace(null);
+            else {
+                face.index = next;
+                sendFaceChunk();
+            }
+        });
+    }
 
     private final Runnable reconnectTask = this::openLink;
 
@@ -175,6 +246,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     private void closeLink() {
+        finishFace("Collegamento interrotto durante il trasferimento.");
         WatchNotificationListener.attachClient(null);
         if (client != null) {
             client.setListener(null);
@@ -208,6 +280,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 client.sendFrame(Protocol.encodeTimeSync(client.nextSeq(), nowMs / 1000L, tzMin));
                 client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
             } else {
+                finishFace("Collegamento interrotto durante il trasferimento.");
                 WatchNotificationListener.attachClient(null);
                 latestTelemetry = null;
                 latestCapabilities = null;
@@ -243,6 +316,10 @@ public final class CompanionForegroundService extends Service implements BleWatc
     @Override
     public void onReply(int seq, boolean accepted) {
         handler.post(() -> {
+            if (!accepted && face != null && face.seq == seq) {
+                finishFace("L’orologio ha rifiutato la watch face.");
+                return;
+            }
             Observer obs = observer;
             if (obs != null) obs.onServiceReply(seq, accepted);
         });

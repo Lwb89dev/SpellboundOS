@@ -199,8 +199,8 @@ func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
 
 	psk := bytes.Repeat([]byte{0x5A}, 32)
 	var session watchLink
-	// Expect 7 packets: HELLO_V2, PING, TIME_SYNC, NOTIFY_POST, and 3 CHUNK frames.
-	for i := 0; i < 7; i++ {
+	// HELLO, ping, clock, notification, three generic chunks, device status, and two face chunks.
+	for i := 0; i < 10; i++ {
 		var length uint16
 		if err := binary.Read(fromPhone, binary.LittleEndian, &length); err != nil {
 			t.Fatalf("read v2 packet %d: %v (stderr: %s)", i, err, stderr.String())
@@ -233,6 +233,10 @@ func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
 	if len(alerts) != 1 || alerts[0].Category != "zap" || alerts[0].Sats != 21000 {
 		t.Fatalf("expected zap alert via v2 link, got %+v", alerts)
 	}
+	if face := loadWatchFace(rt.store); face == nil || face.Name != "Interop" || len(face.Layers) != 2 {
+		t.Fatalf("Java watch face transfer did not install the expected face: %+v", face)
+	}
+
 	hist := rt.bus.History(20)
 	foundChunk := false
 	for _, ev := range hist {

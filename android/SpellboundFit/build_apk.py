@@ -4,6 +4,9 @@
 Runs completely offline using aapt2, javac, d8, zipalign, keytool and apksigner.
 """
 import argparse
+import ast
+import re
+from pathlib import Path
 import os
 import shutil
 import subprocess
@@ -31,7 +34,23 @@ def stage_assets(project_dir: str, assets_dir: str) -> list[str]:
             raise FileNotFoundError(f'Missing shared effects file {src}')
         shutil.copyfile(src, os.path.join(fx_dst, name))
         staged.append(f'assets/fx/{name}')
+    stage_face_font(project_dir, assets_dir)
     return staged
+
+
+def stage_face_font(project_dir: str, assets_dir: str) -> None:
+    """The preview and the watch use the same bitmap glyphs."""
+    source = Path(project_dir).resolve().parents[1] / 'pixel-watch3' / 'display.go'
+    font = source.read_text().split('var font5x7 =', 1)[1].split('func ', 1)[0]
+    rows = bytearray(95 * 7)
+    for char, glyph in re.findall(r"^\s*('(?:\\.|[^'])+'): \{([^}]+)\}", font, re.M):
+        index = (ord(ast.literal_eval(char)) - 32) * 7
+        rows[index:index + 7] = bytes(int(value.strip(), 0) for value in glyph.split(','))
+    if len(rows) != 665 or not any(rows[(ord('0')-32)*7:(ord('0')-31)*7]):
+        raise RuntimeError('Could not generate the watch face font')
+    path = Path(assets_dir) / 'face' / 'font.bin'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(rows)
 
 
 def find_sdk_tools(sdk_root: str) -> dict[str, str]:
@@ -67,6 +86,43 @@ def run_checked(cmd: list[str]) -> str:
     return res.stdout
 
 
+def build_nostr_libraries(project_dir: str, sdk_root: str, output: str) -> list[tuple[str, str]]:
+    """Build the same pinned Go Nostr stack for both Android APK builders."""
+    sdk = Path(sdk_root)
+    ndk_override = os.environ.get('ANDROID_NDK_HOME')
+    ndks = sorted((sdk / 'ndk').glob('28.*'), reverse=True)
+    ndk = Path(ndk_override) if ndk_override else next(iter(ndks), None)
+    if ndk is None:
+        raise FileNotFoundError('Android NDK 28 is required (or set ANDROID_NDK_HOME)')
+    compiler = next(iter((ndk / 'toolchains/llvm/prebuilt').glob('*/bin')), None)
+    if compiler is None:
+        raise FileNotFoundError(f'NDK compiler missing under {ndk}')
+    go = os.environ.get('GO') or shutil.which('go')
+    if not go:
+        raise FileNotFoundError('Go 1.25+ is required (or set GO to its executable)')
+    module = Path(project_dir).resolve().parents[1] / 'pixel-watch3'
+    architectures = {
+        'arm64-v8a': ('arm64', 'aarch64-linux-android'),
+        'armeabi-v7a': ('arm', 'armv7a-linux-androideabi'),
+        'x86_64': ('amd64', 'x86_64-linux-android'),
+        'x86': ('386', 'i686-linux-android'),
+    }
+    libraries = []
+    for abi, (arch, triple) in architectures.items():
+        target = Path(output).resolve() / abi / 'libspellbound_nostr.so'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        env = dict(os.environ, GOOS='android', GOARCH=arch, CGO_ENABLED='1',
+                   CC=str(compiler / f'{triple}26-clang'))
+        res = subprocess.run([go, 'build', '-mod=readonly', '-trimpath', '-buildmode=c-shared',
+                              '-ldflags=-s -w', '-o', str(target), './cmd/companion-nostr'],
+                             cwd=module, env=env, capture_output=True, text=True)
+        if res.returncode:
+            raise RuntimeError(f'Building Nostr library for {abi} failed:\n{res.stderr}')
+        target.with_suffix('.h').unlink(missing_ok=True)
+        libraries.append((str(target), f'lib/{abi}/{target.name}'))
+    return libraries
+
+
 def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
     tools = find_sdk_tools(sdk_root)
     app_main = os.path.join(project_dir, 'app', 'src', 'main')
@@ -87,6 +143,7 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
         ])
 
     with tempfile.TemporaryDirectory() as tmp:
+        libraries = build_nostr_libraries(project_dir, sdk_root, os.path.join(tmp, 'nostr-libs'))
         res_zip = os.path.join(tmp, 'res.zip')
         gen_java = os.path.join(tmp, 'gen')
         classes_dir = os.path.join(tmp, 'classes')
@@ -123,8 +180,8 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
             '-A', assets_dir,
             '--min-sdk-version', '26',
             '--target-sdk-version', '35',
-            '--version-code', '2',
-            '--version-name', '0.2.0',
+            '--version-code', '3',
+            '--version-name', '0.3.0',
             '-o', unaligned_apk,
             res_zip,
         ])
@@ -158,6 +215,8 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
         # 5. Inject classes.dex into APK
         with zipfile.ZipFile(unaligned_apk, 'a', compression=zipfile.ZIP_DEFLATED) as zf:
             zf.write(os.path.join(dex_dir, 'classes.dex'), 'classes.dex')
+            for source, name in libraries:
+                zf.write(source, name)
 
         # 6. Zipalign + sign with apksigner
         run_checked([tools['zipalign'], '-f', '-p', '4', unaligned_apk, aligned_apk])
@@ -182,7 +241,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Build signed SpellboundFit-debug.apk')
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_HOME', '/home/antona89/Android/Sdk'))
     parser.add_argument('--out', default=os.path.join(root, '..', '..', 'build', 'android', 'SpellboundFit-debug.apk'))
+    parser.add_argument('--native-only', action='store_true',
+                        help='Write JNI libraries to --out instead of an APK')
+    parser.add_argument('--face-font', action='store_true',
+                        help='Write the shared bitmap font to the asset directory at --out')
     args = parser.parse_args()
+
+    if args.face_font:
+        stage_face_font(root, args.out)
+        return
+
+    if args.native_only:
+        build_nostr_libraries(root, args.sdk, args.out)
+        return
 
     badging = build_debug_apk(root, args.out, args.sdk)
     print(f'BUILT AND VERIFIED: {os.path.abspath(args.out)}')

@@ -5,13 +5,14 @@ plugins {
 android {
     namespace 'dev.spellboundfit'
     compileSdk 35
+    buildToolsVersion "36.0.0"
 
     defaultConfig {
         applicationId "dev.spellboundfit"
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName "0.2.0"
+        versionCode 3
+        versionName "0.3.0"
     }
 
     buildTypes {
@@ -29,6 +30,8 @@ android {
         main {
             // Shared effects scripts staged from <repo>/fx by stageFxAssets.
             assets.srcDirs += layout.buildDirectory.dir('generated/fx-assets').get().asFile
+            assets.srcDirs += layout.buildDirectory.dir('generated/face-assets').get().asFile
+            jniLibs.srcDir layout.buildDirectory.dir('generated/nostr-libs')
         }
     }
 }
@@ -40,7 +43,29 @@ tasks.register('stageFxAssets', Copy) {
     }
     into layout.buildDirectory.dir('generated/fx-assets/fx')
 }
-tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'stageFxAssets' }
+tasks.register('buildNostrLibraries', Exec) {
+    def goModule = rootProject.file('../../pixel-watch3')
+    def target = layout.buildDirectory.dir('generated/nostr-libs')
+    inputs.files(fileTree(goModule) {
+        include 'go.mod', 'go.sum', 'cmd/companion-nostr/**', 'nostrsigner/**'
+    }, rootProject.file('build_apk.py'))
+    outputs.dir(target)
+    doFirst {
+        commandLine 'python3', rootProject.file('build_apk.py'), '--native-only',
+                '--sdk', android.sdkDirectory, '--out', target.get().asFile
+    }
+}
+tasks.register('stageFaceFont', Exec) {
+    def target = layout.buildDirectory.dir('generated/face-assets')
+    inputs.files(rootProject.file('../../pixel-watch3/display.go'), rootProject.file('build_apk.py'))
+    outputs.dir(target)
+    doFirst {
+        commandLine 'python3', rootProject.file('build_apk.py'), '--face-font', '--out', target.get().asFile
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn 'stageFxAssets', 'stageFaceFont', 'buildNostrLibraries'
+}
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

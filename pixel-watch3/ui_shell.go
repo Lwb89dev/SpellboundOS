@@ -105,20 +105,21 @@ type UIShellSnapshot struct {
 
 // WatchUIShell drives the circular OLED compositor from EventBus inputs, Nostr alerts, and Roadstr state.
 type WatchUIShell struct {
-	mu           sync.Mutex
-	rt           *osRuntime
-	now          func() time.Time
-	screen       WatchScreen
-	alertScroll  int
-	roadScroll   int
-	overlay      uiOverlay
-	overlayTTL   time.Duration
-	toastText    string
-	toastUntil   time.Time
-	nav          NavBanner
-	roadReports  []RoadSummary
-	call         CallBanner
-	dirty        bool
+	mu          sync.Mutex
+	rt          *osRuntime
+	now         func() time.Time
+	screen      WatchScreen
+	alertScroll int
+	roadScroll  int
+	overlay     uiOverlay
+	overlayTTL  time.Duration
+	toastText   string
+	toastUntil  time.Time
+	nav         NavBanner
+	roadReports []RoadSummary
+	call        CallBanner
+	dirty       bool
+	face        *WatchFace
 }
 
 func newWatchUIShell(rt *osRuntime) *WatchUIShell {
@@ -129,6 +130,7 @@ func newWatchUIShell(rt *osRuntime) *WatchUIShell {
 		overlayTTL: 5 * time.Second,
 		call:       CallBanner{State: "idle"},
 		dirty:      true,
+		face:       loadWatchFace(rt.store),
 	}
 }
 
@@ -440,6 +442,13 @@ func (u *WatchUIShell) planTapActionLocked(x, y int) func() {
 			}
 		}
 	case ScreenSettings:
+		if u.face != nil && y >= h/2+74 && y <= h/2+108 && x >= w/2-85 && x <= w/2+85 {
+			return func() {
+				if u.resetWatchFace() == nil {
+					u.setToast("FACE RESET")
+				}
+			}
+		}
 		toggleHaptics := y < h/2
 		return func() {
 			if u.rt.store == nil {
@@ -539,6 +548,7 @@ func (u *WatchUIShell) Render() error {
 	u.mu.Lock()
 	now := u.now()
 	screen := u.screen
+	face := u.face
 	overlay := u.overlay
 	toast := ""
 	if u.toastText != "" && now.Before(u.toastUntil) {
@@ -571,19 +581,41 @@ func (u *WatchUIShell) Render() error {
 
 	switch screen {
 	case ScreenHome:
-		renderHomeScreen(c, cx, cy, outerR, now, powerSnap, alerts, nav, queuedCount)
+		if face == nil {
+			renderHomeScreen(c, cx, cy, outerR, now, powerSnap, alerts, nav, queuedCount)
+		} else {
+			data := faceData{now: now, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
+			if powerSnap.Battery.Present {
+				data.battery = powerSnap.Battery.Capacity
+			}
+			if u.rt.sensors != nil {
+				snapshot := u.rt.sensors.Snapshot()
+				if snapshot.HasSteps {
+					data.steps = int(snapshot.Steps)
+				}
+				if snapshot.HasHeartRate {
+					data.heart = int(snapshot.HeartRateBPM)
+				}
+			}
+			renderWatchFace(c, face, data)
+		}
 	case ScreenAlerts:
 		renderAlertsScreen(c, cx, cy, outerR, alerts, alertScroll)
 	case ScreenRoad:
 		renderRoadScreen(c, cx, cy, outerR, nav, road, roadScroll)
 	case ScreenSettings:
 		renderSettingsScreen(c, cx, cy, outerR, powerSnap, svcList)
+		if face != nil {
+			c.DrawTextCentered(cy+87, "TAP HERE: RESET FACE", 1, colorOrange)
+		}
 	}
 	if toast != "" {
 		c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
 		c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
 	}
-	drawPageDots(c, cx, c.Height-28, int(screen), int(screenCount))
+	if screen != ScreenHome || face == nil {
+		drawPageDots(c, cx, c.Height-28, int(screen), int(screenCount))
+	}
 	return dm.backend.Flush(c)
 }
 

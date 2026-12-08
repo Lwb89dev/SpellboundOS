@@ -1,15 +1,18 @@
 # SpellboundFit per Android
 
-Companion di SpellboundOS con interfaccia Material, temi chiaro e scuro e
-icona adattiva squircle. Gestisce ricerca BLE, associazione, stato del watch,
-richieste per i sensori e GPS e sincronizzazione dell'ora. Il bridge Android
-per le notifiche e le svolte Roadstr usa la stessa connessione autenticata.
+La companion Android di SpellboundOS usa la palette di OUTKAST in
+modalità chiara e scura. **Orologio** raccoglie associazione, stato e sensori.
+**Studio** contiene l’editor dei quadranti e le anteprime SpellboundFx.
+**Nostr** gestisce l’identità sul telefono. **Impostazioni** mantiene i
+controlli per associazione, notifiche e Roadstr.
+[Palette OUTKAST](https://github.com/Lwb89dev/outkast/blob/a71385232bc6b21d301de1c3720507cab7c8ea44/app/src/main/kotlin/net/primal/android/theme/colors/Outkast.kt)
 
 ## Build e avvio
 
-Esegui dal root del repo. L'APK debug si costruisce offline con JDK 17+,
-Android SDK 35 e i build tools. Il binario ARM64 è destinato allo userspace
-Linux del watch.
+Esegui dal root del repo con JDK 17+, Android SDK 35, Build Tools 36.0.0,
+Android NDK 28 e Go 1.25+. La build offline richiede che le dipendenze Go
+siano già presenti nella cache. Usa `GO` o `ANDROID_NDK_HOME` per selezionare
+l’eseguibile Go o l’NDK.
 
 ```sh
 make android-apk
@@ -17,7 +20,45 @@ make pixel-watch3-companion
 ```
 
 Gli output sono `build/android/SpellboundFit-debug.apk` e
-`build/pixel-watch3/spellbound-arm64`.
+`build/pixel-watch3/spellbound-arm64`. L’APK usa il package e la firma debug
+esistenti. La build Gradle `assembleDebug` usa le stesse sorgenti Go, gli
+stessi asset e la configurazione di firma Gradle. Le librerie Nostr sono
+incluse per ARM64, ARMv7, x86_64 e x86.
+
+## Identità Nostr
+
+- **Amber** richiede la chiave pubblica tramite NIP-55. Il controllo di firma
+  apre Amber e verifica sul telefono che la risposta firmi esattamente la
+  prova.
+- **Bunker** collega l’account via NIP-46 e NIP-44 attraverso i relay WSS
+  indicati dal firmatario. Le richieste partono quando l’utente conferma
+  l’accesso o usa **Verifica firma**. Se serve un’approvazione sul web, la
+  companion chiede prima di aprire il browser. La sessione conserva la
+  chiave client, la chiave del firmatario e i relay. Il token iniziale
+  viene usato durante la procedura di accesso.
+- **nsec** importa una chiave NIP-19 e firma localmente. **Sola lettura**
+  accetta una `npub` o la corrispondente chiave pubblica esadecimale.
+- La chiave privata importata e la sessione bunker vengono entrambe cifrate
+  con Android Keystore. **Esci** rimuove l’identità e la chiave locale
+  dall’app. La prova di firma non pubblica l’evento e le credenziali
+  Nostr restano sul telefono.
+
+## Studio
+
+Scegli un modello, aggiungi widget o forme, quindi trascina gli elementi
+sulla tela o usa i controlli di posizione. Ruota, ridimensiona, riordina
+o duplica i livelli. **Tela** controlla sfondo, accento, effetti, aggancio
+alla griglia e anteprima da 41 o 45 mm. **File** salva copie nella libreria
+locale o trasferisce file `.spellface` tramite il selettore Android.
+
+**Attiva sul watch** richiede un collegamento BLE v2 autenticato e la
+capacità di installazione annunciata da SpellboundOS. Il watch conferma
+solo dopo aver validato e scritto il file nello spazio di stato. Nelle
+impostazioni del watch, **TAP HERE: RESET FACE** ripristina il quadrante
+integrato. I valori mostrati nell’editor sono dimostrativi.
+[Formato .spellface](../../docs/SPELLFACE.md)
+
+## Associazione BLE
 
 Per avviare il servizio lato watch servono un adattatore BLE funzionante,
 D-Bus di sistema e `bluetoothd`. Su una console del watch, con un volume
@@ -59,12 +100,10 @@ sul dispositivo.
   (`N=131072, r=8, p=1`). La passphrase si inserisce sulla console senza
   eco. L'archivio è privato al suo proprietario e la procedura di provisioning
   preserva un archivio già presente.
-- **BLE** mantiene il formato SpellboundFit v1. HKDF-SHA-256 deriva chiavi
-  ChaCha20-Poly1305 distinte per direzione da una chiave condivisa e nonce
-  freschi. La prova HMAC autentica il watch e il primo scambio cifrato
-  ping/pong conferma che il telefono possiede la chiave. I comandi applicativi
-  partono dopo questa conferma. I contatori respingono i replay. L'associazione
-  v1 si basa sulla chiave condivisa e non introduce forward secrecy.
+- **BLE** usa v2 con X25519 effimero e autenticazione tramite la chiave
+  condivisa. HKDF-SHA-256 deriva chiavi ChaCha20-Poly1305 distinte per direzione.
+  I contatori respingono i replay e i comandi partono dopo la conferma cifrata
+  ping/pong. Il protocollo v1 resta compatibile con il percorso UART legacy.
 
 Il nuovo servizio GATT usa l'UUID `8d53a401-52c0-4b71-9e2f-aee7cfde4800`.
 Il prefisso di lunghezza a 16 bit little-endian appartiene al trasporto BLE
@@ -93,7 +132,7 @@ localizzate di Mialuna, "liked / replied to / zapped your note" di Outkast) e
 li invia al watch con categoria e importo, così parte l'animazione giusta.
 Messaggi privati, nuovi follower e altre app restano notifiche normali.
 
-La scheda **Effetti** mostra in anteprima il fulmine dello zap e il cuore del
+La voce **SpellboundFx** nello Studio mostra in anteprima il fulmine dello zap e il cuore del
 like, con i colori dei due client, e può inviare la stessa notifica
 all'orologio. L'anteprima gira in una WebView locale, senza rete, con gli
 script condivisi di `fx/` copiati nell'APK in fase di build.

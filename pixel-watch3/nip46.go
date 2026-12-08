@@ -4,82 +4,32 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/tls"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"dev.spellboundfit/watch/nostrsigner"
 	"fiatjaf.com/nostr"
-	"fiatjaf.com/nostr/nip44"
-	"github.com/coder/websocket"
 )
 
 const (
-	kindNIP46       nostr.Kind = 24133
-	nip46FileName              = "nip46.json"
-	nip46ReadLimit             = 64 * 1024
+	kindNIP46      nostr.Kind = 24133
+	nip46FileName             = "nip46.json"
+	nip46ReadLimit            = 64 * 1024
 )
 
-func validateRelayURL(address string) (*url.URL, error) {
-	relay, err := url.Parse(address)
-	if err != nil || relay.Hostname() == "" || relay.User != nil || relay.Fragment != "" {
-		return nil, errors.New("invalid relay URL")
-	}
-	local := net.ParseIP(relay.Hostname()).IsLoopback() || strings.EqualFold(relay.Hostname(), "localhost")
-	if relay.Scheme != "wss" && !(relay.Scheme == "ws" && local) {
-		return nil, errors.New("use wss for remote relays")
-	}
-	return relay, nil
-}
+var validateRelayURL = nostrsigner.ValidateRelayURL
+var randomRequestID = nostrsigner.RandomRequestID
 
-// BunkerURI represents a parsed NIP-46 bunker:// remote signer connection string.
-type BunkerURI struct {
-	RemotePubKey nostr.PubKey `json:"remote_pubkey"`
-	Relays       []string     `json:"relays"`
-	Secret       string       `json:"secret,omitempty"`
-}
-
-func parseBunkerURI(raw string) (BunkerURI, error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return BunkerURI{}, fmt.Errorf("invalid bunker URI: %w", err)
-	}
-	if u.Scheme != "bunker" {
-		return BunkerURI{}, errors.New("bunker URI must start with bunker://")
-	}
-	pub, err := nostr.PubKeyFromHex(u.Host)
-	if err != nil {
-		return BunkerURI{}, fmt.Errorf("invalid bunker remote pubkey: %w", err)
-	}
-	q := u.Query()
-	relays := q["relay"]
-	if len(relays) == 0 {
-		return BunkerURI{}, errors.New("bunker URI requires at least one relay= parameter")
-	}
-	cleanRelays := make([]string, 0, len(relays))
-	for _, r := range relays {
-		if _, err := validateRelayURL(r); err != nil {
-			return BunkerURI{}, fmt.Errorf("bunker relay %q: %w", r, err)
-		}
-		cleanRelays = append(cleanRelays, r)
-	}
-	return BunkerURI{
-		RemotePubKey: pub,
-		Relays:       cleanRelays,
-		Secret:       q.Get("secret"),
-	}, nil
-}
+type BunkerURI = nostrsigner.BunkerURI
+type nip46RPCRequest = nostrsigner.Request
+type nip46RPCResponse = nostrsigner.Response
 
 type nip46StoredConfig struct {
 	ClientSecretHex string   `json:"client_secret_hex"`
@@ -87,18 +37,6 @@ type nip46StoredConfig struct {
 	Relays          []string `json:"relays,omitempty"`
 	Secret          string   `json:"secret,omitempty"`
 	UserPubKeyHex   string   `json:"user_pubkey_hex,omitempty"`
-}
-
-type nip46RPCRequest struct {
-	ID     string   `json:"id"`
-	Method string   `json:"method"`
-	Params []string `json:"params"`
-}
-
-type nip46RPCResponse struct {
-	ID     string `json:"id"`
-	Result string `json:"result"`
-	Error  string `json:"error,omitempty"`
 }
 
 // SignerStatus is a safe read-only view of the watch's NIP-46 delegation config (no secrets).
@@ -198,7 +136,7 @@ func (m *NIP46Manager) saveLocked() error {
 }
 
 func (m *NIP46Manager) Pair(uri string) (SignerStatus, error) {
-	parsed, err := parseBunkerURI(uri)
+	parsed, err := nostrsigner.ParseBunkerURI(uri)
 	if err != nil {
 		return SignerStatus{}, err
 	}
@@ -248,147 +186,6 @@ func (m *NIP46Manager) statusLocked() SignerStatus {
 	return st
 }
 
-func buildNIP46RequestEvent(clientSK nostr.SecretKey, remotePK nostr.PubKey, reqID, method string, params []string) (nostr.Event, error) {
-	if params == nil {
-		params = []string{}
-	}
-	body, err := json.Marshal(nip46RPCRequest{ID: reqID, Method: method, Params: params})
-	if err != nil {
-		return nostr.Event{}, err
-	}
-	ck, err := nip44.GenerateConversationKey(remotePK, clientSK)
-	if err != nil {
-		return nostr.Event{}, err
-	}
-	cipherText, err := nip44.Encrypt(string(body), ck)
-	if err != nil {
-		return nostr.Event{}, err
-	}
-	ev := nostr.Event{
-		Kind:      kindNIP46,
-		CreatedAt: nostr.Now(),
-		Tags:      nostr.Tags{{"p", remotePK.Hex()}},
-		Content:   cipherText,
-	}
-	if err := ev.Sign(clientSK); err != nil {
-		return nostr.Event{}, err
-	}
-	return ev, nil
-}
-
-func decodeNIP46ResponseEvent(clientSK nostr.SecretKey, remotePK nostr.PubKey, ev nostr.Event) (nip46RPCResponse, error) {
-	if ev.Kind != kindNIP46 || ev.PubKey != remotePK {
-		return nip46RPCResponse{}, errors.New("unexpected NIP-46 response sender or kind")
-	}
-	if !ev.CheckID() || !ev.VerifySignature() {
-		return nip46RPCResponse{}, errors.New("NIP-46 response failed signature verification")
-	}
-	ck, err := nip44.GenerateConversationKey(remotePK, clientSK)
-	if err != nil {
-		return nip46RPCResponse{}, err
-	}
-	plain, err := nip44.Decrypt(ev.Content, ck)
-	if err != nil {
-		return nip46RPCResponse{}, fmt.Errorf("NIP-44 decrypt failed: %w", err)
-	}
-	var resp nip46RPCResponse
-	if err := json.Unmarshal([]byte(plain), &resp); err != nil {
-		return nip46RPCResponse{}, err
-	}
-	return resp, nil
-}
-
-func randomRequestID() string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
-
-func callNIP46Relay(ctx context.Context, relay string, clientSK nostr.SecretKey, remotePK nostr.PubKey, method string, params []string) (string, error) {
-	parsed, err := validateRelayURL(relay)
-	if err != nil {
-		return "", err
-	}
-	client := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	conn, _, err := websocket.Dial(ctx, parsed.String(), &websocket.DialOptions{HTTPClient: client})
-	if err != nil {
-		return "", err
-	}
-	defer conn.CloseNow()
-	conn.SetReadLimit(nip46ReadLimit)
-
-	clientPK := clientSK.Public()
-	subID := "nip46-" + randomRequestID()[:8]
-	filter := nostr.Filter{
-		Kinds:   []nostr.Kind{kindNIP46},
-		Authors: []nostr.PubKey{remotePK},
-		Tags:    nostr.TagMap{"p": {clientPK.Hex()}},
-		Since:   nostr.Now() - 10,
-	}
-	subReq, err := json.Marshal([]any{"REQ", subID, filter})
-	if err != nil {
-		return "", err
-	}
-	if err := conn.Write(ctx, websocket.MessageText, subReq); err != nil {
-		return "", err
-	}
-
-	reqID := randomRequestID()
-	ev, err := buildNIP46RequestEvent(clientSK, remotePK, reqID, method, params)
-	if err != nil {
-		return "", err
-	}
-	evMsg, err := json.Marshal([]any{"EVENT", ev})
-	if err != nil {
-		return "", err
-	}
-	if err := conn.Write(ctx, websocket.MessageText, evMsg); err != nil {
-		return "", err
-	}
-
-	for {
-		_, data, err := conn.Read(ctx)
-		if err != nil {
-			return "", err
-		}
-		var message []json.RawMessage
-		if json.Unmarshal(data, &message) != nil || len(message) < 2 {
-			continue
-		}
-		var verb string
-		if json.Unmarshal(message[0], &verb) != nil {
-			continue
-		}
-		if verb != "EVENT" || len(message) < 3 {
-			continue
-		}
-		var incomingSub string
-		if json.Unmarshal(message[1], &incomingSub) != nil || incomingSub != subID {
-			continue
-		}
-		var replyEv nostr.Event
-		if json.Unmarshal(message[2], &replyEv) != nil {
-			continue
-		}
-		resp, err := decodeNIP46ResponseEvent(clientSK, remotePK, replyEv)
-		if err != nil || resp.ID != reqID {
-			continue
-		}
-		closeMsg, _ := json.Marshal([]any{"CLOSE", subID})
-		_ = conn.Write(ctx, websocket.MessageText, closeMsg)
-		_ = conn.Close(websocket.StatusNormalClosure, "")
-		if resp.Error != "" {
-			return "", fmt.Errorf("remote signer error: %s", resp.Error)
-		}
-		return resp.Result, nil
-	}
-}
-
 func (m *NIP46Manager) call(ctx context.Context, method string, params []string) (string, error) {
 	m.mu.Lock()
 	if m.bunker == nil || !m.hasKey {
@@ -402,7 +199,7 @@ func (m *NIP46Manager) call(ctx context.Context, method string, params []string)
 
 	var lastErr error
 	for _, relay := range relays {
-		res, err := callNIP46Relay(ctx, relay, sk, remotePK, method, params)
+		res, err := nostrsigner.CallRelay(ctx, relay, sk, remotePK, method, params)
 		if err == nil {
 			return res, nil
 		}
