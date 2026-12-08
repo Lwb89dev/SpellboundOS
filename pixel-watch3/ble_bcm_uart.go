@@ -170,6 +170,25 @@ func bcmDownloadHCD(rw io.ReadWriter, r *bufio.Reader, hcdBytes []byte) (int, ui
 	return count, lastOp, nil
 }
 
+// setUARTPowerControl switches Linux runtime PM for Qualcomm msm_geni_serial ("auto" vs "on").
+// Qualcomm GENI SE5 requires "auto" across close()/reopen() after Launch_RAM so the DMA/RX FIFO
+// resets cleanly from 3 Mbps back to 115200 bps, then "on" once HCI_Reset succeeds so runtime PM
+// never autosuspends and drops incoming BLE LE Connection Complete / ATT packets.
+func setUARTPowerControl(port, mode string, logFn func(string)) {
+	base := filepath.Base(port)
+	pmDir := filepath.Join("/sys/class/tty", base, "device", "power")
+	if err := os.WriteFile(filepath.Join(pmDir, "control"), []byte(mode+"\n"), 0o644); err != nil {
+		if logFn != nil {
+			logFn(fmt.Sprintf("UART runtime PM control=%s skipped (%s): %v", mode, pmDir, err))
+		}
+		return
+	}
+	if logFn != nil {
+		logFn(fmt.Sprintf("UART runtime PM set (%s: control=%s status=%s)",
+			base, readAttribute(pmDir, "control"), readAttribute(pmDir, "runtime_status")))
+	}
+}
+
 // openBroadcomUART initializes Pixel Watch 3's BCM4381A1 controller on /dev/ttyHS0
 // using the stock /vendor/firmware/BCM4381A1_SIP.hcd patch and returns a live H4 stream.
 func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error) {
@@ -179,6 +198,7 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 	if hcdPath == "" {
 		hcdPath = defaultBCMFirmware
 	}
+	setUARTPowerControl(port, "auto", nil)
 	if rf, err := toggleBluetoothRFKill(); err == nil && logFn != nil {
 		logFn("BT rfkill enabled: " + rf)
 	}
@@ -241,8 +261,9 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 		if lastOp != bcmOpLaunchRAM {
 			_, _ = bcmHCICommandSync(f, r, bcmOpLaunchRAM, []byte{0xFF, 0xFF, 0xFF, 0xFF})
 		}
-		// Close and re-open Qualcomm msm_geni_serial after Launch_RAM (mirrors Android libbt-vendor
-		// userial_vendor.cc so GENI RX DMA and RTS/CTS state reset cleanly for the RAM firmware).
+		// Close and re-open Qualcomm msm_geni_serial after Launch_RAM with power/control=auto so
+		// GENI SE5 cleanly suspends and resets RX DMA/RTS/CTS state from 3 Mbps back to 115200 bps.
+		setUARTPowerControl(port, "auto", nil)
 		_ = f.Close()
 		time.Sleep(350 * time.Millisecond)
 		_ = os.WriteFile("/proc/bluetooth/sleep/lpm", []byte("0\n"), 0o644)
@@ -291,6 +312,7 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 				got[5], got[4], got[3], got[2], got[1], got[0]))
 		}
 		_ = configureUARTBaud(f.Fd(), activeCfg.baud, activeCfg.rts, 0)
+		setUARTPowerControl(port, "on", logFn)
 		return f, nil
 	}
 
@@ -302,5 +324,6 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 			got[5], got[4], got[3], got[2], got[1], got[0]))
 	}
 	_ = configureUARTBaud(f.Fd(), 115200, true, 0)
+	setUARTPowerControl(port, "on", logFn)
 	return f, nil
 }

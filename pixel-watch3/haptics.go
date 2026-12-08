@@ -23,6 +23,9 @@ const (
 	// Linux input force-feedback ioctls and constants (uapi/linux/input.h).
 	evFF       uint16 = 0x15
 	ffRumble   uint16 = 0x50
+	ffPeriodic uint16 = 0x51
+	ffSine     uint16 = 0x5A
+	ffGain     uint16 = 0x60
 	eviocSFF          = 0x40304580 // _IOW('E', 0x80, struct ff_effect) (48 bytes on 64-bit)
 	eviocRmFF         = 0x40044581 // _IOW('E', 0x81, int)
 )
@@ -155,6 +158,30 @@ type ffEffectRumble struct {
 	_               [28]byte
 }
 
+// Linux struct ff_effect + ff_periodic_effect layout on 64-bit little-endian (48 bytes total).
+type ffEffectPeriodic struct {
+	Type            uint16
+	ID              int16
+	Direction       uint16
+	TriggerButton   uint16
+	TriggerInterval uint16
+	ReplayLength    uint16
+	ReplayDelay     uint16
+	_               uint16 // align union u to 8 bytes
+	Waveform        uint16 // FF_SINE = 0x5A
+	Period          uint16 // ms (e.g. 6 ms ~ 167 Hz LRA resonance)
+	Magnitude       int16  // 0..0x7FFF
+	Offset          int16
+	Phase           uint16
+	AttackLength    uint16
+	AttackLevel     uint16
+	FadeLength      uint16
+	FadeLevel       uint16
+	_               uint16 // align custom_len to 4 bytes
+	CustomLen       uint32
+	CustomData      uintptr
+}
+
 // evdevFFBackend drives a Linux ff-memless vibrator exposed as /dev/input/eventN.
 type evdevFFBackend struct {
 	path string
@@ -188,6 +215,10 @@ func (e *evdevFFBackend) Vibrate(durationMS uint16, intensity uint8) error {
 	defer f.Close()
 
 	mag := uint16((uint32(clampInt(int(intensity), 1, 100)) * 0xFFFF) / 100)
+	var effectID int16 = -1
+
+	// Try standard FF_RUMBLE first; if rejected (e.g. Cirrus Logic cs40l26_input on Pixel Watch 3
+	// which only advertises FF_PERIODIC | FF_SINE | FF_CUSTOM | FF_GAIN), fall back to FF_PERIODIC.
 	eff := ffEffectRumble{
 		Type:            ffRumble,
 		ID:              -1,
@@ -195,14 +226,32 @@ func (e *evdevFFBackend) Vibrate(durationMS uint16, intensity uint8) error {
 		StrongMagnitude: mag,
 		WeakMagnitude:   mag / 2,
 	}
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&eff))); errno != 0 {
-		return errno
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&eff))); errno == 0 {
+		effectID = eff.ID
+	} else {
+		gainRaw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: ffGain, Value: int32(mag)})
+		var gainBuf [evdevEventSize]byte
+		copy(gainBuf[:], gainRaw[:])
+		_, _ = f.Write(gainBuf[:])
+
+		per := ffEffectPeriodic{
+			Type:         ffPeriodic,
+			ID:           -1,
+			ReplayLength: max(durationMS, 10),
+			Waveform:     ffSine,
+			Period:       6,
+			Magnitude:    int16(mag >> 1),
+		}
+		if _, _, pErrno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&per))); pErrno != 0 {
+			return pErrno
+		}
+		effectID = per.ID
 	}
 	defer func(id int32) {
 		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocRmFF, uintptr(id))
-	}(int32(eff.ID))
+	}(int32(effectID))
 
-	raw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: uint16(eff.ID), Value: 1})
+	raw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: uint16(effectID), Value: 1})
 	var buf [evdevEventSize]byte
 	copy(buf[:], raw[:])
 	if _, err := f.Write(buf[:]); err != nil {
