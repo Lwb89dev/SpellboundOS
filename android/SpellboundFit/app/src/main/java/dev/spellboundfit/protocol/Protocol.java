@@ -49,6 +49,8 @@ public final class Protocol {
     public static final int FEATURE_STEPS = 2;
     public static final int FEATURE_GNSS = 4;
     public static final int FEATURE_AUTO_BRIGHTNESS = 8;
+    public static final int CAPABILITY_WATCH_FACE = 16;
+    public static final int CHUNK_KIND_WATCH_FACE = 0x20;
 
     public static final int NAV_NONE = 0;
     public static final int NAV_STRAIGHT = 1;
@@ -293,6 +295,15 @@ public final class Protocol {
     }
 
     public static List<byte[]> encodeChunkFrames(int startSeq, int transferId, int kind, byte[] data) {
+        List<byte[]> payloads = chunkPayloads(transferId, kind, data);
+        List<byte[]> frames = new ArrayList<>(payloads.size());
+        for (int i = 0; i < payloads.size(); i++) {
+            frames.add(encodeFrame(MSG_CHUNK, (startSeq + i) & 0xFFFF, payloads.get(i)));
+        }
+        return frames;
+    }
+
+    public static List<byte[]> chunkPayloads(int transferId, int kind, byte[] data) {
         if (data == null || data.length == 0 || data.length > 256 * 1024) {
             throw new IllegalArgumentException("Chunk transfer data must be 1..262144 bytes");
         }
@@ -309,7 +320,7 @@ public final class Protocol {
             bb.putShort((short) (total & 0xFFFF));
             bb.putInt((int) (dataCrc & 0xFFFFFFFFL));
             bb.put(data, off, len);
-            frames.add(encodeFrame(MSG_CHUNK, (startSeq + idx) & 0xFFFF, bb.array()));
+            frames.add(bb.array());
         }
         return frames;
     }

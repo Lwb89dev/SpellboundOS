@@ -5049,3 +5049,32 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - Installed & launched signed `SpellboundFit-debug.apk` (`dev.spellboundfit`, zero `INTERNET` permission) directly on connected Pixel 10 (`frankel`) via `adb install -r` → **Success**.
 - **Next step (M4 Part 2 — Stage H4 Watch BLE Radio Bring-Up):**
   - Enable Linux Bluetooth/HCI UART + Broadcom `btbcm` (`goog,nitrous` / `rfkill` / `msm_geni_serial` / stock Broadcom `.hcd` firmware from read-only `/vendor/firmware`) in the Pixel Watch 3 6.6.118 RAM image and implement a zero-bloat native Linux HCI/ATT GATT peripheral (or BlueZ) so the Pixel Watch 3 advertises `8d53a401-52c0-4b71-9e2f-aee7cfde4800` and completes a **live physical BLE v2 X25519 connection** with `SpellboundFit` on the Pixel 10!
+
+## 2026-12-08 — SpellboundFit 0.3.0
+
+- Reworked the Android app around Watch, Studio, Nostr and Settings. The
+  graphite, orange and warm light palette follows OUTKAST. The app has a
+  new adaptive squircle launcher mark and a monochrome Android icon.
+- Added phone-side Nostr identity through Amber (NIP-55), bunker
+  (NIP-46/NIP-44), local nsec and read-only npub. The app verifies the
+  signed content of its local signing challenge. Android Keystore encrypts
+  the imported private key and bunker client session.
+- Added a no-code Studio with six presets, draggable widgets and shapes,
+  layer controls, color and graphical effects, undo/redo, a local library,
+  and Android document-provider import/export. The Linux Home renderer
+  validates the bounded JSON package, confirms authenticated BLE v2
+  installation after atomic storage, and supports restoring the built-in
+  face from the watch settings. See [the format](docs/SPELLFACE.md).
+- Verified `make android-apk`, Gradle `:app:assembleDebug` offline,
+  `python3 -m unittest tests.test_android_companion -v`,
+  `make fx-test` (36 tests), `go test -race -mod=readonly ./...` and
+  `go vet -mod=readonly ./...` in `pixel-watch3`, and the host and Linux
+  ARM64 watch userspace builds. The test relay exercised the Bunker
+  handshake and signing over TLS with real NIP-44 ciphertext and verified
+  NIP-01 events. The encrypted Java↔Go test installed a real face.
+- On an AOSP Android 16 emulator, exercised light/dark mode, Studio
+  templates, dragging, undo/redo, draft recovery and document-provider
+  export/import. Verified npub and nsec login, nsec signing after an app
+  restart, and login plus approved NIP-55 signing with the official Amber
+  Offline 6.6.9 build and a disposable test identity.
+- No physical watch boot or BLE radio session was used for this milestone.

@@ -322,6 +322,25 @@ public final class SpellboundFitSelfTest {
             check(ack.transferId == 42 && ack.nextExpected == i + 1 && ack.complete == (i == chunks.size() - 1),
                     "ChunkAck mismatch at chunk " + i);
         }
+
+        Protocol.Frame status = exchange(in, out, link, Protocol.encodeDeviceQuery(20));
+        check(status.type == Protocol.MSG_DEVICE_STATUS &&
+                (Protocol.decodeDeviceStatus(status.payload).supported & Protocol.CAPABILITY_WATCH_FACE) != 0,
+                "Watch face installation capability");
+        String face = "{\"version\":1,\"name\":\"Interop\",\"background\":0,\"accent\":16736824,\"effect\":\"solid\",\"layers\":["
+                + "{\"kind\":\"time\",\"x\":500,\"y\":500,\"size\":620,\"angle\":0,\"color\":16777215,\"style\":\"clean\"},"
+                + "{\"kind\":\"label\",\"x\":500,\"y\":720,\"size\":300,\"angle\":0,\"color\":16736824,\"style\":\"glow\",\"text\":\"JAVA TO GO\"}]}";
+        List<byte[]> faceParts = Protocol.chunkPayloads(43, Protocol.CHUNK_KIND_WATCH_FACE,
+                face.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        check(faceParts.size() == 2, "Watch face split into two wire chunks");
+        for (int i = 0; i < faceParts.size(); i++) {
+            int seq = 31 + 2 * i;
+            Protocol.Frame rep = exchange(in, out, link, Protocol.encodeFrame(Protocol.MSG_CHUNK, seq, faceParts.get(i)));
+            check(rep.type == Protocol.MSG_CHUNK_ACK && rep.seq == seq, "Watch face acknowledgement sequence");
+            Protocol.ChunkAck ack = Protocol.decodeChunkAck(rep.payload);
+            check(ack.transferId == 43 && ack.nextExpected == i + 1 && ack.complete == (i == faceParts.size() - 1),
+                    "Watch face acknowledgement confirms completion only after install");
+        }
     }
 
     private static void runWatchControlMode() throws Exception {

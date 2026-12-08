@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -185,8 +186,10 @@ func decodeCallState(payload []byte) (CallBanner, error) {
 // osWatchBridge connects the encrypted BLE companion link to SpellboundOS runtime subsystems.
 type osWatchBridge struct {
 	linuxWatch
-	rt     *osRuntime
-	chunks *ChunkReassembler
+	rt          *osRuntime
+	chunks      *ChunkReassembler
+	faceChunks  *ChunkReassembler
+	faceChunkMu sync.Mutex
 }
 
 func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
@@ -224,6 +227,9 @@ func (b *osWatchBridge) status() watchStatus {
 			s.heartRate = snap.HeartRateBPM
 		}
 	}
+	if b.rt != nil && b.rt.ui != nil && b.rt.store != nil {
+		s.supported |= featureFace
+	}
 	return s
 }
 
@@ -253,9 +259,38 @@ func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
 		return nil, errors.New("chunk payload too short")
 	}
 	tid := binary.LittleEndian.Uint16(payload[0:2])
-	next, done, err := b.chunks.FeedChunk(payload)
+	reassembler := b.chunks
+	if len(payload) >= chunkHeaderLen && payload[2] == chunkKindFace {
+		b.faceChunkMu.Lock()
+		defer b.faceChunkMu.Unlock()
+		total := binary.LittleEndian.Uint16(payload[5:7])
+		index := binary.LittleEndian.Uint16(payload[3:5])
+		length := len(payload) - chunkHeaderLen
+		limit := (maxFaceBytes + maxChunkDataLen - 1) / maxChunkDataLen
+		if total == 0 || int(total) > limit || length == 0 || length > maxChunkDataLen ||
+			int(index)*maxChunkDataLen+length > maxFaceBytes ||
+			(index+1 < total && length != maxChunkDataLen) {
+			return nil, errors.New("invalid watch face chunk size")
+		}
+		if index == 0 {
+			b.faceChunks = newChunkReassembler()
+		}
+		if b.faceChunks == nil {
+			return nil, errors.New("missing initial watch face chunk")
+		}
+		reassembler = b.faceChunks
+	}
+	next, done, err := reassembler.FeedChunk(payload)
 	if err != nil {
 		return nil, err
+	}
+	if done != nil && done.Kind == chunkKindFace {
+		if b.rt == nil || b.rt.ui == nil || b.rt.store == nil {
+			return nil, errors.New("watch face installation unavailable")
+		}
+		if err := b.rt.ui.installWatchFace(done.Data); err != nil {
+			return nil, err
+		}
 	}
 	if done != nil && b.rt != nil && b.rt.bus != nil {
 		b.rt.bus.Publish(OSEvent{

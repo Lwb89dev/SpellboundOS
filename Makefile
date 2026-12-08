@@ -28,7 +28,7 @@ PIXEL_MSM_SOURCE ?= $(PIXEL_FIRST_BOOT)/msm
 PIXEL_KERNEL_JOBS ?= 8
 PIXEL_BOOT_OUTPUT ?= $(PIXEL_BUILD)/trial-boot.img
 PIXEL_SMOKE_KERNEL ?= $(PIXEL_FIRST_BOOT)/kernel-common/arch/arm64/boot/Image
-PIXEL_SOURCES := $(wildcard pixel-watch3/*.go) pixel-watch3/go.mod pixel-watch3/go.sum pixel-watch3/demo.json
+PIXEL_SOURCES := $(wildcard pixel-watch3/*.go pixel-watch3/nostrsigner/*.go) pixel-watch3/go.mod pixel-watch3/go.sum pixel-watch3/demo.json
 
 .PHONY: pixel-watch3-initramfs pixel-watch3-host pixel-watch3-test pixel-watch3-qemu pixel-watch3-trial-image pixel-watch3-first-boot
 .PHONY: pixel-watch3-first-boot-msm pixel-watch3-first-boot-6.6 pixel-watch3-first-boot-smoke pixel-watch3-companion

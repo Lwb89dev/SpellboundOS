@@ -11,6 +11,13 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.net.Uri;
+import android.graphics.Path;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
+import android.view.WindowManager;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -46,6 +53,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.spellboundfit.ble.BleWatchClient;
+import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
 import dev.spellboundfit.service.NotificationFilterStore;
@@ -65,6 +73,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int SENSORS = 1;
     private static final int EFFECTS = 2;
     private static final int SETTINGS = 3;
+    private static final int STUDIO = 4;
+    private static final int NOSTR = 5;
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
 
     private PairingStore pairing;
@@ -84,6 +94,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
+    private final int[] scrollPositions = new int[6];
+    private NostrIdentity identity;
+    private FaceStudio studio;
+    private byte[] restoredExport;
+    private boolean dark;
 
     // Effects preview: one WebView kept alive across re-renders so playback is not restarted.
     private WebView effectsWeb;
@@ -96,21 +111,25 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private long fxAmount = 21000;
     private int fxSent;
 
-    private int background, surface, foreground, muted, accent, tint, line, hero;
+    int background, surface, foreground, muted, accent, tint, line;
+    private static final int EMBER = 0xFFFF6238;
+    private static final int INK = 0xFF151212;
 
     @Override
     public void onCreate(Bundle restored) {
         super.onCreate(restored);
-        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        background = dark ? 0xFF15131B : 0xFFFAF8FF;
-        surface = dark ? 0xFF231F2B : 0xFFFFFFFF;
-        foreground = dark ? 0xFFF0EAF9 : 0xFF20182C;
-        muted = dark ? 0xFFC9BDD7 : 0xFF635871;
-        accent = dark ? 0xFFD8BCFF : 0xFF5C3799;
-        tint = dark ? 0xFF3B2853 : 0xFFEDE3FA;
-        line = dark ? 0xFF41364D : 0xFFE7E0EF;
-        hero = dark ? 0xFF302041 : 0xFF38235B;
+        background = dark ? 0xFF101114 : 0xFFF4F2EE;
+        surface = dark ? 0xFF191B20 : Color.WHITE;
+        foreground = dark ? 0xFFF2F2F2 : 0xFF191A1D;
+        muted = dark ? 0xFFA2A5AD : 0xFF666970;
+        accent = dark ? EMBER : 0xFFAA3217;
+        tint = dark ? 0xFF24262C : 0xFFEAE7E1;
+        line = dark ? 0xFF34373F : 0xFFD3CEC5;
+        identity = new NostrIdentity(this, () -> { if (tab == NOSTR) render(); },
+                this::message, this::authorizeSigner, restored == null ? null : restored.getString("amber_event"));
+        restoredExport = restored == null ? null : restored.getByteArray("face_export");
         pairing = new PairingStore(this);
         BluetoothManager manager = getSystemService(BluetoothManager.class);
         adapter = manager == null ? null : manager.getAdapter();
@@ -135,18 +154,27 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         getWindow().setStatusBarColor(dark ? background : Color.TRANSPARENT);
         getWindow().setNavigationBarColor(dark ? background : Color.TRANSPARENT);
 
-        TextView brand = text("SpellboundFit", 21, foreground, true);
-        brand.setPadding(dp(24), dp(12), dp(24), dp(10));
-        shell.addView(brand);
+        LinearLayout appBar = new LinearLayout(this);
+        appBar.setGravity(Gravity.CENTER_VERTICAL);
+        appBar.setPadding(dp(20), dp(10), dp(20), dp(8));
+        Icon mark = new Icon("mark", INK);
+        mark.setBackground(shape(EMBER, 10));
+        appBar.addView(mark, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        TextView brand = text("SpellboundFit", 20, foreground, true);
+        brand.setLetterSpacing(-0.035f);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(0, -2, 1);
+        brandParams.setMarginStart(dp(10));
+        appBar.addView(brand, brandParams);
+        shell.addView(appBar);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         body = column();
-        body.setPadding(dp(24), dp(12), dp(24), dp(24));
+        body.setPadding(dp(19), dp(10), dp(19), dp(23));
         scroll.addView(body);
         navigation = new LinearLayout(this);
         navigation.setBackgroundColor(surface);
-        navigation.setPadding(dp(8), dp(6), dp(8), dp(6));
+        navigation.setPadding(dp(12), dp(5), dp(12), dp(5));
         shell.addView(navigation);
         setContentView(shell);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -170,6 +198,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     protected void onSaveInstanceState(Bundle out) {
         out.putInt("tab", tab);
+        out.putString("amber_event", identity.pendingAmberEvent());
+        out.putByteArray("face_export", studio == null ? restoredExport : studio.pendingExport());
         super.onSaveInstanceState(out);
     }
 
@@ -187,6 +217,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     @Override
     protected void onDestroy() {
+        identity.close();
         if (effectsWeb != null) {
             ViewGroup parent = (ViewGroup) effectsWeb.getParent();
             if (parent != null) parent.removeView(effectsWeb);
@@ -199,65 +230,157 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         super.onDestroy();
     }
 
+    private FaceStudio studio() {
+        if (studio == null) {
+            studio = new FaceStudio(this, restoredExport);
+            restoredExport = null;
+        }
+        return studio;
+    }
+
+    private void goTo(int destination) {
+        if (destination == tab) return;
+        scrollPositions[tab] = scroll.getScrollY();
+        tab = destination;
+        scroll.scrollTo(0, 0);
+        render();
+        int position = scrollPositions[destination];
+        scroll.post(() -> {
+            if (tab == destination) scroll.scrollTo(0, position);
+        });
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (tab == EFFECTS) goTo(STUDIO);
+        else if (tab != HOME) goTo(HOME);
+        else super.onBackPressed();
+    }
+
     private void render() {
+        if (studio != null) studio.updateLink();
+        if (tab == STUDIO && studio != null && studio.panel.getParent() == body) return;
         if (tab == EFFECTS && effectsPanel != null && effectsPanel.getParent() == body) {
-            // Telemetry and connection updates must not restart the animation that is playing.
             rebuildEffectControls();
             return;
         }
         int position = scroll.getScrollY();
         body.removeAllViews();
         navigation.removeAllViews();
-        String[] names = {"Orologio", "Sensori", "Effetti", "Impostazioni"};
-        for (int i = 0; i < names.length; i++) {
-            final int destination = i;
-            Button item = button(names[i], destination == tab ? tint : surface,
-                    destination == tab ? accent : muted);
-            item.setTextSize(13);
-            item.setMaxLines(1);
-            item.setPadding(dp(2), dp(6), dp(2), dp(6));
-            item.setSelected(destination == tab);
-            item.setOnClickListener(v -> {
-                if (tab == destination) return;
-                tab = destination;
-                render();
-                scroll.scrollTo(0, 0);
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(52), 1);
-            params.setMarginEnd(dp(i == names.length - 1 ? 0 : 4));
-            navigation.addView(item, params);
+        int[] destinations = {HOME, STUDIO, NOSTR, SETTINGS};
+        String[] icons = {"watch", "studio", "nostr", "settings"};
+        String[] labels = {"Orologio", "Studio", "Nostr", "Impostazioni"};
+        for (int i = 0; i < destinations.length; i++) {
+            final int destination = destinations[i];
+            boolean active = destination == tab || destination == HOME && tab == SENSORS
+                    || destination == STUDIO && tab == EFFECTS;
+            LinearLayout item = column();
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(2), dp(4), dp(2), dp(4));
+            GradientDrawable navFill = new GradientDrawable();
+            navFill.setCornerRadius(dp(13));
+            navFill.setColor(active ? tint : surface);
+            item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000),
+                    navFill, null));
+            int color = active ? accent : muted;
+            item.addView(new Icon(icons[i], color), new LinearLayout.LayoutParams(dp(25), dp(25)));
+            TextView label = text(labels[i], 11, color, active);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            label.setGravity(Gravity.CENTER);
+            label.setMaxLines(1);
+            item.addView(label);
+            item.setContentDescription(labels[i]);
+            item.setSelected(active);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> goTo(destination));
+            navigation.addView(item, new LinearLayout.LayoutParams(0, dp(58), 1));
         }
-        body.addView(text(names[tab], 32, foreground, true));
-        if (tab == HOME) renderWatch();
-        if (tab == SENSORS) renderSensors();
-        if (tab == EFFECTS) renderEffects();
-        if (tab == SETTINGS) renderSettings();
-        scroll.scrollTo(0, position);
+        switch (tab) {
+            case HOME -> renderWatch();
+            case SENSORS -> {
+                heading("Sensori", "Controlli e capacità dell’orologio");
+                renderSensors();
+            }
+            case STUDIO -> {
+                heading("Studio", "Progetta il tuo quadrante");
+                add(body, studio().panel, 16);
+                add(body, route("spark", "SpellboundFx", "Anteprima di zap e reazioni", EFFECTS), 12);
+            }
+            case EFFECTS -> {
+                heading("SpellboundFx", "Anteprima effetti");
+                renderEffects();
+            }
+            case NOSTR -> renderNostr();
+            case SETTINGS -> {
+                heading("Impostazioni", "Associazione, notifiche e Roadstr");
+                renderSettings();
+            }
+            default -> { }
+        }
+        if (position != 0) scroll.post(() -> scroll.scrollTo(0, position));
+    }
+
+    private void heading(String title, String detail) {
+        TextView headline = text(title, 37, foreground, true);
+        headline.setLetterSpacing(-.052f);
+        body.addView(headline);
+        add(body, text(detail, 14, muted, false), 3);
+    }
+
+    private LinearLayout route(String icon, String title, String detail, int destination) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(13), dp(11), dp(13), dp(11));
+        row.setBackground(ripple(surface, 17));
+        Icon tile = new Icon(icon, accent);
+        tile.setBackground(shape(tint, 10));
+        row.addView(tile, new LinearLayout.LayoutParams(dp(39), dp(39)));
+        LinearLayout values = column();
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1);
+        textParams.setMarginStart(dp(11));
+        values.addView(text(title, 16, foreground, true));
+        add(values, text(detail, 12, muted, false), 2);
+        row.addView(values, textParams);
+        row.addView(new Icon("arrow", muted), new LinearLayout.LayoutParams(dp(23), dp(23)));
+        row.setFocusable(true);
+        row.setOnClickListener(v -> goTo(destination));
+        return row;
     }
 
     private void renderWatch() {
-        LinearLayout connection = card(hero, 30);
+        heading("Il tuo orologio", "SpellboundOS");
+        LinearLayout connection = card(0xFF161619, 25);
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF1E2025, 0xFF101114, 0xFF311A15});
+        gradient.setCornerRadius(dp(25));
+        gradient.setStroke(dp(1), 0xFF3C302F);
+        connection.setBackground(gradient);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout copy = column();
-        copy.addView(text("Pixel Watch 3", 23, Color.WHITE, true));
-        TextView connectionState = text(status(), 14, 0xFFE7D6FB, false);
+        TextView badge = text(state == BleWatchClient.State.READY ? "●  COLLEGATO" : "○  BLUETOOTH", 11,
+                state == BleWatchClient.State.READY ? 0xFF8EE6A7 : 0xFFFFA38B, true);
+        badge.setLetterSpacing(.09f);
+        copy.addView(badge);
+        TextView model = text("Pixel Watch 3", 27, Color.WHITE, true);
+        model.setLetterSpacing(-.04f);
+        add(copy, model, 7);
+        TextView connectionState = text(status(), 14, 0xFFC8C8CB, false);
         connectionState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(copy, connectionState, 6);
+        add(copy, connectionState, 4);
         head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(64), dp(72)));
+        head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(119), dp(136)));
         connection.addView(head);
         boolean busy = state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING;
         String action = state == BleWatchClient.State.READY ? "Disconnetti"
                 : busy ? "Annulla" : pairing.hasPairing() ? "Connetti" : "Associa orologio";
-        Button primary = button(action, 0xFFF0E5FF, 0xFF39265B);
-        primary.setOnClickListener(v -> {
+        Button primary = primary(action, () -> {
             if (busy || state == BleWatchClient.State.READY) disconnect();
             else if (pairing.hasPairing()) ensureBluetooth(false, this::connect);
             else showPairing();
         });
-        add(connection, primary, 16);
-        add(body, connection, 18);
+        add(connection, primary, 13);
+        add(body, connection, 17);
 
         section("Stato");
         LinearLayout stats = new LinearLayout(this);
@@ -268,6 +391,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         metric(stats, "Passi", steps >= 0 && steps != 0xFFFFFFFFL ? String.format(Locale.ITALY, "%,d", steps) : "—");
         metric(stats, "Battito", heart > 0 && heart != 0xFFFF ? heart + " bpm" : "—");
         add(body, stats, 10);
+
+        add(body, route("studio", "Crea un quadrante", "Widget, colori ed effetti nello Studio", STUDIO), 14);
+        add(body, route("pulse", "Sensori", "Battito, passi, GPS e display", SENSORS), 7);
 
         section("Azioni");
         LinearLayout actions = card(surface, 22);
@@ -478,6 +604,155 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 mialuna ? "Mialuna" : "Outkast", effectAuthor(), text, Collections.<String>emptyList(),
                 zap ? Protocol.NOTIFY_CAT_ZAP : Protocol.NOTIFY_CAT_LIKE, zap ? fxAmount : 0L);
         if (send(frame)) message("Inviato all’orologio");
+    }
+
+    private void renderNostr() {
+        heading("Nostr", "Identità e firma sul telefono");
+        String method = identity.method();
+        LinearLayout identityCard = card(0xFF1E1717, 24);
+        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF2D1916, 0xFF161619});
+        gradient.setCornerRadius(dp(24));
+        gradient.setStroke(dp(1), 0xFF4F2E26);
+        identityCard.setBackground(gradient);
+        LinearLayout lead = new LinearLayout(this);
+        lead.setGravity(Gravity.CENTER_VERTICAL);
+        Icon signal = new Icon("nostr", EMBER);
+        signal.setBackground(shape(0xFF44231E, 12));
+        lead.addView(signal, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView title = text(method.isEmpty() ? "Collega la tua identità" : identityMethod(method),
+                21, Color.WHITE, true);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
+        titleParams.setMarginStart(dp(11));
+        lead.addView(title, titleParams);
+        identityCard.addView(lead);
+        if (method.isEmpty()) {
+            add(identityCard, text("Entra con il tuo firmatario o usa una chiave pubblica in sola lettura.",
+                    14, 0xFFD8BDB5, false), 12);
+            Button amber = primary("Accedi con Amber", identity::loginAmber);
+            amber.setEnabled(!identity.busy());
+            add(identityCard, amber, 14);
+        } else {
+            TextView publicKey = text(identity.npub(), 13, 0xFFFFB29F, false);
+            publicKey.setTypeface(Typeface.MONOSPACE);
+            publicKey.setTextIsSelectable(true);
+            add(identityCard, publicKey, 13);
+            Button copy = button("Copia npub", 0xFF412822, 0xFFFFDDD3);
+            copy.setOnClickListener(v -> {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Nostr npub", identity.npub()));
+                    if (Build.VERSION.SDK_INT < 33) message("npub copiato.");
+                }
+            });
+            add(identityCard, copy, 10);
+        }
+        add(body, identityCard, 17);
+        if (identity.busy()) {
+            LinearLayout pending = card(surface, 17);
+            TextView wait = text("In attesa del firmatario…", 15, foreground, true);
+            wait.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            pending.addView(wait);
+            Button cancel = button("Annulla", tint, accent);
+            cancel.setOnClickListener(v -> identity.cancelActive());
+            add(pending, cancel, 8);
+            add(body, pending, 11);
+        }
+
+        if (method.isEmpty()) {
+            add(body, identityOption("nostr", "Bunker", "Firmatario remoto via NIP‑46",
+                    () -> askIdentity("bunker", "Collega un bunker", "bunker://…",
+                            "Il telefono contatta i relay del firmatario dopo la conferma.")), 12);
+            add(body, identityOption("mark", "Chiave privata", "Importa nsec sul telefono",
+                    () -> askIdentity("nsec", "Importa chiave privata", "nsec1…",
+                            "La chiave viene cifrata sul telefono con Android Keystore.")), 7);
+            add(body, identityOption("watch", "Sola lettura", "Accedi con npub",
+                    () -> askIdentity("npub", "Apri un’identità pubblica", "npub1…",
+                            "Usa il profilo pubblico. La firma è disattivata.")), 7);
+        } else {
+            LinearLayout actions = card(surface, 20);
+            if (!"npub".equals(method)) {
+                Button verify = button("Verifica firma", tint, accent);
+                verify.setEnabled(!identity.busy());
+                verify.setOnClickListener(v -> identity.checkSignature());
+                actions.addView(verify);
+                add(actions, text(identity.signatureConfirmed() ? "Firma verificata · evento mai pubblicato"
+                        : "Firma una prova locale senza pubblicarla su Nostr.", 13,
+                        identity.signatureConfirmed() ? (dark ? 0xFF8EE6A7 : 0xFF247A45) : muted, false), 7);
+            }
+            Button logout = button("Esci dall’identità Nostr", surface, foreground);
+            logout.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Rimuovere l’identità?")
+                    .setMessage("La sessione e le eventuali chiavi salvate saranno rimosse da SpellboundFit.")
+                    .setNegativeButton("Annulla", null).setPositiveButton("Esci", (dialog, which) -> identity.logout()).show());
+            add(actions, logout, "npub".equals(method) ? 0 : 10);
+            add(body, actions, 12);
+        }
+    }
+
+    private String identityMethod(String method) {
+        return switch (method) {
+            case "amber" -> "Collegato con Amber";
+            case "bunker" -> "Bunker collegato";
+            case "nsec" -> "Chiave locale";
+            default -> "Profilo in sola lettura";
+        };
+    }
+
+    private LinearLayout identityOption(String icon, String name, String detail, Runnable action) {
+        LinearLayout item = route(icon, name, detail, NOSTR);
+        item.setEnabled(!identity.busy());
+        item.setOnClickListener(v -> action.run());
+        return item;
+    }
+
+    private void askIdentity(String method, String title, String hint, String explanation) {
+        boolean sensitive = !"npub".equals(method);
+        LinearLayout form = column();
+        form.setPadding(dp(22), dp(6), dp(22), dp(4));
+        form.addView(text(explanation, 14, muted, false));
+        EditText key = field(hint, InputType.TYPE_CLASS_TEXT | (sensitive
+                ? InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD));
+        key.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        key.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8192)});
+        add(form, key, 9);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(form)
+                .setNegativeButton("Annulla", null).setPositiveButton("Continua", null).create();
+        if (sensitive && dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnShowListener(v -> {
+            if (sensitive && dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+                String value = key.getText().toString().trim();
+                if (value.isEmpty()) {
+                    key.setError("Inserisci " + hint);
+                    return;
+                }
+                key.getText().clear();
+                dialog.dismiss();
+                identity.login(method, value);
+            });
+        });
+        dialog.show();
+    }
+
+    private void authorizeSigner(String address) {
+        Uri uri = Uri.parse(address);
+        new AlertDialog.Builder(this).setTitle("Autorizzazione del firmatario")
+                .setMessage("Apri " + uri.getHost() + " per confermare la richiesta del bunker.")
+                .setNegativeButton("Annulla accesso", (dialog, which) -> identity.cancelActive())
+                .setPositiveButton("Apri nel browser", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+                    } catch (android.content.ActivityNotFoundException error) {
+                        message("Nessun browser disponibile.");
+                    }
+                }).show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (FaceStudio.handlesRequest(requestCode)) studio().onActivityResult(requestCode, resultCode, data);
+        else identity.onActivityResult(requestCode, resultCode, data);
     }
 
     private void renderSettings() {
@@ -815,24 +1090,24 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         });
     }
 
-    private int dp(float value) {
+    int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private LinearLayout column() {
+    LinearLayout column() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         return view;
     }
 
-    private LinearLayout card(int fill, int radius) {
+    LinearLayout card(int fill, int radius) {
         LinearLayout view = column();
         view.setPadding(dp(16), dp(14), dp(16), dp(14));
         view.setBackground(shape(fill, radius));
         return view;
     }
 
-    private GradientDrawable shape(int fill, int radius) {
+    GradientDrawable shape(int fill, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(fill);
         drawable.setCornerRadius(dp(radius));
@@ -840,7 +1115,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         return drawable;
     }
 
-    private TextView text(String value, int size, int color, boolean emphasis) {
+    TextView text(String value, int size, int color, boolean emphasis) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
@@ -849,7 +1124,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         return view;
     }
 
-    private Button button(String label, int fill, int color) {
+    Button button(String label, int fill, int color) {
         Button view = new Button(this);
         view.setText(label);
         view.setAllCaps(false);
@@ -858,14 +1133,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         view.setMinHeight(dp(48));
         view.setMinWidth(0);
         view.setPadding(dp(8), dp(6), dp(8), dp(6));
-        view.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
-                new int[]{muted, color}));
         view.setStateListAnimator(null);
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x288969B4), shape(fill, 24), null));
+        styleButton(view, fill, color);
         return view;
     }
 
-    private EditText field(String hint, int inputType) {
+    EditText field(String hint, int inputType) {
         EditText field = new EditText(this);
         field.setSingleLine(true);
         field.setInputType(inputType);
@@ -875,7 +1148,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         return field;
     }
 
-    private void add(LinearLayout parent, View child, int margin) {
+    void add(LinearLayout parent, View child, int margin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(margin);
         parent.addView(child, params);
@@ -895,35 +1168,159 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         parent.addView(tile, params);
     }
 
-    private void message(String value) {
+    void message(String value) {
         Toast.makeText(this, value, Toast.LENGTH_SHORT).show();
     }
 
-    private final class WatchGlyph extends View {
-        private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    Button primary(String label, Runnable action) {
+        Button button = button(label, EMBER, INK);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
 
-        WatchGlyph() {
+    private RippleDrawable ripple(int fill, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000),
+                shape(fill, radius), null);
+    }
+
+    void styleButton(Button button, int fill, int color) {
+        button.setBackground(ripple(fill, 11));
+        button.setTextColor(new ColorStateList(new int[][]{
+                new int[]{-android.R.attr.state_enabled}, new int[]{}},
+                new int[]{muted, color}));
+    }
+
+    private final class Icon extends View {
+        private final String kind;
+        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        Icon(String kind, int color) {
             super(MainActivity.this);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            this.kind = kind;
+            ink.setColor(color);
+            ink.setStrokeWidth(1.7f);
+            ink.setStrokeCap(Paint.Cap.ROUND);
+            ink.setStrokeJoin(Paint.Join.ROUND);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        private void line(Canvas canvas, float x, float y, float x2, float y2) {
+            canvas.drawLine(x, y, x2, y2, ink);
+        }
+
+        private void poly(Canvas canvas, float... points) {
+            path.rewind();
+            path.moveTo(points[0], points[1]);
+            for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i+1]);
+            canvas.drawPath(path, ink);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float size = Math.min(getWidth(), getHeight()) * .82f;
             canvas.save();
-            canvas.scale(getWidth() / 64f, getHeight() / 72f);
-            pen.setColor(0xFFB88DE6);
-            pen.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(new RectF(22, 3, 42, 69), 7, 7, pen);
-            pen.setColor(0xFF4F3276);
-            canvas.drawRoundRect(new RectF(8, 15, 56, 57), 20, 20, pen);
-            pen.setStyle(Paint.Style.STROKE);
-            pen.setStrokeWidth(2.5f);
-            pen.setStrokeCap(Paint.Cap.ROUND);
-            pen.setColor(0xFFEADAFF);
-            canvas.drawRoundRect(new RectF(8, 15, 56, 57), 20, 20, pen);
-            canvas.drawLine(32, 27, 32, 36, pen);
-            canvas.drawLine(32, 36, 39, 39, pen);
-            canvas.drawLine(58, 31, 59, 38, pen);
+            canvas.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
+            canvas.scale(size / 24, size / 24);
+            ink.setStyle(Paint.Style.STROKE);
+            switch (kind) {
+                case "mark", "spark" -> {
+                    ink.setStyle(Paint.Style.FILL);
+                    poly(canvas, 14, 2, 5, 13, 11, 13, 9, 22, 20, 10, 13, 10, 14, 2);
+                }
+                case "watch" -> {
+                    canvas.drawCircle(12, 12, 6.7f, ink);
+                    poly(canvas, 8, 6, 9.5f, 2.5f, 14.5f, 2.5f, 16, 6);
+                    poly(canvas, 8, 18, 9.5f, 21.5f, 14.5f, 21.5f, 16, 18);
+                    poly(canvas, 12, 8.6f, 12, 12, 15, 13.6f);
+                    line(canvas, 20.6f, 10.1f, 20.6f, 13);
+                }
+                case "studio" -> {
+                    canvas.drawRoundRect(3, 3, 21, 21, 4, 4, ink);
+                    poly(canvas, 12, 6, 14.4f, 9.6f, 18, 12, 14.4f, 14.4f, 12, 18,
+                            9.6f, 14.4f, 6, 12, 9.6f, 9.6f, 12, 6);
+                }
+                case "nostr" -> {
+                    canvas.drawCircle(12, 4, 2.3f, ink);
+                    canvas.drawCircle(5, 17.5f, 2.5f, ink);
+                    canvas.drawCircle(19, 17.5f, 2.5f, ink);
+                    line(canvas, 10.9f, 6.3f, 6, 15.1f);
+                    line(canvas, 13.1f, 6.3f, 18, 15.1f);
+                    line(canvas, 7.5f, 17.5f, 16.5f, 17.5f);
+                }
+                case "settings" -> {
+                    for (int i = 0; i < 3; i++) {
+                        int y = 6 + i * 6;
+                        int x = i == 1 ? 15 : i == 0 ? 8 : 10;
+                        line(canvas, 3, y, x - 2, y);
+                        line(canvas, x + 2, y, 21, y);
+                        canvas.drawCircle(x, y, 2, ink);
+                    }
+                }
+                case "pulse" -> poly(canvas, 2, 12, 6, 12, 9, 6, 13, 18, 16, 10, 18, 12, 22, 12);
+                default -> poly(canvas, 9, 6, 15, 12, 9, 18);
+            }
+            canvas.restore();
+        }
+    }
+
+    private final class WatchGlyph extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF dial = new RectF(13, 24, 107, 118);
+        private final Path spark = new Path();
+
+        WatchGlyph() {
+            super(MainActivity.this);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            canvas.save();
+            canvas.scale(getWidth() / 120f, getHeight() / 143f);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(37, 0, 86, 0,
+                    new int[]{0xFF29292D, 0xFF424146, 0xFF252427}, null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(37, 0, 83, 143, 13, 13, paint);
+            paint.setShader(null);
+            paint.setColor(0xFF563229);
+            canvas.drawRoundRect(106, 56, 114, 78, 4, 4, paint);
+            paint.setColor(0xFF44444B);
+            canvas.drawCircle(60, 71, 50, paint);
+            paint.setColor(0xFF070708);
+            canvas.drawCircle(60, 71, 47, paint);
+            paint.setColor(0xFF4F2820);
+            canvas.drawCircle(60, 71, 43, paint);
+            paint.setColor(0xFF0C0D10);
+            canvas.drawCircle(60, 71, 41, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.2f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(EMBER);
+            dial.set(19, 30, 101, 112);
+            canvas.drawArc(dial, -133, 188, false, paint);
+            paint.setStyle(Paint.Style.FILL);
+            spark.rewind();
+            spark.moveTo(62, 42);
+            spark.lineTo(53, 54);
+            spark.lineTo(60, 54);
+            spark.lineTo(58, 61);
+            spark.lineTo(68, 49);
+            spark.lineTo(61, 49);
+            spark.close();
+            canvas.drawPath(spark, paint);
+            paint.setColor(0xFFF4F2EE);
+            paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+            paint.setTextSize(20);
+            paint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(new java.text.SimpleDateFormat("HH:mm", Locale.ITALY)
+                    .format(new java.util.Date()), 60, 81, paint);
+            paint.setColor(0xFFF19883);
+            paint.setTextSize(6.5f);
+            paint.setTypeface(Typeface.MONOSPACE);
+            canvas.drawText("SPELLBOUND", 60, 94, paint);
             canvas.restore();
         }
     }
