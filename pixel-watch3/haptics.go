@@ -208,6 +208,10 @@ func (e *evdevFFBackend) Vibrate(durationMS uint16, intensity uint8) error {
 	if _, err := f.Write(buf[:]); err != nil {
 		return err
 	}
+	// Keep the uploaded effect alive while the hardware plays the pulse.
+	if durationMS > 0 {
+		time.Sleep(time.Duration(durationMS) * time.Millisecond)
+	}
 	return nil
 }
 

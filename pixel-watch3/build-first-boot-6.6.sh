@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 4 ]]; then
-    echo "Usage: $0 KERNEL_66_SOURCE KERNEL_OUTPUT INITRAMFS_GZ JOBS" >&2
+if [[ $# -lt 4 || $# -gt 5 ]]; then
+    echo "Usage: $0 KERNEL_66_SOURCE KERNEL_OUTPUT INITRAMFS_GZ JOBS [CMDLINE]" >&2
     exit 2
 fi
 
@@ -10,6 +10,7 @@ source_dir=$(realpath "$1")
 output_dir=$(realpath -m "$2")
 initramfs=$(realpath "$3")
 jobs=$4
+cmdline="${5:-rdinit=/spellbound_init spellbound.trial=45}"
 script_dir=$(dirname "$(realpath "$0")")
 test -r "$initramfs"
 mkdir -p "$output_dir"
@@ -67,7 +68,7 @@ make_kernel=(make -C "$source_dir" O="$output_dir")
     "$KCONFIG_CONFIG" "$script_dir/first-boot-6.6.config"
 "$source_dir/scripts/config" --file "$KCONFIG_CONFIG" \
     --set-str INITRAMFS_SOURCE "$initramfs" \
-    --set-str CMDLINE "rdinit=/spellbound_init spellbound.trial=45"
+    --set-str CMDLINE "$cmdline"
 "${make_kernel[@]}" olddefconfig
 
 required=(ARCH_QCOM ARM64_4K_PAGES BLK_DEV_INITRD RD_GZIP RD_LZ4 DEVTMPFS

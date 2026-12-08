@@ -25,7 +25,8 @@ import (
 var demoEvents []byte
 
 type osRuntime struct {
-	logs    *RingLog
+	rootCtx  context.Context
+	logs     *RingLog
 	sup     *Supervisor
 	store   *StateStore
 	bus     *EventBus
@@ -48,7 +49,13 @@ type osRuntime struct {
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
-	logs := newRingLog(defaultLogCap, kmsg)
+	return newOSRuntimeWithLogs(ctx, newRingLog(defaultLogCap, kmsg))
+}
+
+func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
+	if logs == nil {
+		logs = newRingLog(defaultLogCap, "")
+	}
 	sup := newSupervisor(ctx, logs)
 	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
 	bus := newEventBus(defaultBusHistoryCap, logs)
@@ -59,6 +66,7 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	display := newDisplayManager(defaultFBDevice, logs)
 	haptics := newHapticsManager(defaultVibratorDir, defaultInputDir, defaultSysInputDir, !cfg.HapticsMuted, logs)
 	rt := &osRuntime{
+		rootCtx: ctx,
 		logs:    logs,
 		sup:     sup,
 		store:   store,
@@ -85,6 +93,10 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 }
 
 func (rt *osRuntime) wireSubsystems() {
+	ctx := rt.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if rt.power != nil {
 		rt.power.SetOnStateChange(func(from, to PowerState) {
 			if rt.display != nil {
@@ -150,30 +162,46 @@ func (rt *osRuntime) wireSubsystems() {
 				rt.ui.HandleBusEvent(ev)
 			}
 		})
+		hapticCh := make(chan OSEvent, 8)
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case ev := <-hapticCh:
+					if rt.haptics != nil {
+						rt.haptics.HandleBusEvent(ev)
+					}
+				}
+			}
+		}()
 		rt.bus.SetHook("haptics-router", func(ev OSEvent) {
-			if rt.haptics != nil {
-				rt.haptics.HandleBusEvent(ev)
+			select {
+			case hapticCh <- ev:
+			default:
 			}
 		})
-		rt.bus.SetHook("clock-net-sync", func(ev OSEvent) {
-			if ev.Topic != "network" || ev.Type != "online" {
-				return
-			}
-			if rt.clock != nil && !rt.clock.Status().Synced {
-				go func() {
-					syncCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-					defer cancel()
-					_, _ = rt.clock.SyncSNTP(syncCtx, "")
-				}()
-			}
-			if rt.outbox != nil && len(rt.outbox.List()) > 0 {
-				go func() {
-					flushCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-					defer cancel()
-					_, _, _ = rt.outbox.Flush(flushCtx)
-				}()
-			}
-		})
+		if os.Getenv("SPELLBOUND_DEVNET") == "1" {
+			rt.bus.SetHook("clock-net-sync", func(ev OSEvent) {
+				if ev.Topic != "network" || ev.Type != "online" {
+					return
+				}
+				if rt.clock != nil && !rt.clock.Status().Synced {
+					go func() {
+						syncCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+						defer cancel()
+						_, _ = rt.clock.SyncSNTP(syncCtx, "")
+					}()
+				}
+				if rt.outbox != nil && len(rt.outbox.List()) > 0 {
+					go func() {
+						flushCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+						defer cancel()
+						_, _, _ = rt.outbox.Flush(flushCtx)
+					}()
+				}
+			})
+		}
 	}
 }
 
@@ -213,8 +241,10 @@ func runInit() {
 	if err := syscall.Mount("proc", "/proc", "proc", syscall.MS_NOSUID|syscall.MS_NOEXEC|syscall.MS_NODEV, ""); err != nil && !errors.Is(err, syscall.EBUSY) {
 		fmt.Fprintln(os.Stderr, "/proc", err)
 	}
+	var cmdlineStr string
 	if cmdline, err := os.ReadFile("/proc/cmdline"); err == nil {
-		if duration := trialDuration(string(cmdline)); duration > 0 {
+		cmdlineStr = string(cmdline)
+		if duration := trialDuration(cmdlineStr); duration > 0 {
 			if err := syscall.Mount("sysfs", "/sys", "sysfs", syscall.MS_NOSUID|syscall.MS_NOEXEC|syscall.MS_NODEV, ""); err != nil && !errors.Is(err, syscall.EBUSY) {
 				fmt.Fprintln(os.Stderr, "/sys", err)
 			}
@@ -225,14 +255,49 @@ func runInit() {
 		}
 	}
 
-	rt := newOSRuntime(ctx, kmsgPath)
-	bootstrapPID1(rt.logs)
+	// Mount /proc, /sys, /dev, /run, /tmp, pstore and configfs BEFORE probing
+	// display, power, thermal, input, RTC or watchdog devices in newOSRuntime.
+	logs := newRingLog(defaultLogCap, kmsgPath)
+	bootstrapPID1(logs)
+	m2Stage := m2StageFromCmdline(cmdlineStr)
+	if m2Stage != "" {
+		if safetyDur := safetyRebootDuration(cmdlineStr); safetyDur > 0 {
+			logs.Log("notice", "init", "M2 safety auto-reboot armed early for %s", safetyDur)
+			go func() {
+				timer := time.NewTimer(safetyDur)
+				defer timer.Stop()
+				select {
+				case <-ctx.Done():
+					return
+				case <-timer.C:
+					writeTrialKmsg("SPELLBOUND_M2_SAFETY_REBOOT")
+					_ = syscall.Reboot(syscall.LINUX_REBOOT_CMD_RESTART)
+				}
+			}()
+		}
+		loaded, failed, err := loadVendorStageModules(m2Stage, "/lib/modules", func(msg string) {
+			logs.Log("warn", "m2-mod", "%s", msg)
+		})
+		if err != nil {
+			logs.Log("warn", "m2-mod", "stage %s: %v", m2Stage, err)
+		} else {
+			logs.Log("notice", "m2-mod", "loaded stage %s modules: ok=%d fail=%d", m2Stage, loaded, failed)
+		}
+		// Give newly probed USB/power/DRM devices a brief moment to register in devtmpfs/sysfs.
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	rt := newOSRuntimeWithLogs(ctx, logs)
 	_ = rt.clock.RestoreFromRTC()
 	rt.watchdog.RecordBootStart()
 	startZombieReaper(ctx, rt.logs)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
 	_ = rt.display.RenderStatusCard(time.Now(), rt.power.Snapshot(), len(rt.sup.Snapshot()), "BOOT OK")
+
+	if m2Stage != "" {
+		go serveUSBSerialConsole(ctx, rt)
+	}
 
 	// Handle shutdown signals cleanly when running as PID 1.
 	sigCh := make(chan os.Signal, 2)

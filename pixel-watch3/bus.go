@@ -43,15 +43,16 @@ type busSubscription struct {
 
 // EventBus is a lightweight, non-blocking pub/sub router for watch OS subsystems.
 type EventBus struct {
-	mu      sync.Mutex
-	seq     atomic.Uint64
-	subSeq  atomic.Uint64
-	dropped atomic.Uint64
-	subs    map[uint64]*busSubscription
-	hooks   map[string]func(OSEvent)
-	history []OSEvent
-	histCap int
-	logs    *RingLog
+	mu        sync.Mutex
+	seq       atomic.Uint64
+	subSeq    atomic.Uint64
+	dropped   atomic.Uint64
+	subs      map[uint64]*busSubscription
+	hooks     map[string]func(OSEvent)
+	hookOrder []string
+	history   []OSEvent
+	histCap   int
+	logs      *RingLog
 }
 
 func newEventBus(historyCap int, logs *RingLog) *EventBus {
@@ -71,8 +72,19 @@ func (b *EventBus) SetHook(name string, fn func(OSEvent)) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if fn == nil {
-		delete(b.hooks, name)
+		if _, exists := b.hooks[name]; exists {
+			delete(b.hooks, name)
+			for i, n := range b.hookOrder {
+				if n == name {
+					b.hookOrder = append(b.hookOrder[:i], b.hookOrder[i+1:]...)
+					break
+				}
+			}
+		}
 		return
+	}
+	if _, exists := b.hooks[name]; !exists {
+		b.hookOrder = append(b.hookOrder, name)
 	}
 	b.hooks[name] = fn
 }
@@ -115,9 +127,11 @@ func (b *EventBus) Publish(ev OSEvent) OSEvent {
 	} else {
 		b.history = append(b.history, ev)
 	}
-	hooks := make([]func(OSEvent), 0, len(b.hooks))
-	for _, fn := range b.hooks {
-		hooks = append(hooks, fn)
+	hooks := make([]func(OSEvent), 0, len(b.hookOrder))
+	for _, name := range b.hookOrder {
+		if fn := b.hooks[name]; fn != nil {
+			hooks = append(hooks, fn)
+		}
 	}
 	for _, sub := range b.subs {
 		if sub.topic != "" && sub.topic != ev.Topic {
