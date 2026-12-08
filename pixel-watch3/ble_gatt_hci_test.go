@@ -40,13 +40,15 @@ func newPipePair() (*pipeTransport, *pipeTransport) {
 }
 
 func TestParseLPMetadataSyntheticSuper(t *testing.T) {
-	super := make([]byte, 32768)
-	// Geometry at offset 4096
+	super := make([]byte, 49152)
+	// Primary geometry at 4096, backup geometry at 8192
 	binary.LittleEndian.PutUint32(super[4096:4100], lpGeometryMagic)
 	binary.LittleEndian.PutUint32(super[4096+40:4096+44], 16384) // metadata_max_size
+	binary.LittleEndian.PutUint32(super[4096+44:4096+48], 2)     // slot_count
+	binary.LittleEndian.PutUint32(super[8192:8196], lpGeometryMagic)
 
-	// Primary metadata header at offset 8192
-	hdr := super[8192:]
+	// Primary metadata header slot 0 at offset 12288
+	hdr := super[12288:]
 	binary.LittleEndian.PutUint32(hdr[0:4], lpHeaderMagic)
 	binary.LittleEndian.PutUint32(hdr[8:12], 128)  // header_size
 	binary.LittleEndian.PutUint32(hdr[44:48], 512) // tables_size
