@@ -406,10 +406,7 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		if ev.Type == "alarm" || ev.Type == "timer" {
 			_ = h.Play(HapticCall, 0)
 		}
-	case "input":
-		if ev.Type == string(InputCrown) {
-			_ = h.Play(HapticTick, 0)
-		}
+	// Crown rotation is intentionally silent (no automatic tick vibration on touch/turn).
 	}
 }
 

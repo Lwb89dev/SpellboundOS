@@ -121,16 +121,19 @@ func (u *WatchUIShell) installWatchFace(raw []byte) error {
 		return err
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	dir, err := u.rt.store.StateDir()
 	if err != nil {
+		u.mu.Unlock()
 		return err
 	}
 	if err := atomicWriteFile(filepath.Join(dir, watchFaceFile), raw, 0o600); err != nil {
+		u.mu.Unlock()
 		return err
 	}
 	u.face = face
 	u.dirty = true
+	u.mu.Unlock()
+	_ = u.Render()
 	return nil
 }
 
