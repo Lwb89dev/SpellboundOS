@@ -238,3 +238,45 @@ func TestPowerCLICommands(t *testing.T) {
 		t.Fatalf("expected freeze suspend, got %v", susp.calls)
 	}
 }
+
+func TestPowerWakeLockAcrossWallClockJump(t *testing.T) {
+	psDir, blDir := makeFakeSysfsPower(t, "85", "Discharging", "0")
+	susp := &fakeSuspendBackend{states: []string{"mem"}}
+	pm := newPowerManager(defaultPowerConfig(), psDir, blDir, susp, nil)
+
+	// Acquire wake lock using real time.Now() (carries monotonic reading).
+	tok := pm.AcquireWakeLock("h5h6", "live-session", 5*time.Minute)
+	if tok == "" {
+		t.Fatal("expected wakelock token")
+	}
+
+	// Simulate a 54-year wall-clock jump (1972 -> 2026) while keeping monotonic elapsed tiny:
+	// Strip monotonic from acquired timestamp's wall-clock and shift pm.now forward in wall-clock
+	// via monotonic delta preservation.
+	realStart := time.Now()
+	pm.mu.Lock()
+	wl := pm.wakeLocks[tok]
+	// Preserve real monotonic reading from realStart while setting wall clock to 1972.
+	oldWall := time.Date(1972, 5, 28, 17, 27, 53, 0, time.UTC)
+	wl.Acquired = oldWall
+	wl.ExpiresAt = realStart.Add(5 * time.Minute)
+	pm.wakeLocks[tok] = wl
+	pm.mu.Unlock()
+
+	snap := pm.Snapshot()
+	if len(snap.WakeLocks) != 1 {
+		t.Fatalf("expected 1 active wake lock after wall-clock jump, got %d", len(snap.WakeLocks))
+	}
+	got := snap.WakeLocks[0]
+	if got.Remaining < 4*time.Minute || got.Remaining > 5*time.Minute {
+		t.Fatalf("expected remaining ~5m, got %s", got.Remaining)
+	}
+	if got.ExpiresAt.Year() < 2025 {
+		t.Fatalf("expected re-anchored modern wall clock ExpiresAt, got %s", got.ExpiresAt.Format(time.RFC3339))
+	}
+	var out bytes.Buffer
+	formatPowerStatus(&out, snap)
+	if !strings.Contains(out.String(), "(in ") {
+		t.Fatalf("expected human-readable remaining duration in power status:\n%s", out.String())
+	}
+}
