@@ -49,7 +49,12 @@ const (
 	qmiLocEventPosReportInd  = uint16(0x0024)
 	qmiLocEventGnssSvInfoInd = uint16(0x0025)
 	qmiLocEventNmeaInd       = uint16(0x0026)
-	qmiLocSetEngineLockReq   = uint16(0x003D)
+	qmiLocSetEngineLockReq   = uint16(0x003A)
+	qmiLocGetEngineLockReq   = uint16(0x003B)
+	qmiLocSetOpModeReq       = uint16(0x004A)
+
+	// QMI DMS read-only operating mode query (svc=2).
+	qmiDMSGetOpModeReq = uint16(0x002D)
 
 	// QMI LOC event registration bitmask.
 	qmiLocEventMaskPositionReport = uint64(1 << 0)
@@ -384,55 +389,80 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 		Port:   svc.Port,
 	}
 
+	sendAndDrain := func(txn uint16, msgID uint16, tlvs []qmiTLV) error {
+		pkt := buildQMIMessage(0x00, txn, msgID, tlvs)
+		if err := qrtrSendTo(fd, dst, pkt); err != nil {
+			return err
+		}
+		buf := make([]byte, 4096)
+		wDead := time.Now().Add(350 * time.Millisecond)
+		for time.Now().Before(wDead) {
+			n, _, rErr := qrtrRecvFrom(fd, buf, 150*time.Millisecond)
+			if rErr != nil {
+				if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
+					break
+				}
+				return rErr
+			}
+			flags, rTxn, rMsg, rTLVs, pErr := parseQMIMessage(buf[:n])
+			if pErr != nil {
+				continue
+			}
+			res, code, _ := parseQMILocResult(rTLVs)
+			var extra []string
+			for t, v := range rTLVs {
+				if t != 0x02 {
+					extra = append(extra, fmt.Sprintf("0x%02x:%x", t, v))
+				}
+			}
+			sort.Strings(extra)
+			fmt.Fprintf(out, "  QMI_LOC rx txn=%d msg=0x%04x flags=0x%02x result=%d err=%d extra=%v\n",
+				rTxn, rMsg, flags, res, code, extra)
+			if rMsg == msgID && flags == 0x02 {
+				break
+			}
+		}
+		return nil
+	}
+
 	// 0. Inform client revision (v2) before configuring/registering events.
 	revBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(revBuf, 2)
-	revReq := buildQMIMessage(0x00, 1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}})
-	if err := qrtrSendTo(fd, dst, revReq); err != nil {
+	if err := sendAndDrain(1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_INFORM_CLIENT_REV send: %w", err)
 	}
-	time.Sleep(50 * time.Millisecond)
 
-	// 0b. Ensure GNSS engine lock is set to NONE (eQMI_LOC_LOCK_NONE_V02 = 1) so
-	// position sessions are not rejected with eQMI_LOC_SESS_STATUS_ENGINE_LOCKED (7).
+	// 0b. Query & clear GNSS engine lock (0x003B / 0x003A, eQMI_LOC_LOCK_NONE_V02 = 1)
+	// and set standalone GNSS operation mode (0x004A, eQMI_LOC_OPER_MODE_STANDALONE_V02 = 2).
+	_ = sendAndDrain(2, qmiLocGetEngineLockReq, nil)
 	lockBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(lockBuf, 1)
-	lockReq := buildQMIMessage(0x00, 2, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
-	_ = qrtrSendTo(fd, dst, lockReq)
-	time.Sleep(50 * time.Millisecond)
+	_ = sendAndDrain(3, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
+	opBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(opBuf, 2)
+	_ = sendAndDrain(4, qmiLocSetOpModeReq, []qmiTLV{{Type: 0x01, Value: opBuf}})
 
-	// 1. Register for position report + SV info + NMEA indications.
+	// 1. Register for position report + SV info + NMEA indications (0x0021).
 	maskBuf := make([]byte, 8)
 	binary.LittleEndian.PutUint64(maskBuf, qmiLocEventMaskPositionReport|qmiLocEventMaskGnssSvInfo|qmiLocEventMaskNmea)
-	regReq := buildQMIMessage(0x00, 3, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}})
-	if err := qrtrSendTo(fd, dst, regReq); err != nil {
+	if err := sendAndDrain(5, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS send: %w", err)
 	}
-	time.Sleep(50 * time.Millisecond)
 
-	// 2. Start periodic GNSS session (location_service_v02 TLV IDs:
-	//    0x01 sessionId=1, 0x10 fixRecurrence=1, 0x11 horizAccuracy=3 (HIGH),
-	//    0x12 intermediateReportState=1 (ON), 0x13 minInterval=1000ms).
+	// 2. Start periodic GNSS session (0x0022: sessionId=1, fixRecurrence=1, minInterval=1000ms).
 	recBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(recBuf, 1)
-	accBuf := make([]byte, 4)
-	binary.LittleEndian.PutUint32(accBuf, 3)
-	intStateBuf := make([]byte, 4)
-	binary.LittleEndian.PutUint32(intStateBuf, 1)
 	intBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(intBuf, 1000)
-	startReq := buildQMIMessage(0x00, 4, qmiLocStartReq, []qmiTLV{
+	if err := sendAndDrain(6, qmiLocStartReq, []qmiTLV{
 		{Type: 0x01, Value: []byte{1}},
 		{Type: 0x10, Value: recBuf},
-		{Type: 0x11, Value: accBuf},
-		{Type: 0x12, Value: intStateBuf},
 		{Type: 0x13, Value: intBuf},
-	})
-	if err := qrtrSendTo(fd, dst, startReq); err != nil {
+	}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_START send: %w", err)
 	}
 	defer func() {
-		stopReq := buildQMIMessage(0x00, 5, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
+		stopReq := buildQMIMessage(0x00, 7, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
 		_ = qrtrSendTo(fd, dst, stopReq)
 	}()
 
@@ -456,9 +486,9 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			continue
 		}
 		switch msgID {
-		case qmiLocInformClientRevReq, qmiLocSetEngineLockReq, qmiLocRegEventsReq, qmiLocStartReq:
+		case qmiLocInformClientRevReq, qmiLocSetEngineLockReq, qmiLocGetEngineLockReq, qmiLocSetOpModeReq, qmiLocRegEventsReq, qmiLocStartReq:
 			res, code, _ := parseQMILocResult(tlvs)
-			fmt.Fprintf(out, "  QMI_LOC resp msg=0x%04x flags=0x%02x result=%d err=%d\n", msgID, flags, res, code)
+			fmt.Fprintf(out, "  QMI_LOC ind/resp msg=0x%04x flags=0x%02x result=%d err=%d\n", msgID, flags, res, code)
 		case qmiLocEventPosReportInd:
 			rep, ok := parseQMILocPositionInd(tlvs)
 			if ok {
@@ -1242,6 +1272,25 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "QMI_LOC (service 16) not advertised on QRTR yet.")
 		return nil
 	}
+	// Read-only DMS operating mode check (svc=2) so we can see whether MSS is ONLINE or LPM.
+	for i := range svcs {
+		if svcs[i].Service == 2 {
+			if dmsFD, _, dErr := qrtrOpenSocket(); dErr == nil {
+				dmsDst := sockaddrQRTR{Family: afQIPCRTR, Node: svcs[i].Node, Port: svcs[i].Port}
+				_ = qrtrSendTo(dmsFD, dmsDst, buildQMIMessage(0x00, 1, qmiDMSGetOpModeReq, nil))
+				dbuf := make([]byte, 512)
+				if dn, _, rErr := qrtrRecvFrom(dmsFD, dbuf, 400*time.Millisecond); rErr == nil {
+					if _, _, _, dtlvs, pErr := parseQMIMessage(dbuf[:dn]); pErr == nil {
+						if mode, ok := dtlvs[0x01]; ok && len(mode) >= 1 {
+							fmt.Fprintf(out, "QMI_DMS operating_mode=%d (0=ONLINE, 1=LPM, 4=PERSISTENT_LPM, 5=OFFLINE)\n", mode[0])
+						}
+					}
+				}
+				_ = syscall.Close(dmsFD)
+			}
+			break
+		}
+	}
 	if rt != nil && rt.sensors != nil {
 		rt.sensors.RegisterHardwareCapabilities(sensorFeatureGNSS, "mss:qmi-loc")
 	}
@@ -1332,8 +1381,8 @@ func runDiagNanohubProbe(out io.Writer, args []string, rt *osRuntime) error {
 			path = filepath.Join("/dev", path)
 		}
 		type probeRes struct {
-			data []byte
-			err  error
+			packets [][]byte
+			err     error
 		}
 		ch := make(chan probeRes, 1)
 		go func(p string) {
@@ -1343,36 +1392,58 @@ func runDiagNanohubProbe(out io.Writer, args []string, rt *osRuntime) error {
 				return
 			}
 			defer syscall.Close(fd)
-			buf := make([]byte, 1024)
-			n, rErr := syscall.Read(fd, buf)
-			if rErr != nil {
-				ch <- probeRes{err: rErr}
-				return
+			// autobahn_frame_1032b.ko nanohub_adapter_read enforces 1 <= count <= 255
+			// (uint8 datagram length); larger reads return -EINVAL.
+			buf := make([]byte, 255)
+			var pkts [][]byte
+			end := time.Now().Add(250 * time.Millisecond)
+			for len(pkts) < 6 && time.Now().Before(end) {
+				n, rErr := syscall.Read(fd, buf)
+				if rErr != nil {
+					if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
+						if len(pkts) > 0 {
+							break
+						}
+						time.Sleep(35 * time.Millisecond)
+						continue
+					}
+					ch <- probeRes{packets: pkts, err: rErr}
+					return
+				}
+				if n > 0 {
+					cp := make([]byte, n)
+					copy(cp, buf[:n])
+					pkts = append(pkts, cp)
+				}
 			}
-			ch <- probeRes{data: buf[:n]}
+			ch <- probeRes{packets: pkts}
 		}(path)
 		select {
 		case res := <-ch:
-			if res.err != nil {
-				fmt.Fprintf(out, "  %-22s read: %v\n", path, res.err)
-			} else if len(res.data) == 0 {
-				fmt.Fprintf(out, "  %-22s read: 0 bytes (EOF/empty)\n", path)
+			if res.err != nil && len(res.packets) == 0 {
+				fmt.Fprintf(out, "  %-28s read: %v\n", path, res.err)
+			} else if len(res.packets) == 0 {
+				fmt.Fprintf(out, "  %-28s open OK (no pending datagrams within 250ms)\n", path)
 			} else {
-				preview := make([]byte, 0, len(res.data))
-				for _, b := range res.data {
-					if b >= 32 && b < 127 || b == '\n' || b == '\t' {
-						preview = append(preview, b)
-					} else {
-						preview = append(preview, '.')
+				fmt.Fprintf(out, "  %-28s LIVE %d datagram(s):\n", path, len(res.packets))
+				for i, pkt := range res.packets {
+					preview := make([]byte, 0, len(pkt))
+					for _, b := range pkt {
+						if b >= 32 && b < 127 {
+							preview = append(preview, b)
+						} else {
+							preview = append(preview, '.')
+						}
 					}
-					if len(preview) >= 240 {
-						break
+					hexLen := len(pkt)
+					if hexLen > 32 {
+						hexLen = 32
 					}
+					fmt.Fprintf(out, "    [%d] %dB hex=%x txt=%q\n", i, len(pkt), pkt[:hexLen], string(preview))
 				}
-				fmt.Fprintf(out, "  %-22s read %d bytes: %q\n", path, len(res.data), string(preview))
 			}
-		case <-time.After(450 * time.Millisecond):
-			fmt.Fprintf(out, "  %-22s read: timed out (blocking node)\n", path)
+		case <-time.After(550 * time.Millisecond):
+			fmt.Fprintf(out, "  %-28s read: timed out (blocking node)\n", path)
 		}
 	}
 	if rt != nil && rt.sensors != nil {
