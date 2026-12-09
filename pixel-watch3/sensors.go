@@ -244,6 +244,50 @@ func (s *SensorManager) SampleOnce() SensorSnapshot {
 	return snap
 }
 
+// IngestSSCSample updates real sensor state from a live Qualcomm ADSP SSC QMI indication.
+func (s *SensorManager) IngestSSCSample(samp SNSSensorSample) {
+	if len(samp.Values) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch strings.ToLower(samp.DataType) {
+	case "accel":
+		if len(samp.Values) >= 3 {
+			s.accel = AccelSample{
+				Valid: true,
+				X:     float64(samp.Values[0]),
+				Y:     float64(samp.Values[1]),
+				Z:     float64(samp.Values[2]),
+			}
+			s.prevAccel = s.accel
+		}
+	case "ambient_light":
+		s.lux = float64(samp.Values[0])
+		s.hasLux = true
+		s.supported |= sensorFeatureAutoBright
+	case "heart_rate":
+		if samp.Values[0] > 0 && samp.Values[0] < 260 {
+			s.heartRate = uint16(math.Round(float64(samp.Values[0])))
+			s.hasHR = true
+			s.supported |= sensorFeatureHR
+		}
+	case "step_counter", "pedometer":
+		if samp.Values[0] >= 0 {
+			s.steps = uint32(math.Round(float64(samp.Values[0])))
+			s.hasSteps = true
+			s.supported |= sensorFeatureSteps
+		}
+	}
+	tag := "qmi-ssc:" + samp.DataType
+	for _, existing := range s.devices {
+		if existing == tag {
+			return
+		}
+	}
+	s.devices = append(s.devices, tag)
+}
+
 func (s *SensorManager) Snapshot() SensorSnapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()

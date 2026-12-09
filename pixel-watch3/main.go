@@ -522,7 +522,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	case "relay":
 		return runRelayCommand(out, args[1:], rt)
 	case "diag":
-		return runDiagCommand(out, args[1:])
+		return runDiagCommandWithRuntime(out, args[1:], rt)
 	case "haptics":
 		return runHapticsCommand(out, args[1:], rt)
 	case "net":
