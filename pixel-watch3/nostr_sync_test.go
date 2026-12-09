@@ -153,12 +153,12 @@ func TestNostrSyncServicePollsDedupsAndUpdatesUI(t *testing.T) {
 	senderSK := nostr.Generate()
 	now := nostr.Timestamp(time.Now().Unix())
 
-	// Signed zap targeting Outkast
-	zapReq := `{"tags":[["amount","21000000"]],"content":"great work"}`
+	// Signed NIP-57 zap targeting Outkast with matching BOLT11 invoice + kind 9734 description
+	zapReq := fmt.Sprintf(`{"kind":9734,"tags":[["amount","21000000"],["p","%s"]],"content":"great work"}`, outkastPK.Hex())
 	zapEv := nostr.Event{
 		Kind:      kindZap,
 		CreatedAt: now - 5,
-		Tags:      nostr.Tags{{"p", outkastPK.Hex()}, {"description", zapReq}},
+		Tags:      nostr.Tags{{"p", outkastPK.Hex()}, {"bolt11", "lnbc210u1p0testqqqqqq"}, {"description", zapReq}},
 	}
 	_ = zapEv.Sign(senderSK)
 

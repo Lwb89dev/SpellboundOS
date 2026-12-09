@@ -7,6 +7,7 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
 import dev.spellboundfit.ble.BleWatchClient;
+import dev.spellboundfit.nostr.NostrEventModel;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.roadstr.RoadstrParser;
 import java.util.ArrayList;
@@ -26,6 +27,7 @@ public final class WatchNotificationListener extends NotificationListenerService
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
     /** Keys of notifications currently shown on the watch as turn-by-turn guidance. */
     private static final Set<String> navigationKeys = ConcurrentHashMap.newKeySet();
+    private static final NostrEventModel.Deduplicator nostrDedup = new NostrEventModel.Deduplicator(120L);
     private static final AtomicInteger nextId = new AtomicInteger(1);
 
     public static synchronized void attachClient(BleWatchClient client) {
@@ -33,6 +35,7 @@ public final class WatchNotificationListener extends NotificationListenerService
         actionIntents.clear();
         notificationIds.clear();
         navigationKeys.clear();
+        nostrDedup.clear();
         activeClient = client;
     }
 
@@ -112,9 +115,13 @@ public final class WatchNotificationListener extends NotificationListenerService
 
         String appName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
         long tsSec = sbn.getPostTime() / 1000L;
-        // Likes, comments and zaps from Nostr clients (Outkast, Mialuna) get their own
-        // animation on the watch; everything else stays a plain notification.
-        NostrNotificationClassifier.Result nostr = NostrNotificationClassifier.classify(pkg, title, body);
+        // Likes, comments and zaps from registered Nostr clients get their own
+        // animation on the watch, deduplicated across multiple installed clients.
+        NostrNotificationClassifier.Result nostr =
+                NostrNotificationClassifier.classify(pkg, title, body, tsSec, sbn.getKey());
+        if (nostr != null && !nostrDedup.admit(nostr.normalized)) {
+            return;
+        }
         byte[] frame = nostr == null
                 ? Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, appName, title, body, labels)
                 : Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, nostr.client, title, body,

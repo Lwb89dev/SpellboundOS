@@ -5097,3 +5097,23 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race ./...` → **PASS** (0 races, incl. `TestHCIGATTServerEndToEndV2X25519` & `TestHaptics*`)
   - `mise x go@1.27.4 -- python3 -m unittest tests/test_android_companion.py` → **3/3 PASS** (signed APK + native Nostr JNI + Java↔Go encrypted v2 X25519 + `.spellface` install)
   - Live physical hardware RAM-boot sessions (`m4-ble-session10.log`, `m4-ble-session11.log`) → **PASS** (11/11 services, `restarts=0`, live OLED + crown + CS40L26 haptics + encrypted BLE v2 X25519 + clock sync).
+
+## 2026-12-09 — Milestone M5: Universal Nostr Client Registry, NIP-57 BOLT11 Verification & Native Go ARM64 SpellboundFx
+
+- **What was implemented:**
+  - **Bug Fixes (`bc1824e`):** Fixed local timezone display on watch Home / `.spellface` / status card (`ClockManager.LocalTime`, `clock:synced` bus event + immediate UI redraw) and disabled automatic `HapticTick` vibration on rotary crown input events.
+  - **Client-Agnostic Nostr Adapter Registry & Cross-Client Deduplication (`NostrEventModel.java`, `NostrClientRegistry.java`, `NostrNotificationClassifier.java`, `WatchNotificationListener.java`, `docs/NOSTR_INTEGRATION.md`):**
+    - Added pluggable Level 1/2/3 adapter registry supporting **OUTKAST**, **Mialuna**, **Amethyst**, **Primal**, **Firewisp / T-BONE**, and generic Nostr clients (`Pokey`, `Damus`/`Notedeck` bridges, `Nostur`, `Coracle`), plus structured Level 3 cooperating-client reports (`fromClientReport`).
+    - Added normalized event schema with integer millisatoshis (`amountMsat`) and explicit verification discipline (`VERIFIED_PROTOCOL_EVENT`, `TRUSTED_CLIENT_REPORT`, `PARSED_NOTIFICATION`, `UNKNOWN`) — parsed notification text is never labeled as a cryptographically verified payment.
+    - Added 120s sliding-window cross-client deduplication on both Android (`NostrEventModel.Deduplicator`) and watch (`alertDeduplicator` in `pixel-watch3/watch_bridge.go`) so identical zaps/likes/replies arriving from OUTKAST, Amethyst, and Primal emit one normalized event and one animation.
+  - **NIP-57 BOLT11 Zap Verification (`pixel-watch3/notifications.go`, `notifications_test.go`, Technical Debt #6 fixed):**
+    - Implemented pure-Go BOLT #11 amount decoder (`parseBolt11AmountMsat`) and `verifyZapReceipt` validating NIP-01 ID/Schnorr signature, BOLT11 vs embedded kind `9734` `description` amount and recipient `p` tag match, and optional expected LNURL zapper pubkey. Mismatched or invoice-less receipts are rejected as `unverified`.
+  - **Native Go ARM64 Procedural SpellboundFx (`pixel-watch3/spellbound_fx.go`, `spellbound_fx_test.go`, `ui_shell.go`, `storage.go`, `main.go`):**
+    - Built pure-Go procedural renderer (zero JS runtime, zero WebView, zero video/GIF assets) with reusable preallocated HDR accumulation buffer (`fxSurface`), LUT-accelerated Gaussian bloom & tone mapping, circular OLED clipping (`408×408` & `456×456`), and deterministic `mulberry32` PRNG matching `fx/spellbound-fx.js`.
+    - Implemented all four Nostr effects (`zap` with stepped leader, return stroke, ground arcs, sparks & progressive electricity-written sats digits; `like` energy-traced heart; `comment` speech bubble outline; `mention` rim pulse), per-client palettes, adaptive 60 FPS `WatchUIShell` scheduling (`fxWakeCh`, reverting to 1s idle with zero screen-off rendering), low-battery particle reduction, `fx status|play` CLI, and persistent accessibility/privacy settings (`fx_disabled`, `fx_reduced_motion`, `fx_no_flash`, `fx_disable_sats_scaling`, `fx_hide_zap_amount`).
+- **Exact test commands & results:**
+  - `make fx-test` → **36/36 PASS** (JS reference SpellboundFx & font parity)
+  - `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -count=1 -mod=readonly ./... && mise x go@1.27.4 -- go vet -mod=readonly ./...` → **PASS** (0 races, incl. `TestNIP57Bolt11AndZapVerification`, `TestNativeSpellboundFx*`, `TestWatchCrossClientZapDeduplicationAndUIShellFxLifecycle`, `TestAndroidWatchControl`, `TestAndroidWatchProtocolV2X25519AndChunks`)
+  - `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 mise x go@1.27.4 -- go build -mod=readonly -trimpath -ldflags="-s -w" -o ../build/pixel-watch3/spellbound-arm64 .` → **PASS** (`11 MiB` static ARM64 binary)
+  - `mise x go@1.27.4 -- python3 -m unittest tests/test_android_companion.py -v` → **3/3 PASS** (`javac -Xlint:all -Werror`, JVM self-test with M5 Nostr adapters/dedup, Java↔C encrypted interop, offline signed APK build with 4-ABI JNI Nostr libs, WebView fx page test).
+- **Known limitations:** Live 60 FPS OLED frame timing on physical Pixel Watch 3 hardware has not yet been profiled in this milestone (ready for RAM-boot verification).

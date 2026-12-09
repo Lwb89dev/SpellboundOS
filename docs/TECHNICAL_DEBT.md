@@ -14,9 +14,7 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
 
 5. ~~**Synchronous Haptics Blocking EventBus (`pixel-watch3/haptics.go:285-336`, `bus.go:134-136`)**~~ — **FIXED (M2, `b00a421`)**: dispatched onto a bounded async goroutine channel.
 
-6. **Unverified NIP-57 Zap Amounts (`pixel-watch3/notifications.go:167-187`)**
-   - `zapAmountSats` trusts `description` tag `amount` without parsing/matching the `bolt11` invoice or validating the zap receipt signer (`pubkey`) against the recipient's LNURL zapper key.
-   - Fix: Implement full NIP-57 verification on the companion observer and tag unverified parsed notifications explicitly (`verification_status`).
+6. ~~**Unverified NIP-57 Zap Amounts (`pixel-watch3/notifications.go:167-187`)**~~ — **FIXED (M5)**: added strict BOLT #11 amount decoder (`parseBolt11AmountMsat`), NIP-57 zap receipt verification (`verifyZapReceipt` validating event ID/Schnorr signature, BOLT11 vs `description` kind `9734` amount & recipient match, and optional LNURL zapper key), integer `amount_msat`, and explicit `verification_status` (`verified_protocol`, `trusted_client`, `parsed_notification`, `unverified`, `unknown`) across both watch and Android companion.
 
 ## 2. Medium Priority (Reliability, Security & Correctness)
 

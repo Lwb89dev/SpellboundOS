@@ -97,6 +97,8 @@ type UIShellSnapshot struct {
 	ScrollIndex   int    `json:"scroll_index"`
 	OverlayActive bool   `json:"overlay_active"`
 	OverlayKind   string `json:"overlay_kind,omitempty"`
+	FxActive      bool   `json:"fx_active,omitempty"`
+	FxKind        string `json:"fx_kind,omitempty"`
 	Toast         string `json:"toast,omitempty"`
 	NavActive     bool   `json:"nav_active"`
 	RoadCount     int    `json:"road_count"`
@@ -120,6 +122,11 @@ type WatchUIShell struct {
 	call        CallBanner
 	dirty       bool
 	face        *WatchFace
+	fxAnim      *FxEffect
+	fxStarted   time.Time
+	fxDuration  time.Duration
+	fxSurface   *fxSurface
+	fxWakeCh    chan struct{}
 }
 
 func newWatchUIShell(rt *osRuntime) *WatchUIShell {
@@ -131,6 +138,7 @@ func newWatchUIShell(rt *osRuntime) *WatchUIShell {
 		call:       CallBanner{State: "idle"},
 		dirty:      true,
 		face:       loadWatchFace(rt.store),
+		fxWakeCh:   make(chan struct{}, 1),
 	}
 }
 
@@ -138,6 +146,7 @@ func (u *WatchUIShell) SetScreen(screen WatchScreen) error {
 	u.mu.Lock()
 	u.screen = screen
 	u.overlay.active = false
+	u.fxAnim = nil
 	u.dirty = true
 	u.mu.Unlock()
 	return u.Render()
@@ -169,6 +178,7 @@ func (u *WatchUIShell) SetCall(call CallBanner) {
 	u.mu.Lock()
 	u.call = call
 	if call.State == "ringing" || call.State == "active" {
+		u.fxAnim = nil
 		u.overlay = uiOverlay{
 			active:    true,
 			kind:      "call",
@@ -185,19 +195,73 @@ func (u *WatchUIShell) SetCall(call CallBanner) {
 }
 
 func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
+	cfg := defaultOSConfig()
+	if u.rt != nil && u.rt.store != nil {
+		cfg = u.rt.store.Config()
+	}
+	lowBat := false
+	if u.rt != nil && u.rt.power != nil {
+		lowBat = u.rt.power.Snapshot().Battery.Low()
+	}
+	w, h := defaultWatchSize, defaultWatchSize
+	if u.rt != nil && u.rt.display != nil {
+		info := u.rt.display.Info()
+		if info.Width > 0 && info.Height > 0 {
+			w, h = info.Width, info.Height
+		}
+	}
+
 	u.mu.Lock()
+	now := u.now()
 	title := alert.BadgeText()
+	if alert.Category == "zap" && cfg.FxHideZapAmount {
+		title = "ZAP"
+	}
 	sub := nonEmpty(alert.Author, alert.Summary, alert.Source)
+	var fx *FxEffect
+	var fxDur time.Duration
+	if !cfg.FxDisabled {
+		switch alert.Category {
+		case "zap", "like", "comment", "mention":
+			client := nonEmpty(alert.SourceClient, alert.Source, "Nostr")
+			fx = NewFxEffect(FxOptions{
+				Kind:               FxKind(alert.Category),
+				Client:             client,
+				Author:             alert.Author,
+				Summary:            alert.Summary,
+				AmountSats:         alert.Sats,
+				VerificationStatus: alert.VerificationStatus,
+				Width:              w,
+				Height:             h,
+				ReducedMotion:      cfg.FxReducedMotion,
+				NoFlash:            cfg.FxNoFlash,
+				DisableSatsScaling: cfg.FxDisableSatsScaling,
+				HideZapAmount:      cfg.FxHideZapAmount,
+				LowBattery:         lowBat,
+			})
+			fxDur = fx.Duration()
+		}
+	}
+	u.fxAnim = fx
+	u.fxStarted = now
+	u.fxDuration = fxDur
 	u.overlay = uiOverlay{
 		active:    true,
 		kind:      alert.Category,
 		title:     title,
 		subtitle:  sub,
 		sats:      alert.Sats,
-		expiresAt: u.now().Add(u.overlayTTL),
+		expiresAt: now.Add(fxDur + u.overlayTTL),
 	}
 	u.dirty = true
+	wakeCh := u.fxWakeCh
 	u.mu.Unlock()
+	if fx != nil && wakeCh != nil {
+		select {
+		case wakeCh <- struct{}{}:
+		default:
+		}
+	}
 	_ = u.Render()
 }
 
@@ -257,9 +321,11 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 
 func (u *WatchUIShell) handleInput(ev OSEvent) {
 	u.mu.Lock()
-	// Dismiss any non-call overlay on tap or side button first.
-	if u.overlay.active && u.overlay.kind != "call" && (ev.Type == string(InputTap) || ev.Type == string(InputButton)) {
+	// Dismiss any non-call overlay or active SpellboundFx animation on tap or side button first.
+	if (u.overlay.active && u.overlay.kind != "call" || u.fxAnim != nil) &&
+		(ev.Type == string(InputTap) || ev.Type == string(InputButton)) {
 		u.overlay.active = false
+		u.fxAnim = nil
 		u.dirty = true
 		u.mu.Unlock()
 		_ = u.Render()
@@ -363,11 +429,17 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 	if u.toastText != "" && u.now().Before(u.toastUntil) {
 		toast = u.toastText
 	}
+	fxKind := ""
+	if u.fxAnim != nil {
+		fxKind = string(u.fxAnim.opts.Kind)
+	}
 	return UIShellSnapshot{
 		Screen:        u.screen.String(),
 		ScrollIndex:   scroll,
 		OverlayActive: u.overlay.active,
 		OverlayKind:   u.overlay.kind,
+		FxActive:      u.fxAnim != nil,
+		FxKind:        fxKind,
 		Toast:         toast,
 		NavActive:     u.nav.Active,
 		RoadCount:     len(u.roadReports),
@@ -511,19 +583,30 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
 	}
 	_ = u.Render()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
 	lastClockKey := ""
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-ticker.C:
+		case <-u.fxWakeCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(16 * time.Millisecond)
+		case <-timer.C:
+			screenOff := false
 			if u.rt != nil && u.rt.power != nil {
 				st := u.rt.power.Snapshot().State
-				if st == PowerOff || st == PowerSuspended {
-					continue
-				}
+				screenOff = (st == PowerOff || st == PowerSuspended)
+			}
+			if screenOff {
+				timer.Reset(time.Second)
+				continue
 			}
 			now := u.now()
 			localNow := u.localNow()
@@ -532,14 +615,26 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			expired := u.overlay.active && !u.overlay.expiresAt.IsZero() && !now.Before(u.overlay.expiresAt)
 			if expired {
 				u.overlay.active = false
+				u.fxAnim = nil
+				u.dirty = true
+			}
+			fxPlaying := u.fxAnim != nil
+			if fxPlaying && now.Sub(u.fxStarted) >= u.fxDuration {
+				u.fxAnim = nil
+				fxPlaying = false
 				u.dirty = true
 			}
 			clockChanged := clockKey != lastClockKey
-			needRender := u.dirty || clockChanged
+			needRender := u.dirty || clockChanged || fxPlaying
 			u.mu.Unlock()
 			if needRender {
 				lastClockKey = clockKey
 				_ = u.Render()
+			}
+			if fxPlaying {
+				timer.Reset(16 * time.Millisecond) // ~60 FPS while SpellboundFx is active
+			} else {
+				timer.Reset(time.Second)
 			}
 		}
 	}
@@ -568,6 +663,12 @@ func (u *WatchUIShell) Render() error {
 	screen := u.screen
 	face := u.face
 	overlay := u.overlay
+	fxAnim := u.fxAnim
+	fxElapsed := now.Sub(u.fxStarted).Seconds()
+	if fxAnim != nil && now.Sub(u.fxStarted) >= u.fxDuration {
+		u.fxAnim = nil
+		fxAnim = nil
+	}
 	toast := ""
 	if u.toastText != "" && now.Before(u.toastUntil) {
 		toast = u.toastText
@@ -592,6 +693,10 @@ func (u *WatchUIShell) Render() error {
 	cx, cy := c.Width/2, c.Height/2
 	outerR := min(cx, cy) - 6
 
+	if fxAnim != nil {
+		u.fxSurface = fxAnim.RenderAt(c, u.fxSurface, fxElapsed)
+		return dm.backend.Flush(c)
+	}
 	if overlay.active {
 		renderOverlay(c, cx, cy, outerR, overlay)
 		return dm.backend.Flush(c)

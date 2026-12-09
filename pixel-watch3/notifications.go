@@ -31,6 +31,15 @@ const (
 	notifZap     notifCategory = 3
 )
 
+// Explicit Nostr event verification levels (Section 18).
+const (
+	VerifyVerifiedProtocol   = "verified_protocol"
+	VerifyTrustedClient      = "trusted_client"
+	VerifyParsedNotification = "parsed_notification"
+	VerifyUnverified         = "unverified"
+	VerifyUnknown            = "unknown"
+)
+
 // trackedIdentity is one of the app identities whose incoming interactions we
 // surface. For now the focus is Outkast and Mialuna, each tied to its own npub.
 type trackedIdentity struct {
@@ -38,15 +47,17 @@ type trackedIdentity struct {
 	pubkey nostr.PubKey
 }
 
-// socialNotification is a verified interaction targeting a tracked identity.
+// socialNotification is a normalized interaction targeting a tracked identity.
 type socialNotification struct {
-	category notifCategory
-	source   string       // which tracked identity was targeted (e.g. "Outkast")
-	author   nostr.PubKey // who reacted, replied or zapped
-	content  string       // reply text or reaction glyph
-	amount   uint64       // zap amount in whole satoshis (0 for non-zaps)
-	at       nostr.Timestamp
-	id       nostr.ID
+	category     notifCategory
+	source       string       // which tracked identity was targeted (e.g. "Outkast")
+	author       nostr.PubKey // who reacted, replied or zapped
+	content      string       // reply text or reaction glyph
+	amount       uint64       // zap amount in whole satoshis (0 for non-zaps or rejected spoofed zaps)
+	amountMsat   uint64       // zap amount in integer millisatoshis
+	verification string       // VerifyVerifiedProtocol, VerifyUnverified, etc.
+	at           nostr.Timestamp
+	id           nostr.ID
 }
 
 // parseIdentities reads "Label=npub" (or "Label=hex", or a bare key) arguments
@@ -108,13 +119,21 @@ func watchNotifications(ctx context.Context, relay string, ids []trackedIdentity
 		case kindComment:
 			notif.category = notifComment
 			notif.content = event.Content
+			notif.verification = VerifyVerifiedProtocol
 		case kindReaction:
 			notif.category = notifLike
 			notif.content = reactionGlyph(event.Content)
+			notif.verification = VerifyVerifiedProtocol
 		case kindZap:
 			notif.category = notifZap
-			notif.amount = zapAmountSats(event)
-			notif.content = zapComment(event)
+			msat, sender, comment, status := verifyZapReceipt(event, nil)
+			notif.amountMsat = msat
+			notif.amount = msat / 1000
+			if sender != (nostr.PubKey{}) {
+				notif.author = sender
+			}
+			notif.content = comment
+			notif.verification = status
 		default:
 			continue
 		}
@@ -161,29 +180,164 @@ func reactionGlyph(content string) string {
 	return content
 }
 
-// zapAmountSats reads the zapped amount from a NIP-57 zap receipt. The embedded
-// zap request (the "description" tag) carries an "amount" tag in millisats; we
-// return whole satoshis, rounding down.
-func zapAmountSats(event nostr.Event) uint64 {
-	desc := tagValue(event.Tags, "description")
-	if desc == "" {
-		return 0
+// parseBolt11AmountMsat parses the human-readable amount from a BOLT #11 Lightning
+// invoice into integer millisatoshis. Returns (0, false) for invalid or amountless invoices.
+func parseBolt11AmountMsat(invoice string) (uint64, bool) {
+	inv := strings.ToLower(strings.TrimSpace(invoice))
+	sep := strings.LastIndexByte(inv, '1')
+	if sep < 4 || len(inv)-sep-1 < 6 {
+		return 0, false
 	}
-	var request struct {
-		Tags [][]string `json:"tags"`
-	}
-	if json.Unmarshal([]byte(desc), &request) != nil {
-		return 0
-	}
-	for _, tag := range request.Tags {
-		if len(tag) >= 2 && tag[0] == "amount" {
-			if msats, err := strconv.ParseUint(tag[1], 10, 64); err == nil {
-				return msats / 1000
-			}
-			return 0
+	hrp, data := inv[:sep], inv[sep+1:]
+	// Validate bech32 data alphabet strictly.
+	for i := 0; i < len(data); i++ {
+		if !strings.ContainsRune("qpzry9x8gf2tvdw0s3jn54khce6mua7l", rune(data[i])) {
+			return 0, false
 		}
 	}
-	return 0
+	var rest string
+	switch {
+	case strings.HasPrefix(hrp, "lnbcrt"):
+		rest = hrp[len("lnbcrt"):]
+	case strings.HasPrefix(hrp, "lnbc"):
+		rest = hrp[len("lnbc"):]
+	case strings.HasPrefix(hrp, "lntb"):
+		rest = hrp[len("lntb"):]
+	case strings.HasPrefix(hrp, "lnsb"):
+		rest = hrp[len("lnsb"):]
+	default:
+		return 0, false
+	}
+	if rest == "" {
+		return 0, false // amountless invoice
+	}
+	mult := byte(0)
+	last := rest[len(rest)-1]
+	if last < '0' || last > '9' {
+		mult = last
+		rest = rest[:len(rest)-1]
+	}
+	if rest == "" {
+		return 0, false
+	}
+	for i := 0; i < len(rest); i++ {
+		if rest[i] < '0' || rest[i] > '9' {
+			return 0, false
+		}
+	}
+	val, err := strconv.ParseUint(rest, 10, 64)
+	if err != nil || val == 0 {
+		return 0, false
+	}
+	const maxUint64 = ^uint64(0)
+	switch mult {
+	case 0: // BTC -> 1e11 msat
+		const scale = uint64(100_000_000_000)
+		if val > maxUint64/scale {
+			return 0, false
+		}
+		return val * scale, true
+	case 'm': // milli-BTC -> 1e8 msat
+		const scale = uint64(100_000_000)
+		if val > maxUint64/scale {
+			return 0, false
+		}
+		return val * scale, true
+	case 'u': // micro-BTC -> 1e5 msat
+		const scale = uint64(100_000)
+		if val > maxUint64/scale {
+			return 0, false
+		}
+		return val * scale, true
+	case 'n': // nano-BTC -> 100 msat
+		const scale = uint64(100)
+		if val > maxUint64/scale {
+			return 0, false
+		}
+		return val * scale, true
+	case 'p': // pico-BTC -> 0.1 msat (must be a multiple of 10 for whole msat)
+		if val%10 != 0 {
+			return 0, false
+		}
+		return val / 10, true
+	default:
+		return 0, false
+	}
+}
+
+// verifyZapReceipt validates a NIP-57 kind 9735 zap receipt against its BOLT11 invoice,
+// embedded kind 9734 zap request, recipient p-tag, and optional expected LNURL zapper key.
+// Never trusts the description tag amount without a matching BOLT11 invoice amount.
+func verifyZapReceipt(event nostr.Event, expectedZapper *nostr.PubKey) (uint64, nostr.PubKey, string, string) {
+	if event.Kind != kindZap || !event.CheckID() || !event.VerifySignature() {
+		return 0, nostr.PubKey{}, "", VerifyUnverified
+	}
+	bolt11 := tagValue(event.Tags, "bolt11")
+	bolt11Msat, boltOK := parseBolt11AmountMsat(bolt11)
+
+	var sender nostr.PubKey
+	var comment string
+	var descMsat uint64
+	var descRecipient string
+	descValid := false
+
+	if desc := tagValue(event.Tags, "description"); desc != "" {
+		var request struct {
+			Kind    int        `json:"kind"`
+			PubKey  string     `json:"pubkey"`
+			Content string     `json:"content"`
+			Tags    [][]string `json:"tags"`
+		}
+		if json.Unmarshal([]byte(desc), &request) == nil {
+			comment = request.Content
+			if pub, err := nostr.PubKeyFromHex(request.PubKey); err == nil {
+				sender = pub
+			}
+			if request.Kind == 9734 {
+				descValid = true
+				for _, tag := range request.Tags {
+					if len(tag) < 2 {
+						continue
+					}
+					if tag[0] == "amount" {
+						if v, err := strconv.ParseUint(tag[1], 10, 64); err == nil {
+							descMsat = v
+						}
+					} else if tag[0] == "p" && descRecipient == "" {
+						descRecipient = strings.ToLower(tag[1])
+					}
+				}
+			}
+		}
+	}
+	if comment == "" {
+		comment = event.Content
+	}
+	if !boltOK || bolt11Msat == 0 {
+		return 0, sender, comment, VerifyUnverified
+	}
+	if descValid {
+		if descMsat > 0 && descMsat != bolt11Msat {
+			return 0, sender, comment, VerifyUnverified
+		}
+		receiptRecipient := strings.ToLower(tagValue(event.Tags, "p"))
+		if descRecipient != "" && receiptRecipient != "" && descRecipient != receiptRecipient {
+			return 0, sender, comment, VerifyUnverified
+		}
+	}
+	if expectedZapper != nil && event.PubKey != *expectedZapper {
+		return bolt11Msat, sender, comment, VerifyUnverified
+	}
+	return bolt11Msat, sender, comment, VerifyVerifiedProtocol
+}
+
+// zapAmountSats returns the verified whole-satoshi amount of a NIP-57 zap receipt.
+func zapAmountSats(event nostr.Event) uint64 {
+	msat, _, _, status := verifyZapReceipt(event, nil)
+	if status != VerifyVerifiedProtocol {
+		return 0
+	}
+	return msat / 1000
 }
 
 // zapComment returns the optional sender comment carried by a zap request.

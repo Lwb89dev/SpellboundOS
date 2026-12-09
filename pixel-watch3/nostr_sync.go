@@ -128,11 +128,14 @@ func (s *NostrSyncService) SyncOnce(ctx context.Context) error {
 							Type:   cat,
 							Source: "nostr:" + item.source,
 							Payload: map[string]any{
-								"event_id":   item.id.Hex(),
-								"author":     item.source,
-								"author_hex": item.author.Hex(),
-								"summary":    item.content,
-								"sats":       item.amount,
+								"event_id":            item.id.Hex(),
+								"source_client":       item.source,
+								"author":              item.source,
+								"author_hex":          item.author.Hex(),
+								"summary":             item.content,
+								"sats":                item.amount,
+								"amount_msat":         item.amountMsat,
+								"verification_status": item.verification,
 							},
 						})
 					}
