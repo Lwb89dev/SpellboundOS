@@ -8,6 +8,7 @@ import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
 import dev.spellboundfit.protocol.X25519;
 import dev.spellboundfit.roadstr.RoadstrParser;
+import dev.spellboundfit.runstr.RunstrImportBridge;
 import dev.spellboundfit.service.NostrNotificationClassifier;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -297,6 +298,27 @@ public final class SpellboundFitSelfTest {
         byte[] cmdFrame = Protocol.encodeMediaCommand(13, Protocol.MEDIA_CMD_SKIP_FWD, 30);
         List<Protocol.Frame> cf = new Protocol.StreamDecoder().feed(cmdFrame);
         check(cf.size() == 1 && Protocol.decodeMediaCommand(cf.get(0).payload).arg == 30, "MSG_MEDIA_CMD roundtrip");
+
+        // M9: RUNSTR local-first workout import, checksum validation, UUID deduplication & NIP-101e draft
+        RunstrImportBridge.WorkoutRecord seedRec = new RunstrImportBridge.WorkoutRecord(
+                RunstrImportBridge.SCHEMA_V1, "123e4567-e89b-42d3-a456-426614174000",
+                "spellboundos-pw3", "watch-local", "running", "Morning 5K",
+                1796800000L, 1500L, 5000.0, 6200L, 152, true, "");
+        RunstrImportBridge.WorkoutRecord validRec = new RunstrImportBridge.WorkoutRecord(
+                seedRec.schema, seedRec.workoutUuid, seedRec.origin, seedRec.sensorProvenance,
+                seedRec.exerciseType, seedRec.title, seedRec.startedAtSec, seedRec.movingSec,
+                seedRec.distanceMeters, seedRec.totalSteps, seedRec.avgHrBpm, seedRec.hasGpsRoute,
+                seedRec.expectedChecksum());
+        RunstrImportBridge.ImportLedger ledger = new RunstrImportBridge.ImportLedger();
+        check(ledger.registerForLocalImport(validRec) == RunstrImportBridge.ImportOutcome.IMPORTED_LOCAL,
+                "first RUNSTR workout imported locally");
+        check(ledger.registerForLocalImport(validRec) == RunstrImportBridge.ImportOutcome.DUPLICATE_UUID_SKIPPED,
+                "duplicate RUNSTR workout UUID skipped");
+        check(ledger.registerForLocalImport(seedRec) == RunstrImportBridge.ImportOutcome.REJECTED_INVALID,
+                "tampered/missing checksum RUNSTR workout rejected");
+        String draft1301 = RunstrImportBridge.buildLocalNip101eDraftJson(validRec);
+        check(draft1301.contains("\"kind\":1301") && draft1301.contains(validRec.workoutUuid)
+                && draft1301.contains("\"local_draft_only\":true"), "RUNSTR local NIP-101e draft valid");
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {
