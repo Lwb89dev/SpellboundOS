@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math"
 	"testing"
@@ -43,6 +44,25 @@ func TestQRTRControlEncodeDecode(t *testing.T) {
 	}
 }
 
+func TestNanohubDataLinkFragmentLength(t *testing.T) {
+	var r nanohubReassembly
+	if data, err := r.consume([]byte{nanohubData, 'a', 'b'}); err != nil || !bytes.Equal(data, []byte("ab")) {
+		t.Fatalf("single frame: %q, %v", data, err)
+	}
+	if data, err := r.consume([]byte{nanohubDataStart, 6, 0, 'a', 'b'}); err != nil || data != nil {
+		t.Fatalf("first fragment: %q, %v", data, err)
+	}
+	if data, err := r.consume([]byte{nanohubData, 'c', 'd'}); err != nil || data != nil {
+		t.Fatalf("intermediate fragment: %q, %v", data, err)
+	}
+	if data, err := r.consume([]byte{nanohubData, 'e', 'f'}); err != nil || !bytes.Equal(data, []byte("abcdef")) {
+		t.Fatalf("complete message: %q, %v", data, err)
+	}
+	if _, err := r.consume([]byte{nanohubDataStart, 0xff, 0xff, 'a'}); err == nil {
+		t.Fatal("oversized message accepted")
+	}
+}
+
 func TestQMIMessageAndLocPositionParsing(t *testing.T) {
 	statusBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(statusBuf, 0) // SUCCESS
@@ -60,7 +80,7 @@ func TestQMIMessageAndLocPositionParsing(t *testing.T) {
 		{Type: 0x10, Value: latBuf},
 		{Type: 0x11, Value: lonBuf},
 		{Type: 0x12, Value: uncBuf},
-		{Type: 0x16, Value: altBuf},
+		{Type: 0x1A, Value: altBuf},
 	})
 	flags, txn, msgID, tlvs, err := parseQMIMessage(pkt)
 	if err != nil {
@@ -86,5 +106,9 @@ func TestQMIMessageAndLocPositionParsing(t *testing.T) {
 	repInProg, _ := parseQMILocPositionInd(tlvs)
 	if repInProg.HasFix {
 		t.Fatal("in-progress GNSS status must not set HasFix=true")
+	}
+	delete(tlvs, 0x01)
+	if rep, ok := parseQMILocPositionInd(tlvs); ok || rep.HasFix {
+		t.Fatalf("position with missing status accepted: %+v", rep)
 	}
 }

@@ -120,6 +120,7 @@ type SensorManager struct {
 	hasSteps       bool
 	heartRate      uint16
 	hasHR          bool
+	heartRateAt    time.Time
 	lux            float64
 	hasLux         bool
 	accel          AccelSample
@@ -129,6 +130,7 @@ type SensorManager struct {
 	pressureHPa    float64
 	hasPressure    bool
 	hasGNSSFix     bool
+	gnssFixAt      time.Time
 	gnssLat        float64
 	gnssLon        float64
 	gnssSatellites int
@@ -193,6 +195,9 @@ func (s *SensorManager) UpdateGNSSState(hasFix bool, lat, lon float64, sats int)
 	if hasFix {
 		s.gnssLat = lat
 		s.gnssLon = lon
+		s.gnssFixAt = time.Now()
+	} else {
+		s.gnssLat, s.gnssLon = 0, 0
 	}
 	if sats >= 0 {
 		s.gnssSatellites = sats
@@ -209,6 +214,15 @@ func (s *SensorManager) SetFeature(feature byte, on bool) error {
 		s.enabled |= feature
 	} else {
 		s.enabled &^= feature
+		switch feature {
+		case sensorFeatureHR:
+			s.hasHR = false
+		case sensorFeatureSteps:
+			s.hasSteps = false
+		case sensorFeatureGNSS:
+			s.hasGNSSFix = false
+			s.gnssLat, s.gnssLon, s.gnssSatellites = 0, 0, 0
+		}
 	}
 	return nil
 }
@@ -333,6 +347,7 @@ func (s *SensorManager) SampleOnce() SensorSnapshot {
 	if hasHR && s.enabled&sensorFeatureHR != 0 {
 		s.heartRate = hr
 		s.hasHR = true
+		s.heartRateAt = time.Now()
 	}
 	if hasLux && s.enabled&sensorFeatureAutoBright != 0 {
 		s.lux = lux
@@ -441,6 +456,7 @@ func (s *SensorManager) IngestSSCSample(samp SNSSensorSample) {
 		if samp.Values[0] > 0 && samp.Values[0] < 260 && s.enabled&sensorFeatureHR != 0 {
 			s.heartRate = uint16(math.Round(float64(samp.Values[0])))
 			s.hasHR = true
+			s.heartRateAt = time.Now()
 		}
 	case "step_counter", "pedometer":
 		s.hwSupported |= sensorFeatureSteps
@@ -465,7 +481,23 @@ func (s *SensorManager) Snapshot() SensorSnapshot {
 	return s.snapshotLocked()
 }
 
+func (s *SensorManager) ingestNanohubFitness(feature byte, sample uint32) {
+	s.RegisterHardwareCapabilities(feature, "nanohub:usf")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.enabled&feature == 0 {
+		return
+	}
+	switch feature {
+	case sensorFeatureHR:
+		s.heartRate, s.hasHR, s.heartRateAt = uint16(sample), true, time.Now()
+	case sensorFeatureSteps:
+		s.steps, s.hasSteps = sample, true
+	}
+}
+
 func (s *SensorManager) snapshotLocked() SensorSnapshot {
+	now := time.Now()
 	devs := make([]string, 0, len(s.iioDevices)+len(s.hwSources))
 	devs = append(devs, s.iioDevices...)
 	devs = append(devs, s.hwSources...)
@@ -476,7 +508,7 @@ func (s *SensorManager) snapshotLocked() SensorSnapshot {
 		Steps:          s.steps,
 		HasSteps:       s.hasSteps,
 		HeartRateBPM:   s.heartRate,
-		HasHeartRate:   s.hasHR,
+		HasHeartRate:   s.hasHR && now.Sub(s.heartRateAt) <= 12*time.Second,
 		AmbientLux:     s.lux,
 		HasAmbientLux:  s.hasLux,
 		Accel:          s.accel,
@@ -484,7 +516,7 @@ func (s *SensorManager) snapshotLocked() SensorSnapshot {
 		Mag:            s.mag,
 		PressureHPa:    s.pressureHPa,
 		HasPressure:    s.hasPressure,
-		HasGNSSFix:     s.hasGNSSFix,
+		HasGNSSFix:     s.hasGNSSFix && now.Sub(s.gnssFixAt) <= 5*time.Second,
 		GNSSLat:        s.gnssLat,
 		GNSSLon:        s.gnssLon,
 		GNSSSatellites: s.gnssSatellites,
@@ -503,7 +535,12 @@ func (s *SensorManager) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			s.SampleOnce()
+			snapshot := s.SampleOnce()
+			if s.rt != nil && s.rt.workouts != nil {
+				if err := s.rt.workouts.recordSensorSnapshot(snapshot); err != nil && s.rt.logs != nil {
+					s.rt.logs.Log("warn", "sensor-mgr", "workout sample checkpoint failed: %v", err)
+				}
+			}
 		}
 	}
 }

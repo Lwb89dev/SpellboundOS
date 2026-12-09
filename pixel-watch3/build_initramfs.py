@@ -66,12 +66,18 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--ca-bundle", type=Path, default=None, help="Optional PEM CA bundle to embed at /etc/ssl/certs/ca-certificates.crt")
     parser.add_argument("--init-name", default="init", help="Init binary path inside initramfs (default: init)")
+    parser.add_argument("--stock-agm-probe", type=Path, help="Optional ARM32 Bionic AGM diagnostic binary")
+    parser.add_argument("--stock-log-shim", type=Path, help="Optional ARM32 Bionic liblog-to-stderr preload library")
     args = parser.parse_args()
     init = args.init.read_bytes()
     ca_bundle = args.ca_bundle.read_bytes() if args.ca_bundle is not None else None
     entries = build_entries(init, ca_bundle=ca_bundle, init_name=args.init_name)
     with NamedTemporaryFile(dir=args.output.parent, delete=False) as temporary:
         try:
+            if args.stock_agm_probe is not None:
+                entries.insert(-1, ("stock-agm-probe", stat.S_IFREG | 0o755, args.stock_agm_probe.read_bytes()))
+            if args.stock_log_shim is not None:
+                entries.insert(-1, ("stock-log-shim.so", stat.S_IFREG | 0o644, args.stock_log_shim.read_bytes()))
             with gzip.GzipFile(filename="", fileobj=temporary, mode="wb", mtime=0) as archive:
                 for inode, entry in enumerate(entries, start=1):
                     write_entry(archive, inode, *entry)

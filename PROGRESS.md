@@ -5305,3 +5305,21 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Wire exact `audio_pkt` GPR `src_port` + `APM_CMD_GRAPH_OPEN` to stream audible PCM out of `besbev` speaker.
   3. Inspect `libloc_api_v02` TLV layout for `QMI_LOC_REG_EVENTS` (`0x0021`) to clear `err=48` and receive live SV/position reports.
   4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 — Gate D continuation on Pixel Watch 3 and Pixel 10
+
+- The Pixel Watch 3 RAM image rendered at 456×456 over DRM/KMS. Injected gestures traversed the new Workout and Phone Media screens and the existing alert, Roadstr and settings screens. The workout screen started, paused and saved a local test session. The Novatek touch device was present during the test.
+- SpellboundFit was updated in place on the Pixel 10 with its existing debug signer. A physical encrypted v3 BLE connection reported 94% battery and synced local time. The app now refreshes watch status while visible and sends changed Android media state over the active link. The Go HCI test verified the encrypted watch-originated media command.
+- The Cortex-M33 acknowledged the new session on `/dev/nanohub_rpc0`. The capture contained zero application messages. The stock firmware contains USF heart-rate and step-counter implementations. It still needs a verified sensor subscription and sample format before SpellboundOS can display live readings.
+- The Qualcomm modem accepted `QMI_LOC` standalone mode (`0x004A`), event registration (`0x0021`) and start (`0x0022`). The 135-second session received position-search and NMEA reports and ended with zero satellites and no fix.
+- AudioReach returned `SPF_STATE=READY` over `/dev/aud_pasthru_adsp`. The ALSA test applied the four speaker mixer routes and failed at `WRITEI_FRAMES` with `EINVAL` on the hostless `CODEC_DMA` endpoint. The AudioReach playback graph and shared PCM buffer transport are still required for audible output.
+- All watch boots in this trial used `fastboot boot`. The watch's stock partitions were mounted read-only and the modem used the RAM-backed RMTFS server. Gate D remains open.
+
+## 2026-12-09 (evening) — Gate D: stock USF steps, AudioReach AGM init, HR/speaker still open
+
+- **Step counter verified on the wrist.** The stock USF registry (`motion_state.reg`, `power.reg`) loaded over `/dev/nanohub` exposes 37 MCU sensors. A Step Counter subscription (on-change mode) streamed 105 samples (24 → 128) while the owner walked (`gate-d-fitness-wrist.log`).
+- **Heart rate not yet verified.** The HeartRate subscription (handle 34, type 41) is accepted but the Cortex-M33 emitted zero frames: on the cradle, and in a 120 s cradle-free wrist run (background stream, `diag nanohub-usf --background … / --last`). The Pixel 10 app (encrypted v3 BLE, 89% battery) showed `Battito —`. Next image (`gate-d-hr2-boot.img`) subscribes HR in on-change mode (2) instead of continuous (1); unparsed USF frames are now hex-dumped.
+- **AudioReach stack initialises.** A liblog→stderr `LD_PRELOAD` shim (`tools/stock_log_shim.c`) exposed `audioadsprpcd` and AGM logs. The audio static PD and FastRPC listener come up on `/dev/fastrpc-adsp-secure`. `agm_init=0` (13 AIFs, speaker = `CODEC_DMA-LPAIF_RXTX-RX-0` per `resourcemanager_monaco_idp_google.xml`) once the modem is online and the audio PD is warm; the first `gsl_init` after boot fails (`AMDB register` EBADPARAM, then EALREADY on retries).
+- **Speaker still silent.** The stock-key AGM session (DEVICERX=SPEAKER, DEVICEPP=MBDRC, STREAMRX=DEEP_BUFFER or LL, INSTANCE=1) passes media config, metadata and AIF connect; SPF rejects `GRAPH_OPEN` (EBADPARAM for deep buffer, EFAILED for low latency). Without DEVICEPP the ACDB has no matching graph (ENOTEXIST).
+- **Known limitation:** after unplugging the cradle, the RAM image does not re-enumerate the USB CDC-ACM gadget on replug, so cradle-free tests must report over BLE or the display.
+- GNSS still needs an open-sky run (indoor sessions end with 0 satellites). All boots used `fastboot boot`; no persistent writes. Gate D remains open: HR sample, audible speaker, GNSS fix.
