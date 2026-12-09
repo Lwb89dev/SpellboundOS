@@ -5,17 +5,31 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.SecureRandom;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.ECPublicKeySpec;
 import java.util.Arrays;
 import javax.crypto.Cipher;
+import javax.crypto.KeyAgreement;
 import javax.crypto.Mac;
+import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * RFC 8439 ChaCha20-Poly1305 AEAD + HKDF-SHA256 encrypted session.
- * Wire-compatible byte-for-byte with kernel/crypto.c and kernel/secure_link.c.
+ * Encrypted companion link supporting:
+ * - Protocol v3 (default, FIPS 140-3 algorithms): ECDH P-256 + PSK + HKDF-SHA256 + AES-256-GCM.
+ * - Protocol v2 (legacy): X25519 + PSK + HKDF-SHA256 + ChaCha20-Poly1305.
+ * - Protocol v1 (legacy): PSK + HKDF-SHA256 + ChaCha20-Poly1305.
  */
 public final class SecureLink {
     public static final byte MSG_HELLO = 0x01;
@@ -23,11 +37,15 @@ public final class SecureLink {
     public static final byte MSG_DATA = 0x03;
     public static final byte MSG_HELLO_V2 = 0x11;
     public static final byte MSG_HELLO_ACK_V2 = 0x12;
+    public static final byte MSG_HELLO_V3 = 0x21;
+    public static final byte MSG_HELLO_ACK_V3 = 0x22;
 
     private static final byte[] KDF_INFO = "SpellboundFit-v1-session".getBytes(StandardCharsets.UTF_8);
     private static final byte[] KDF_INFO_V2 = "SpellboundFit-v2-session".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] KDF_INFO_V3 = "SpellboundFit-v3-FIPS-session".getBytes(StandardCharsets.UTF_8);
     private static final byte[] PROOF_LABEL = "WATCH-OK".getBytes(StandardCharsets.UTF_8);
     private static final byte[] PROOF_LABEL_V2 = "WATCH-OK-V2".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] PROOF_LABEL_V3 = "WATCH-OK-V3-FIPS".getBytes(StandardCharsets.UTF_8);
     private static final BigInteger POLY_P = BigInteger.ONE.shiftLeft(130).subtract(BigInteger.valueOf(5));
     private static final BigInteger MASK_128 = BigInteger.ONE.shiftLeft(128).subtract(BigInteger.ONE);
 
@@ -35,6 +53,8 @@ public final class SecureLink {
     private byte[] phoneNonce;
     private byte[] phoneEphemeralPriv;
     private byte[] phoneEphemeralPub;
+    private PrivateKey phoneP256Priv;
+    private ECParameterSpec phoneP256Params;
     private int protocolVersion;
     private byte[] txKey;
     private byte[] rxKey;
@@ -64,9 +84,96 @@ public final class SecureLink {
         if (txKey != null) Arrays.fill(txKey, (byte) 0);
         if (rxKey != null) Arrays.fill(rxKey, (byte) 0);
         phoneNonce = phoneEphemeralPriv = phoneEphemeralPub = txKey = rxKey = null;
+        phoneP256Priv = null;
+        phoneP256Params = null;
         protocolVersion = 0;
         txCounter = rxNextCounter = 0;
         established = false;
+    }
+
+    /** Runs NIST SP 800-38D AES-256-GCM and FIPS 198-1 HMAC-SHA256 known-answer tests. */
+    public static void verifyFipsSelfTest() {
+        try {
+            byte[] key = new byte[32];
+            byte[] iv = new byte[12];
+            Cipher enc = Cipher.getInstance("AES/GCM/NoPadding");
+            enc.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+            byte[] tag = enc.doFinal(new byte[0]);
+            byte[] wantTag = new byte[]{
+                (byte) 0x53, (byte) 0x0f, (byte) 0x8a, (byte) 0xfb,
+                (byte) 0xc7, (byte) 0x45, (byte) 0x36, (byte) 0xb9,
+                (byte) 0xa9, (byte) 0x63, (byte) 0xb4, (byte) 0xf1,
+                (byte) 0xc4, (byte) 0xcb, (byte) 0x73, (byte) 0x8b
+            };
+            if (!MessageDigest.isEqual(tag, wantTag)) {
+                throw new SecurityException("FIPS KAT AES-256-GCM tag mismatch");
+            }
+            byte[] mac = hmacSha256("Jefe".getBytes(StandardCharsets.US_ASCII),
+                    "what do ya want for nothing?".getBytes(StandardCharsets.US_ASCII));
+            if (mac.length != 32 || (mac[0] & 0xFF) != 0x5b || (mac[31] & 0xFF) != 0x43) {
+                throw new SecurityException("FIPS KAT HMAC-SHA256 mismatch");
+            }
+        } catch (GeneralSecurityException e) {
+            throw new SecurityException("FIPS 140-3 self-test failed", e);
+        }
+    }
+
+    private static byte[] toFixed32(BigInteger v) {
+        byte[] raw = v.toByteArray();
+        byte[] out = new byte[32];
+        if (raw.length == 32) {
+            System.arraycopy(raw, 0, out, 0, 32);
+        } else if (raw.length == 33 && raw[0] == 0) {
+            System.arraycopy(raw, 1, out, 0, 32);
+        } else if (raw.length < 32) {
+            System.arraycopy(raw, 0, out, 32 - raw.length, raw.length);
+        } else {
+            throw new IllegalArgumentException("Unexpected P-256 coordinate length: " + raw.length);
+        }
+        return out;
+    }
+
+    private static byte[] encodeUncompressedP256(ECPublicKey pub) {
+        ECPoint pt = pub.getW();
+        byte[] out = new byte[65];
+        out[0] = 0x04;
+        System.arraycopy(toFixed32(pt.getAffineX()), 0, out, 1, 32);
+        System.arraycopy(toFixed32(pt.getAffineY()), 0, out, 33, 32);
+        return out;
+    }
+
+    /**
+     * Builds a Protocol v3 HELLO carrying an ephemeral NIST P-256 ECDH public key
+     * for FIPS 140-3 compliant session establishment (ECDH P-256 + HKDF-SHA256 + AES-256-GCM).
+     */
+    public byte[] buildHelloV3(byte[] customNonce) {
+        verifyFipsSelfTest();
+        byte[] n = customNonce != null ? Arrays.copyOf(customNonce, 16) : new byte[16];
+        if (customNonce == null) {
+            new SecureRandom().nextBytes(n);
+        } else if (customNonce.length != 16) {
+            throw new IllegalArgumentException("Nonce must be 16 bytes");
+        }
+        try {
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+            kpg.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
+            KeyPair kp = kpg.generateKeyPair();
+            ECPublicKey ecPub = (ECPublicKey) kp.getPublic();
+            byte[] pubBytes = encodeUncompressedP256(ecPub);
+            reset();
+            this.phoneNonce = n;
+            this.phoneP256Priv = kp.getPrivate();
+            this.phoneP256Params = ecPub.getParams();
+            this.phoneEphemeralPub = pubBytes;
+            this.protocolVersion = 3;
+            byte[] out = new byte[82];
+            out[0] = MSG_HELLO_V3;
+            System.arraycopy(n, 0, out, 1, 16);
+            System.arraycopy(pubBytes, 0, out, 17, 65);
+            return out;
+        } catch (GeneralSecurityException e) {
+            throw new SecurityException("P-256 ephemeral key generation failed", e);
+        }
     }
 
     public byte[] buildHello(byte[] customNonce) {
@@ -115,6 +222,10 @@ public final class SecureLink {
     public void finishHandshake(byte[] helloAck) {
         if (phoneNonce == null || established || helloAck == null || helloAck.length < 1) {
             throw new IllegalArgumentException("Invalid HELLO_ACK packet");
+        }
+        if (protocolVersion == 3 && helloAck[0] == MSG_HELLO_ACK_V3) {
+            finishHandshakeV3(helloAck);
+            return;
         }
         if (protocolVersion == 2 && helloAck[0] == MSG_HELLO_ACK_V2) {
             finishHandshakeV2(helloAck);
@@ -201,6 +312,73 @@ public final class SecureLink {
         this.established = true;
     }
 
+    private void finishHandshakeV3(byte[] helloAck) {
+        if (phoneP256Priv == null || phoneP256Params == null || phoneEphemeralPub == null
+                || helloAck.length != 114 || helloAck[17] != 0x04) {
+            throw new IllegalArgumentException("Invalid HELLO_ACK_V3 packet");
+        }
+        byte[] watchNonce = Arrays.copyOfRange(helloAck, 1, 17);
+        byte[] watchPub = Arrays.copyOfRange(helloAck, 17, 82);
+        byte[] proof = Arrays.copyOfRange(helloAck, 82, 114);
+
+        byte[] shared;
+        try {
+            BigInteger wx = new BigInteger(1, Arrays.copyOfRange(watchPub, 1, 33));
+            BigInteger wy = new BigInteger(1, Arrays.copyOfRange(watchPub, 33, 65));
+            PublicKey peerKey = KeyFactory.getInstance("EC")
+                    .generatePublic(new ECPublicKeySpec(new ECPoint(wx, wy), phoneP256Params));
+            KeyAgreement ka = KeyAgreement.getInstance("ECDH");
+            ka.init(phoneP256Priv);
+            ka.doPhase(peerKey, true);
+            shared = ka.generateSecret();
+        } catch (GeneralSecurityException e) {
+            throw new SecurityException("P-256 ECDH key agreement failed", e);
+        } finally {
+            phoneP256Priv = null;
+            phoneP256Params = null;
+        }
+        if (shared == null || shared.length != 32) {
+            throw new SecurityException("Unexpected P-256 shared secret length");
+        }
+
+        byte[] salt = new byte[32];
+        System.arraycopy(this.phoneNonce, 0, salt, 0, 16);
+        System.arraycopy(watchNonce, 0, salt, 16, 16);
+
+        byte[] ikm = new byte[64];
+        System.arraycopy(this.psk, 0, ikm, 0, 32);
+        System.arraycopy(shared, 0, ikm, 32, 32);
+        Arrays.fill(shared, (byte) 0);
+
+        byte[] transcript = new byte[162];
+        System.arraycopy(this.phoneNonce, 0, transcript, 0, 16);
+        System.arraycopy(watchNonce, 0, transcript, 16, 16);
+        System.arraycopy(this.phoneEphemeralPub, 0, transcript, 32, 65);
+        System.arraycopy(watchPub, 0, transcript, 97, 65);
+
+        byte[] info = new byte[KDF_INFO_V3.length + transcript.length];
+        System.arraycopy(KDF_INFO_V3, 0, info, 0, KDF_INFO_V3.length);
+        System.arraycopy(transcript, 0, info, KDF_INFO_V3.length, transcript.length);
+
+        byte[] okm = hkdfSha256(salt, ikm, info, 64);
+        Arrays.fill(ikm, (byte) 0);
+        byte[] p2w = Arrays.copyOfRange(okm, 0, 32);
+        byte[] w2p = Arrays.copyOfRange(okm, 32, 64);
+
+        byte[] proofMsg = new byte[PROOF_LABEL_V3.length + transcript.length];
+        System.arraycopy(PROOF_LABEL_V3, 0, proofMsg, 0, PROOF_LABEL_V3.length);
+        System.arraycopy(transcript, 0, proofMsg, PROOF_LABEL_V3.length, transcript.length);
+        byte[] expected = hmacSha256(w2p, proofMsg);
+        if (!MessageDigest.isEqual(expected, proof)) {
+            throw new SecurityException("Watch v3 FIPS authentication proof mismatch");
+        }
+        this.txKey = p2w;
+        this.rxKey = w2p;
+        this.txCounter = 0;
+        this.rxNextCounter = 0;
+        this.established = true;
+    }
+
     public byte[] encrypt(byte[] plaintext) {
         if (!established || txCounter == -1L) {
             throw new IllegalStateException("Session not established");
@@ -210,6 +388,12 @@ public final class SecureLink {
                 .put(MSG_DATA).putLong(ctr).array();
         byte[] nonce = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0).putLong(ctr).array();
+        if (protocolVersion == 3) {
+            byte[] sealed = aesGcmComplete(Cipher.ENCRYPT_MODE, txKey, nonce, aad, plaintext);
+            byte[] out = Arrays.copyOf(aad, aad.length + sealed.length);
+            System.arraycopy(sealed, 0, out, aad.length, sealed.length);
+            return out;
+        }
         Cipher platform = platformCipher(Cipher.ENCRYPT_MODE, txKey, nonce);
         if (platform != null) {
             byte[] sealed = complete(platform, aad, plaintext);
@@ -240,6 +424,12 @@ public final class SecureLink {
         byte[] aad = Arrays.copyOfRange(packet, 0, 9);
         byte[] nonce = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(0).putLong(ctr).array();
+        if (protocolVersion == 3) {
+            byte[] plain = aesGcmComplete(Cipher.DECRYPT_MODE, rxKey, nonce, aad,
+                    Arrays.copyOfRange(packet, aad.length, packet.length));
+            rxNextCounter = ctr + 1;
+            return plain;
+        }
         Cipher platform = platformCipher(Cipher.DECRYPT_MODE, rxKey, nonce);
         if (platform != null) {
             byte[] plain = complete(platform, aad, Arrays.copyOfRange(packet, aad.length, packet.length));
@@ -254,6 +444,17 @@ public final class SecureLink {
         }
         rxNextCounter = ctr + 1;
         return chacha20Xor(rxKey, 1, nonce, ct);
+    }
+
+    private static byte[] aesGcmComplete(int mode, byte[] key, byte[] nonce, byte[] aad, byte[] input) {
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(mode, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+            cipher.updateAAD(aad);
+            return cipher.doFinal(input);
+        } catch (GeneralSecurityException error) {
+            throw new SecurityException("AES-256-GCM operation failed", error);
+        }
     }
 
     private static Cipher platformCipher(int mode, byte[] key, byte[] nonce) {

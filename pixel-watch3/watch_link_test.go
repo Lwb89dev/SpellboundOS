@@ -256,3 +256,106 @@ func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
 		t.Fatalf("expected companion:chunk_transfer_complete event on bus")
 	}
 }
+
+func TestAndroidWatchProtocolV3FIPSP256AESGCM(t *testing.T) {
+	if err := verifyFIPSSelfTest(); err != nil {
+		t.Fatalf("FIPS 140-3 self-test failed: %v", err)
+	}
+	// Verify fipsOnly rejects non-FIPS v1/v2 handshakes.
+	var strict watchLink
+	strict.fipsOnly = true
+	if _, err := strict.hello(bytes.Repeat([]byte{0x3F}, 32), append([]byte{wireHello}, make([]byte, 16)...)); err == nil {
+		t.Fatal("expected fipsOnly link to reject v1 hello")
+	}
+
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("JDK unavailable")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("JVM unavailable")
+	}
+	classes := t.TempDir()
+	mainDir := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
+	testSrc := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
+	sources := []string{"-d", classes, testSrc}
+	for _, src := range []string{
+		"protocol/Protocol.java",
+		"protocol/SecureLink.java",
+		"protocol/X25519.java",
+		"protocol/Records.java",
+		"roadstr/RoadstrParser.java",
+		"runstr/RunstrImportBridge.java",
+		"media/MediaSessionSelector.java",
+		"nostr/NostrEventModel.java",
+		"nostr/NostrClientRegistry.java",
+		"service/NostrNotificationClassifier.java",
+	} {
+		sources = append(sources, filepath.Join(mainDir, src))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
+		t.Fatalf("compile Java FIPS peer: %v\n%s", err, output)
+	}
+
+	rt := newOSRuntime(ctx, t.TempDir())
+	rt.sensors = newSensorManager(rt, t.TempDir())
+	rt.sensors.RegisterHardwareCapabilities(sensorFeatureAll, "test:pw3-all")
+	bridge := newOSWatchBridge(rt, false)
+
+	phone := exec.CommandContext(ctx, java, "-cp", classes, "dev.spellboundfit.SpellboundFitSelfTest", "--watch-v3-fips")
+	var stderr bytes.Buffer
+	phone.Stderr = &stderr
+	toPhone, err := phone.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromPhone, err := phone.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := phone.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cancel()
+		phone.Wait()
+	}()
+
+	psk := bytes.Repeat([]byte{0x3F}, 32)
+	session := watchLink{fipsOnly: true}
+	// 0: HELLO_V3, 1: PING, 2: DEVICE_QUERY, 3: SET BARO OFF, 4: SET BARO ON, 5: REPLAY (must reject)
+	for i := 0; i < 6; i++ {
+		var length uint16
+		if err := binary.Read(fromPhone, binary.LittleEndian, &length); err != nil {
+			t.Fatalf("read v3 FIPS packet %d: %v (stderr: %s)", i, err, stderr.String())
+		}
+		packet := make([]byte, length)
+		if _, err := io.ReadFull(fromPhone, packet); err != nil {
+			t.Fatal(err)
+		}
+		reply, err := session.reply(psk, packet, bridge)
+		if i == 5 {
+			if err == nil {
+				t.Fatal("expected v3 FIPS replay rejection")
+			}
+			break
+		}
+		if err != nil {
+			t.Fatalf("v3 FIPS reply %d failed: %v", i, err)
+		}
+		wire := binary.LittleEndian.AppendUint16(nil, uint16(len(reply)))
+		if _, err := toPhone.Write(append(wire, reply...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	toPhone.Close()
+	if err := phone.Wait(); err != nil {
+		t.Fatalf("Java v3 FIPS peer failed: %v\n%s", err, stderr.String())
+	}
+	if session.version != 3 || !session.authenticated {
+		t.Fatalf("expected authenticated v3 FIPS session, got ver=%d auth=%v", session.version, session.authenticated)
+	}
+}

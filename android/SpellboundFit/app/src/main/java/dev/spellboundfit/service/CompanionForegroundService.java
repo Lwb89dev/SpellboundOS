@@ -274,7 +274,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
             if (state == BleWatchClient.State.READY && client != null) {
                 reconnectAttempt = 0;
                 WatchNotificationListener.attachClient(client);
-                String protoTag = latestProtoVersion >= 2 ? "v2 X25519" : "v1";
+                String protoTag = latestProtoVersion >= 3 ? "v3 FIPS 140-3"
+                        : latestProtoVersion == 2 ? "v2 X25519" : "v1";
                 updateNotification("SpellboundOS connesso (" + protoTag + ")");
                 // Automatically sync time (with local timezone) and query watch capabilities.
                 long nowMs = System.currentTimeMillis();
