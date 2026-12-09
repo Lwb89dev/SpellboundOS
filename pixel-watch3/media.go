@@ -259,6 +259,14 @@ func newMediaManager(rt *osRuntime, mediaRoot string, quotaBytes int64) *MediaMa
 	return m
 }
 
+func (m *MediaManager) RefreshAudioBackend() string {
+	backend := probeAudioOutput("/dev/snd")
+	m.mu.Lock()
+	m.audioBackend = backend
+	m.mu.Unlock()
+	return backend
+}
+
 func (m *MediaManager) loadState() {
 	if m.rt == nil || m.rt.store == nil {
 		return
