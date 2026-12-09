@@ -704,8 +704,13 @@ func (u *WatchUIShell) Render() error {
 
 	switch screen {
 	case ScreenHome:
+		aod := powerSnap.State == PowerDim
 		if face == nil {
-			renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
+			if aod {
+				renderHomeScreenAOD(c, cx, cy, displayNow, powerSnap)
+			} else {
+				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
+			}
 		} else {
 			data := faceData{now: displayNow, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
 			if powerSnap.Battery.Present {
@@ -720,7 +725,13 @@ func (u *WatchUIShell) Render() error {
 					data.heart = int(snapshot.HeartRateBPM)
 				}
 			}
-			renderWatchFace(c, face, data)
+			if err := renderWatchFaceSafe(c, face, data, aod); err != nil {
+				if u.rt.logs != nil {
+					u.rt.logs.Log("error", "ui-shell", "watch face failed (%v); rolling back to safe fallback", err)
+				}
+				go func() { _ = u.rollbackWatchFace() }()
+				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
+			}
 		}
 	case ScreenAlerts:
 		renderAlertsScreen(c, cx, cy, outerR, alerts, alertScroll)
@@ -736,7 +747,7 @@ func (u *WatchUIShell) Render() error {
 		c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
 		c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
 	}
-	if screen != ScreenHome || face == nil {
+	if (screen != ScreenHome || face == nil) && powerSnap.State != PowerDim {
 		drawPageDots(c, cx, c.Height-28, int(screen), int(screenCount))
 	}
 	return dm.backend.Flush(c)
