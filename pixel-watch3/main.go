@@ -47,6 +47,7 @@ type osRuntime struct {
 	workouts *WorkoutManager
 	nav      *RoadstrLiteEngine
 	updater  *UpdateManager
+	quota    *StorageQuotaManager
 	ui       *WatchUIShell
 	signer  *NIP46Manager
 	relays  *RelayPool
@@ -99,6 +100,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.workouts = newWorkoutManager(rt)
 	rt.nav = newRoadstrLiteEngine(rt, filepath.Join(defaultStateDir, mapsDirName), defaultMapQuotaB)
 	rt.updater = newUpdateManager(rt, filepath.Join(defaultStateDir, updateStagingDirName), "sol", "seluna-5.28-15165501", "0.3.0-ram", 30, nil)
+	rt.quota = newStorageQuotaManager(defaultStateDir, 0, 0)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
@@ -481,7 +483,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "media status | mode | scan | library | play | pause | next | prev | seek | speed | sleep | bookmark")
 		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
 		fmt.Fprintln(out, "nav status | poi [query] | route <region> <from> <to> [walking|cycling|hiking] | render <ppm>")
-		fmt.Fprintln(out, "update status | abort")
+		fmt.Fprintln(out, "update status | abort | storage status | cleanup")
 		fmt.Fprintln(out, "privacy status")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
@@ -543,6 +545,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runNavCommand(out, args[1:], rt)
 	case "update":
 		return runUpdateCommand(out, args[1:], rt)
+	case "storage":
+		return runStorageCommand(out, args[1:], rt)
 	case "privacy":
 		return runPrivacyCommand(out, args[1:], rt)
 	case "outbox":
