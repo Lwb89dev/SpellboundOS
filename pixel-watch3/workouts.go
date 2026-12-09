@@ -812,6 +812,27 @@ func runWorkoutCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		_, err = out.Write(raw)
 		return err
+	case "runstr":
+		if len(args) < 2 || len(args) > 3 {
+			return errors.New("usage: workout runstr <uuid> [output.json]")
+		}
+		sess, ok := rt.workouts.Find(args[1])
+		if !ok {
+			return fmt.Errorf("workout %q not found", args[1])
+		}
+		_, raw, err := BuildRunstrExportBundle(*sess)
+		if err != nil {
+			return err
+		}
+		if len(args) == 3 {
+			if err := atomicWriteFile(args[2], raw, 0o600); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Exported RUNSTR local bundle (%d bytes) to %s\n", len(raw), args[2])
+			return nil
+		}
+		_, err = out.Write(raw)
+		return err
 	case "delete":
 		if len(args) != 2 {
 			return errors.New("usage: workout delete <uuid|all>")
