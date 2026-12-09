@@ -19,6 +19,8 @@ type WatchScreen int
 const (
 	ScreenHome WatchScreen = iota
 	ScreenAlerts
+	ScreenWorkout
+	ScreenMedia
 	ScreenRoad
 	ScreenSettings
 	screenCount
@@ -30,6 +32,10 @@ func (s WatchScreen) String() string {
 		return "home"
 	case ScreenAlerts:
 		return "alerts"
+	case ScreenWorkout:
+		return "workout"
+	case ScreenMedia:
+		return "media"
 	case ScreenRoad:
 		return "road"
 	case ScreenSettings:
@@ -45,12 +51,16 @@ func parseWatchScreen(name string) (WatchScreen, error) {
 		return ScreenHome, nil
 	case "alerts", "notifications", "nostr":
 		return ScreenAlerts, nil
+	case "workout":
+		return ScreenWorkout, nil
+	case "media":
+		return ScreenMedia, nil
 	case "road", "roadstr", "nav":
 		return ScreenRoad, nil
 	case "settings", "sys":
 		return ScreenSettings, nil
 	default:
-		return ScreenHome, fmt.Errorf("unknown screen %q (use home|alerts|road|settings)", name)
+		return ScreenHome, fmt.Errorf("unknown screen %q (use home|alerts|workout|media|road|settings)", name)
 	}
 }
 
@@ -107,26 +117,27 @@ type UIShellSnapshot struct {
 
 // WatchUIShell drives the circular OLED compositor from EventBus inputs, Nostr alerts, and Roadstr state.
 type WatchUIShell struct {
-	mu          sync.Mutex
-	rt          *osRuntime
-	now         func() time.Time
-	screen      WatchScreen
-	alertScroll int
-	roadScroll  int
-	overlay     uiOverlay
-	overlayTTL  time.Duration
-	toastText   string
-	toastUntil  time.Time
-	nav         NavBanner
-	roadReports []RoadSummary
-	call        CallBanner
-	dirty       bool
-	face        *WatchFace
-	fxAnim      *FxEffect
-	fxStarted   time.Time
-	fxDuration  time.Duration
-	fxSurface   *fxSurface
-	fxWakeCh    chan struct{}
+	mu             sync.Mutex
+	rt             *osRuntime
+	now            func() time.Time
+	screen         WatchScreen
+	alertScroll    int
+	roadScroll     int
+	workoutProfile int
+	overlay        uiOverlay
+	overlayTTL     time.Duration
+	toastText      string
+	toastUntil     time.Time
+	nav            NavBanner
+	roadReports    []RoadSummary
+	call           CallBanner
+	dirty          bool
+	face           *WatchFace
+	fxAnim         *FxEffect
+	fxStarted      time.Time
+	fxDuration     time.Duration
+	fxSurface      *fxSurface
+	fxWakeCh       chan struct{}
 }
 
 func newWatchUIShell(rt *osRuntime) *WatchUIShell {
@@ -284,6 +295,12 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 			u.mu.Unlock()
 			_ = u.Render()
 		}
+	case "media":
+		if ev.Type == "state" {
+			u.mu.Lock()
+			u.dirty = true
+			u.mu.Unlock()
+		}
 	case "notification":
 		if ev.Type == "dismiss" {
 			return
@@ -363,7 +380,7 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 				} else {
 					u.screen = (u.screen + screenCount - 1) % screenCount
 				}
-			case ScreenAlerts, ScreenRoad:
+			case ScreenAlerts, ScreenRoad, ScreenWorkout:
 				u.scrollLocked(delta)
 			case ScreenSettings:
 				adjustBright = delta * 5
@@ -413,6 +430,8 @@ func (u *WatchUIShell) scrollLocked(delta int) {
 			maxIdx = len(u.roadReports) - 1
 		}
 		u.roadScroll = clampInt(u.roadScroll+delta, 0, maxIdx)
+	case ScreenWorkout:
+		u.workoutProfile = clampInt(u.workoutProfile+delta, 0, len(watchWorkoutProfiles)-1)
 	}
 }
 
@@ -424,6 +443,8 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 		scroll = u.alertScroll
 	} else if u.screen == ScreenRoad {
 		scroll = u.roadScroll
+	} else if u.screen == ScreenWorkout {
+		scroll = u.workoutProfile
 	}
 	toast := ""
 	if u.toastText != "" && u.now().Before(u.toastUntil) {
@@ -467,6 +488,10 @@ func (u *WatchUIShell) planTapActionLocked(x, y int) func() {
 		}
 	}
 	switch u.screen {
+	case ScreenWorkout:
+		return u.planWorkoutTap(x-w/2, y-h/2, watchWorkoutProfiles[u.workoutProfile])
+	case ScreenMedia:
+		return u.planMediaTap(x-w/2, y-h/2)
 	case ScreenAlerts:
 		scroll := u.alertScroll
 		return func() {
@@ -586,6 +611,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	lastClockKey := ""
+	lastFitness := ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -611,6 +637,10 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			now := u.now()
 			localNow := u.localNow()
 			clockKey := localNow.Format("2006-01-02 15:04")
+			fitness := ""
+			if u.rt != nil && u.rt.sensors != nil {
+				fitness = watchFitnessLabel(u.rt.sensors.Snapshot())
+			}
 			u.mu.Lock()
 			expired := u.overlay.active && !u.overlay.expiresAt.IsZero() && !now.Before(u.overlay.expiresAt)
 			if expired {
@@ -625,10 +655,12 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				u.dirty = true
 			}
 			clockChanged := clockKey != lastClockKey
-			needRender := u.dirty || clockChanged || fxPlaying
+			fitnessChanged := u.screen == ScreenHome && fitness != lastFitness
+			needRender := u.dirty || clockChanged || fxPlaying || fitnessChanged || u.screen == ScreenWorkout
 			u.mu.Unlock()
 			if needRender {
 				lastClockKey = clockKey
+				lastFitness = fitness
 				_ = u.Render()
 			}
 			if fxPlaying {
@@ -652,9 +684,9 @@ func (u *WatchUIShell) Render() error {
 	if u.rt.store != nil {
 		alerts = u.rt.store.Alerts()
 	}
-	svcList := []ServiceStatus(nil)
-	if u.rt.sup != nil {
-		svcList = u.rt.sup.Snapshot()
+	var sensors SensorSnapshot
+	if u.rt.sensors != nil {
+		sensors = u.rt.sensors.Snapshot()
 	}
 
 	u.mu.Lock()
@@ -677,6 +709,7 @@ func (u *WatchUIShell) Render() error {
 	road := append([]RoadSummary(nil), u.roadReports...)
 	alertScroll := u.alertScroll
 	roadScroll := u.roadScroll
+	profile := watchWorkoutProfiles[u.workoutProfile]
 	u.dirty = false
 	u.mu.Unlock()
 
@@ -709,36 +742,45 @@ func (u *WatchUIShell) Render() error {
 			if aod {
 				renderHomeScreenAOD(c, cx, cy, displayNow, powerSnap)
 			} else {
-				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
+				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, sensors, alerts, nav, queuedCount)
 			}
 		} else {
 			data := faceData{now: displayNow, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
 			if powerSnap.Battery.Present {
 				data.battery = powerSnap.Battery.Capacity
 			}
-			if u.rt.sensors != nil {
-				snapshot := u.rt.sensors.Snapshot()
-				if snapshot.HasSteps {
-					data.steps = int(snapshot.Steps)
-				}
-				if snapshot.HasHeartRate {
-					data.heart = int(snapshot.HeartRateBPM)
-				}
+			if sensors.HasSteps {
+				data.steps = int(sensors.Steps)
+			}
+			if sensors.HasHeartRate {
+				data.heart = int(sensors.HeartRateBPM)
 			}
 			if err := renderWatchFaceSafe(c, face, data, aod); err != nil {
 				if u.rt.logs != nil {
 					u.rt.logs.Log("error", "ui-shell", "watch face failed (%v); rolling back to safe fallback", err)
 				}
 				go func() { _ = u.rollbackWatchFace() }()
-				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
+				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, sensors, alerts, nav, queuedCount)
 			}
 		}
 	case ScreenAlerts:
 		renderAlertsScreen(c, cx, cy, outerR, alerts, alertScroll)
+	case ScreenWorkout:
+		renderWorkoutScreen(c, cx, cy, outerR, profile, u.rt.workouts.activeSummary(), sensors)
+	case ScreenMedia:
+		var status MediaStatus
+		if u.rt.media != nil {
+			status = u.rt.media.Status()
+		}
+		renderMediaScreen(c, cx, cy, outerR, status)
 	case ScreenRoad:
 		renderRoadScreen(c, cx, cy, outerR, nav, road, roadScroll)
 	case ScreenSettings:
-		renderSettingsScreen(c, cx, cy, outerR, powerSnap, svcList)
+		cfg := defaultOSConfig()
+		if u.rt.store != nil {
+			cfg = u.rt.store.Config()
+		}
+		renderSettingsScreen(c, cx, cy, outerR, powerSnap, cfg)
 		if face != nil {
 			c.DrawTextCentered(cy+87, "TAP HERE: RESET FACE", 1, colorOrange)
 		}
@@ -773,7 +815,7 @@ func renderOverlay(c *Canvas, cx, cy, outerR int, ov uiOverlay) {
 	c.DrawTextCentered(cy+92, "TAP TO DISMISS", 1, colorMuted)
 }
 
-func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerSnapshot, alerts []CachedAlert, nav NavBanner, queued int) {
+func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerSnapshot, sensors SensorSnapshot, alerts []CachedAlert, nav NavBanner, queued int) {
 	c.DrawArc(cx, cy, outerR, 10, 1.0, colorSurface)
 	batFrac := 1.0
 	batCol := colorOrange
@@ -804,6 +846,7 @@ func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerS
 	} else {
 		c.DrawTextCentered(cy+66, "NOSTR READY", 2, colorMuted)
 	}
+	c.DrawTextCentered(cy+100, watchFitnessLabel(sensors), 2, colorWhite)
 }
 
 func renderAlertsScreen(c *Canvas, cx, cy, outerR int, alerts []CachedAlert, scroll int) {
@@ -859,20 +902,12 @@ func renderRoadScreen(c *Canvas, cx, cy, outerR int, nav NavBanner, reports []Ro
 	}
 }
 
-func renderSettingsScreen(c *Canvas, cx, cy, outerR int, power PowerSnapshot, services []ServiceStatus) {
+func renderSettingsScreen(c *Canvas, cx, cy, outerR int, power PowerSnapshot, cfg OSConfig) {
 	c.DrawArc(cx, cy, outerR, 6, float64(power.ActiveBrightPct)/100.0, colorOrange)
-	c.DrawTextCentered(cy-120, "SYSTEM", 2, colorOrange)
-	c.DrawTextCentered(cy-68, fmt.Sprintf("BRIGHT %d%%", power.ActiveBrightPct), 3, colorWhite)
-	c.DrawTextCentered(cy-20, "TURN CROWN", 1, colorMuted)
-
-	running := 0
-	for _, s := range services {
-		if s.State == StateRunning {
-			running++
-		}
-	}
-	c.DrawTextCentered(cy+18, fmt.Sprintf("SVC %d/%d UP", running, len(services)), 2, colorGreen)
-	c.DrawTextCentered(cy+54, fmt.Sprintf("STATE %s", strings.ToUpper(string(power.State))), 2, colorMuted)
+	c.DrawTextCentered(cy-132, "SETTINGS", 2, colorOrange)
+	c.DrawTextCentered(cy-106, fmt.Sprintf("CROWN: BRIGHTNESS %d%%", power.ActiveBrightPct), 2, colorWhite)
+	drawWatchButton(c, cx, cy-56, 240, "HAPTICS "+watchToggleLabel(!cfg.HapticsMuted), true)
+	drawWatchButton(c, cx, cy+45, 240, "AUTO SLEEP "+watchToggleLabel(cfg.AutoSuspend), true)
 }
 
 func drawPageDots(c *Canvas, cx, y, active, total int) {
@@ -956,7 +991,7 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 	switch args[0] {
 	case "screen":
 		if len(args) != 2 {
-			return errors.New("usage: ui screen <home|alerts|road|settings>")
+			return errors.New("usage: ui screen <home|alerts|workout|media|road|settings>")
 		}
 		scr, err := parseWatchScreen(args[1])
 		if err != nil {
@@ -980,6 +1015,6 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Rendered UI (%s) to %s\n", rt.ui.Snapshot().Screen, args[1])
 		return nil
 	default:
-		return errors.New("usage: ui status | ui screen <home|alerts|road|settings> | ui render <output.ppm>")
+		return errors.New("usage: ui status | ui screen <home|alerts|workout|media|road|settings> | ui render <output.ppm>")
 	}
 }

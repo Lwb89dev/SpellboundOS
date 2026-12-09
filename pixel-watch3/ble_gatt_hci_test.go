@@ -317,5 +317,22 @@ func TestHCIGATTServerEndToEndV2X25519(t *testing.T) {
 	if err != nil || pongFrame.kind != msgPong || pongFrame.seq != 1 {
 		t.Fatalf("unexpected PONG frame: %+v err=%v", pongFrame, err)
 	}
+
+	// A watch-originated media action arrives as its own authenticated GATT notification.
+	commandDone := make(chan error, 1)
+	go func() { commandDone <- srv.sendMediaCommand(MediaCmdSkipFwd, 30) }()
+	mediaEnc := readACLATT()[5:]
+	copy(nonce[4:], mediaEnc[1:wireHeader])
+	mediaPlain, err := rxAEAD.Open(nil, nonce[:], mediaEnc[wireHeader:], mediaEnc[:wireHeader])
+	if err != nil {
+		t.Fatal(err)
+	}
+	media, err := readControlFrame(mediaPlain)
+	if err != nil || media.kind != msgMediaCmd || !bytes.Equal(media.payload, []byte{MediaCmdSkipFwd, 30, 0, 0, 0}) {
+		t.Fatalf("unexpected media command: %+v err=%v", media, err)
+	}
+	if err := <-commandDone; err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 }

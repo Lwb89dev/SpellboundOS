@@ -49,9 +49,12 @@ const (
 	qmiLocEventPosReportInd  = uint16(0x0024)
 	qmiLocEventGnssSvInfoInd = uint16(0x0025)
 	qmiLocEventNmeaInd       = uint16(0x0026)
+	qmiLocInjectUTCTimeReq   = uint16(0x0038)
 	qmiLocSetEngineLockReq   = uint16(0x003A)
 	qmiLocGetEngineLockReq   = uint16(0x003B)
 	qmiLocSetOpModeReq       = uint16(0x004A)
+	qmiLocRegMasterClientReq = uint16(0x00BA)
+	qmiLocMasterClientKey    = uint32(0xBAABCDEF) // Verified from stock libloc_api_v02.so LocApiV02::registerMasterClient
 
 	// QMI DMS operating mode commands (svc=2).
 	qmiDMSGetOpModeReq = uint16(0x002D)
@@ -169,47 +172,52 @@ func qrtrOpenSocket() (int, sockaddrQRTR, error) {
 }
 
 func qrtrSendTo(fd int, dst sockaddrQRTR, payload []byte) error {
-	var ptr uintptr
-	if len(payload) > 0 {
-		ptr = uintptr(unsafe.Pointer(&payload[0]))
+	for {
+		n, _, errno := syscall.Syscall6(syscall.SYS_SENDTO, uintptr(fd),
+			uintptr(unsafe.Pointer(unsafe.SliceData(payload))), uintptr(len(payload)), 0,
+			uintptr(unsafe.Pointer(&dst)), unsafe.Sizeof(dst))
+		if errno == syscall.EINTR {
+			continue
+		}
+		if errno != 0 {
+			return errno
+		}
+		if int(n) != len(payload) {
+			return io.ErrShortWrite
+		}
+		return nil
 	}
-	_, _, errno := syscall.Syscall6(
-		syscall.SYS_SENDTO,
-		uintptr(fd),
-		ptr,
-		uintptr(len(payload)),
-		0,
-		uintptr(unsafe.Pointer(&dst)),
-		unsafe.Sizeof(dst),
-	)
-	if errno != 0 {
-		return errno
-	}
-	return nil
 }
 
 func qrtrRecvFrom(fd int, buf []byte, timeout time.Duration) (int, sockaddrQRTR, error) {
-	tv := syscall.NsecToTimeval(timeout.Nanoseconds())
-	_ = syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv)
-	var src sockaddrQRTR
-	srcLen := uint32(unsafe.Sizeof(src))
-	var ptr uintptr
-	if len(buf) > 0 {
-		ptr = uintptr(unsafe.Pointer(&buf[0]))
+	deadline := time.Now().Add(timeout)
+	for {
+		var src sockaddrQRTR
+		srcLen := uint32(unsafe.Sizeof(src))
+		flags := 0
+		if timeout > 0 {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return 0, src, syscall.EAGAIN
+			}
+			tv := syscall.NsecToTimeval(remaining.Nanoseconds())
+			if err := syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv); err != nil {
+				return 0, src, err
+			}
+		} else {
+			flags = syscall.MSG_DONTWAIT
+		}
+		n, _, errno := syscall.Syscall6(syscall.SYS_RECVFROM, uintptr(fd),
+			uintptr(unsafe.Pointer(unsafe.SliceData(buf))), uintptr(len(buf)), uintptr(flags),
+			uintptr(unsafe.Pointer(&src)), uintptr(unsafe.Pointer(&srcLen)))
+		if errno == syscall.EINTR {
+			continue
+		}
+		if errno != 0 {
+			return 0, src, errno
+		}
+		return int(n), src, nil
 	}
-	n, _, errno := syscall.Syscall6(
-		syscall.SYS_RECVFROM,
-		uintptr(fd),
-		ptr,
-		uintptr(len(buf)),
-		0,
-		uintptr(unsafe.Pointer(&src)),
-		uintptr(unsafe.Pointer(&srcLen)),
-	)
-	if errno != 0 {
-		return 0, sockaddrQRTR{}, errno
-	}
-	return int(n), src, nil
 }
 
 // qrtrDiscoverServices queries the Linux QRTR name server for all live QMI services.
@@ -310,12 +318,15 @@ func parseQMIMessage(pkt []byte) (ctlFlags uint8, txnID, msgID uint16, tlvs map[
 	tlvs = make(map[uint8][]byte)
 	off := 7
 	end := 7 + plen
-	for off+3 <= end {
+	for off < end {
+		if end-off < 3 {
+			return 0, 0, 0, nil, errors.New("truncated QMI TLV header")
+		}
 		t := pkt[off]
 		l := int(binary.LittleEndian.Uint16(pkt[off+1 : off+3]))
 		off += 3
-		if off+l > end {
-			break
+		if l > end-off {
+			return 0, 0, 0, nil, errors.New("truncated QMI TLV value")
 		}
 		val := make([]byte, l)
 		copy(val, pkt[off:off+l])
@@ -340,30 +351,35 @@ type GNSSFixReport struct {
 
 func parseQMILocPositionInd(tlvs map[uint8][]byte) (GNSSFixReport, bool) {
 	var rep GNSSFixReport
-	if raw, ok := tlvs[0x01]; ok && len(raw) >= 4 {
-		rep.SessionStatus = binary.LittleEndian.Uint32(raw[:4])
+	status := tlvs[0x01]
+	if len(status) != 4 {
+		return rep, false
 	}
+	rep.SessionStatus = binary.LittleEndian.Uint32(status)
 	var hasLat, hasLon bool
 	if raw, ok := tlvs[0x10]; ok && len(raw) >= 8 {
 		rep.Latitude = math.Float64frombits(binary.LittleEndian.Uint64(raw[:8]))
-		hasLat = !math.IsNaN(rep.Latitude) && !math.IsInf(rep.Latitude, 0)
+		hasLat = rep.Latitude >= -90 && rep.Latitude <= 90
 	}
 	if raw, ok := tlvs[0x11]; ok && len(raw) >= 8 {
 		rep.Longitude = math.Float64frombits(binary.LittleEndian.Uint64(raw[:8]))
-		hasLon = !math.IsNaN(rep.Longitude) && !math.IsInf(rep.Longitude, 0)
+		hasLon = rep.Longitude >= -180 && rep.Longitude <= 180
 	}
 	if raw, ok := tlvs[0x12]; ok && len(raw) >= 4 {
 		rep.HorUncM = math.Float32frombits(binary.LittleEndian.Uint32(raw[:4]))
 	}
-	if raw, ok := tlvs[0x16]; ok && len(raw) >= 4 {
+	if raw, ok := tlvs[0x1A]; ok && len(raw) == 4 {
 		rep.AltitudeM = math.Float32frombits(binary.LittleEndian.Uint32(raw[:4]))
 	}
 	if raw, ok := tlvs[0x18]; ok && len(raw) >= 4 {
 		rep.SpeedMPS = math.Float32frombits(binary.LittleEndian.Uint32(raw[:4]))
 	}
 	// SessionStatus == 0 (eQMI_LOC_SESS_STATUS_SUCCESS_V02) and valid coordinates.
-	rep.HasFix = rep.SessionStatus == 0 && hasLat && hasLon && (rep.Latitude != 0 || rep.Longitude != 0)
-	return rep, hasLat || hasLon || len(tlvs) > 0
+	rep.HasFix = rep.SessionStatus == 0 && hasLat && hasLon
+	if tech := tlvs[0x23]; len(tech) == 4 {
+		rep.HasFix = rep.HasFix && binary.LittleEndian.Uint32(tech)&1 != 0
+	}
+	return rep, true
 }
 
 func parseQMILocResult(tlvs map[uint8][]byte) (result uint16, errCode uint16, ok bool) {
@@ -396,21 +412,32 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			return 1, 0, err
 		}
 		buf := make([]byte, 4096)
-		wDead := time.Now().Add(400 * time.Millisecond)
+		wDead := time.Now().Add(650 * time.Millisecond)
 		gotRes, gotErr := uint16(0), uint16(0)
+		gotSyncResp := false
 		for time.Now().Before(wDead) {
-			n, _, rErr := qrtrRecvFrom(fd, buf, 150*time.Millisecond)
+			wait := 150 * time.Millisecond
+			if gotSyncResp {
+				wait = 80 * time.Millisecond
+			}
+			n, src, rErr := qrtrRecvFrom(fd, buf, wait)
 			if rErr != nil {
 				if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
-					break
+					if gotSyncResp {
+						break
+					}
+					continue
 				}
 				return 1, 0, rErr
+			}
+			if src.Node != dst.Node || src.Port != dst.Port {
+				continue
 			}
 			flags, rTxn, rMsg, rTLVs, pErr := parseQMIMessage(buf[:n])
 			if pErr != nil {
 				continue
 			}
-			res, code, _ := parseQMILocResult(rTLVs)
+			res, code, hasResult := parseQMILocResult(rTLVs)
 			var extra []string
 			for t, v := range rTLVs {
 				if t != 0x02 {
@@ -420,63 +447,118 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			sort.Strings(extra)
 			fmt.Fprintf(out, "  QMI_LOC rx txn=%d msg=0x%04x flags=0x%02x result=%d err=%d extra=%v\n",
 				rTxn, rMsg, flags, res, code, extra)
-			if rMsg == msgID && flags == 0x02 {
+			if !gotSyncResp && hasResult && rMsg == msgID && flags == 0x02 && rTxn == txn {
 				gotRes, gotErr = res, code
-				break
+				gotSyncResp = true
+				if msgID == qmiLocRegEventsReq || msgID == qmiLocStartReq {
+					break
+				}
 			}
+		}
+		if !gotSyncResp {
+			return 1, 0, fmt.Errorf("timed out waiting for QMI response to 0x%04x", msgID)
 		}
 		return gotRes, gotErr, nil
 	}
 
-	// 0. Inform client revision (v2) before configuring/registering events.
+	// 0. Inform client revision (v2) and register master client (0x00BA, key=0xBAABCDEF),
+	// matching stock Pixel Watch 3 libloc_api_v02.so LocApiV02::registerMasterClient().
 	revBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(revBuf, 2)
 	if _, _, err := sendAndDrain(1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_INFORM_CLIENT_REV send: %w", err)
 	}
+	masterKeyBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(masterKeyBuf, qmiLocMasterClientKey)
+	_, _, _ = sendAndDrain(2, qmiLocRegMasterClientReq, []qmiTLV{{Type: 0x01, Value: masterKeyBuf}})
 
 	// 0b. Query & clear GNSS engine lock (0x003B / 0x003A, eQMI_LOC_LOCK_NONE_V02 = 1)
-	// and set standalone GNSS operation mode (0x004A, eQMI_LOC_OPER_MODE_STANDALONE_V02 = 2).
-	_, _, _ = sendAndDrain(2, qmiLocGetEngineLockReq, nil)
+	// and set standalone GNSS operation mode (0x004A, eQMI_LOC_OPER_MODE_STANDALONE_V02 = 4).
+	_, _, _ = sendAndDrain(3, qmiLocGetEngineLockReq, nil)
 	lockBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(lockBuf, 1)
-	_, _, _ = sendAndDrain(3, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
+	_, _, _ = sendAndDrain(4, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
 	opBuf := make([]byte, 4)
-	binary.LittleEndian.PutUint32(opBuf, 2)
-	_, _, _ = sendAndDrain(4, qmiLocSetOpModeReq, []qmiTLV{{Type: 0x01, Value: opBuf}})
+	binary.LittleEndian.PutUint32(opBuf, 4)
+	if res, code, err := sendAndDrain(5, qmiLocSetOpModeReq, []qmiTLV{{Type: 0x01, Value: opBuf}}); err != nil {
+		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_SET_OPERATION_MODE: %w", err)
+	} else if res != 0 || code != 0 {
+		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_SET_OPERATION_MODE rejected: result=%d err=%d", res, code)
+	}
 
-	// 1. Register for position report + SV info + NMEA indications (0x0021).
-	// If full mask is rejected with INVALID_ARG, progressively narrow to POS+SV then POS-only.
+	// 1. Register for position report + SV info + NMEA indications (0x0021) using exact
+	// stock libloc_api_v02.so locClientRegisterEventMask TLVs:
+	//   0x01: eventRegMask (uint64)
+	//   0x10: clientName ("HAL")
+	//   0x11: client type (uint32 = 1)
+	//   0x12: positioning request notifications (uint8 = 0)
 	regMasks := []uint64{
 		qmiLocEventMaskPositionReport | qmiLocEventMaskGnssSvInfo | qmiLocEventMaskNmea,
 		qmiLocEventMaskPositionReport | qmiLocEventMaskGnssSvInfo,
 		qmiLocEventMaskPositionReport,
 	}
-	txn := uint16(5)
+	verOneBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(verOneBuf, 1)
+	txn := uint16(6)
+	if rt != nil && rt.clock != nil {
+		clock := rt.clock.Status()
+		if clock.Synced && clock.Now.After(time.Unix(1577836800, 0)) {
+			// Companion time sync has whole-second resolution on the wire.
+			utc := binary.LittleEndian.AppendUint64(nil, uint64(clock.Now.UnixMilli()))
+			uncertainty := binary.LittleEndian.AppendUint32(nil, 2000)
+			res, code, err := sendAndDrain(txn, qmiLocInjectUTCTimeReq, []qmiTLV{
+				{Type: 0x01, Value: utc}, {Type: 0x02, Value: uncertainty},
+			})
+			fmt.Fprintf(out, "  QMI_LOC UTC injection result=%d code=%d error=%v\n", res, code, err)
+			txn++
+		}
+	}
+	var registered bool
+	var lastCode uint16
 	for _, mask := range regMasks {
 		maskBuf := make([]byte, 8)
 		binary.LittleEndian.PutUint64(maskBuf, mask)
-		res, code, rErr := sendAndDrain(txn, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}})
+		tlvs := []qmiTLV{
+			{Type: 0x01, Value: maskBuf},
+			{Type: 0x10, Value: []byte("HAL")},
+			{Type: 0x11, Value: verOneBuf},
+			{Type: 0x12, Value: []byte{0}},
+		}
+		res, code, rErr := sendAndDrain(txn, qmiLocRegEventsReq, tlvs)
 		txn++
 		if rErr != nil {
 			return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS send: %w", rErr)
 		}
 		if res == 0 && code == 0 {
+			registered = true
 			break
 		}
+		lastCode = code
+	}
+	if !registered {
+		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS rejected: err=%d", lastCode)
 	}
 
-	// 2. Start periodic GNSS session (0x0022: sessionId=1, fixRecurrence=1, minInterval=1000ms).
+	// 2. Start periodic GNSS session (0x0022: sessionId=1, fixRecurrence=1,
+	// horizontalAccuracy=2(MED), intermediateReport=1(ON), minInterval=1000ms).
 	recBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(recBuf, 1)
+	accBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(accBuf, 2)
+	interBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(interBuf, 1)
 	intBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(intBuf, 1000)
-	if _, _, err := sendAndDrain(txn, qmiLocStartReq, []qmiTLV{
+	if res, code, err := sendAndDrain(txn, qmiLocStartReq, []qmiTLV{
 		{Type: 0x01, Value: []byte{1}},
 		{Type: 0x10, Value: recBuf},
+		{Type: 0x11, Value: accBuf},
+		{Type: 0x12, Value: interBuf},
 		{Type: 0x13, Value: intBuf},
 	}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_START send: %w", err)
+	} else if res != 0 || code != 0 {
+		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_START rejected: result=%d err=%d", res, code)
 	}
 	txn++
 	defer func() {
@@ -492,15 +574,18 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 		if rem > 500*time.Millisecond {
 			rem = 500 * time.Millisecond
 		}
-		n, _, rErr := qrtrRecvFrom(fd, buf, rem)
+		n, src, rErr := qrtrRecvFrom(fd, buf, rem)
 		if rErr != nil {
 			if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
 				continue
 			}
 			return best, rErr
 		}
+		if src.Node != dst.Node || src.Port != dst.Port {
+			continue
+		}
 		flags, _, msgID, tlvs, pErr := parseQMIMessage(buf[:n])
-		if pErr != nil {
+		if pErr != nil || flags != 0x04 {
 			continue
 		}
 		switch msgID {
@@ -508,6 +593,9 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			res, code, _ := parseQMILocResult(tlvs)
 			fmt.Fprintf(out, "  QMI_LOC ind/resp msg=0x%04x flags=0x%02x result=%d err=%d\n", msgID, flags, res, code)
 		case qmiLocEventPosReportInd:
+			if session := tlvs[0x02]; len(session) != 1 || session[0] != 1 {
+				continue
+			}
 			rep, ok := parseQMILocPositionInd(tlvs)
 			if ok {
 				rep.Satellites = best.Satellites
@@ -598,89 +686,97 @@ func mountStockModemRO() (string, error) {
 	return "", fmt.Errorf("mount RO %s (%s) -> %s failed: %w", partName, dev, mnt, lastErr)
 }
 
+func mountStoredApexRO(apexPath, mnt string) error {
+	if isMountPoint(mnt) {
+		return nil
+	}
+	zr, err := zip.OpenReader(apexPath)
+	if err != nil {
+		return err
+	}
+	var payloadOff int64
+	var payloadSize uint64
+	found := false
+	for _, zf := range zr.File {
+		if zf.Name == "apex_payload.img" {
+			if zf.Method != zip.Store {
+				_ = zr.Close()
+				return fmt.Errorf("apex_payload.img is compressed (method=%d), cannot loop-mount directly", zf.Method)
+			}
+			off, oErr := zf.DataOffset()
+			if oErr != nil {
+				_ = zr.Close()
+				return oErr
+			}
+			payloadOff = off
+			payloadSize = zf.UncompressedSize64
+			found = true
+			break
+		}
+	}
+	_ = zr.Close()
+	if !found {
+		return fmt.Errorf("apex_payload.img not found in %s", apexPath)
+	}
+	if err := os.MkdirAll(mnt, 0o755); err != nil {
+		return err
+	}
+	ctl, err := os.OpenFile("/dev/loop-control", os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("open /dev/loop-control: %w", err)
+	}
+	defer ctl.Close()
+	idx, _, errno := syscall.Syscall(syscall.SYS_IOCTL, ctl.Fd(), loopCtlGetFree, 0)
+	if errno != 0 {
+		return fmt.Errorf("LOOP_CTL_GET_FREE: %w", errno)
+	}
+	loopPath := fmt.Sprintf("/dev/loop%d", int(idx))
+	loopF, err := os.OpenFile(loopPath, os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer loopF.Close()
+	backF, err := os.OpenFile(apexPath, os.O_RDONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer backF.Close()
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopSetFD, backF.Fd()); errno != 0 {
+		return fmt.Errorf("LOOP_SET_FD %s: %w", loopPath, errno)
+	}
+	var info loopInfo64
+	info.Offset = uint64(payloadOff)
+	info.Sizelimit = payloadSize
+	info.Flags = loFlagsReadOnly
+	copy(info.FileName[:], filepath.Base(apexPath))
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopSetStatus64, uintptr(unsafe.Pointer(&info))); errno != 0 {
+		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopClrFD, 0)
+		return fmt.Errorf("LOOP_SET_STATUS64 %s: %w", loopPath, errno)
+	}
+	flags := uintptr(syscall.MS_RDONLY | syscall.MS_NOSUID | syscall.MS_NODEV)
+	var mErr error
+	mounted := false
+	for _, fsType := range []string{"ext4", "erofs", "ext2"} {
+		if mErr = syscall.Mount(loopPath, mnt, fsType, flags, ""); mErr == nil {
+			mounted = true
+			break
+		}
+	}
+	if !mounted {
+		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopClrFD, 0)
+		return fmt.Errorf("mount APEX read-only at %s: %w", mnt, mErr)
+	}
+	return nil
+}
+
 // mountAmbientApexRO mounts /vendor/apex/com.google.pixelwatchambient.apex's uncompressed
 // apex_payload.img strictly READ-ONLY at /run/spellbound/ambient-apex so Cortex-M33 MCU
 // firmware (mcu_luna_evt1_5.bin) can be linked into /lib/firmware without any writes.
 func mountAmbientApexRO() (string, []string, error) {
 	apexPath := "/vendor/apex/com.google.pixelwatchambient.apex"
 	mnt := "/run/spellbound/ambient-apex"
-	if !isMountPoint(mnt) {
-		zr, err := zip.OpenReader(apexPath)
-		if err != nil {
-			return "", nil, err
-		}
-		var payloadOff int64
-		var payloadSize uint64
-		found := false
-		for _, zf := range zr.File {
-			if zf.Name == "apex_payload.img" {
-				if zf.Method != zip.Store {
-					_ = zr.Close()
-					return "", nil, fmt.Errorf("apex_payload.img is compressed (method=%d), cannot loop-mount directly", zf.Method)
-				}
-				off, oErr := zf.DataOffset()
-				if oErr != nil {
-					_ = zr.Close()
-					return "", nil, oErr
-				}
-				payloadOff = off
-				payloadSize = zf.UncompressedSize64
-				found = true
-				break
-			}
-		}
-		_ = zr.Close()
-		if !found {
-			return "", nil, errors.New("apex_payload.img not found in com.google.pixelwatchambient.apex")
-		}
-		if err := os.MkdirAll(mnt, 0o755); err != nil {
-			return "", nil, err
-		}
-		ctl, err := os.OpenFile("/dev/loop-control", os.O_RDWR, 0)
-		if err != nil {
-			return "", nil, fmt.Errorf("open /dev/loop-control: %w", err)
-		}
-		defer ctl.Close()
-		idx, _, errno := syscall.Syscall(syscall.SYS_IOCTL, ctl.Fd(), loopCtlGetFree, 0)
-		if errno != 0 {
-			return "", nil, fmt.Errorf("LOOP_CTL_GET_FREE: %w", errno)
-		}
-		loopPath := fmt.Sprintf("/dev/loop%d", int(idx))
-		loopF, err := os.OpenFile(loopPath, os.O_RDONLY, 0)
-		if err != nil {
-			return "", nil, err
-		}
-		defer loopF.Close()
-		backF, err := os.OpenFile(apexPath, os.O_RDONLY, 0)
-		if err != nil {
-			return "", nil, err
-		}
-		defer backF.Close()
-		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopSetFD, backF.Fd()); errno != 0 {
-			return "", nil, fmt.Errorf("LOOP_SET_FD %s: %w", loopPath, errno)
-		}
-		var info loopInfo64
-		info.Offset = uint64(payloadOff)
-		info.Sizelimit = payloadSize
-		info.Flags = loFlagsReadOnly
-		copy(info.FileName[:], "ambient_apex")
-		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopSetStatus64, uintptr(unsafe.Pointer(&info))); errno != 0 {
-			_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopClrFD, 0)
-			return "", nil, fmt.Errorf("LOOP_SET_STATUS64 %s: %w", loopPath, errno)
-		}
-		flags := uintptr(syscall.MS_RDONLY | syscall.MS_NOSUID | syscall.MS_NODEV)
-		var mErr error
-		mounted := false
-		for _, fsType := range []string{"ext4", "erofs", "ext2"} {
-			if mErr = syscall.Mount(loopPath, mnt, fsType, flags, ""); mErr == nil {
-				mounted = true
-				break
-			}
-		}
-		if !mounted {
-			_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, loopF.Fd(), loopClrFD, 0)
-			return "", nil, fmt.Errorf("mount ambient apex RO at %s: %w", mnt, mErr)
-		}
+	if err := mountStoredApexRO(apexPath, mnt); err != nil {
+		return "", nil, err
 	}
 
 	// Discover all firmware binaries inside the mounted APEX and link into /lib/firmware
@@ -836,6 +932,8 @@ var stageH6AudioModules = []string{
 	"cc_dlkm.ko",
 	"stub_dlkm.ko",
 	"audio_pkt_dlkm.ko",
+	"audpkt_ion_dlkm.ko",
+	"qcom_dma_heaps.ko",
 	"audio_prm_dlkm.ko",
 	"audio_cc_ipc_dlkm.ko",
 	"pinctrl_lpi_dlkm.ko",
@@ -1019,9 +1117,10 @@ func runDiagH5Sensors(out io.Writer, args []string, rt *osRuntime) error {
 	linked, _ := refreshFirmwareSearchDir()
 	fmt.Fprintf(out, "Firmware search dir /lib/firmware ready (%d new links)\n", linked)
 
-	// Load SPI + Nanohub Autobahn + ADSP base modules.
+	// The SPI GENI driver requests its GPI DMA channels at probe time.
+	// Load the provider before SPI even when display bring-up was skipped.
 	var errs []string
-	targets := append([]string{"spi-msm-geni.ko", "autobahn_frame_1032b.ko", "qti_qmi_sensor.ko"}, stageH6ADSPBaseModules...)
+	targets := append([]string{"msm_gpi.ko", "spi-msm-geni.ko", "autobahn_frame_1032b.ko", "qti_qmi_sensor.ko"}, stageH6ADSPBaseModules...)
 	loaded, failed := loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", targets, nil, func(msg string) {
 		errs = append(errs, msg)
 	})
@@ -1200,7 +1299,7 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 			force = true
 			continue
 		}
-		if sec, err := strconv.Atoi(a); err == nil && sec >= 1 && sec <= 60 {
+		if sec, err := strconv.Atoi(a); err == nil && sec >= 1 && sec <= 180 {
 			dur = time.Duration(sec) * time.Second
 		}
 	}
@@ -1337,8 +1436,7 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 	fmt.Fprintf(out, "Starting live QMI_LOC GNSS session for %s (node=%d port=%d)...\n", dur, locSvc.Node, locSvc.Port)
 	rep, err := runQMILocSession(*locSvc, dur, out, rt)
 	if err != nil {
-		fmt.Fprintf(out, "QMI_LOC session error: %v\n", err)
-		return nil
+		return fmt.Errorf("QMI_LOC session: %w", err)
 	}
 	fmt.Fprintf(out, "GNSS summary: fix=%v sats=%d lat=%.6f lon=%.6f alt=%.1fm\n",
 		rep.HasFix, rep.Satellites, rep.Latitude, rep.Longitude, rep.AltitudeM)
@@ -1535,75 +1633,5 @@ func runDiagAudioPCM(out io.Writer, args []string) error {
 	subname := cstr(info[160:192])
 	fmt.Fprintf(out, "ALSA PCM %s OPEN OK: protocol=%d.%d.%d card=%d dev=%d subdev=%d stream=%d id=%q name=%q subname=%q\n",
 		devPath, (pver>>16)&0xff, (pver>>8)&0xff, pver&0xff, card, devIdx, subdev, stream, id, name, subname)
-	return nil
-}
-
-// runDiagNanohubLink completes the 6-byte Autobahn DataLink INIT handshake (0xf1) on a
-// /dev/nanohub_* channel (default /dev/nanohub_logs) and captures live MCU datagrams.
-func runDiagNanohubLink(out io.Writer, args []string) error {
-	devPath := "/dev/nanohub_logs"
-	if len(args) >= 1 && strings.HasPrefix(args[0], "/dev/nanohub") {
-		devPath = args[0]
-	}
-	fd, err := syscall.Open(devPath, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return fmt.Errorf("open %s: %w", devPath, err)
-	}
-	defer syscall.Close(fd)
-
-	// Send AP DataLink INIT datagram (0xf1, session_id=0x1337, grant=8, max_pkt=750).
-	initPkt := [6]byte{0xf1, 0x37, 0x13, 0x08, 0xee, 0x02}
-	if n, wErr := syscall.Write(fd, initPkt[:]); wErr != nil {
-		fmt.Fprintf(out, "DataLink INIT write(%s) err: %v\n", devPath, wErr)
-	} else {
-		fmt.Fprintf(out, "DataLink INIT sent to %s (%dB hex=%x)\n", devPath, n, initPkt[:])
-	}
-
-	buf := make([]byte, 255)
-	deadline := time.Now().Add(1800 * time.Millisecond)
-	rxCount := 0
-	for time.Now().Before(deadline) && rxCount < 20 {
-		n, rErr := syscall.Read(fd, buf)
-		if rErr != nil {
-			if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
-				time.Sleep(40 * time.Millisecond)
-				continue
-			}
-			fmt.Fprintf(out, "  read(%s) err: %v\n", devPath, rErr)
-			break
-		}
-		if n <= 0 {
-			continue
-		}
-		pkt := buf[:n]
-		if n == 6 && pkt[0] == 0xf1 {
-			rsid := binary.LittleEndian.Uint16(pkt[1:3])
-			grant := pkt[3]
-			maxPkt := binary.LittleEndian.Uint16(pkt[4:6])
-			fmt.Fprintf(out, "  [%d] RX DataLink INIT: remote_sid=0x%04x grant=%d max_pkt=%dB (hex=%x)\n",
-				rxCount, rsid, grant, maxPkt, pkt)
-			// Complete Autobahn DataLink handshake by sending 3-byte SYNC (0xf2 || remote_sid_le16).
-			syncPkt := [3]byte{0xf2, pkt[1], pkt[2]}
-			if _, sErr := syscall.Write(fd, syncPkt[:]); sErr == nil {
-				fmt.Fprintf(out, "      TX DataLink SYNC: remote_sid=0x%04x (hex=%x)\n", rsid, syncPkt[:])
-			}
-		} else {
-			preview := make([]byte, 0, len(pkt))
-			for _, b := range pkt {
-				if b >= 32 && b < 127 {
-					preview = append(preview, b)
-				} else {
-					preview = append(preview, '.')
-				}
-			}
-			hexN := len(pkt)
-			if hexN > 32 {
-				hexN = 32
-			}
-			fmt.Fprintf(out, "  [%d] RX %dB type=0x%02x hex=%x txt=%q\n", rxCount, len(pkt), pkt[0], pkt[:hexN], string(preview))
-		}
-		rxCount++
-	}
-	fmt.Fprintf(out, "Nanohub DataLink %s summary: received %d datagram(s)\n", devPath, rxCount)
 	return nil
 }

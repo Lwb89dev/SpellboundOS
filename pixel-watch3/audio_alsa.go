@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -433,10 +434,10 @@ func alsaPlayPCMMono16(pcmPath string, sampleRate int, samples []int16) (written
 	}
 
 	var sw [136]byte
-	binary.LittleEndian.PutUint32(sw[4:8], 1)                     // period_step = 1
-	binary.LittleEndian.PutUint64(sw[16:24], uint64(periodSize))  // avail_min
-	binary.LittleEndian.PutUint64(sw[32:40], uint64(periodSize))  // start_threshold
-	binary.LittleEndian.PutUint64(sw[40:48], uint64(bufSize))     // stop_threshold
+	binary.LittleEndian.PutUint32(sw[4:8], 1)                    // period_step = 1
+	binary.LittleEndian.PutUint64(sw[16:24], uint64(periodSize)) // avail_min
+	binary.LittleEndian.PutUint64(sw[32:40], uint64(periodSize)) // start_threshold
+	binary.LittleEndian.PutUint64(sw[40:48], uint64(bufSize))    // stop_threshold
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlSWParams, uintptr(unsafe.Pointer(&sw[0]))); errno != 0 {
 		return 0, fmt.Errorf("SNDRV_PCM_IOCTL_SW_PARAMS(%s): %w", pcmPath, errno)
 	}
@@ -554,9 +555,10 @@ func runDiagAudioTone(out io.Writer, args []string) error {
 
 const (
 	gprDomainADSP        = uint8(2)
-	gprDomainAPPS        = uint8(4)
+	gprDomainAPPS        = uint8(3)
 	gprPortAPM           = uint32(0x00000001)
-	apmCmdGetSPFState    = uint32(0x01001000)
+	gprSrcPortSPFState   = uint32(0x00002003)
+	apmCmdGetSPFState    = uint32(0x01001021)
 	apmCmdRspGetSPFState = uint32(0x02001007)
 	gprBasicRspResult    = uint32(0x02001005)
 )
@@ -607,19 +609,17 @@ func parseGPRPacket(raw []byte) (gprPacket, error) {
 		Opcode:     binary.LittleEndian.Uint32(raw[20:24]),
 	}
 	hdrBytes := int(p.HdrWords) * 4
-	if hdrBytes < 24 || hdrBytes > len(raw) {
-		hdrBytes = 24
-	}
 	end := int(p.PktSize)
-	if end < hdrBytes || end > len(raw) {
-		end = len(raw)
+	if p.Version != 0 || hdrBytes < 24 || end < hdrBytes || end != len(raw) {
+		return gprPacket{}, errors.New("invalid GPR header version or lengths")
 	}
 	p.Payload = append([]byte(nil), raw[hdrBytes:end]...)
 	return p, nil
 }
 
-// runDiagAudioGPR sends a live APM_CMD_GET_SPF_STATE GPR packet over /dev/aud_pasthru_adsp
-// to verify direct userspace <-> ADSP AudioReach SPF communication.
+// runDiagAudioGPR sends a live APM_CMD_GET_SPF_STATE (0x01001021) GPR packet over
+// /dev/aud_pasthru_adsp (src=APPS(3):0x2003 -> dst=ADSP(2):APM(1)) to verify direct
+// userspace <-> ADSP AudioReach SPF communication.
 func runDiagAudioGPR(out io.Writer) error {
 	fd, err := syscall.Open("/dev/aud_pasthru_adsp", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
@@ -627,34 +627,53 @@ func runDiagAudioGPR(out io.Writer) error {
 	}
 	defer syscall.Close(fd)
 
-	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, 0x2000, gprPortAPM, 1, apmCmdGetSPFState, nil)
-	n, wErr := syscall.Write(fd, req)
-	if wErr != nil {
-		return fmt.Errorf("write /dev/aud_pasthru_adsp (%dB): %w", len(req), wErr)
+	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, gprSrcPortSPFState, gprPortAPM, 1, apmCmdGetSPFState, nil)
+	n, err := syscall.Write(fd, req)
+	if err != nil {
+		return fmt.Errorf("send ADSP SPF state query: %w", err)
 	}
-	fmt.Fprintf(out, "GPR -> ADSP APM_CMD_GET_SPF_STATE sent (%dB)\n", n)
+	if n != len(req) {
+		return io.ErrShortWrite
+	}
+	fmt.Fprintf(out, "GPR -> ADSP SPF state query (%dB)\n", n)
 
-	buf := make([]byte, 512)
-	for i := 0; i < 20; i++ {
-		rn, rErr := syscall.Read(fd, buf)
-		if rErr != nil {
-			if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
-				syscall.Nanosleep(&syscall.Timespec{Nsec: 50_000_000}, nil)
-				continue
-			}
-			return fmt.Errorf("read /dev/aud_pasthru_adsp: %w", rErr)
+	buf := make([]byte, 4096)
+	for deadline := time.Now().Add(1500 * time.Millisecond); time.Now().Before(deadline); {
+		n, err := syscall.Read(fd, buf)
+		if err == syscall.EINTR {
+			continue
 		}
-		if rn > 0 {
-			pkt, pErr := parseGPRPacket(buf[:rn])
-			if pErr != nil {
-				fmt.Fprintf(out, "GPR <- raw %dB hex=%x\n", rn, buf[:rn])
-				return nil
+		if err == syscall.EAGAIN || n == 0 && err == nil {
+			time.Sleep(25 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read ADSP SPF state response: %w", err)
+		}
+		packet, err := parseGPRPacket(buf[:n])
+		if err != nil || packet.Token != 1 || packet.SrcDomain != gprDomainADSP ||
+			packet.SrcPort != gprPortAPM || packet.DestDomain != gprDomainAPPS ||
+			packet.DestPort != gprSrcPortSPFState {
+			continue
+		}
+		switch packet.Opcode {
+		case apmCmdRspGetSPFState:
+			if len(packet.Payload) != 4 {
+				return errors.New("invalid ADSP SPF state response")
 			}
-			fmt.Fprintf(out, "GPR <- LIVE ADSP RESPONSE: opcode=0x%08x token=%d src=%d:%x dst=%d:%x payload=%x\n",
-				pkt.Opcode, pkt.Token, pkt.SrcDomain, pkt.SrcPort, pkt.DestDomain, pkt.DestPort, pkt.Payload)
+			state := binary.LittleEndian.Uint32(packet.Payload)
+			if state != 1 {
+				return fmt.Errorf("ADSP SPF state=%d (not ready)", state)
+			}
+			fmt.Fprintln(out, "GPR <- ADSP SPF_STATE=1 (READY)")
 			return nil
+		case gprBasicRspResult:
+			if len(packet.Payload) == 8 && binary.LittleEndian.Uint32(packet.Payload[:4]) == apmCmdGetSPFState {
+				if code := binary.LittleEndian.Uint32(packet.Payload[4:]); code != 0 {
+					return fmt.Errorf("ADSP rejected SPF state query: 0x%x", code)
+				}
+			}
 		}
 	}
-	fmt.Fprintln(out, "GPR <- no response within 1s")
-	return nil
+	return errors.New("timed out waiting for ADSP SPF state response")
 }

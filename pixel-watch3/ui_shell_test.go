@@ -41,14 +41,11 @@ func TestWatchUIShellNavigationCrownBrightnessAndOverlays(t *testing.T) {
 		t.Fatalf("expected scroll index 1, got %d", snap.ScrollIndex)
 	}
 
-	// Swipe left -> road -> swipe left -> settings
-	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "left", Device: "touch"})
-	if snap := rt.ui.Snapshot(); snap.Screen != "road" {
-		t.Fatalf("expected road screen, got %s", snap.Screen)
-	}
-	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "left", Device: "touch"})
-	if snap := rt.ui.Snapshot(); snap.Screen != "settings" {
-		t.Fatalf("expected settings screen, got %s", snap.Screen)
+	for _, want := range []string{"workout", "media", "road", "settings"} {
+		rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "left", Device: "touch"})
+		if snap := rt.ui.Snapshot(); snap.Screen != want {
+			t.Fatalf("expected %s screen, got %s", want, snap.Screen)
+		}
 	}
 
 	// Crown on settings adjusts brightness live (+2 detents = +10% from 80 -> 90%)
