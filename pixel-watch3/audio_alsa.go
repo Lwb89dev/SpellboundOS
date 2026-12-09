@@ -548,3 +548,113 @@ func runDiagAudioTone(out io.Writer, args []string) error {
 		written, len(pcm), float64(written)*1000.0/48000.0)
 	return nil
 }
+
+// Pure-Go Qualcomm AudioReach GPR packet framing for /dev/aud_pasthru_adsp
+// matching kernel 6.6 include/linux/soc/qcom/apr.h (24-byte struct gpr_hdr).
+
+const (
+	gprDomainADSP        = uint8(2)
+	gprDomainAPPS        = uint8(4)
+	gprPortAPM           = uint32(0x00000001)
+	apmCmdGetSPFState    = uint32(0x01001000)
+	apmCmdRspGetSPFState = uint32(0x02001007)
+	gprBasicRspResult    = uint32(0x02001005)
+)
+
+type gprPacket struct {
+	Version    uint8
+	HdrWords   uint8
+	PktSize    uint32
+	DestDomain uint8
+	SrcDomain  uint8
+	SrcPort    uint32
+	DestPort   uint32
+	Token      uint32
+	Opcode     uint32
+	Payload    []byte
+}
+
+func buildGPRPacket(destDomain, srcDomain uint8, srcPort, destPort, token, opcode uint32, payload []byte) []byte {
+	pktSize := uint32(24 + len(payload))
+	buf := make([]byte, pktSize)
+	// word 0: version:4 (0) | hdr_size:4 (6 words = 24B) | pkt_size:24
+	w0 := (uint32(6) << 4) | ((pktSize & 0xFFFFFF) << 8)
+	binary.LittleEndian.PutUint32(buf[0:4], w0)
+	buf[4] = destDomain
+	buf[5] = srcDomain
+	binary.LittleEndian.PutUint32(buf[8:12], srcPort)
+	binary.LittleEndian.PutUint32(buf[12:16], destPort)
+	binary.LittleEndian.PutUint32(buf[16:20], token)
+	binary.LittleEndian.PutUint32(buf[20:24], opcode)
+	copy(buf[24:], payload)
+	return buf
+}
+
+func parseGPRPacket(raw []byte) (gprPacket, error) {
+	if len(raw) < 24 {
+		return gprPacket{}, errors.New("short GPR packet")
+	}
+	w0 := binary.LittleEndian.Uint32(raw[0:4])
+	p := gprPacket{
+		Version:    uint8(w0 & 0x0F),
+		HdrWords:   uint8((w0 >> 4) & 0x0F),
+		PktSize:    (w0 >> 8) & 0xFFFFFF,
+		DestDomain: raw[4],
+		SrcDomain:  raw[5],
+		SrcPort:    binary.LittleEndian.Uint32(raw[8:12]),
+		DestPort:   binary.LittleEndian.Uint32(raw[12:16]),
+		Token:      binary.LittleEndian.Uint32(raw[16:20]),
+		Opcode:     binary.LittleEndian.Uint32(raw[20:24]),
+	}
+	hdrBytes := int(p.HdrWords) * 4
+	if hdrBytes < 24 || hdrBytes > len(raw) {
+		hdrBytes = 24
+	}
+	end := int(p.PktSize)
+	if end < hdrBytes || end > len(raw) {
+		end = len(raw)
+	}
+	p.Payload = append([]byte(nil), raw[hdrBytes:end]...)
+	return p, nil
+}
+
+// runDiagAudioGPR sends a live APM_CMD_GET_SPF_STATE GPR packet over /dev/aud_pasthru_adsp
+// to verify direct userspace <-> ADSP AudioReach SPF communication.
+func runDiagAudioGPR(out io.Writer) error {
+	fd, err := syscall.Open("/dev/aud_pasthru_adsp", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open /dev/aud_pasthru_adsp: %w", err)
+	}
+	defer syscall.Close(fd)
+
+	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, 0x2000, gprPortAPM, 1, apmCmdGetSPFState, nil)
+	n, wErr := syscall.Write(fd, req)
+	if wErr != nil {
+		return fmt.Errorf("write /dev/aud_pasthru_adsp (%dB): %w", len(req), wErr)
+	}
+	fmt.Fprintf(out, "GPR -> ADSP APM_CMD_GET_SPF_STATE sent (%dB)\n", n)
+
+	buf := make([]byte, 512)
+	for i := 0; i < 20; i++ {
+		rn, rErr := syscall.Read(fd, buf)
+		if rErr != nil {
+			if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
+				syscall.Nanosleep(&syscall.Timespec{Nsec: 50_000_000}, nil)
+				continue
+			}
+			return fmt.Errorf("read /dev/aud_pasthru_adsp: %w", rErr)
+		}
+		if rn > 0 {
+			pkt, pErr := parseGPRPacket(buf[:rn])
+			if pErr != nil {
+				fmt.Fprintf(out, "GPR <- raw %dB hex=%x\n", rn, buf[:rn])
+				return nil
+			}
+			fmt.Fprintf(out, "GPR <- LIVE ADSP RESPONSE: opcode=0x%08x token=%d src=%d:%x dst=%d:%x payload=%x\n",
+				pkt.Opcode, pkt.Token, pkt.SrcDomain, pkt.SrcPort, pkt.DestDomain, pkt.DestPort, pkt.Payload)
+			return nil
+		}
+	}
+	fmt.Fprintln(out, "GPR <- no response within 1s")
+	return nil
+}

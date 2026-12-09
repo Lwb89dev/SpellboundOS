@@ -50,3 +50,19 @@ func TestGenerateSineTonePCMAndHWParamsLayout(t *testing.T) {
 		t.Fatalf("peak ratio drifted too far from 0.30")
 	}
 }
+
+func TestGPRPacketRoundTrip(t *testing.T) {
+	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, 0x2000, gprPortAPM, 42, apmCmdGetSPFState, []byte{1, 2, 3, 4})
+	if len(req) != 28 {
+		t.Fatalf("expected 28-byte GPR packet, got %d", len(req))
+	}
+	parsed, err := parseGPRPacket(req)
+	if err != nil {
+		t.Fatalf("parseGPRPacket failed: %v", err)
+	}
+	if parsed.HdrWords != 6 || parsed.PktSize != 28 || parsed.DestDomain != gprDomainADSP ||
+		parsed.SrcDomain != gprDomainAPPS || parsed.SrcPort != 0x2000 || parsed.DestPort != gprPortAPM ||
+		parsed.Token != 42 || parsed.Opcode != apmCmdGetSPFState || len(parsed.Payload) != 4 {
+		t.Fatalf("unexpected parsed GPR packet: %+v", parsed)
+	}
+}

@@ -324,6 +324,8 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagH5Sensors(out, args[1:], rt)
 	case "nanohub-probe":
 		return runDiagNanohubProbe(out, args[1:], rt)
+	case "nanohub-link":
+		return runDiagNanohubLink(out, args[1:])
 	case "h6-audio":
 		return runDiagH6Audio(out, rt)
 	case "audio-pcm":
@@ -332,6 +334,8 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagAudioMixer(out, args[1:])
 	case "audio-tone":
 		return runDiagAudioTone(out, args[1:])
+	case "audio-gpr":
+		return runDiagAudioGPR(out)
 	case "h6-gnss":
 		return runDiagH6GNSS(out, args[1:], rt)
 	case "qrtr":
