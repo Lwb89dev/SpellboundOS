@@ -169,14 +169,19 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		} else {
 			device = linuxWatch{powerSupply: defaultPowerSupplyDir, allowClockSet: true}
 		}
+		if err := verifyFIPSSelfTest(); err != nil {
+			return fmt.Errorf("FIPS 140-3 power-on self-test failed: %w", err)
+		}
 		srv := newHCIGATTServer(uartFile, psk, device, "SB Watch", logs)
+		srv.fipsOnly = true
+		srv.link = watchLink{fipsOnly: true}
 		go func() {
 			defer uartFile.Close()
 			if err := srv.Run(rootCtx); err != nil && logs != nil {
 				logs.Log("warn", "ble-hci", "BLE GATT server exited: %v", err)
 			}
 		}()
-		fmt.Fprintf(out, "BLE GATT peripheral started (name=\"SB Watch\", addr=02:53:42:57:03:01, proto=v2-X25519)\n")
+		fmt.Fprintf(out, "BLE GATT peripheral started (name=\"SB Watch\", addr=02:53:42:57:03:01, proto=v3-FIPS-140-3, go_fips140: %s)\n", fipsModuleSummary())
 		fmt.Fprintf(out, "Pairing key (paste into SpellboundFit): %s\n", hex.EncodeToString(psk))
 		return nil
 	}

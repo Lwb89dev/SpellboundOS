@@ -303,7 +303,7 @@ public final class BleWatchClient {
         public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
             synchronized (BleWatchClient.this) {
                 if (gatt != source || !CCCD.equals(descriptor.getUuid())) return;
-                byte[] hello = legacy ? secureLink.buildHello(null) : secureLink.buildHelloV2(null, null);
+                byte[] hello = legacy ? secureLink.buildHello(null) : secureLink.buildHelloV3(null);
                 if (status != BluetoothGatt.GATT_SUCCESS || !enqueue(hello)) fail();
             }
         }

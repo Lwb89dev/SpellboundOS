@@ -5235,3 +5235,29 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Implement direct Nanohub RPC (`/dev/nanohub_rpc0`) frame parser to stream real-time PPG HR & step counts from Cortex-M33 into `SensorManager`.
   3. Optional user decision: add a FIPS-algorithm BLE cipher option (`ECDH P-256 + HKDF-SHA256 + AES-256-GCM`) alongside current `X25519 + HKDF-SHA256 + ChaCha20-Poly1305` if desired.
   4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 (Session 4) — Live BLE Protocol v3 FIPS 140-3 (`ECDH P-256 + HKDF-SHA256 + AES-256-GCM`, `GOFIPS140=v1.0.0`), Live 7-Sensor Companion Toggle & ALSA PCM Ioctl Verification
+
+- **What was implemented & verified live on physical Pixel Watch 3 (`sol`, `47061JEAYW096P`) ↔ Pixel 10 (`frankel`, `65160DLCR000GM`) — strictly RAM-only (`fastboot boot`, ZERO persistent partition writes, `persistent_flash_authorized=false`):**
+  - **BLE Protocol v3 FIPS 140-3 (`pixel-watch3/watch_link.go`, `watch_link_test.go`, `ble_gatt_hci.go`, `pairing_vault.go`, `android/SpellboundFit/.../SecureLink.java`, `BleWatchClient.java`, `CompanionForegroundService.java`, `MainActivity.java`, `SpellboundFitSelfTest.java`):**
+    - Implemented wire-compatible Protocol v3 (`wireHelloV3=0x21` 82 B, `wireProofV3=0x22` 114 B) using exclusively NIST/FIPS 140-3 approved primitives: **ECDH P-256 (`secp256r1`, SP 800-56A)** + PSK + **HKDF-SHA256 (SP 800-56C)** + **AES-256-GCM (FIPS 197 / SP 800-38D)** + **HMAC-SHA256 (FIPS 198-1)**.
+    - Added power-on Known-Answer Self-Tests (NIST SP 800-38D AES-256-GCM + RFC 4231 HMAC-SHA256 + P-256 ECDH pairwise consistency) on both watch and Android companion, enforced strict anti-downgrade (`fipsOnly=true`) in `companion ble-start`, and compiled the ARM64 watch binary with **`GOFIPS140=v1.0.0`** (Go Cryptographic Module FIPS 140-3).
+    - **Physical hardware evidence (`h5h6-session10.log` + live Pixel 10 UI E2E):**
+      - Watch logged: `BLE GATT peripheral started (..., proto=v3-FIPS-140-3, go_fips140: enabled=true (Go Cryptographic Module FIPS 140-3))`.
+      - Live OTA handshake with Pixel 10 (`SpellboundFit` / Conscrypt BoringCrypto): `BLE companion session AUTHENTICATED (v3-FIPS-140-3 (ECDH-P256+HKDF-SHA256+AES-256-GCM), go_fips140: enabled=true)`, `clock: synced from companion (offset=3ms tz_min=60 local=20:24:25)`, wakelock re-anchored (`expires=2026-12-09T19:26:53Z`).
+      - Live UI verification on Pixel 10 `Sensori`: all 7 switches (`Frequenza cardiaca`, `Conteggio passi`, `Movimento (IMU / Polso)`, `Luminosità automatica`, `Barometro / Altimetro`, `Bussola / Magnetometro`, `GPS dell’orologio`) displayed **`Attivo`**; tapping `Barometro / Altimetro` OFF→ON toggled live watch state **`enabled=0xef → 0xaf → 0xef`** over AES-256-GCM!
+  - **Stage H6a ALSA Audio One-Shot & PCM Ioctl (`pixel-watch3/hw_h5_h6.go`, `diag.go`):**
+    - Verified single-command `diag h6-audio` brings up `monaco-idp-google-snd-card` (`46` modules, `0` failed, 13 DAI links, `MediaManager audio=alsa:pcmC0D0p`), and new `diag audio-pcm /dev/snd/pcmC0D0p` succeeded live: `ALSA PCM /dev/snd/pcmC0D0p OPEN OK: protocol=2.0.15 card=0 dev=0 id="CODEC_DMA-LPAIF_RXTX-RX-0 multicodec-0"`.
+  - **Stage H5 Nanohub & Stage H6b GNSS Observations (`h5h6-session10.log`):**
+    - All 16 `/dev/nanohub*` char devices returned `-EINVAL` on plain `read()` (they require Autobahns's structured packet/ioctl framing rather than raw byte reads); `nanohub_comms/time_sync` confirmed active (`ap time: 35342885611 mcu time: 3384490966`).
+    - `QMI_LOC_SET_ENGINE_LOCK_REQ (0x003D)` returned `err=58` (`QMI_ERR_ACCESS_DENIED` / `QMI_ERR_INVALID_OPERATION`), and `POS_REPORT_IND` remained `status=7 (ENGINE_LOCKED)` — stock MSS requires Qualcomm `loc_launcher`/NV unlock credentials or `QMI_LOC_SET_OPERATION_MODE` sequence to unlock the modem GNSS engine.
+- **Exact test commands & results:**
+  - `GOFIPS140=v1.0.0 go test -C pixel-watch3 -race -mod=readonly ./... && go vet` → **PASS** (including live Java↔Go `TestAndroidWatchProtocolV3FIPSP256AESGCM`)
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - `node fx/bin/gen-font.js --check && node --test fx/test/` → **36/36 PASS**
+  - `SpellboundFitSelfTest` (JVM) + `build_apk.py` (signed & installed on Pixel 10) → **PASS**
+- **Next steps:**
+  1. Reverse-engineer `/dev/nanohub_rpc0` ioctl/packet header from `autobahn_frame_1032b.ko` (`mcu_mgmtd`) to stream live PPG HR & step counts from Cortex-M33 into `SensorManager`.
+  2. Inspect stock `loc_launcher` / `libloc_api_v02` init sequence in RO `/vendor` to resolve `QMI_LOC` `status=7 (ENGINE_LOCKED)` for standalone outdoor GNSS fixes.
+  3. Wire ALSA mixer controls (`/dev/snd/controlC0`) + `SNDRV_PCM_IOCTL_HW_PARAMS`/`WRITEI_FRAMES` in `media.go` for audible speaker playback via `besbev` amplifier.
+  4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.

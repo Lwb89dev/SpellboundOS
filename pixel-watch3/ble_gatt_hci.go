@@ -107,7 +107,8 @@ type HCIGATTServer struct {
 	attMTU        int
 	maxACLPayload int
 	notifying     bool
-	link       watchLink
+	fipsOnly      bool
+	link          watchLink
 	pending    []byte
 	l2capBuf   []byte
 	l2capWant  int
@@ -373,7 +374,7 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 			s.connected = true
 			s.attMTU = 23
 			s.notifying = false
-			s.link = watchLink{}
+			s.link = watchLink{fipsOnly: s.fipsOnly}
 			s.pending = nil
 			s.l2capBuf = nil
 			s.l2capWant = 0
@@ -406,7 +407,7 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 		if s.connected && s.connHandle == handle {
 			s.connected = false
 			s.notifying = false
-			s.link = watchLink{}
+			s.link = watchLink{fipsOnly: s.fipsOnly}
 			s.pending = nil
 			s.l2capBuf = nil
 			s.l2capWant = 0
@@ -654,7 +655,7 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 			enabled := len(val) >= 2 && (binary.LittleEndian.Uint16(val[0:2])&0x0001) != 0
 			s.stateMu.Lock()
 			s.notifying = enabled
-			s.link = watchLink{}
+			s.link = watchLink{fipsOnly: s.fipsOnly}
 			s.pending = nil
 			s.stateMu.Unlock()
 			s.logf("info", "ATT CCCD notifications=%v", enabled)
@@ -690,7 +691,7 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 	for len(s.pending) >= 2 {
 		length := int(binary.LittleEndian.Uint16(s.pending[:2]))
 		if length < 1 || length > maxPacket {
-			s.link = watchLink{}
+			s.link = watchLink{fipsOnly: s.fipsOnly}
 			s.pending = nil
 			s.stateMu.Unlock()
 			s.logf("warn", "rejected invalid BLE record length=%d", length)
@@ -704,14 +705,14 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 		wasAuth := s.link.authenticated
 		reply, err := s.link.reply(s.psk, packet, s.device)
 		if err != nil {
-			s.link = watchLink{}
+			s.link = watchLink{fipsOnly: s.fipsOnly}
 			s.pending = nil
 			s.stateMu.Unlock()
 			s.logf("warn", "secure link rejected packet: %v", err)
 			return
 		}
 		if !wasAuth && s.link.authenticated {
-			s.logf("info", "BLE companion session AUTHENTICATED (protocol v%d X25519)", s.link.version)
+			s.logf("info", "BLE companion session AUTHENTICATED (%s, go_fips140: %s)", protocolSuiteName(s.link.version), fipsModuleSummary())
 		}
 		replies = append(replies, reply)
 	}

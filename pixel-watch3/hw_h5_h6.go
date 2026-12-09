@@ -1383,3 +1383,46 @@ func runDiagNanohubProbe(out io.Writer, args []string, rt *osRuntime) error {
 	}
 	return nil
 }
+
+// runDiagAudioPCM probes /dev/snd/pcmC0D0p via Linux ALSA PCM ioctls
+// (SNDRV_PCM_IOCTL_PVERSION + SNDRV_PCM_IOCTL_INFO) and reports live soundcard PCM details.
+func runDiagAudioPCM(out io.Writer, args []string) error {
+	devPath := "/dev/snd/pcmC0D0p"
+	if len(args) >= 1 && strings.HasPrefix(args[0], "/dev/snd/") {
+		devPath = args[0]
+	}
+	fd, err := syscall.Open(devPath, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", devPath, err)
+	}
+	defer syscall.Close(fd)
+
+	const (
+		sndrvPCMIoctlPVersion = uintptr(0x80044100) // _IOR('A', 0x00, int)
+		sndrvPCMIoctlInfo     = uintptr(0x81204101) // _IOR('A', 0x01, struct snd_pcm_info)
+	)
+	var pver int32
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlPVersion, uintptr(unsafe.Pointer(&pver))); errno != 0 {
+		return fmt.Errorf("SNDRV_PCM_IOCTL_PVERSION(%s): %w", devPath, errno)
+	}
+	var info [288]byte
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlInfo, uintptr(unsafe.Pointer(&info[0]))); errno != 0 {
+		return fmt.Errorf("SNDRV_PCM_IOCTL_INFO(%s): %w", devPath, errno)
+	}
+	devIdx := binary.LittleEndian.Uint32(info[0:4])
+	subdev := binary.LittleEndian.Uint32(info[4:8])
+	stream := binary.LittleEndian.Uint32(info[8:12])
+	card := binary.LittleEndian.Uint32(info[12:16])
+	cstr := func(b []byte) string {
+		if i := strings.IndexByte(string(b), 0); i >= 0 {
+			return string(b[:i])
+		}
+		return string(b)
+	}
+	id := cstr(info[16:80])
+	name := cstr(info[80:160])
+	subname := cstr(info[160:192])
+	fmt.Fprintf(out, "ALSA PCM %s OPEN OK: protocol=%d.%d.%d card=%d dev=%d subdev=%d stream=%d id=%q name=%q subname=%q\n",
+		devPath, (pver>>16)&0xff, (pver>>8)&0xff, pver&0xff, card, devIdx, subdev, stream, id, name, subname)
+	return nil
+}
