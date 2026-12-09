@@ -5285,3 +5285,23 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Wire AudioReach SPF GPR PCM graph open/write over `/dev/aud_pasthru_adsp` + `/dev/msm_audio_ion` to stream audio into the already-routed `CODEC_DMA` + `besbev` speaker path.
   3. Investigate safe GNSS-only transition out of `QMI_DMS operating_mode=5` (keeping cellular WWAN strictly disabled) to test outdoor sky-view GNSS fixes.
   4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 (Session 6) — Live Cortex-M33 Autobahn DataLink `0xf1`/`0xf2` Handshake, AudioReach GPR Write, & `QMI_DMS` RAM-Only Online Transition
+
+- **What was implemented & verified live on physical Pixel Watch 3 (`sol`, `47061JEAYW096P`) — strictly RAM-only (`fastboot boot`, ZERO persistent partition writes, `persistent_flash_authorized=false`, `h5h6-session12.log`):**
+  - **Cortex-M33 Autobahn DataLink Protocol (`pixel-watch3/hw_h5_h6.go`, `diag nanohub-link`):**
+    - Decoded the exact 6-byte `0xf1` INIT (`0xf1 || session_id_le16 || grant_u8 || max_pkt_le16`) and 3-byte `0xf2` SYNC (`0xf2 || peer_session_id_le16`) handshake used between `mcu_mgmtd` and Cortex-M33.
+    - Verified live on physical `sol`: sending `0xf1 37 13 08 ee 02` (`sid=0x1337`) on `/dev/nanohub_logs` and `/dev/nanohub_rpc0` caused Cortex-M33 to reply with **`0xf2 37 13`** (acknowledging our exact session ID `0x1337`!) alongside `remote_sid=0x6a9a` (`logs`) and `remote_sid=0x2490 grant=5 max_pkt=750B` (`rpc0`); added the symmetric `0xf2 <remote_sid>` SYNC completion for full open session streaming.
+  - **AudioReach SPF GPR Transport (`pixel-watch3/audio_alsa.go`, `audio_alsa_test.go`, `diag audio-gpr`):**
+    - Implemented exact 24-byte kernel 6.6 `struct gpr_hdr` encoder/decoder (`buildGPRPacket`/`parseGPRPacket`) and verified live 24-byte `write()` to `/dev/aud_pasthru_adsp` (`audio_pkt_dlkm` → `gpr_send_pkt`).
+  - **GNSS `QMI_DMS` RAM-Only Online Transition (`pixel-watch3/hw_h5_h6.go`):**
+    - Verified live on physical `sol`: `QMI_DMS_SET_OPERATING_MODE_REQ (0x002E, ONLINE=0)` succeeded (`result=0 err=0`, `post-set operating_mode=0`) strictly in RAM via `rmtfs-ro` (zero eMMC NV writes, cellular WWAN disabled), alongside `QMI_LOC` `0x0020`/`0x003B`/`0x003A`/`0x004A` all returning `SUCCESS`.
+    - Narrowing `QMI_LOC_REG_EVENTS` (`0x0021`) across `0x07`/`0x03`/`0x01` still returned `err=48` (`INVALID_ARG`), pinpointing the remaining check to a QMI_LOC TLV/client-ID nuance on SW5100 MSS.
+  - **Hands-free `reboot bootloader`:** Verified clean console-driven `reboot bootloader` from SpellboundOS straight to Pixel Watch 3 fastboot.
+- **Exact test commands & results:**
+  - `GOFIPS140=v1.0.0 go test -C pixel-watch3 -race -mod=readonly ./... && go vet` → **PASS**
+- **Next steps:**
+  1. Complete live `0xf2` SYNC on `/dev/nanohub_logs` & `/dev/nanohub_rpc0` and add Pigweed `pw_rpc` HR/steps decoder.
+  2. Wire exact `audio_pkt` GPR `src_port` + `APM_CMD_GRAPH_OPEN` to stream audible PCM out of `besbev` speaker.
+  3. Inspect `libloc_api_v02` TLV layout for `QMI_LOC_REG_EVENTS` (`0x0021`) to clear `err=48` and receive live SV/position reports.
+  4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.

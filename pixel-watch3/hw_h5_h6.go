@@ -53,8 +53,9 @@ const (
 	qmiLocGetEngineLockReq   = uint16(0x003B)
 	qmiLocSetOpModeReq       = uint16(0x004A)
 
-	// QMI DMS read-only operating mode query (svc=2).
+	// QMI DMS operating mode commands (svc=2).
 	qmiDMSGetOpModeReq = uint16(0x002D)
+	qmiDMSSetOpModeReq = uint16(0x002E)
 
 	// QMI LOC event registration bitmask.
 	qmiLocEventMaskPositionReport = uint64(1 << 0)
@@ -389,20 +390,21 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 		Port:   svc.Port,
 	}
 
-	sendAndDrain := func(txn uint16, msgID uint16, tlvs []qmiTLV) error {
+	sendAndDrain := func(txn uint16, msgID uint16, tlvs []qmiTLV) (uint16, uint16, error) {
 		pkt := buildQMIMessage(0x00, txn, msgID, tlvs)
 		if err := qrtrSendTo(fd, dst, pkt); err != nil {
-			return err
+			return 1, 0, err
 		}
 		buf := make([]byte, 4096)
-		wDead := time.Now().Add(350 * time.Millisecond)
+		wDead := time.Now().Add(400 * time.Millisecond)
+		gotRes, gotErr := uint16(0), uint16(0)
 		for time.Now().Before(wDead) {
 			n, _, rErr := qrtrRecvFrom(fd, buf, 150*time.Millisecond)
 			if rErr != nil {
 				if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
 					break
 				}
-				return rErr
+				return 1, 0, rErr
 			}
 			flags, rTxn, rMsg, rTLVs, pErr := parseQMIMessage(buf[:n])
 			if pErr != nil {
@@ -419,34 +421,49 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			fmt.Fprintf(out, "  QMI_LOC rx txn=%d msg=0x%04x flags=0x%02x result=%d err=%d extra=%v\n",
 				rTxn, rMsg, flags, res, code, extra)
 			if rMsg == msgID && flags == 0x02 {
+				gotRes, gotErr = res, code
 				break
 			}
 		}
-		return nil
+		return gotRes, gotErr, nil
 	}
 
 	// 0. Inform client revision (v2) before configuring/registering events.
 	revBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(revBuf, 2)
-	if err := sendAndDrain(1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}}); err != nil {
+	if _, _, err := sendAndDrain(1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_INFORM_CLIENT_REV send: %w", err)
 	}
 
 	// 0b. Query & clear GNSS engine lock (0x003B / 0x003A, eQMI_LOC_LOCK_NONE_V02 = 1)
 	// and set standalone GNSS operation mode (0x004A, eQMI_LOC_OPER_MODE_STANDALONE_V02 = 2).
-	_ = sendAndDrain(2, qmiLocGetEngineLockReq, nil)
+	_, _, _ = sendAndDrain(2, qmiLocGetEngineLockReq, nil)
 	lockBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(lockBuf, 1)
-	_ = sendAndDrain(3, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
+	_, _, _ = sendAndDrain(3, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
 	opBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(opBuf, 2)
-	_ = sendAndDrain(4, qmiLocSetOpModeReq, []qmiTLV{{Type: 0x01, Value: opBuf}})
+	_, _, _ = sendAndDrain(4, qmiLocSetOpModeReq, []qmiTLV{{Type: 0x01, Value: opBuf}})
 
 	// 1. Register for position report + SV info + NMEA indications (0x0021).
-	maskBuf := make([]byte, 8)
-	binary.LittleEndian.PutUint64(maskBuf, qmiLocEventMaskPositionReport|qmiLocEventMaskGnssSvInfo|qmiLocEventMaskNmea)
-	if err := sendAndDrain(5, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}}); err != nil {
-		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS send: %w", err)
+	// If full mask is rejected with INVALID_ARG, progressively narrow to POS+SV then POS-only.
+	regMasks := []uint64{
+		qmiLocEventMaskPositionReport | qmiLocEventMaskGnssSvInfo | qmiLocEventMaskNmea,
+		qmiLocEventMaskPositionReport | qmiLocEventMaskGnssSvInfo,
+		qmiLocEventMaskPositionReport,
+	}
+	txn := uint16(5)
+	for _, mask := range regMasks {
+		maskBuf := make([]byte, 8)
+		binary.LittleEndian.PutUint64(maskBuf, mask)
+		res, code, rErr := sendAndDrain(txn, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}})
+		txn++
+		if rErr != nil {
+			return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS send: %w", rErr)
+		}
+		if res == 0 && code == 0 {
+			break
+		}
 	}
 
 	// 2. Start periodic GNSS session (0x0022: sessionId=1, fixRecurrence=1, minInterval=1000ms).
@@ -454,15 +471,16 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 	binary.LittleEndian.PutUint32(recBuf, 1)
 	intBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(intBuf, 1000)
-	if err := sendAndDrain(6, qmiLocStartReq, []qmiTLV{
+	if _, _, err := sendAndDrain(txn, qmiLocStartReq, []qmiTLV{
 		{Type: 0x01, Value: []byte{1}},
 		{Type: 0x10, Value: recBuf},
 		{Type: 0x13, Value: intBuf},
 	}); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_START send: %w", err)
 	}
+	txn++
 	defer func() {
-		stopReq := buildQMIMessage(0x00, 7, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
+		stopReq := buildQMIMessage(0x00, txn, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
 		_ = qrtrSendTo(fd, dst, stopReq)
 	}()
 
@@ -1272,17 +1290,39 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "QMI_LOC (service 16) not advertised on QRTR yet.")
 		return nil
 	}
-	// Read-only DMS operating mode check (svc=2) so we can see whether MSS is ONLINE or LPM.
+	// Query QMI_DMS operating mode (svc=2). When MSS boots in PERSISTENT_LOW_POWER (5)
+	// on Wi-Fi-only sol (zero cellular SIM/WWAN), transition DMS to ONLINE (0) strictly
+	// in RAM (rmtfs-ro guarantees zero eMMC NV writes) so the GNSS RF front-end powers up.
 	for i := range svcs {
 		if svcs[i].Service == 2 {
 			if dmsFD, _, dErr := qrtrOpenSocket(); dErr == nil {
 				dmsDst := sockaddrQRTR{Family: afQIPCRTR, Node: svcs[i].Node, Port: svcs[i].Port}
 				_ = qrtrSendTo(dmsFD, dmsDst, buildQMIMessage(0x00, 1, qmiDMSGetOpModeReq, nil))
 				dbuf := make([]byte, 512)
+				curMode := byte(255)
 				if dn, _, rErr := qrtrRecvFrom(dmsFD, dbuf, 400*time.Millisecond); rErr == nil {
 					if _, _, _, dtlvs, pErr := parseQMIMessage(dbuf[:dn]); pErr == nil {
 						if mode, ok := dtlvs[0x01]; ok && len(mode) >= 1 {
-							fmt.Fprintf(out, "QMI_DMS operating_mode=%d (0=ONLINE, 1=LPM, 4=PERSISTENT_LPM, 5=OFFLINE)\n", mode[0])
+							curMode = mode[0]
+							fmt.Fprintf(out, "QMI_DMS operating_mode=%d (0=ONLINE, 1=LPM, 5=PERSISTENT_LPM)\n", curMode)
+						}
+					}
+				}
+				if curMode != 0 {
+					_ = qrtrSendTo(dmsFD, dmsDst, buildQMIMessage(0x00, 2, qmiDMSSetOpModeReq, []qmiTLV{{Type: 0x01, Value: []byte{0}}}))
+					if dn, _, rErr := qrtrRecvFrom(dmsFD, dbuf, 600*time.Millisecond); rErr == nil {
+						if _, _, _, dtlvs, pErr := parseQMIMessage(dbuf[:dn]); pErr == nil {
+							res, code, _ := parseQMILocResult(dtlvs)
+							fmt.Fprintf(out, "QMI_DMS SET_OPERATING_MODE(ONLINE) -> result=%d err=%d (RAM-only via rmtfs-ro, cellular WWAN disabled)\n", res, code)
+						}
+					}
+					time.Sleep(300 * time.Millisecond)
+					_ = qrtrSendTo(dmsFD, dmsDst, buildQMIMessage(0x00, 3, qmiDMSGetOpModeReq, nil))
+					if dn, _, rErr := qrtrRecvFrom(dmsFD, dbuf, 400*time.Millisecond); rErr == nil {
+						if _, _, _, dtlvs, pErr := parseQMIMessage(dbuf[:dn]); pErr == nil {
+							if mode, ok := dtlvs[0x01]; ok && len(mode) >= 1 {
+								fmt.Fprintf(out, "QMI_DMS post-set operating_mode=%d\n", mode[0])
+							}
 						}
 					}
 				}
@@ -1495,5 +1535,75 @@ func runDiagAudioPCM(out io.Writer, args []string) error {
 	subname := cstr(info[160:192])
 	fmt.Fprintf(out, "ALSA PCM %s OPEN OK: protocol=%d.%d.%d card=%d dev=%d subdev=%d stream=%d id=%q name=%q subname=%q\n",
 		devPath, (pver>>16)&0xff, (pver>>8)&0xff, pver&0xff, card, devIdx, subdev, stream, id, name, subname)
+	return nil
+}
+
+// runDiagNanohubLink completes the 6-byte Autobahn DataLink INIT handshake (0xf1) on a
+// /dev/nanohub_* channel (default /dev/nanohub_logs) and captures live MCU datagrams.
+func runDiagNanohubLink(out io.Writer, args []string) error {
+	devPath := "/dev/nanohub_logs"
+	if len(args) >= 1 && strings.HasPrefix(args[0], "/dev/nanohub") {
+		devPath = args[0]
+	}
+	fd, err := syscall.Open(devPath, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", devPath, err)
+	}
+	defer syscall.Close(fd)
+
+	// Send AP DataLink INIT datagram (0xf1, session_id=0x1337, grant=8, max_pkt=750).
+	initPkt := [6]byte{0xf1, 0x37, 0x13, 0x08, 0xee, 0x02}
+	if n, wErr := syscall.Write(fd, initPkt[:]); wErr != nil {
+		fmt.Fprintf(out, "DataLink INIT write(%s) err: %v\n", devPath, wErr)
+	} else {
+		fmt.Fprintf(out, "DataLink INIT sent to %s (%dB hex=%x)\n", devPath, n, initPkt[:])
+	}
+
+	buf := make([]byte, 255)
+	deadline := time.Now().Add(1800 * time.Millisecond)
+	rxCount := 0
+	for time.Now().Before(deadline) && rxCount < 20 {
+		n, rErr := syscall.Read(fd, buf)
+		if rErr != nil {
+			if errors.Is(rErr, syscall.EAGAIN) || errors.Is(rErr, syscall.EWOULDBLOCK) {
+				time.Sleep(40 * time.Millisecond)
+				continue
+			}
+			fmt.Fprintf(out, "  read(%s) err: %v\n", devPath, rErr)
+			break
+		}
+		if n <= 0 {
+			continue
+		}
+		pkt := buf[:n]
+		if n == 6 && pkt[0] == 0xf1 {
+			rsid := binary.LittleEndian.Uint16(pkt[1:3])
+			grant := pkt[3]
+			maxPkt := binary.LittleEndian.Uint16(pkt[4:6])
+			fmt.Fprintf(out, "  [%d] RX DataLink INIT: remote_sid=0x%04x grant=%d max_pkt=%dB (hex=%x)\n",
+				rxCount, rsid, grant, maxPkt, pkt)
+			// Complete Autobahn DataLink handshake by sending 3-byte SYNC (0xf2 || remote_sid_le16).
+			syncPkt := [3]byte{0xf2, pkt[1], pkt[2]}
+			if _, sErr := syscall.Write(fd, syncPkt[:]); sErr == nil {
+				fmt.Fprintf(out, "      TX DataLink SYNC: remote_sid=0x%04x (hex=%x)\n", rsid, syncPkt[:])
+			}
+		} else {
+			preview := make([]byte, 0, len(pkt))
+			for _, b := range pkt {
+				if b >= 32 && b < 127 {
+					preview = append(preview, b)
+				} else {
+					preview = append(preview, '.')
+				}
+			}
+			hexN := len(pkt)
+			if hexN > 32 {
+				hexN = 32
+			}
+			fmt.Fprintf(out, "  [%d] RX %dB type=0x%02x hex=%x txt=%q\n", rxCount, len(pkt), pkt[0], pkt[:hexN], string(preview))
+		}
+		rxCount++
+	}
+	fmt.Fprintf(out, "Nanohub DataLink %s summary: received %d datagram(s)\n", devPath, rxCount)
 	return nil
 }
