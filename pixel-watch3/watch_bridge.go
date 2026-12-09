@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -183,6 +184,66 @@ func decodeCallState(payload []byte) (CallBanner, error) {
 	return call, nil
 }
 
+// alertDeduplicator suppresses duplicate Nostr notifications arriving from multiple
+// clients (e.g. Outkast + Amethyst + Primal) within a sliding window so the watch
+// plays only one SpellboundFx animation per interaction.
+type alertDeduplicator struct {
+	mu      sync.Mutex
+	window  time.Duration
+	entries map[string]time.Time
+}
+
+func newAlertDeduplicator(window time.Duration) *alertDeduplicator {
+	if window <= 0 {
+		window = 120 * time.Second
+	}
+	return &alertDeduplicator{
+		window:  window,
+		entries: make(map[string]time.Time),
+	}
+}
+
+func (d *alertDeduplicator) Admit(category, author, body string, amountMsat uint64, now time.Time) bool {
+	if category != "zap" && category != "like" && category != "comment" && category != "mention" {
+		return true
+	}
+	actor := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(author), "@"))
+	key := category + "|" + actor
+	if category == "zap" {
+		key = fmt.Sprintf("zap|%s|%d", actor, amountMsat)
+	} else if category == "comment" || category == "mention" {
+		snippet := strings.ToLower(strings.TrimSpace(body))
+		if len(snippet) > 40 {
+			snippet = snippet[:40]
+		}
+		key = category + "|" + actor + "|" + snippet
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for k, ts := range d.entries {
+		if now.Sub(ts) > d.window || ts.Sub(now) > d.window {
+			delete(d.entries, k)
+		}
+	}
+	if prev, ok := d.entries[key]; ok {
+		diff := now.Sub(prev)
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff <= d.window {
+			return false
+		}
+	}
+	if len(d.entries) >= 256 {
+		clear(d.entries)
+	}
+	d.entries[key] = now
+	return true
+}
+
 // osWatchBridge connects the encrypted BLE companion link to SpellboundOS runtime subsystems.
 type osWatchBridge struct {
 	linuxWatch
@@ -190,6 +251,7 @@ type osWatchBridge struct {
 	chunks      *ChunkReassembler
 	faceChunks  *ChunkReassembler
 	faceChunkMu sync.Mutex
+	dedup       *alertDeduplicator
 }
 
 func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
@@ -200,6 +262,7 @@ func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
 		},
 		rt:     rt,
 		chunks: newChunkReassembler(),
+		dedup:  newAlertDeduplicator(120 * time.Second),
 	}
 }
 
@@ -311,21 +374,38 @@ func (b *osWatchBridge) postNotification(n CompanionNotification) error {
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
 	}
+	amountMsat := uint64(n.AmountSats) * 1000
+	evTime := time.Now()
+	if n.TimestampSec > 0 {
+		evTime = time.Unix(int64(n.TimestampSec), 0)
+	}
+	if b.dedup != nil && !b.dedup.Admit(n.Category, n.Title, n.Body, amountMsat, evTime) {
+		return nil
+	}
 	source := "companion"
 	if strings.TrimSpace(n.App) != "" {
 		source = "companion:" + n.App
+	}
+	// Companion notifications parsed from Android NotificationListener are explicitly
+	// marked parsed_notification, never cryptographically verified payments.
+	verStatus := VerifyParsedNotification
+	if n.Category == "generic" {
+		verStatus = VerifyUnknown
 	}
 	b.rt.bus.Publish(OSEvent{
 		Topic:  "notification",
 		Type:   n.Category,
 		Source: source,
 		Payload: map[string]any{
-			"id":      n.ID,
-			"app":     n.App,
-			"author":  n.Title,
-			"summary": n.Body,
-			"sats":    uint64(n.AmountSats),
-			"actions": n.Actions,
+			"id":                  n.ID,
+			"app":                 n.App,
+			"source_client":       n.App,
+			"author":              n.Title,
+			"summary":             n.Body,
+			"sats":                uint64(n.AmountSats),
+			"amount_msat":         amountMsat,
+			"verification_status": verStatus,
+			"actions":             n.Actions,
 		},
 	})
 	return nil

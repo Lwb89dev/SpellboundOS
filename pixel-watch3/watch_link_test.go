@@ -53,6 +53,8 @@ func TestAndroidWatchControl(t *testing.T) {
 		"protocol/X25519.java",
 		"protocol/Records.java",
 		"roadstr/RoadstrParser.java",
+		"nostr/NostrEventModel.java",
+		"nostr/NostrClientRegistry.java",
 		"service/NostrNotificationClassifier.java",
 	} {
 		sources = append(sources, filepath.Join(main, source))
@@ -162,6 +164,8 @@ func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
 		"protocol/X25519.java",
 		"protocol/Records.java",
 		"roadstr/RoadstrParser.java",
+		"nostr/NostrEventModel.java",
+		"nostr/NostrClientRegistry.java",
 		"service/NostrNotificationClassifier.java",
 	} {
 		sources = append(sources, filepath.Join(mainDir, source))
