@@ -688,6 +688,17 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		rt.power.NotifyActivity("cli")
 		fmt.Fprintln(out, "Power: awake")
 		return nil
+	case "profile":
+		if len(args) != 2 {
+			return errors.New("usage: power profile <ultra-low-power|normal|fitness|navigation|media|development>")
+		}
+		spec, err := ApplyPowerProfile(rt, PowerProfileName(args[1]))
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Power profile set: %s (bright=%d%% dim=%ds off=%ds fx_disabled=%v)\n",
+			spec.Name, spec.ActiveBrightnessPct, spec.DimTimeoutSec, spec.ScreenOffSec, spec.DisableFx)
+		return nil
 	case "brightness":
 		if len(args) != 2 {
 			return errors.New("usage: power brightness <1-100>")
