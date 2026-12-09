@@ -17,6 +17,8 @@ import android.os.Looper;
 import dev.spellboundfit.MainActivity;
 import dev.spellboundfit.PairingStore;
 import dev.spellboundfit.ble.BleWatchClient;
+import dev.spellboundfit.media.MediaSessionBridge;
+import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -328,6 +330,18 @@ public final class CompanionForegroundService extends Service implements BleWatc
     @Override
     public void onNotifyAction(Protocol.NotifyActionEvent event) {
         handler.post(() -> WatchNotificationListener.executeWatchAction(event));
+    }
+
+    @Override
+    public void onMediaCommand(Protocol.MediaCommandEvent event) {
+        handler.post(() -> {
+            if (MediaSessionBridge.dispatchCommand(this, event, MediaSessionSelector.PKG_AUXIO)
+                    && client != null) {
+                MediaSessionSelector.SessionSnapshot snap =
+                        MediaSessionBridge.queryActiveSnapshot(this, MediaSessionSelector.PKG_AUXIO);
+                client.sendFrame(MediaSessionSelector.encodeSnapshot(client.nextSeq(), snap, true));
+            }
+        });
     }
 
     private void notifyObserverState() {
