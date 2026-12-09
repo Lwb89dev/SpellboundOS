@@ -463,6 +463,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
 		fmt.Fprintln(out, "input devices | recent | inject ... | display info | blank on|off | test-card [ppm]")
 		fmt.Fprintln(out, "ui status | screen <home|alerts|road|settings> | render <ppm>")
+		fmt.Fprintln(out, "fx status | play <zap|like|comment|mention> [client] [sats] [ppm]")
 		fmt.Fprintln(out, "config show | set <k> <v> | reset | bus history [n] | alerts | publish <topic> <type> [k=v...]")
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now | relay list|add|remove|health")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
@@ -491,6 +492,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runDisplayCommand(out, args[1:], rt)
 	case "ui":
 		return runUICommand(out, args[1:], rt)
+	case "fx":
+		return runFxCommand(out, args[1:], rt)
 	case "config":
 		return runConfigCommand(out, args[1:], rt)
 	case "bus":

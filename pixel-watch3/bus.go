@@ -334,6 +334,15 @@ func alertFromNotificationEvent(ev OSEvent) CachedAlert {
 		alert.Category = "generic"
 	}
 	if ev.Payload != nil {
+		if client, ok := ev.Payload["app"].(string); ok && client != "" {
+			alert.SourceClient = client
+		}
+		if client, ok := ev.Payload["source_client"].(string); ok && client != "" {
+			alert.SourceClient = client
+		}
+		if ver, ok := ev.Payload["verification_status"].(string); ok {
+			alert.VerificationStatus = ver
+		}
 		if author, ok := ev.Payload["author"].(string); ok {
 			alert.Author = author
 		}
@@ -362,6 +371,27 @@ func alertFromNotificationEvent(ev OSEvent) CachedAlert {
 				alert.Sats = n
 			}
 		}
+		switch v := ev.Payload["amount_msat"].(type) {
+		case float64:
+			if v > 0 {
+				alert.AmountMsat = uint64(v)
+			}
+		case uint64:
+			alert.AmountMsat = v
+		case int:
+			if v > 0 {
+				alert.AmountMsat = uint64(v)
+			}
+		}
+		if alert.AmountMsat == 0 && alert.Sats > 0 {
+			alert.AmountMsat = alert.Sats * 1000
+		}
+		if alert.Sats == 0 && alert.AmountMsat >= 1000 {
+			alert.Sats = alert.AmountMsat / 1000
+		}
+	}
+	if alert.SourceClient == "" && strings.HasPrefix(alert.Source, "companion:") {
+		alert.SourceClient = strings.TrimPrefix(alert.Source, "companion:")
 	}
 	return alert
 }

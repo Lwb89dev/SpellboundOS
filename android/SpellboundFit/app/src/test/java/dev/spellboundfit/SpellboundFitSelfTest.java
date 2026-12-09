@@ -1,5 +1,7 @@
 package dev.spellboundfit;
 
+import dev.spellboundfit.nostr.NostrClientRegistry;
+import dev.spellboundfit.nostr.NostrEventModel;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
@@ -219,6 +221,49 @@ public final class SpellboundFitSelfTest {
         expect(mia, "luna", "sent you 21,000 sats", "Mialuna", zap, 21000);
         expect(out, "npub1q...z4p", "zapped your note for a total of 1,000,000 sats", "Outkast", zap, 1000000);
         expect(mia, "giulia", "liked your story", "Mialuna", like, 0);
+
+        // M5: Universal client-agnostic Nostr adapters (Amethyst, Primal, Firewisp/T-BONE)
+        expect("com.vitorpamplona.amethyst", "satoshi", "zapped your note for 21,000 sats", "Amethyst", zap, 21000);
+        expect("net.primal.android", "satoshi", "zapped you 21,000 sats", "Primal", zap, 21000);
+        expect("org.firewisp.app", "alice", "liked your note", "Firewisp", like, 0);
+        expect("org.tbone.nostr", "bob", "mentioned you in a note", "Firewisp", comment, 0);
+
+        // M5: Normalized event schema (millisats + explicit PARSED_NOTIFICATION status, never verified)
+        NostrClientRegistry reg = NostrClientRegistry.createDefault();
+        long t0 = 1796750400L;
+        NostrEventModel.NormalizedEvent zOutkast = reg.classifyNotification(
+                out, "satoshi", "zapped your note for a total of 21,000 sats", t0, "k1");
+        NostrEventModel.NormalizedEvent zAmethyst = reg.classifyNotification(
+                "com.vitorpamplona.amethyst", "Satoshi", "zapped your note for 21,000 sats", t0 + 3, "k2");
+        NostrEventModel.NormalizedEvent zPrimal = reg.classifyNotification(
+                "net.primal.android", "@satoshi", "zapped you 21000 sats", t0 + 5, "k3");
+        check(zOutkast != null && zAmethyst != null && zPrimal != null, "all 3 clients classified");
+        check(zOutkast.amountMsat == 21_000_000L, "millisat precision preserved");
+        check(zOutkast.verificationStatus == NostrEventModel.VerificationStatus.PARSED_NOTIFICATION
+                && !zOutkast.isCryptographicallyVerified(), "parsed notification never marked verified");
+
+        // M5 acceptance: same zap across Outkast, Amethyst and Primal produces ONE animation
+        NostrEventModel.Deduplicator dedup = new NostrEventModel.Deduplicator(120L);
+        check(dedup.admit(zOutkast), "first client observation admitted");
+        check(!dedup.admit(zAmethyst), "second client duplicate suppressed");
+        check(!dedup.admit(zPrimal), "third client duplicate suppressed");
+
+        // Level 3 cooperating client report deduplicates against Level 2 and stays TRUSTED_CLIENT_REPORT
+        String evId = "a".repeat(64);
+        NostrEventModel.NormalizedEvent l3 = reg.fromClientReport(
+                out, "Outkast", evId, "b".repeat(64), "", "satoshi",
+                9735, NostrEventModel.InteractionType.ZAP, "c".repeat(64), t0 + 6, "nice!", 21_000_000L);
+        check(l3 != null && l3.verificationStatus == NostrEventModel.VerificationStatus.TRUSTED_CLIENT_REPORT
+                && !l3.isCryptographicallyVerified(), "Level 3 report carries TRUSTED_CLIENT_REPORT");
+        check(!dedup.admit(l3), "Level 3 report for same zap does not double-animate");
+
+        // Distinct zap (different amount or outside window) is admitted normally
+        NostrEventModel.NormalizedEvent zOther = reg.classifyNotification(
+                mia, "satoshi", "sent you 1000 sats", t0 + 7, "k4");
+        check(dedup.admit(zOther), "distinct zap amount admitted");
+        NostrEventModel.NormalizedEvent zLater = reg.classifyNotification(
+                out, "satoshi", "zapped your note for a total of 21,000 sats", t0 + 200, "k5");
+        check(dedup.admit(zLater), "repeat zap outside dedup window admitted");
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {

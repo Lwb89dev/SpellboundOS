@@ -39,7 +39,7 @@ func TestWatchNotifications(t *testing.T) {
 	}
 	desc, _ := json.Marshal(zapRequest)
 	zap := nostr.Event{Kind: kindZap, CreatedAt: now - 10, Content: "",
-		Tags: nostr.Tags{{"p", outkastPub}, {"bolt11", "lnbc210u1p..."}, {"description", string(desc)}}}
+		Tags: nostr.Tags{{"p", outkastPub}, {"bolt11", "lnbc210u1p0testqqqqqq"}, {"description", string(desc)}}}
 	zap.Sign(nostr.Generate())
 
 	// Noise that must be dropped: targets an untracked key, and a forged comment.
@@ -101,7 +101,8 @@ func TestWatchNotifications(t *testing.T) {
 		t.Fatalf("expected 3 verified interactions, got %d: %+v", len(items), items)
 	}
 	// Newest first: zap, like, comment.
-	if items[0].category != notifZap || items[0].amount != 21000 || items[0].source != "Outkast" {
+	if items[0].category != notifZap || items[0].amount != 21000 || items[0].amountMsat != 21000000 ||
+		items[0].verification != VerifyVerifiedProtocol || items[0].source != "Outkast" {
 		t.Fatalf("unexpected zap: %+v", items[0])
 	}
 	if items[1].category != notifLike || items[1].content != "+" || items[1].source != "Mialuna" {
@@ -137,4 +138,79 @@ func TestParseIdentitiesRejectsBadKey(t *testing.T) {
 		t.Fatalf("a bare key should keep an 8-char hex label, got %+v", ids)
 	}
 	_ = fmt.Sprint(ids)
+}
+
+func TestNIP57Bolt11AndZapVerification(t *testing.T) {
+	// 1. BOLT11 amount parser vectors
+	cases := []struct {
+		inv  string
+		want uint64
+		ok   bool
+	}{
+		{"lnbc210u1p0testqqqqqq", 21_000_000, true},
+		{"lnbc1m1p0testqqqqqq", 100_000_000, true},
+		{"lnbc100n1p0testqqqqqq", 10_000, true},
+		{"lnbc21000p1p0testqqqqqq", 2_100, true},
+		{"lntb11p0testqqqqqq", 100_000_000_000, true},
+		{"lnbc1p0testqqqqqq", 0, false},       // amountless
+		{"lnbc210u1p...", 0, false},          // invalid bech32 characters
+		{"lnbc21p1p0testqqqqqq", 0, false},   // sub-msat pico value
+		{"notaninvoice", 0, false},
+	}
+	for _, tc := range cases {
+		got, ok := parseBolt11AmountMsat(tc.inv)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("parseBolt11AmountMsat(%q) = (%d, %v), want (%d, %v)", tc.inv, got, ok, tc.want, tc.ok)
+		}
+	}
+
+	recipient := nostr.Generate().Public().Hex()
+	zapperSK := nostr.Generate()
+	zapperPK := zapperSK.Public()
+	senderPK := nostr.Generate().Public()
+
+	makeReceipt := func(bolt11 string, descAmount string, descRecipient string, signer nostr.SecretKey) nostr.Event {
+		req := map[string]any{
+			"kind":    9734,
+			"pubkey":  senderPK.Hex(),
+			"content": "great work",
+			"tags":    [][]string{{"amount", descAmount}, {"p", descRecipient}},
+		}
+		raw, _ := json.Marshal(req)
+		ev := nostr.Event{
+			Kind:      kindZap,
+			CreatedAt: nostr.Timestamp(time.Now().Unix()),
+			Tags:      nostr.Tags{{"p", recipient}, {"bolt11", bolt11}, {"description", string(raw)}},
+		}
+		ev.Sign(signer)
+		return ev
+	}
+
+	// Valid receipt signed by expected zapper
+	good := makeReceipt("lnbc210u1p0testqqqqqq", "21000000", recipient, zapperSK)
+	msat, sender, comment, status := verifyZapReceipt(good, &zapperPK)
+	if status != VerifyVerifiedProtocol || msat != 21_000_000 || sender != senderPK || comment != "great work" {
+		t.Fatalf("expected verified zap, got msat=%d sender=%s comment=%q status=%s", msat, sender, comment, status)
+	}
+
+	// Spoofed description claiming 1,000,000 sats while bolt11 is only 21,000 sats -> REJECTED
+	spoofed := makeReceipt("lnbc210u1p0testqqqqqq", "1000000000", recipient, zapperSK)
+	msat, _, _, status = verifyZapReceipt(spoofed, &zapperPK)
+	if status != VerifyUnverified || msat != 0 {
+		t.Fatalf("spoofed description mismatch must fail verification, got msat=%d status=%s", msat, status)
+	}
+
+	// Wrong expected LNURL zapper pubkey -> marked unverified
+	otherKey := nostr.Generate().Public()
+	_, _, _, status = verifyZapReceipt(good, &otherKey)
+	if status != VerifyUnverified {
+		t.Fatalf("wrong zapper signer must not be marked verified, got %s", status)
+	}
+
+	// Missing bolt11 -> never trust description amount alone
+	noBolt := makeReceipt("", "21000000", recipient, zapperSK)
+	msat, _, _, status = verifyZapReceipt(noBolt, &zapperPK)
+	if status != VerifyUnverified || msat != 0 {
+		t.Fatalf("missing bolt11 must not yield verified amount, got msat=%d status=%s", msat, status)
+	}
 }

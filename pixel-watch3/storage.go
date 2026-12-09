@@ -37,6 +37,11 @@ type OSConfig struct {
 	AutoSuspend          bool     `json:"auto_suspend"`
 	SuspendWhileCharging bool     `json:"suspend_while_charging"`
 	HapticsMuted         bool     `json:"haptics_muted,omitempty"`
+	FxDisabled           bool     `json:"fx_disabled,omitempty"`
+	FxReducedMotion      bool     `json:"fx_reduced_motion,omitempty"`
+	FxNoFlash            bool     `json:"fx_no_flash,omitempty"`
+	FxDisableSatsScaling bool     `json:"fx_disable_sats_scaling,omitempty"`
+	FxHideZapAmount      bool     `json:"fx_hide_zap_amount,omitempty"`
 }
 
 func defaultOSConfig() OSConfig {
@@ -84,14 +89,17 @@ func (c OSConfig) toPowerConfig() PowerConfig {
 
 // CachedAlert is an offline-cached Nostr or companion alert shown on the watch.
 type CachedAlert struct {
-	Timestamp time.Time `json:"ts"`
-	Category  string    `json:"category"` // zap, like, comment, generic
-	Source    string    `json:"source"`
-	Author    string    `json:"author,omitempty"`
-	AuthorHex string    `json:"author_hex,omitempty"`
-	EventID   string    `json:"event_id,omitempty"`
-	Summary   string    `json:"summary,omitempty"`
-	Sats      uint64    `json:"sats,omitempty"`
+	Timestamp          time.Time `json:"ts"`
+	Category           string    `json:"category"` // zap, like, comment, mention, generic
+	Source             string    `json:"source"`
+	SourceClient       string    `json:"source_client,omitempty"`
+	Author             string    `json:"author,omitempty"`
+	AuthorHex          string    `json:"author_hex,omitempty"`
+	EventID            string    `json:"event_id,omitempty"`
+	Summary            string    `json:"summary,omitempty"`
+	Sats               uint64    `json:"sats,omitempty"`
+	AmountMsat         uint64    `json:"amount_msat,omitempty"`
+	VerificationStatus string    `json:"verification_status,omitempty"`
 }
 
 func (a CachedAlert) BadgeText() string {
@@ -434,6 +442,36 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 					return errors.New("haptics_muted must be true or false")
 				}
 				c.HapticsMuted = b
+			case "fx_disabled":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("fx_disabled must be true or false")
+				}
+				c.FxDisabled = b
+			case "fx_reduced_motion":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("fx_reduced_motion must be true or false")
+				}
+				c.FxReducedMotion = b
+			case "fx_no_flash":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("fx_no_flash must be true or false")
+				}
+				c.FxNoFlash = b
+			case "fx_disable_sats_scaling":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("fx_disable_sats_scaling must be true or false")
+				}
+				c.FxDisableSatsScaling = b
+			case "fx_hide_zap_amount":
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return errors.New("fx_hide_zap_amount must be true or false")
+				}
+				c.FxHideZapAmount = b
 			case "identity_add":
 				if _, err := parseIdentities([]string{val}); err != nil {
 					return err
