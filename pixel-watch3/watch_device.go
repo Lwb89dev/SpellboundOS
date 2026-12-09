@@ -20,7 +20,7 @@ const (
 	msgQuery    = 0x60
 	msgSet      = 0x61
 	msgStatus   = 0x62
-	featureMask = 0x0F // HR(1) | Steps(2) | GNSS(4) | AutoBright(8)
+	featureMask = 0xEF // HR(1) | Steps(2) | GNSS(4) | AutoBright(8) | IMU(32) | Baro(64) | Mag(128) (bit 4 = watch face)
 )
 
 type watchStatus struct {

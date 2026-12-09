@@ -47,7 +47,9 @@ public final class SpellboundFitSelfTest {
         check(Arrays.equals(sharedAB, sharedBA)
                         && Arrays.equals(sharedAB, hex("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")),
                 "RFC 7748 X25519 shared secret");
-        check(Protocol.FEATURE_GNSS == 4 && Protocol.FEATURE_AUTO_BRIGHTNESS == 8,
+        check(Protocol.FEATURE_GNSS == 4 && Protocol.FEATURE_AUTO_BRIGHTNESS == 8
+                        && Protocol.FEATURE_IMU == 32 && Protocol.FEATURE_BAROMETER == 64
+                        && Protocol.FEATURE_MAGNETOMETER == 128,
                 "Protocol feature bits non-colliding");
         // 1. IEEE CRC-32 check value
         byte[] digits = "123456789".getBytes(StandardCharsets.US_ASCII);
