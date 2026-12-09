@@ -19,10 +19,10 @@ const (
 	h4ACLData = 0x02
 	h4Event   = 0x04
 
-	hciEvtDisconnComplete = 0x05
-	hciEvtCmdComplete     = 0x0E
-	hciEvtCmdStatus       = 0x0F
-	hciEvtNumCompPkts     = 0x13
+	hciEvtDisconnComplete     = 0x05
+	hciEvtCmdComplete         = 0x0E
+	hciEvtCmdStatus           = 0x0F
+	hciEvtNumCompPkts         = 0x13
 	hciEvtLEMeta              = 0x3E
 	hciLESubConnComplete      = 0x01
 	hciLESubRemoteConnParamRq = 0x06
@@ -45,21 +45,21 @@ const (
 
 	l2capCIDATT = 0x0004
 
-	attErrorRsp            = 0x01
-	attExchangeMTUReq      = 0x02
-	attExchangeMTURsp      = 0x03
-	attFindInfoReq         = 0x04
-	attFindInfoRsp         = 0x05
-	attReadByTypeReq       = 0x08
-	attReadByTypeRsp       = 0x09
-	attReadReq             = 0x0A
-	attReadRsp             = 0x0B
-	attReadByGroupTypeReq  = 0x10
-	attReadByGroupTypeRsp  = 0x11
-	attWriteReq            = 0x12
-	attWriteRsp            = 0x13
-	attHandleValueNotify   = 0x1B
-	attWriteCmd            = 0x52
+	attErrorRsp           = 0x01
+	attExchangeMTUReq     = 0x02
+	attExchangeMTURsp     = 0x03
+	attFindInfoReq        = 0x04
+	attFindInfoRsp        = 0x05
+	attReadByTypeReq      = 0x08
+	attReadByTypeRsp      = 0x09
+	attReadReq            = 0x0A
+	attReadRsp            = 0x0B
+	attReadByGroupTypeReq = 0x10
+	attReadByGroupTypeRsp = 0x11
+	attWriteReq           = 0x12
+	attWriteRsp           = 0x13
+	attHandleValueNotify  = 0x1B
+	attWriteCmd           = 0x52
 
 	attErrInvalidHandle   = 0x01
 	attErrAttrNotFound    = 0x0A
@@ -100,8 +100,10 @@ type HCIGATTServer struct {
 	localName string
 	logs      *RingLog
 
-	writeMu    sync.Mutex
-	stateMu    sync.Mutex
+	writeMu       sync.Mutex
+	aclMu         sync.Mutex
+	notifyMu      sync.Mutex
+	stateMu       sync.Mutex
 	connHandle    uint16
 	connected     bool
 	attMTU        int
@@ -109,10 +111,10 @@ type HCIGATTServer struct {
 	notifying     bool
 	fipsOnly      bool
 	link          watchLink
-	pending    []byte
-	l2capBuf   []byte
-	l2capWant  int
-	l2capCID   uint16
+	pending       []byte
+	l2capBuf      []byte
+	l2capWant     int
+	l2capCID      uint16
 
 	cmdMu     sync.Mutex
 	cmdWaitCh chan hciCmdResp
@@ -129,10 +131,10 @@ func newHCIGATTServer(transport io.ReadWriteCloser, psk []byte, device watchDevi
 		localName = "SB Watch"
 	}
 	return &HCIGATTServer{
-		transport: transport,
-		psk:       append([]byte(nil), psk...),
-		device:    device,
-		localName: localName,
+		transport:     transport,
+		psk:           append([]byte(nil), psk...),
+		device:        device,
+		localName:     localName,
 		logs:          logs,
 		attMTU:        23,
 		maxACLPayload: 248,
@@ -206,8 +208,8 @@ func buildLEAdvData() []byte {
 	adv[1] = 0x02           // len
 	adv[2] = 0x01           // Flags
 	adv[3] = 0x06
-	adv[4] = 17             // len (1 type + 16 UUID)
-	adv[5] = 0x07           // Complete 128-bit Service UUIDs
+	adv[4] = 17   // len (1 type + 16 UUID)
+	adv[5] = 0x07 // Complete 128-bit Service UUIDs
 	copy(adv[6:22], uuidServiceLE[:])
 	return adv[:]
 }
@@ -462,6 +464,8 @@ func (s *HCIGATTServer) handleACLData(handleFlags uint16, data []byte) {
 }
 
 func (s *HCIGATTServer) sendATTPDU(handle uint16, attPDU []byte) error {
+	s.aclMu.Lock()
+	defer s.aclMu.Unlock()
 	l2cap := make([]byte, 4+len(attPDU))
 	binary.LittleEndian.PutUint16(l2cap[0:2], uint16(len(attPDU)))
 	binary.LittleEndian.PutUint16(l2cap[2:4], l2capCIDATT)
@@ -681,6 +685,8 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 }
 
 func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
+	s.notifyMu.Lock()
+	defer s.notifyMu.Unlock()
 	s.stateMu.Lock()
 	if !s.notifying {
 		s.stateMu.Unlock()
@@ -720,15 +726,40 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 	s.stateMu.Unlock()
 
 	for _, reply := range replies {
-		wire := binary.LittleEndian.AppendUint16(nil, uint16(len(reply)))
-		wire = append(wire, reply...)
-		for off := 0; off < len(wire); off += chunkSize {
-			part := wire[off:min(off+chunkSize, len(wire))]
-			ntf := make([]byte, 3+len(part))
-			ntf[0] = attHandleValueNotify
-			binary.LittleEndian.PutUint16(ntf[1:3], gattHandleNotifyVal)
-			copy(ntf[3:], part)
-			_ = s.sendATTPDU(handle, ntf)
+		if err := s.notifyRecord(handle, chunkSize, reply); err != nil {
+			s.logf("warn", "BLE control response failed: %v", err)
+			return
 		}
 	}
+}
+
+func (s *HCIGATTServer) sendMediaCommand(cmd uint8, arg int32) error {
+	s.notifyMu.Lock()
+	defer s.notifyMu.Unlock()
+	s.stateMu.Lock()
+	if !s.connected || !s.notifying || !s.link.authenticated {
+		s.stateMu.Unlock()
+		return errors.New("companion BLE session unavailable")
+	}
+	handle, chunkSize := s.connHandle, max(20, s.attMTU-3)
+	payload := binary.LittleEndian.AppendUint32([]byte{cmd}, uint32(arg))
+	packet, err := s.link.seal((controlFrame{kind: msgMediaCmd, payload: payload}).encode())
+	s.stateMu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.notifyRecord(handle, chunkSize, packet)
+}
+
+func (s *HCIGATTServer) notifyRecord(handle uint16, chunkSize int, packet []byte) error {
+	wire := binary.LittleEndian.AppendUint16(nil, uint16(len(packet)))
+	wire = append(wire, packet...)
+	for off := 0; off < len(wire); off += chunkSize {
+		part := wire[off:min(off+chunkSize, len(wire))]
+		ntf := binary.LittleEndian.AppendUint16([]byte{attHandleValueNotify}, gattHandleNotifyVal)
+		if err := s.sendATTPDU(handle, append(ntf, part...)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

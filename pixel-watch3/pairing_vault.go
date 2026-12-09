@@ -175,6 +175,11 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		srv := newHCIGATTServer(uartFile, psk, device, "SB Watch", logs)
 		srv.fipsOnly = true
 		srv.link = watchLink{fipsOnly: true}
+		if rt != nil && rt.media != nil {
+			rt.media.mu.Lock()
+			rt.media.onRemoteCmd = srv.sendMediaCommand
+			rt.media.mu.Unlock()
+		}
 		go func() {
 			defer uartFile.Close()
 			if err := srv.Run(rootCtx); err != nil && logs != nil {

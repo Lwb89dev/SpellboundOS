@@ -39,6 +39,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private static final String CHANNEL_ID = "spellbound_watch_link";
     private static final int NOTIFICATION_ID = 101;
     private static final long[] BACKOFF_MS = {2000L, 4000L, 8000L, 15000L, 30000L};
+    private static final long LINK_REFRESH_INTERVAL_MS = 3000L;
 
     public interface Observer {
         void onServiceStateChanged(BleWatchClient.State state, int protocolVersion);
@@ -61,6 +62,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private int reconnectAttempt;
     private FaceTransfer face;
     private int faceId;
+    private byte[] lastMediaState;
     private final Runnable faceTimeout = () -> finishFace("Conferma non ricevuta. Controlla la watch face prima di riprovare.");
 
     private static final class FaceTransfer {
@@ -130,6 +132,26 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     private final Runnable reconnectTask = this::openLink;
+    private final Runnable linkRefreshTask = this::refreshLink;
+
+    private void refreshLink() {
+        if (client == null || latestState != BleWatchClient.State.READY) return;
+        if (face == null) {
+            if (observer != null) client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
+            publishMediaState();
+        }
+        handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
+    }
+
+    private void publishMediaState() {
+        MediaSessionSelector.SessionSnapshot session =
+                MediaSessionBridge.queryActiveSnapshot(this, MediaSessionSelector.PKG_AUXIO);
+        byte[] state = MediaSessionSelector.encodeSnapshot(0, session, true);
+        if (!Arrays.equals(lastMediaState, state)
+                && client.sendFrame(MediaSessionSelector.encodeSnapshot(client.nextSeq(), session, true))) {
+            lastMediaState = state;
+        }
+    }
 
     public static void setObserver(Observer obs) {
         observer = obs;
@@ -248,6 +270,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     private void closeLink() {
+        handler.removeCallbacks(linkRefreshTask);
+        lastMediaState = null;
         finishFace("Collegamento interrotto durante il trasferimento.");
         WatchNotificationListener.attachClient(null);
         if (client != null) {
@@ -271,6 +295,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
         handler.post(() -> {
             latestState = state;
             latestProtoVersion = client == null ? 0 : client.getProtocolVersion();
+            handler.removeCallbacks(linkRefreshTask);
+            lastMediaState = null;
             if (state == BleWatchClient.State.READY && client != null) {
                 reconnectAttempt = 0;
                 WatchNotificationListener.attachClient(client);
@@ -282,6 +308,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 int tzMin = TimeZone.getDefault().getOffset(nowMs) / 60000;
                 client.sendFrame(Protocol.encodeTimeSync(client.nextSeq(), nowMs / 1000L, tzMin));
                 client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
+                publishMediaState();
+                handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
             } else {
                 finishFace("Collegamento interrotto durante il trasferimento.");
                 WatchNotificationListener.attachClient(null);
@@ -336,11 +364,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
     @Override
     public void onMediaCommand(Protocol.MediaCommandEvent event) {
         handler.post(() -> {
-            if (MediaSessionBridge.dispatchCommand(this, event, MediaSessionSelector.PKG_AUXIO)
-                    && client != null) {
-                MediaSessionSelector.SessionSnapshot snap =
-                        MediaSessionBridge.queryActiveSnapshot(this, MediaSessionSelector.PKG_AUXIO);
-                client.sendFrame(MediaSessionSelector.encodeSnapshot(client.nextSeq(), snap, true));
+            if (client != null && MediaSessionBridge.dispatchCommand(this, event, MediaSessionSelector.PKG_AUXIO)) {
+                publishMediaState();
             }
         });
     }

@@ -191,7 +191,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         } catch (GeneralSecurityException | IOException error) {
             message("Impossibile trasferire la chiave nell’archivio cifrato.");
         }
-        CompanionForegroundService.setObserver(this);
         render();
     }
 
@@ -205,6 +204,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     @Override
     protected void onPause() {
+        CompanionForegroundService.setObserver(null);
         if (effectsWeb != null) effectsWeb.onPause();
         super.onPause();
     }
@@ -212,6 +212,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     protected void onResume() {
         super.onResume();
+        CompanionForegroundService.setObserver(this);
         if (effectsWeb != null) effectsWeb.onResume();
     }
 
@@ -225,7 +226,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             effectsWeb = null;
         }
         stopScan();
-        CompanionForegroundService.setObserver(null);
         timer.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

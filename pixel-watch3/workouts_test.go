@@ -12,6 +12,37 @@ import (
 	"time"
 )
 
+func TestWorkoutSensorSnapshotsRespectPauseAndCounterReset(t *testing.T) {
+	w := newWorkoutManager(nil)
+	if _, err := w.Start(WorkoutWalking, ""); err != nil {
+		t.Fatal(err)
+	}
+	record := func(steps uint32, heart uint16) {
+		t.Helper()
+		if err := w.recordSensorSnapshot(SensorSnapshot{
+			HasSteps: true, Steps: steps, HasHeartRate: heart != 0, HeartRateBPM: heart,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(100, 0)
+	record(105, 80)
+	if err := w.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	record(130, 120)
+	if err := w.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	record(132, 0)
+	record(5, 0)
+	record(8, 90)
+	got := w.Active()
+	if got.TotalSteps != 8 || got.AvgHR != 85 || len(got.Points) != 2 {
+		t.Fatalf("unexpected workout samples: steps=%d average HR=%d points=%d", got.TotalSteps, got.AvgHR, len(got.Points))
+	}
+}
+
 func TestWorkoutCrashRecoverySplitsAndExporters(t *testing.T) {
 	storeDir := t.TempDir()
 	rt := newOSRuntime(context.Background(), "")

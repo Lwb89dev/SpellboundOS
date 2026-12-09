@@ -58,19 +58,19 @@ func parseWorkoutProfile(s string) (WorkoutProfile, error) {
 // WorkoutPoint captures one timestamped sensor/GNSS observation during a workout.
 // Unmeasured sensors keep HasHR/HasGPS false — SpellboundOS never fabricates readings.
 type WorkoutPoint struct {
-	Timestamp     time.Time `json:"ts"`
-	ElapsedSec    int64     `json:"elapsed_sec"`
-	HasHR         bool      `json:"has_hr,omitempty"`
-	HeartRateBPM  uint16    `json:"hr_bpm,omitempty"`
-	HRQuality     uint8     `json:"hr_quality,omitempty"` // 0..100 signal quality
-	StepsDelta    uint32    `json:"steps_delta,omitempty"`
-	HasGPS        bool      `json:"has_gps,omitempty"`
-	Lat           float64   `json:"lat,omitempty"`
-	Lon           float64   `json:"lon,omitempty"`
-	AltitudeM     float64   `json:"alt_m,omitempty"`
-	GPSAccuracyM  float32   `json:"gps_acc_m,omitempty"`
-	SpeedMPS      float64   `json:"speed_mps,omitempty"`
-	DistanceCumM  float64   `json:"distance_cum_m,omitempty"`
+	Timestamp    time.Time `json:"ts"`
+	ElapsedSec   int64     `json:"elapsed_sec"`
+	HasHR        bool      `json:"has_hr,omitempty"`
+	HeartRateBPM uint16    `json:"hr_bpm,omitempty"`
+	HRQuality    uint8     `json:"hr_quality,omitempty"` // 0..100 signal quality
+	StepsDelta   uint32    `json:"steps_delta,omitempty"`
+	HasGPS       bool      `json:"has_gps,omitempty"`
+	Lat          float64   `json:"lat,omitempty"`
+	Lon          float64   `json:"lon,omitempty"`
+	AltitudeM    float64   `json:"alt_m,omitempty"`
+	GPSAccuracyM float32   `json:"gps_acc_m,omitempty"`
+	SpeedMPS     float64   `json:"speed_mps,omitempty"`
+	DistanceCumM float64   `json:"distance_cum_m,omitempty"`
 }
 
 // WorkoutSplit records one distance split (e.g. every 1,000 m).
@@ -152,6 +152,9 @@ type WorkoutManager struct {
 	history []WorkoutSession
 	samples []HealthSample
 	now     func() time.Time
+
+	sensorSteps      uint32
+	sensorStepsValid bool
 }
 
 func newWorkoutManager(rt *osRuntime) *WorkoutManager {
@@ -326,7 +329,9 @@ func (w *WorkoutManager) Start(profile WorkoutProfile, title string) (WorkoutSes
 		resumeMono:       now,
 	}
 	w.active = sess
+	w.sensorStepsValid = false
 	if err := w.checkpointActiveLocked(); err != nil {
+		w.active = nil
 		return WorkoutSession{}, err
 	}
 	return *sess, nil
@@ -375,6 +380,7 @@ func (w *WorkoutManager) Pause() error {
 	w.active.BaseElapsed = w.active.ElapsedSec
 	w.active.State = "paused"
 	w.active.AutoPaused = false
+	w.sensorStepsValid = false
 	return w.checkpointActiveLocked()
 }
 
@@ -392,6 +398,7 @@ func (w *WorkoutManager) Resume() error {
 	w.active.AutoPaused = false
 	w.active.LastResumeUTC = now.UTC()
 	w.active.resumeMono = now
+	w.sensorStepsValid = false
 	return w.checkpointActiveLocked()
 }
 
@@ -402,6 +409,30 @@ func (w *WorkoutManager) RecordSample(pt WorkoutPoint) error {
 	if w.active == nil {
 		return errors.New("no active workout")
 	}
+	return w.recordSampleLocked(pt)
+}
+
+func (w *WorkoutManager) recordSensorSnapshot(snapshot SensorSnapshot) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.active == nil || w.active.State != "active" {
+		return nil
+	}
+	point := WorkoutPoint{
+		HasHR: snapshot.HasHeartRate, HeartRateBPM: snapshot.HeartRateBPM,
+		HasGPS: snapshot.HasGNSSFix, Lat: snapshot.GNSSLat, Lon: snapshot.GNSSLon,
+	}
+	if snapshot.HasSteps && w.sensorStepsValid && snapshot.Steps >= w.sensorSteps {
+		point.StepsDelta = snapshot.Steps - w.sensorSteps
+	}
+	w.sensorSteps, w.sensorStepsValid = snapshot.Steps, snapshot.HasSteps
+	if !point.HasHR && !point.HasGPS && point.StepsDelta == 0 {
+		return nil
+	}
+	return w.recordSampleLocked(point)
+}
+
+func (w *WorkoutManager) recordSampleLocked(pt WorkoutPoint) error {
 	now := pt.Timestamp
 	if now.IsZero() {
 		now = w.now()
@@ -512,6 +543,19 @@ func (w *WorkoutManager) Active() *WorkoutSession {
 	cp.Points = append([]WorkoutPoint(nil), w.active.Points...)
 	cp.Splits = append([]WorkoutSplit(nil), w.active.Splits...)
 	return &cp
+}
+
+func (w *WorkoutManager) activeSummary() *WorkoutSession {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.active == nil {
+		return nil
+	}
+	w.updateDurationsLocked(w.now())
+	return &WorkoutSession{Profile: w.active.Profile, State: w.active.State, MovingSec: w.active.MovingSec}
 }
 
 func (w *WorkoutManager) List() []WorkoutSession {

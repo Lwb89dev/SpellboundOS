@@ -52,7 +52,11 @@ func TestGenerateSineTonePCMAndHWParamsLayout(t *testing.T) {
 }
 
 func TestGPRPacketRoundTrip(t *testing.T) {
-	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, 0x2000, gprPortAPM, 42, apmCmdGetSPFState, []byte{1, 2, 3, 4})
+	if gprDomainAPPS != 3 || gprDomainADSP != 2 || apmCmdGetSPFState != 0x01001021 || gprSrcPortSPFState != 0x2003 {
+		t.Fatalf("unexpected AudioReach GPR constants: apps=%d adsp=%d op=0x%x srcPort=0x%x",
+			gprDomainAPPS, gprDomainADSP, apmCmdGetSPFState, gprSrcPortSPFState)
+	}
+	req := buildGPRPacket(gprDomainADSP, gprDomainAPPS, gprSrcPortSPFState, gprPortAPM, 42, apmCmdGetSPFState, []byte{1, 2, 3, 4})
 	if len(req) != 28 {
 		t.Fatalf("expected 28-byte GPR packet, got %d", len(req))
 	}
@@ -61,7 +65,7 @@ func TestGPRPacketRoundTrip(t *testing.T) {
 		t.Fatalf("parseGPRPacket failed: %v", err)
 	}
 	if parsed.HdrWords != 6 || parsed.PktSize != 28 || parsed.DestDomain != gprDomainADSP ||
-		parsed.SrcDomain != gprDomainAPPS || parsed.SrcPort != 0x2000 || parsed.DestPort != gprPortAPM ||
+		parsed.SrcDomain != gprDomainAPPS || parsed.SrcPort != gprSrcPortSPFState || parsed.DestPort != gprPortAPM ||
 		parsed.Token != 42 || parsed.Opcode != apmCmdGetSPFState || len(parsed.Payload) != 4 {
 		t.Fatalf("unexpected parsed GPR packet: %+v", parsed)
 	}
