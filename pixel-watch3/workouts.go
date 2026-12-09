@@ -111,6 +111,8 @@ type WorkoutSession struct {
 	LastResumeUTC time.Time `json:"last_resume_utc,omitempty"`
 	BaseMovingSec int64     `json:"base_moving_sec,omitempty"`
 	BaseElapsed   int64     `json:"base_elapsed_sec,omitempty"`
+	startedMono   time.Time
+	resumeMono    time.Time
 }
 
 // HealthSample records one locally measured health observation (never fabricated).
@@ -300,7 +302,8 @@ func (w *WorkoutManager) Start(profile WorkoutProfile, title string) (WorkoutSes
 	if w.active != nil {
 		return WorkoutSession{}, errors.New("a workout is already in progress; finish it first")
 	}
-	now := w.now().UTC()
+	now := w.now()
+	nowUTC := now.UTC()
 	var tzMin int16
 	if w.rt != nil && w.rt.clock != nil {
 		tzMin = w.rt.clock.Status().TZOffsetMin
@@ -316,9 +319,11 @@ func (w *WorkoutManager) Start(profile WorkoutProfile, title string) (WorkoutSes
 		Profile:          profile,
 		Title:            strings.TrimSpace(title),
 		State:            "active",
-		StartedAt:        now,
+		StartedAt:        nowUTC,
 		TZOffsetMin:      tzMin,
-		LastResumeUTC:    now,
+		LastResumeUTC:    nowUTC,
+		startedMono:      now,
+		resumeMono:       now,
 	}
 	w.active = sess
 	if err := w.checkpointActiveLocked(); err != nil {
@@ -331,13 +336,21 @@ func (w *WorkoutManager) updateDurationsLocked(now time.Time) {
 	if w.active == nil {
 		return
 	}
-	elapsed := int64(now.Sub(w.active.StartedAt).Seconds())
+	startRef := w.active.StartedAt
+	if !w.active.startedMono.IsZero() {
+		startRef = w.active.startedMono
+	}
+	elapsed := int64(now.Sub(startRef).Seconds())
 	if elapsed < w.active.BaseElapsed {
 		elapsed = w.active.BaseElapsed
 	}
 	w.active.ElapsedSec = elapsed
 	if w.active.State == "active" && !w.active.AutoPaused {
-		delta := int64(now.Sub(w.active.LastResumeUTC).Seconds())
+		resumeRef := w.active.LastResumeUTC
+		if !w.active.resumeMono.IsZero() {
+			resumeRef = w.active.resumeMono
+		}
+		delta := int64(now.Sub(resumeRef).Seconds())
 		if delta < 0 {
 			delta = 0
 		}
@@ -356,7 +369,7 @@ func (w *WorkoutManager) Pause() error {
 	if w.active.State == "paused" {
 		return nil
 	}
-	now := w.now().UTC()
+	now := w.now()
 	w.updateDurationsLocked(now)
 	w.active.BaseMovingSec = w.active.MovingSec
 	w.active.BaseElapsed = w.active.ElapsedSec
@@ -374,10 +387,11 @@ func (w *WorkoutManager) Resume() error {
 	if w.active.State == "active" && !w.active.AutoPaused {
 		return nil
 	}
-	now := w.now().UTC()
+	now := w.now()
 	w.active.State = "active"
 	w.active.AutoPaused = false
-	w.active.LastResumeUTC = now
+	w.active.LastResumeUTC = now.UTC()
+	w.active.resumeMono = now
 	return w.checkpointActiveLocked()
 }
 
@@ -390,8 +404,8 @@ func (w *WorkoutManager) RecordSample(pt WorkoutPoint) error {
 	}
 	now := pt.Timestamp
 	if now.IsZero() {
-		now = w.now().UTC()
-		pt.Timestamp = now
+		now = w.now()
+		pt.Timestamp = now.UTC()
 	}
 	w.updateDurationsLocked(now)
 	pt.ElapsedSec = w.active.ElapsedSec
@@ -469,12 +483,12 @@ func (w *WorkoutManager) Finish() (WorkoutSession, error) {
 	if w.active == nil {
 		return WorkoutSession{}, errors.New("no active workout")
 	}
-	now := w.now().UTC()
+	now := w.now()
 	w.updateDurationsLocked(now)
 	w.active.BaseMovingSec = w.active.MovingSec
 	w.active.BaseElapsed = w.active.ElapsedSec
 	w.active.State = "completed"
-	w.active.FinishedAt = now
+	w.active.FinishedAt = now.UTC()
 	completed := *w.active
 	if err := w.saveCompletedLocked(completed); err != nil {
 		return WorkoutSession{}, err
@@ -493,7 +507,7 @@ func (w *WorkoutManager) Active() *WorkoutSession {
 	if w.active == nil {
 		return nil
 	}
-	w.updateDurationsLocked(w.now().UTC())
+	w.updateDurationsLocked(w.now())
 	cp := *w.active
 	cp.Points = append([]WorkoutPoint(nil), w.active.Points...)
 	cp.Splits = append([]WorkoutSplit(nil), w.active.Splits...)

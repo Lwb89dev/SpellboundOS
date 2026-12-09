@@ -95,6 +95,7 @@ type FxOptions struct {
 	Seed               uint32
 	Width              int
 	Height             int
+	InternalScale      int // 0 = auto (2x for >=360px), 1 = native 1:1, 2 = 2x internal downscale
 	ReducedMotion      bool
 	NoFlash            bool
 	DisableSatsScaling bool
@@ -377,12 +378,15 @@ type fxBurstParticle struct {
 
 // fxSurface is a reusable linear HDR accumulation buffer with precomputed circular mask.
 type fxSurface struct {
-	w, h           int
-	acc            []float32 // len = w * h * 3
-	mask           []float32 // len = w * h
-	circleAlpha    []float32 // len = w * h (anti-aliased circular OLED clip)
-	bx0, by0       int
-	bx1, by1       int
+	w, h        int
+	acc         []float32 // len = w * h * 3
+	mask        []float32 // len = w * h
+	circleAlpha []float32 // len = w * h (anti-aliased circular OLED clip)
+	rgb8        []uint8   // len = w * h * 3 (reusable tone-mapped scratch for 2x upscale)
+	upW, upH    int
+	upMask      []uint8 // len = upW * upH (0..255 full-res circular OLED clip)
+	bx0, by0    int
+	bx1, by1    int
 }
 
 func newFxSurface(w, h int) *fxSurface {
@@ -779,7 +783,134 @@ func (s *fxSurface) addSky(cx, cy, r float64, c fxRGB, alpha float64) {
 	}
 }
 
+func (s *fxSurface) ensureUpscaleMask(dstW, dstH int) []uint8 {
+	if s.upW == dstW && s.upH == dstH && len(s.upMask) == dstW*dstH {
+		return s.upMask
+	}
+	s.upW = dstW
+	s.upH = dstH
+	s.upMask = make([]uint8, dstW*dstH)
+	cx := float64(dstW) / 2.0
+	cy := float64(dstH) / 2.0
+	rad := float64(min(dstW, dstH)) / 2.0
+	for y := 0; y < dstH; y++ {
+		dy := float64(y) + 0.5 - cy
+		row := y * dstW
+		for x := 0; x < dstW; x++ {
+			dx := float64(x) + 0.5 - cx
+			d := math.Hypot(dx, dy)
+			m := fxClamp(rad-d+0.5, 0, 1)
+			s.upMask[row+x] = uint8(math.Round(m * 255.0))
+		}
+	}
+	return s.upMask
+}
+
+func (s *fxSurface) blit2xToCanvas(dst *Canvas, flashCol fxRGB, flashAlpha float64) {
+	sw, sh := s.w, s.h
+	dw, dh := dst.Width, dst.Height
+	if len(s.rgb8) != sw*sh*3 {
+		s.rgb8 = make([]uint8, sw*sh*3)
+	}
+	upMask := s.ensureUpscaleMask(dw, dh)
+
+	hasFlash := flashAlpha > 0.004
+	fa := float32(flashAlpha)
+	fr, fg, fb := flashCol[0]*fa*255.0, flashCol[1]*fa*255.0, flashCol[2]*fa*255.0
+	acc := s.acc
+	rgb := s.rgb8
+
+	// Pass 1: tone-map low-res HDR surface once (4x fewer tone-maps than native).
+	nPix := sw * sh
+	if hasFlash {
+		for i := 0; i < nPix; i++ {
+			i3 := i * 3
+			r := float32(fastToneMap(acc[i3])) + fr
+			g := float32(fastToneMap(acc[i3+1])) + fg
+			b := float32(fastToneMap(acc[i3+2])) + fb
+			if r > 255 {
+				r = 255
+			}
+			if g > 255 {
+				g = 255
+			}
+			if b > 255 {
+				b = 255
+			}
+			rgb[i3] = uint8(r)
+			rgb[i3+1] = uint8(g)
+			rgb[i3+2] = uint8(b)
+		}
+	} else {
+		for i := 0; i < nPix; i++ {
+			i3 := i * 3
+			rgb[i3] = fastToneMap(acc[i3])
+			rgb[i3+1] = fastToneMap(acc[i3+1])
+			rgb[i3+2] = fastToneMap(acc[i3+2])
+		}
+	}
+
+	// Pass 2: fast integer 2x bilinear upscale with razor-sharp full-res circular OLED mask.
+	dstPix := dst.Pixels
+	writeMasked := func(dIdx int, r, g, b uint32) {
+		m := uint32(upMask[dIdx])
+		off := dIdx * 3
+		if m == 0 {
+			dstPix[off] = 0
+			dstPix[off+1] = 0
+			dstPix[off+2] = 0
+			return
+		}
+		if m == 255 {
+			dstPix[off] = uint8(r)
+			dstPix[off+1] = uint8(g)
+			dstPix[off+2] = uint8(b)
+			return
+		}
+		dstPix[off] = uint8((r * m) >> 8)
+		dstPix[off+1] = uint8((g * m) >> 8)
+		dstPix[off+2] = uint8((b * m) >> 8)
+	}
+
+	for sy := 0; sy < sh; sy++ {
+		syNext := sy + 1
+		if syNext >= sh {
+			syNext = sh - 1
+		}
+		row0 := sy * sw
+		row1 := syNext * sw
+		dy0 := sy * 2
+		dRow0 := dy0 * dw
+		dRow1 := (dy0 + 1) * dw
+		for sx := 0; sx < sw; sx++ {
+			sxNext := sx + 1
+			if sxNext >= sw {
+				sxNext = sw - 1
+			}
+			dx0 := sx * 2
+			i00 := (row0 + sx) * 3
+			i10 := (row0 + sxNext) * 3
+			i01 := (row1 + sx) * 3
+			i11 := (row1 + sxNext) * 3
+
+			r00, g00, b00 := uint32(rgb[i00]), uint32(rgb[i00+1]), uint32(rgb[i00+2])
+			r10, g10, b10 := uint32(rgb[i10]), uint32(rgb[i10+1]), uint32(rgb[i10+2])
+			r01, g01, b01 := uint32(rgb[i01]), uint32(rgb[i01+1]), uint32(rgb[i01+2])
+			r11, g11, b11 := uint32(rgb[i11]), uint32(rgb[i11+1]), uint32(rgb[i11+2])
+
+			writeMasked(dRow0+dx0, r00, g00, b00)
+			writeMasked(dRow0+dx0+1, (r00+r10)>>1, (g00+g10)>>1, (b00+b10)>>1)
+			writeMasked(dRow1+dx0, (r00+r01)>>1, (g00+g01)>>1, (b00+b01)>>1)
+			writeMasked(dRow1+dx0+1, (r00+r10+r01+r11)>>2, (g00+g10+g01+g11)>>2, (b00+b10+b01+b11)>>2)
+		}
+	}
+}
+
 func (s *fxSurface) blitToCanvas(dst *Canvas, flashCol fxRGB, flashAlpha float64) {
+	if s.w*2 == dst.Width && s.h*2 == dst.Height {
+		s.blit2xToCanvas(dst, flashCol, flashAlpha)
+		return
+	}
 	w := min(s.w, dst.Width)
 	h := min(s.h, dst.Height)
 	hasFlash := flashAlpha > 0.004
@@ -1011,6 +1142,9 @@ func fxBubblePoints(cx, cy, rx, ry float64, n int) []fxPoint {
 // FxEffect is a pure-function procedural animation instance for SpellboundOS.
 type FxEffect struct {
 	opts     FxOptions
+	scale    int
+	renderW  int
+	renderH  int
 	theme    fxTheme
 	seed     uint32
 	tier     int
@@ -1072,12 +1206,28 @@ func NewFxEffect(opts FxOptions) *FxEffect {
 			seed = 0x7e11
 		}
 	}
-	u := float64(min(opts.Width, opts.Height)) / 390.0
+	scale := opts.InternalScale
+	if scale <= 0 {
+		if opts.Width >= 360 && opts.Height >= 360 && opts.Width%2 == 0 && opts.Height%2 == 0 {
+			scale = 2
+		} else {
+			scale = 1
+		}
+	}
+	if scale > 2 || opts.Width%scale != 0 || opts.Height%scale != 0 {
+		scale = 1
+	}
+	renderW := opts.Width / scale
+	renderH := opts.Height / scale
+	u := float64(min(renderW, renderH)) / 390.0
 	fx := &FxEffect{
-		opts:  opts,
-		theme: theme,
-		seed:  seed,
-		unit:  u,
+		opts:    opts,
+		scale:   scale,
+		renderW: renderW,
+		renderH: renderH,
+		theme:   theme,
+		seed:    seed,
+		unit:    u,
 	}
 	switch opts.Kind {
 	case FxZap:
@@ -1098,7 +1248,7 @@ func (fx *FxEffect) Duration() time.Duration {
 }
 
 func (fx *FxEffect) initZap() {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	rng := newFxRNG(fx.seed)
 	fx.known = fx.opts.AmountSats > 0 && !fx.opts.HideZapAmount
 	if fx.opts.DisableSatsScaling {
@@ -1264,7 +1414,7 @@ func (fx *FxEffect) initZap() {
 	} else {
 		fx.text = "ZAP"
 	}
-	fx.cellSize = fxFitCell(fx.text, W*0.72, 8.0) * U
+	fx.cellSize = fxFitCell(fx.text, float64(fx.opts.Width)*0.72, 8.0) * U
 	pts := fxTextCells(fx.text, fx.cellSize, W/2.0, fx.digitsY)
 	fx.cells = make([]fxCell, len(pts))
 	maxDist := 1.0
@@ -1314,11 +1464,11 @@ func (fx *FxEffect) initZap() {
 }
 
 func (fx *FxEffect) initLike() {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	rng := newFxRNG(fx.seed)
 	fx.heartCX = W / 2.0
 	fx.heartCY = H * 0.40
-	fx.heartSize = float64(min(fx.opts.Width, fx.opts.Height)) * 0.24
+	fx.heartSize = float64(min(fx.renderW, fx.renderH)) * 0.24
 	fx.duration = 2.10
 	fx.floatSeed = fxHash2(fx.seed, 0xf10a7)
 
@@ -1352,7 +1502,7 @@ func (fx *FxEffect) initLike() {
 }
 
 func (fx *FxEffect) initComment() {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	fx.heartCX = W / 2.0
 	fx.heartCY = H * 0.41
 	fx.duration = 1.90
@@ -1379,7 +1529,7 @@ func (fx *FxEffect) initComment() {
 }
 
 func (fx *FxEffect) initMention() {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	fx.heartCX = W / 2.0
 	fx.heartCY = H / 2.0
 	fx.duration = 1.60
@@ -1453,7 +1603,11 @@ func (fx *FxEffect) RenderAt(dst *Canvas, surf *fxSurface, t float64) *fxSurface
 	if t < 0 {
 		t = 0
 	}
-	surf = surf.ensureSize(dst.Width, dst.Height)
+	rw, rh := fx.renderW, fx.renderH
+	if rw <= 0 || rh <= 0 || (rw != dst.Width && rw*2 != dst.Width) || (rh != dst.Height && rh*2 != dst.Height) {
+		rw, rh = dst.Width, dst.Height
+	}
+	surf = surf.ensureSize(rw, rh)
 	surf.clear()
 
 	if fx.opts.ReducedMotion {
@@ -1482,7 +1636,7 @@ func (fx *FxEffect) RenderAt(dst *Canvas, surf *fxSurface, t float64) *fxSurface
 }
 
 func (fx *FxEffect) renderReducedMotion(s *fxSurface, t float64) {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	fade := fxSmoothstep(0.0, 0.25, t)
 	s.drawRing(W/2, H/2, 0, 0, min(W, H)*0.45, min(W, H)*0.45, 3*U, fx.theme.accent, 0.75*fade, 4*U)
 	switch fx.opts.Kind {
@@ -1506,7 +1660,7 @@ func (fx *FxEffect) renderReducedMotion(s *fxSurface, t float64) {
 }
 
 func (fx *FxEffect) renderZap(s *fxSurface, t float64) (fxRGB, float64) {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
 	rel := t - fx.strikeT
 	b := fx.channelBrightness(t)
 
@@ -1617,7 +1771,7 @@ func (fx *FxEffect) renderZap(s *fxSurface, t float64) (fxRGB, float64) {
 			if tau < 0 || tau > 0.95 {
 				continue
 			}
-			rx := (12 + W*0.44*fxEaseOutCubic(tau/0.95)) * U
+			rx := (12 + float64(fx.opts.Width)*0.44*fxEaseOutCubic(tau/0.95)) * U
 			fade := math.Pow(1-tau/0.95, 1.5)
 			col := fxGoldHot
 			if i == 1 {
@@ -1866,7 +2020,7 @@ func (fx *FxEffect) renderComment(s *fxSurface, t float64) {
 	prog := fxEaseOutCubic(fxClamp(t/0.60, 0, 1))
 	traced := fxPrefix(fx.bubblePts, fx.bubbleCum, prog*total)
 
-	s.addSky(fx.heartCX, fx.heartCY, float64(fx.opts.Width)*0.38, fx.theme.accent, 0.08*fxSmoothstep(0, 0.4, t))
+	s.addSky(fx.heartCX, fx.heartCY, float64(fx.renderW)*0.38, fx.theme.accent, 0.08*fxSmoothstep(0, 0.4, t))
 	s.drawLine(traced, 0, 0, 2.8*U, fx.theme.accent, 0.92, 8*U, 0.7)
 	s.drawLine(traced, 0, 0, 1.2*U, fxBoltCore, 0.75, 2*U, 0.5)
 
@@ -1895,8 +2049,8 @@ func (fx *FxEffect) renderComment(s *fxSurface, t float64) {
 }
 
 func (fx *FxEffect) renderMention(s *fxSurface, t float64) {
-	W, H, U := float64(fx.opts.Width), float64(fx.opts.Height), fx.unit
-	baseR := float64(min(fx.opts.Width, fx.opts.Height)) * 0.44
+	W, H, U := float64(fx.renderW), float64(fx.renderH), fx.unit
+	baseR := float64(min(fx.renderW, fx.renderH)) * 0.44
 	s.addSky(W/2, H/2, baseR, fx.theme.accent, 0.09*fxSmoothstep(0, 0.3, t))
 	for i := 0; i < 3; i++ {
 		tau := math.Mod(t+float64(i)*0.45, 1.35) / 1.35

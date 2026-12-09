@@ -227,11 +227,12 @@ func (s sysfsSuspendBackend) Suspend(mode string) error {
 
 // WakeLock prevents the watch from entering deep suspend while active.
 type WakeLock struct {
-	Token     string    `json:"token"`
-	Owner     string    `json:"owner"`
-	Reason    string    `json:"reason,omitempty"`
-	Acquired  time.Time `json:"acquired"`
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
+	Token     string        `json:"token"`
+	Owner     string        `json:"owner"`
+	Reason    string        `json:"reason,omitempty"`
+	Acquired  time.Time     `json:"acquired"`
+	ExpiresAt time.Time     `json:"expires_at,omitempty"`
+	Remaining time.Duration `json:"remaining,omitempty"`
 }
 
 // PowerConfig defines timeouts and policy for watch power management.
@@ -478,6 +479,9 @@ func (p *PowerManager) Step() error {
 	}
 
 	idle := now.Sub(p.lastActivity)
+	if idle < 0 {
+		idle = 0
+	}
 	prev := p.state
 	next := prev
 	targetBright := -1
@@ -596,9 +600,23 @@ func (p *PowerManager) Snapshot() PowerSnapshot {
 	p.pruneWakeLocksLocked(now)
 	locks := make([]WakeLock, 0, len(p.wakeLocks))
 	for _, wl := range p.wakeLocks {
+		if !wl.ExpiresAt.IsZero() {
+			rem := wl.ExpiresAt.Sub(now)
+			if rem < 0 {
+				rem = 0
+			}
+			wl.Remaining = rem.Truncate(time.Second)
+			// Re-anchor wall-clock timestamp to current `now` so large TIME_SYNC jumps
+			// (e.g. 1972 RTC epoch -> 2026 companion wall clock) display accurately.
+			wl.ExpiresAt = now.Add(rem)
+		}
 		locks = append(locks, wl)
 	}
 	sort.Slice(locks, func(i, j int) bool { return locks[i].Token < locks[j].Token })
+	idle := now.Sub(p.lastActivity)
+	if idle < 0 {
+		idle = 0
+	}
 	snap := PowerSnapshot{
 		State:            p.state,
 		Battery:          bat,
@@ -606,7 +624,7 @@ func (p *PowerManager) Snapshot() PowerSnapshot {
 		BacklightAvail:   p.backlight.Available(),
 		BrightnessPct:    p.backlight.Percent(),
 		ActiveBrightPct:  p.cfg.ActiveBrightness,
-		IdleFor:          now.Sub(p.lastActivity).Truncate(time.Second),
+		IdleFor:          idle.Truncate(time.Second),
 		WakeLocks:        locks,
 		SupportedSleeps:  p.suspend.SupportedStates(),
 		SuspendCount:     p.suspendCount,
@@ -668,7 +686,7 @@ func formatPowerStatus(out io.Writer, snap PowerSnapshot) {
 		for _, wl := range snap.WakeLocks {
 			exp := "manual"
 			if !wl.ExpiresAt.IsZero() {
-				exp = "expires=" + wl.ExpiresAt.Format(time.RFC3339)
+				exp = fmt.Sprintf("expires=%s (in %s)", wl.ExpiresAt.Format(time.RFC3339), wl.Remaining)
 			}
 			fmt.Fprintf(out, "  %s owner=%s reason=%q %s\n", wl.Token, wl.Owner, wl.Reason, exp)
 		}

@@ -321,15 +321,15 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		}
 		return err
 	case "h5-sensors":
-		return runDiagH5Sensors(out, args[2:], rt)
+		return runDiagH5Sensors(out, args[1:], rt)
 	case "h6-audio":
 		return runDiagH6Audio(out, rt)
 	case "h6-gnss":
-		return runDiagH6GNSS(out, args[2:], rt)
+		return runDiagH6GNSS(out, args[1:], rt)
 	case "qrtr":
 		return runDiagQRTR(out)
 	case "modstrings":
-		return runDiagModStrings(out, args[2:])
+		return runDiagModStrings(out, args[1:])
 	case "insmod-vendor":
 		if len(args) < 2 {
 			return errors.New("usage: diag insmod-vendor <module.ko> [key=val ...]")
@@ -390,6 +390,7 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 			strings.HasPrefix(clean, "/vendor/firmware/") || clean == "/vendor/firmware" ||
 			strings.HasPrefix(clean, "/vendor/firmware_mnt/") || clean == "/vendor/firmware_mnt" ||
 			strings.HasPrefix(clean, "/vendor/etc/") || clean == "/vendor/etc" ||
+			strings.HasPrefix(clean, "/run/spellbound/") || clean == "/run/spellbound" ||
 			strings.HasPrefix(clean, "/lib/firmware/") || clean == "/lib/firmware"
 		if !allowed {
 			return errors.New("diag sysfs: path must be under /sys, /proc, /dev, /vendor_dlkm, /vendor/firmware, or /vendor/etc")

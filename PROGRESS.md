@@ -5132,3 +5132,81 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **M10 — Roadstr Lite Offline Navigation:**
   - Added distinct turn-by-turn haptics (`nav-left`, `nav-right`, `nav-arrive`, `nav-off-route`) in `pixel-watch3/haptics.go` and standalone native ARM64 offline routing engine in `pixel-watch3/roadstr_lite.go`, `roadstr_lite_test.go`, and `docs/ROADSTR_LITE.md`: verified `.sbmap` region packages (bbox/license/attribution/SHA-256/quota), A* router (`walking`/`cycling`/`hiking`), bearing-based maneuvers, local POI search, automatic offline rerouting (>35 m), explicit `gnss`/`unavailable` location source reporting, 2D circular OLED vector map renderer, and `nav` CLI.
 - **Known hardware stages remaining:** Physical Pixel Watch 3 ADSP/MCU fitness sensor hub (Stage H5), physical GNSS & ALSA speaker/BT audio bring-up (Stage H6), and live OLED RAM-boot profiling of M5–M10 features.
+
+## 2026-12-09 — Milestone M12 Commit, Live M5–M12 Physical Verification & Stage H5/H6 Hardware Bring-Up Progress
+
+- **Commits landed (all code verified with `go test -race`, `go vet`, `make fx-test`, Android companion suite):**
+  - `cc234f3` — **M12:** 6 power profiles (`ultra-low-power`..`development`), `StorageQuotaManager` (8 categories + reserved free space), Go fuzz targets & rendering/routing benchmarks, 18-class `docs/THREAT_MODEL.md`, and CycloneDX 1.5 `docs/SBOM.json`.
+  - `4191803` — **Stage H5/H6 Bring-Up Stack:**
+    - `pixel-watch3/hw_h5_h6.go` & `hw_h5_h6_test.go`: strictly read-only `modem_b` (`vfat`) mount at `/vendor/firmware_mnt`, strictly read-only loopback mount of `/vendor/apex/com.google.pixelwatchambient.apex` (`apex_payload.img`, 32.9 MiB uncompressed) at `/run/spellbound/ambient-apex`, RAM `/lib/firmware` symlink aggregator for `firmware_class`, `remoteproc0` (ADSP) & `remoteproc1` (MSS) boot helpers, pure-Go `AF_QIPCRTR` (`42`) QRTR service discovery & `QMI_LOC (16)` GNSS session client wired into `RoadstrLiteEngine.UpdateGNSSFix`, and `diag h5-sensors [--stream] | h6-audio | h6-gnss [sec] | qrtr | modstrings` CLI commands.
+    - `pixel-watch3/qmi_ssc.go` & `qmi_ssc_pd_test.go`: pure-Go Qualcomm `QMI_SNS_CLIENT_SVC (400)` protobuf client (`sns_client_api_v01` / `sns_suid_req` / `sns_std_sensor_config` / `sns_std_sensor_event`) wired into `SensorManager.IngestSSCSample`.
+    - `pixel-watch3/pd_mapper.go`: pure-Go Qualcomm `pd-mapper` (`QMI_SERVREG_LOC`, `svc=66 inst=1`) serving `/vendor/firmware/*.jsn` (`adspr.jsn`, `adsps.jsn`, `adspua.jsn`, `modemr.jsn`) over `AF_QIPCRTR` with symlink deduplication.
+    - `pixel-watch3/media.go` (`RefreshAudioBackend`), `pixel-watch3/diag.go` (expanded read-only `diag sysfs` paths & runtime dispatch), `pixel-watch3/sensors.go` (`IngestSSCSample`).
+
+- **Live physical hardware verification on Pixel Watch 3 (`sol`, `47061JEAYW096P`) + Pixel 10 (`frankel`, `65160DLCR000GM`) — RAM-only, ZERO persistent writes (`persistent_flash_authorized=false`):**
+  - **M5–M12 Live Session (`build/pixel-watch3/local-diagnostics/m12-live-session1.log`):**
+    - Updated `SpellboundFit` (`0.3.0`, signed with `/home/antona89/.config/.android/debug.keystore`) installed in-place on Pixel 10 (`build/android/SpellboundFit-pixel10.apk`), preserving all permissions and pairing key.
+    - Booted `build/pixel-watch3/m12-live-boot-6.6.img` (SHA-256 `d25f48abf4271ed63d8615e70a03d8197d051d80baa554075de028f79c709a18`): **11/11 services running** (`restarts=0`, RAM `142.5 / 1744.3 MiB`), `Privacy: profile=production-offline direct_net=false blocked=0`, radios disabled `[wifi cellular nfc uwb]`, `Battery: 89% 4401mV 25°C`, thermal `25.8–27.8°C` (`nominal`).
+    - **Live Pixel 10 ↔ Pixel Watch 3 BLE v2 X25519 link:** Auto-connected (`SB Watch`, `02:53:42:57:03:01`), live battery `89%` displayed in `SpellboundFit`, real Android notification received (`last_wake=notification:generic`), and **local timezone fix verified live**: `Clock: 2026-12-09T12:45:38Z local=13:45:38 tz_min=60 synced=true source=companion offset=28ms`.
+    - **Live native Go SpellboundFx on 456×456 OLED:** `fx play zap Outkast 21000` (`frames 2 → 26`, +24 live procedural frames, ~7 FPS full-res software HDR+bloom on Cortex-A53) and `fx play like Mialuna` (`frames 26 → 37`, +11 frames), zero crashes.
+    - Verified live status of `face` (AOD + burn-in shift), `media`, `workout`, `nav`, `update` (`persistent_flash_authorized=false`), and `storage` (8 quota categories).
+  - **Stage H5/H6 Hardware Sessions (`h5h6-session1.log` + v2/v3 runs):**
+    - **RO firmware & remoteproc:** `modem_b` (`/dev/mmcblk0p44`, `vfat`) mounted RO at `/vendor/firmware_mnt`; `/lib/firmware` populated with 129 symlinks; **`remoteproc0` (`ab00000.remoteproc-adsp`)** and **`remoteproc1` (`6080000.remoteproc-mss`)** both booted to `state=running` in RAM.
+    - **Live `AF_QIPCRTR` + `pd-mapper` + `QMI_SNS_CLIENT_SVC (400)`:**
+      - `pd-mapper` registered live on QRTR (`svc=66 inst=1 node=1 port=16386 SERVREG_LOC(PDR)`), resolving `adspr.jsn`, `adsps.jsn`, `adspua.jsn` (`msm/adsp/audio_pd`), `modemr.jsn`.
+      - Pure-Go `QMI_SNS_CLIENT_SVC (svc=400 node=5 port=18)` communicated live with ADSP and discovered **5 real WAC sensor SUIDs**: `wac.accel`, `wac.gyro`, `wac.mag`, `wac.pressure`, `wac.wrist_tilt`.
+    - **Cortex-M33 Nanohub MCU (`spi1.0` / `autobahn_frame_1032b.ko`):**
+      - Probed all 16 `/dev/nanohub*` device nodes and registered `mcu_display_callback` on `msm_drm` (eliminating retry log spam).
+      - Mounted `/vendor/apex/com.google.pixelwatchambient.apex` (`apex_payload.img`, 32.9 MiB) strictly RO via loopback and located the exact 6.32 MiB Cortex-M33 firmware requested by `nanohub_comms/firmware_name`: **`mcu_luna_evt1_5.bin`** (`6,324,798 bytes`).
+    - **Root causes identified during v2/v3:**
+      - Streaming `wac.*` sensors via `SNS_STD_SENSOR_CONFIG` *before* the Cortex-M33 MCU completes firmware download triggers ADSP SSR reset; fixed in v4 by gating streaming behind explicit `--stream`.
+      - Writing `"1"` to `/sys/devices/virtual/nanohub/nanohub_comms/download_firmware` returned `-ENOENT`; v4 adds symlinks in `/lib/firmware/mcu/` and `/data/vendor/mcu_firmware/current/`, tests `download_firmware(fwName)`, and adds `diag modstrings` to inspect `autobahn_frame_1032b.ko` directly.
+
+- **Ready-to-boot RAM image on disk (for next session — zero rebuild needed):**
+  - `build/pixel-watch3/h5h6-v4-boot-6.6.img` (`34 MiB`, SHA-256 `25e48983d6c728b52b120e651e3e99274986d6e876f97f60c21975077efb7aac`)
+  - Helper script: `/home/antona89/.gemini/antigravity-cli/brain/2266098c-c188-4183-a0a3-33fb577ab638/scratch/live_h5_h6_session.py`
+
+- **Next steps / TODO:**
+  1. **Boot `h5h6-v4-boot-6.6.img` in RAM (`fastboot boot`):**
+     - Verify Cortex-M33 MCU firmware download (`mcu_luna_evt1_5.bin`) via `download_firmware` (or inspect exact expected path/protocol via `diag modstrings autobahn_frame_1032b.ko` + `dmesg`).
+     - Once Cortex-M33 Autobahn LLC connects, run `diag h5-sensors --stream` to capture real live `wac.accel`, `wac.gyro`, `wac.mag`, `wac.pressure`, `ambient_light`, `step_counter`, and PPG `heart_rate` samples into `SensorManager` and verify live steps/HR on Pixel 10 `SpellboundFit`.
+  2. **Complete Stage H6a (ADSP LPASS ALSA Speaker/Audio):**
+     - Inspect `pd-mapper` logs (`sys logs`) and `/vendor/etc/init/vendor.qti.audio-adsprpc-service.rc` in v4 session to check whether `audio_pd` requires a minimal FastRPC (`/dev/adsprpc-smd`) user-PD spawn or `SERVREG_NOTIF` (`svc=67`) handshake so `gpr_dlkm` / `spf_core_platform` / `machine_dlkm` register `/dev/snd/pcmC0D*p` for M7 Mode B offline playback.
+  3. **Complete Stage H6b (MSS Standalone GNSS `QMI_LOC`):**
+     - Determine minimal read-only `rmt_storage` (`QMI_RFS_ACCESS`, serving `modemst1`/`modemst2`/`fsg` read-only) or TFTP responder needed so `remoteproc1` (`6080000.remoteproc-mss`) brings up `QMI_LOC (svc=16)` without triggering an EFS timeout SSR (strictly keeping cellular WWAN disabled), then validate real GNSS fixes feeding Roadstr Lite (`M10`) and Workouts (`M8`).
+  4. **End-to-end UX & performance polish (Pixel 10 ↔ Pixel Watch 3):**
+     - Test live Nostr Zap/Like forwarding (M5), `.spellface` Studio install & AOD burn-in shift (M6), and Mode A AUXIO/podcast media controls (M7) over BLE v2 X25519.
+     - Optimize native Go `SpellboundFx` internal render resolution on Cortex-A53 (e.g., 228×228 internal buffer upscaled 2× cleanly to 456×456) to lift live OLED animation rate from ~7 FPS to ~20–30 FPS.
+     - Fix wakelock `ExpiresAt` display/handling across large initial `TIME_SYNC` wall-clock jumps (1972 → 2026) in `pixel-watch3/power.go`.
+  5. **Update `docs/HARDWARE_SUPPORT_MATRIX.md` & `docs/IMPLEMENTATION_ROADMAP.md`** once Stage H5/H6 live samples are confirmed. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 (Session 2) — Stage H5/H6 Breakthroughs Verified Live (Cortex-M33 MCU + Autobahn LLC, LPASS SPF/SoundWire, Zero-Write `rmtfs-ro` + Live `QMI_LOC` GNSS), SpellboundFx 2× FPS & Monotonic Clock-Jump Fixes
+
+- **What was implemented & verified on physical Pixel Watch 3 (`sol`, `47061JEAYW096P`) + Pixel 10 (`frankel`, `65160DLCR000GM`) — strictly RAM-only (`fastboot boot`, ZERO persistent partition writes, `persistent_flash_authorized=false`):**
+  - **Stage H5 — Cortex-M33 MCU Firmware Download & Autobahn LLC (`pixel-watch3/hw_h5_h6.go`, `rmtfs_ro_test.go`):**
+    - Offline disassembly of stock `autobahn_frame_1032b.ko` (`autobahn_download_firmware_request` / `autobahn_bl_download_firmware`) revealed `download_firmware` parses `"<filename> <decimal_offset>"` and `mcu_luna_evt1_5.bin` starts with 16-byte TLV container chunks (`TKDB` + `MNFT`) ahead of the ARMv8-M vector table (`SP=0x20010800`, `Reset=0x00475F35`).
+    - Added pure-Go `findMCUFirmwarePayloadOffset()` + non-blocking `diag h5-sensors --mcu-fw auto`.
+    - **Physical hardware evidence (`h5h6-session6.log`, `h5h6-session7.log`):** Auto-parsed `mcu_luna_evt1_5.bin` (`6,324,798 B`, `chunks=[TKDB(v1,1239750B) MNFT(v1,1084B)]`, `payload_offset=1240866`), `download_firmware("mcu_luna_evt1_5.bin 1240866") OK`, Cortex-M33 booted in RAM and completed Autobahn LLC handshake (`ABN_LLC_APPLICATION_CALLBACK_EVENT_INIT_RECEIVED`, channels `[26]` & `[31]` open `state 1`), alongside live ADSP SSC SUID discovery (`wac.accel/gyro/mag/pressure/wrist_tilt`).
+  - **Stage H6a — LPASS Audio `pd-mapper`, SPF APM & SoundWire (`pixel-watch3/pd_mapper.go`, `hw_h5_h6.go`):**
+    - Verified from kernel `6.6` `pdr_internal.h` & `pdr_interface.c` that `SERVREG_LOCATOR_SERVICE` is **`svc=64` (`0x40`) with QRTR instance `257` (`(1<<8)|1`)**, while `svc=66` (`0x42`) is ADSP's already-online `SERVREG_NOTIF`.
+    - Fixed `pd_mapper.go` registration (`svc=64 inst=257`) and added `pmw5100-spmi_dlkm.ko`, `cc_dlkm.ko`, `stub_dlkm.ko`, `besbev-slave_dlkm.ko`, `besbev_dlkm.ko`, `cs40l26-i2c.ko`, and `mcu_mic_codec.ko` before `machine_dlkm.ko`.
+    - **Physical hardware evidence (`h5h6-session6.log`, `h5h6-session7.log`):** `pd-mapper` answered live kernel PDR queries (`tms/servreg -> 4 domains`, `avs/audio -> 1 domains`), `va_macro`/`tx_macro`/`rx_macro` registered, **`qcom-spf_core gprsvc:spf_core:2:3: spf_core_callback: sucess response received`**, **`prm_gpr_send_pkt: apm ready check done`**, `cs40l26-codec` & `cs40l26-codec.1` probed, and SoundWire codec **`besbev-slave.302170223`** enumerated on `swr0`.
+  - **Stage H6b — Zero-eMMC-Write `rmtfs-ro` & Live `QMI_LOC (svc=16)` GNSS (`pixel-watch3/rmtfs_ro.go`, `rmtfs_ro_test.go`, `hw_h5_h6.go`):**
+    - Enabled `remoteproc*/recovery=enabled` before starting coprocessors and implemented pure-Go `QMI_RMTFS_SVC (svc=14 inst=1)` server (`rmtfs_ro.go`) opening `modemst1`/`modemst2`/`fsg`/`fsc` strictly `O_RDONLY` with RAM copy-on-write over `msm_sharedmem.ko` (`/dev/uio0`, `phys=0xb0901000`, `2.5 MiB`) — **ZERO bytes ever written to eMMC**.
+    - **Physical hardware evidence (`h5h6-session7.log` + live follow-up):** `rmtfs-ro` served `OPEN "/boot/modem_fs1"`, `OPEN "/boot/modem_fs2"`, and `ALLOC_BUFF -> 0xb0901000`; `6080000.remoteproc-mss` booted cleanly with **53 QMI services** (cellular WWAN disabled) and zero reboots; live `QMI_LOC (svc=16 inst=2 node=0 port=65)` responded over QRTR and emitted `QMI_LOC_EVENT_POSITION_REPORT_IND`. Fixed `QMI_LOC` client revision (`0x0020`) + `QMI_LOC_START` TLV IDs (`0x11/0x12/0x13`) + 4s QRTR discovery wait in `hw_h5_h6.go`.
+  - **SpellboundFx 2× Optimization & Monotonic Clock-Jump Safety (`pixel-watch3/spellbound_fx.go`, `power.go`, `workouts.go`, `supervisor.go`, `diag.go`):**
+    - Fixed `diag.go` `args[2:] -> args[1:]` slice bug for `h5-sensors`/`h6-gnss`/`modstrings`.
+    - Added 2× internal HDR render resolution (`228×228` with integer bilinear 2× upscale + full-res 456×456 circular OLED AA clip) in `spellbound_fx.go`: `BenchmarkSpellboundFxZap456` dropped **9.35 ms/op → 3.64 ms/op (2.57×)**; physical Cortex-A53 live OLED frame rate jumped **6.8 FPS → ~15.4 FPS** (Zap, +37 frames in 2.4s) and **4.8 FPS → ~11.0 FPS** (Like, +23 frames in 2.1s).
+    - Fixed `WakeLock.ExpiresAt` wall-clock re-anchoring + `Remaining` in `power.go` — verified live across a 478,032-hour (`1972 → 2026`) BLE v2 X25519 `TIME_SYNC` jump (`expires=2026-12-09T18:49:07Z (in 5m27s)`).
+    - Caught live on hardware and fixed monotonic-clock stripping (`time.Now().UTC()`) in `workouts.go` (`startedMono`/`resumeMono`) and `supervisor.go` (`start := time.Now()`).
+  - **Updated documentation:** `docs/HARDWARE_SUPPORT_MATRIX.md` & `docs/IMPLEMENTATION_ROADMAP.md` updated to reflect live hardware evidence.
+- **Exact test commands & results:**
+  - `go test -C pixel-watch3 -race -mod=readonly ./... && go vet -C pixel-watch3 -mod=readonly ./...` → **PASS**
+  - `go test -C pixel-watch3 -run=^$ -bench=BenchmarkSpellboundFxZap456 -benchmem .` → **`3,636,287 ns/op`** (2.57× faster than 9.35 ms baseline)
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - `node fx/bin/gen-font.js --check && node --test fx/test/` → **36/36 PASS**
+- **Remaining hardware polish (next session):**
+  1. Verify live outdoor sky-view GNSS fix via updated `QMI_LOC` (`0x0020` + TLV `0x13`) feeding Roadstr Lite (`M10`) and Workouts (`M8`).
+  2. Resolve deferred probe on `soc:spf_core_platform:sound` (`monaco-asoc-snd`) so `/dev/snd/pcmC0D*p` binds for M7 Mode B speaker playback.
+  3. Add direct Nanohub RPC (`/dev/nanohub_rpc0` / `/dev/nanohub_rpc1`) or `sscrpcd` registry reader to stream live PPG heart-rate / step-counter samples from the now-running Cortex-M33 MCU.
+  4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.

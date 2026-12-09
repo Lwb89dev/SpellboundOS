@@ -199,15 +199,21 @@ func ensurePDMapperStarted(logs *RingLog) (string, error) {
 		Node:   local.Node,
 		Port:   qrtrPortCtrl,
 	}
-	// Register QMI_SERVREG_LOC (service=66, instance=1 = version 1, instance 0).
-	if err := qrtrSendTo(fd, ctrl, encodeQRTRCtrlNewServer(qmiSvcPDR, 1, local.Node, local.Port)); err != nil {
+	// Register QMI_SERVREG_LOC (service=0x40=64, version=1, instance=1 -> QRTR inst=(1<<8)|1=257)
+	// matching Linux kernel drivers/soc/qcom/pdr_interface.c:
+	//   qmi_add_lookup(&pdr->locator_hdl, SERVREG_LOCATOR_SERVICE, 1, 1)
+	const servregLocQRTRInstance = uint32((1 << 8) | 1)
+	if err := qrtrSendTo(fd, ctrl, encodeQRTRCtrlNewServer(qmiSvcPDR, servregLocQRTRInstance, local.Node, local.Port)); err != nil {
 		_ = syscall.Close(fd)
 		return "", fmt.Errorf("pd-mapper register SERVREG_LOC: %w", err)
 	}
+	// Re-query assigned ephemeral port after first sendto.
+	saLen = uint32(unsafe.Sizeof(local))
+	_, _, _ = syscall.Syscall(syscall.SYS_GETSOCKNAME, uintptr(fd), uintptr(unsafe.Pointer(&local)), uintptr(unsafe.Pointer(&saLen)))
 
 	pdMapperStarted = true
-	pdMapperInfo = fmt.Sprintf("pd-mapper LIVE (svc=66 inst=1 node=%d port=%d files=%v services=%d)",
-		local.Node, local.Port, db.files, len(db.byService))
+	pdMapperInfo = fmt.Sprintf("pd-mapper LIVE (svc=%d inst=%d node=%d port=%d files=%v services=%d)",
+		qmiSvcPDR, servregLocQRTRInstance, local.Node, local.Port, db.files, len(db.byService))
 
 	go func() {
 		defer syscall.Close(fd)

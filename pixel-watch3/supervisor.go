@@ -284,7 +284,7 @@ func (s *Supervisor) runLoop(ctx context.Context, svc *managedService, done chan
 
 	backoff := svc.spec.InitialBackoff
 	for {
-		start := time.Now().UTC()
+		start := time.Now()
 		s.mu.Lock()
 		svc.state = StateRunning
 		svc.startedAt = start
