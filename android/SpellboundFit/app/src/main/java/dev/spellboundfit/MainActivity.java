@@ -818,8 +818,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private String status() {
         switch (state) {
             case CONNECTING: return "Connessione Bluetooth (servizio attivo)";
-            case AUTHENTICATING: return "Verifica chiavi X25519";
-            case READY: return protocolVersion >= 2 ? "Connessione cifrata attiva (v2 X25519)" : "Connessione cifrata attiva (v1)";
+            case AUTHENTICATING: return "Verifica chiavi FIPS 140-3";
+            case READY: return protocolVersion >= 3 ? "Connessione cifrata attiva (v3 FIPS 140-3)"
+                    : protocolVersion == 2 ? "Connessione cifrata attiva (v2 X25519)"
+                    : "Connessione cifrata attiva (v1)";
             case FAILED: return "Riconnessione automatica in corso…";
             default: return pairing.hasPairing() ? "Disconnesso" : "Da associare";
         }

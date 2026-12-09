@@ -67,6 +67,9 @@ public final class SpellboundFitSelfTest {
         byte[] tag = SecureLink.aeadTag(key, nonce, aad, ct);
         check(Arrays.equals(tag, hex("1ae10b594f09e26a7e902ecbd0600691")), "RFC 8439 tag");
 
+        // 2b. FIPS 140-3 power-on self-test (NIST SP 800-38D AES-256-GCM + RFC 4231 HMAC-SHA256)
+        SecureLink.verifyFipsSelfTest();
+
         // 3. Roadstr English & Italian parsing
         RoadstrParser.NavInstruction en = RoadstrParser.parse(
                 "Roadstr", "Turn right in 400 m onto Main Street • ETA 5 min");
@@ -382,10 +385,50 @@ public final class SpellboundFitSelfTest {
             runWatchControlMode();
         } else if (args.length > 0 && "--watch-v2".equals(args[0])) {
             runWatchV2Mode();
+        } else if (args.length > 0 && "--watch-v3-fips".equals(args[0])) {
+            runWatchV3FipsMode();
         } else {
             runUnitChecks();
             System.out.println("PASS: Android SpellboundFit Java Protocol, SecureLink and RoadstrParser");
         }
+    }
+
+    private static void runWatchV3FipsMode() throws Exception {
+        byte[] psk = new byte[32];
+        Arrays.fill(psk, (byte) 0x3F);
+        SecureLink link = new SecureLink(psk);
+        DataInputStream in = new DataInputStream(System.in);
+        DataOutputStream out = new DataOutputStream(System.out);
+
+        // 1. Ephemeral NIST P-256 ECDH + AES-256-GCM v3 FIPS handshake with real Go watch
+        sendPkt(out, link.buildHelloV3(null));
+        link.finishHandshake(recvPkt(in));
+        check(link.isEstablished() && link.getProtocolVersion() == 3, "Java<->Go v3 FIPS handshake");
+
+        // 2. Authenticated ping over AES-256-GCM
+        check(exchange(in, out, link, Protocol.encodePing(1)).type == Protocol.MSG_PONG, "v3 FIPS PING->PONG");
+
+        // 3. Query capabilities and toggle barometer OFF then ON over AES-256-GCM
+        Protocol.Frame st = exchange(in, out, link, Protocol.encodeDeviceQuery(2));
+        check(st.type == Protocol.MSG_DEVICE_STATUS, "v3 FIPS DEVICE_QUERY->STATUS");
+        Protocol.DeviceStatus ds = Protocol.decodeDeviceStatus(st.payload);
+        check((ds.supported & Protocol.FEATURE_BAROMETER) != 0 && (ds.enabled & Protocol.FEATURE_BAROMETER) != 0,
+                "v3 FIPS barometer default enabled");
+
+        byte[] offPkt = link.encrypt(Protocol.encodeDeviceSet(3, Protocol.FEATURE_BAROMETER, false));
+        sendPkt(out, offPkt);
+        Protocol.Frame offRep = new Protocol.StreamDecoder().feed(link.decrypt(recvPkt(in))).get(0);
+        check(offRep.type == Protocol.MSG_DEVICE_STATUS
+                && (Protocol.decodeDeviceStatus(offRep.payload).enabled & Protocol.FEATURE_BAROMETER) == 0,
+                "v3 FIPS barometer disabled");
+
+        Protocol.Frame onRep = exchange(in, out, link, Protocol.encodeDeviceSet(4, Protocol.FEATURE_BAROMETER, true));
+        check(onRep.type == Protocol.MSG_DEVICE_STATUS
+                && (Protocol.decodeDeviceStatus(onRep.payload).enabled & Protocol.FEATURE_BAROMETER) != 0,
+                "v3 FIPS barometer re-enabled");
+
+        // 4. Send replayed ciphertext packet; Go watch must reject it.
+        sendPkt(out, offPkt);
     }
 
     private static void runWatchV2Mode() throws Exception {
