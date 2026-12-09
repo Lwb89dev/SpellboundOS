@@ -274,6 +274,10 @@ func formatHardwareReport(out io.Writer, rep HardwareReport) {
 }
 
 func runDiagCommand(out io.Writer, args []string) error {
+	return runDiagCommandWithRuntime(out, args, nil)
+}
+
+func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	if len(args) == 0 || args[0] == "hardware" {
 		asJSON := len(args) == 2 && args[1] == "--json"
 		if len(args) > 2 || (len(args) == 2 && !asJSON) {
@@ -316,6 +320,16 @@ func runDiagCommand(out io.Writer, args []string) error {
 			fmt.Fprintln(out, line)
 		}
 		return err
+	case "h5-sensors":
+		return runDiagH5Sensors(out, args[2:], rt)
+	case "h6-audio":
+		return runDiagH6Audio(out, rt)
+	case "h6-gnss":
+		return runDiagH6GNSS(out, args[2:], rt)
+	case "qrtr":
+		return runDiagQRTR(out)
+	case "modstrings":
+		return runDiagModStrings(out, args[2:])
 	case "insmod-vendor":
 		if len(args) < 2 {
 			return errors.New("usage: diag insmod-vendor <module.ko> [key=val ...]")
@@ -371,9 +385,14 @@ func runDiagCommand(out io.Writer, args []string) error {
 		clean := filepath.Clean(args[1])
 		allowed := strings.HasPrefix(clean, "/sys/") || clean == "/sys" ||
 			strings.HasPrefix(clean, "/proc/") || clean == "/proc" ||
-			strings.HasPrefix(clean, "/dev/dri") || strings.HasPrefix(clean, "/dev/input")
+			strings.HasPrefix(clean, "/dev/") || clean == "/dev" ||
+			strings.HasPrefix(clean, "/vendor_dlkm/") || clean == "/vendor_dlkm" ||
+			strings.HasPrefix(clean, "/vendor/firmware/") || clean == "/vendor/firmware" ||
+			strings.HasPrefix(clean, "/vendor/firmware_mnt/") || clean == "/vendor/firmware_mnt" ||
+			strings.HasPrefix(clean, "/vendor/etc/") || clean == "/vendor/etc" ||
+			strings.HasPrefix(clean, "/lib/firmware/") || clean == "/lib/firmware"
 		if !allowed {
-			return errors.New("diag sysfs: path must be under /sys, /proc, /dev/dri, or /dev/input")
+			return errors.New("diag sysfs: path must be under /sys, /proc, /dev, /vendor_dlkm, /vendor/firmware, or /vendor/etc")
 		}
 		info, err := os.Stat(clean)
 		if err != nil {
