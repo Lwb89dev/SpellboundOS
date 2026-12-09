@@ -65,6 +65,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	cfg := store.Config()
 	clock := newClockManager(defaultRTCDevice, defaultNTPServer, os.Getpid() == 1, logs)
 	clock.SetPrivacyPolicy(privacy)
+	clock.SetEventBus(bus)
 	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	display := newDisplayManager(defaultFBDevice, logs)
@@ -160,7 +161,11 @@ func (rt *osRuntime) wireSubsystems() {
 				if rt.sup != nil {
 					svcCount = len(rt.sup.Snapshot())
 				}
-				_ = rt.display.RenderStatusCard(time.Now(), snap, svcCount, alert.BadgeText())
+				now := time.Now()
+				if rt.clock != nil {
+					now = rt.clock.LocalTime(now)
+				}
+				_ = rt.display.RenderStatusCard(now, snap, svcCount, alert.BadgeText())
 			}
 		})
 		rt.bus.SetHook("ui-shell-router", func(ev OSEvent) {
@@ -299,7 +304,7 @@ func runInit() {
 	startZombieReaper(ctx, rt.logs)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
-	_ = rt.display.RenderStatusCard(time.Now(), rt.power.Snapshot(), len(rt.sup.Snapshot()), "BOOT OK")
+	_ = rt.display.RenderStatusCard(rt.clock.LocalTime(time.Now()), rt.power.Snapshot(), len(rt.sup.Snapshot()), "BOOT OK")
 
 	if m2Stage != "" {
 		go serveUSBSerialConsole(ctx, rt)
