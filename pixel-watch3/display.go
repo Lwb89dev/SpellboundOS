@@ -696,6 +696,9 @@ func runDisplayCommand(out io.Writer, args []string, rt *osRuntime) error {
 				fmt.Fprintf(out, "Backlight discovered: %s (%d%%)\n", name, pct)
 			}
 		}
+		if rt.ui != nil {
+			_ = rt.ui.Render()
+		}
 		return nil
 	case "blank":
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
@@ -718,7 +721,11 @@ func runDisplayCommand(out io.Writer, args []string, rt *osRuntime) error {
 		if rt.sup != nil {
 			svcCount = len(rt.sup.Snapshot())
 		}
-		if err := rt.display.RenderStatusCard(time.Now(), snap, svcCount, "NOSTR READY"); err != nil {
+		now := time.Now()
+		if rt.clock != nil {
+			now = rt.clock.LocalTime(now)
+		}
+		if err := rt.display.RenderStatusCard(now, snap, svcCount, "NOSTR READY"); err != nil {
 			return err
 		}
 		if len(args) == 2 {

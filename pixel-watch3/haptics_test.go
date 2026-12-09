@@ -60,6 +60,11 @@ func TestHapticsSoftwareFallbackMutingAndBusHook(t *testing.T) {
 	if len(sw.pulses) != 6 {
 		t.Fatalf("expected +2 pulses for like, got %d", len(sw.pulses))
 	}
+	// Crown rotation/touch events must remain silent (no automatic tick vibration).
+	hm.HandleBusEvent(OSEvent{Topic: "input", Type: string(InputCrown), Payload: map[string]any{"delta": 1}})
+	if len(sw.pulses) != 6 {
+		t.Fatalf("crown input should not trigger haptics, got %d pulses", len(sw.pulses))
+	}
 
 	// Mute suppresses all further playback.
 	hm.SetEnabled(false)

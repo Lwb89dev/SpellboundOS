@@ -201,10 +201,25 @@ func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
 	_ = u.Render()
 }
 
+func (u *WatchUIShell) localNow() time.Time {
+	now := u.now()
+	if u.rt != nil && u.rt.clock != nil {
+		return u.rt.clock.LocalTime(now)
+	}
+	return now
+}
+
 func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 	switch ev.Topic {
 	case "input":
 		u.handleInput(ev)
+	case "clock":
+		if ev.Type == "synced" {
+			u.mu.Lock()
+			u.dirty = true
+			u.mu.Unlock()
+			_ = u.Render()
+		}
 	case "notification":
 		if ev.Type == "dismiss" {
 			return
@@ -498,7 +513,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	_ = u.Render()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	lastMin := -1
+	lastClockKey := ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -511,17 +526,19 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				}
 			}
 			now := u.now()
+			localNow := u.localNow()
+			clockKey := localNow.Format("2006-01-02 15:04")
 			u.mu.Lock()
 			expired := u.overlay.active && !u.overlay.expiresAt.IsZero() && !now.Before(u.overlay.expiresAt)
 			if expired {
 				u.overlay.active = false
 				u.dirty = true
 			}
-			minChanged := now.Minute() != lastMin
-			needRender := u.dirty || minChanged
+			clockChanged := clockKey != lastClockKey
+			needRender := u.dirty || clockChanged
 			u.mu.Unlock()
 			if needRender {
-				lastMin = now.Minute()
+				lastClockKey = clockKey
 				_ = u.Render()
 			}
 		}
@@ -547,6 +564,7 @@ func (u *WatchUIShell) Render() error {
 
 	u.mu.Lock()
 	now := u.now()
+	displayNow := u.localNow()
 	screen := u.screen
 	face := u.face
 	overlay := u.overlay
@@ -582,9 +600,9 @@ func (u *WatchUIShell) Render() error {
 	switch screen {
 	case ScreenHome:
 		if face == nil {
-			renderHomeScreen(c, cx, cy, outerR, now, powerSnap, alerts, nav, queuedCount)
+			renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, alerts, nav, queuedCount)
 		} else {
-			data := faceData{now: now, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
+			data := faceData{now: displayNow, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
 			if powerSnap.Battery.Present {
 				data.battery = powerSnap.Battery.Capacity
 			}

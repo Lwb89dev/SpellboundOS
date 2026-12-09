@@ -205,6 +205,7 @@ type ClockManager struct {
 	lastOffset   time.Duration
 	setSystemClk func(time.Time) error
 	privacy      *PrivacyPolicy
+	bus          *EventBus
 	logs         *RingLog
 }
 
@@ -262,6 +263,12 @@ func (c *ClockManager) SetPrivacyPolicy(p *PrivacyPolicy) {
 	c.privacy = p
 }
 
+func (c *ClockManager) SetEventBus(bus *EventBus) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bus = bus
+}
+
 func (c *ClockManager) LocalTime(utc time.Time) time.Time {
 	c.mu.Lock()
 	offMin := c.tzOffsetMin
@@ -277,16 +284,14 @@ func (c *ClockManager) ApplyCompanionTime(t time.Time, tzOffsetMin int16) error 
 	if tzOffsetMin < -720 || tzOffsetMin > 840 {
 		return fmt.Errorf("invalid timezone offset %d minutes", tzOffsetMin)
 	}
-	if err := c.ApplyExternalTime(t, "companion"); err != nil {
-		return err
-	}
-	c.mu.Lock()
-	c.tzOffsetMin = tzOffsetMin
-	c.mu.Unlock()
-	return nil
+	return c.applyExternalTime(t, "companion", true, tzOffsetMin)
 }
 
 func (c *ClockManager) ApplyExternalTime(t time.Time, source string) error {
+	return c.applyExternalTime(t, source, false, 0)
+}
+
+func (c *ClockManager) applyExternalTime(t time.Time, source string, setTZ bool, tzOffsetMin int16) error {
 	if t.Year() < 2025 {
 		return errors.New("refusing implausible timestamp before 2025")
 	}
@@ -306,11 +311,34 @@ func (c *ClockManager) ApplyExternalTime(t time.Time, source string) error {
 	c.mu.Lock()
 	c.synced = true
 	c.source = source
+	if setTZ {
+		c.tzOffsetMin = tzOffsetMin
+	}
+	activeTZ := c.tzOffsetMin
 	c.lastSyncAt = time.Now().UTC()
 	c.lastOffset = offset
+	bus := c.bus
 	c.mu.Unlock()
+
+	local := t.UTC()
+	if activeTZ != 0 {
+		local = local.In(time.FixedZone("LOCAL", int(activeTZ)*60))
+	}
 	if c.logs != nil {
-		c.logs.Log("info", "clock", "synced from %s (offset=%s)", source, offset.Truncate(time.Millisecond))
+		c.logs.Log("info", "clock", "synced from %s (offset=%s tz_min=%d local=%s)",
+			source, offset.Truncate(time.Millisecond), activeTZ, local.Format("15:04:05"))
+	}
+	if bus != nil {
+		bus.Publish(OSEvent{
+			Topic:  "clock",
+			Type:   "synced",
+			Source: source,
+			Payload: map[string]any{
+				"unix":          t.Unix(),
+				"tz_offset_min": int(activeTZ),
+				"local":         local.Format(time.RFC3339),
+			},
+		})
 	}
 	return nil
 }
@@ -348,10 +376,28 @@ func (c *ClockManager) SyncSNTP(ctx context.Context, server string) (SNTPResult,
 	c.source = "sntp"
 	c.lastSyncAt = time.Now().UTC()
 	c.lastOffset = res.Offset
+	activeTZ := c.tzOffsetMin
+	bus := c.bus
 	c.mu.Unlock()
 	if c.logs != nil {
 		c.logs.Log("info", "clock", "SNTP synced via %s offset=%s rtt=%s stratum=%d",
 			server, res.Offset.Truncate(time.Millisecond), res.RTT.Truncate(time.Millisecond), res.Stratum)
+	}
+	if bus != nil {
+		local := target.UTC()
+		if activeTZ != 0 {
+			local = local.In(time.FixedZone("LOCAL", int(activeTZ)*60))
+		}
+		bus.Publish(OSEvent{
+			Topic:  "clock",
+			Type:   "synced",
+			Source: "sntp",
+			Payload: map[string]any{
+				"unix":          target.Unix(),
+				"tz_offset_min": int(activeTZ),
+				"local":         local.Format(time.RFC3339),
+			},
+		})
 	}
 	return res, nil
 }
@@ -383,8 +429,9 @@ func runClockCommand(out io.Writer, args []string, rt *osRuntime) error {
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
 		st := rt.clock.Status()
-		fmt.Fprintf(out, "Clock: %s synced=%v source=%s offset=%s ntp=%s\n",
-			st.Now.Format(time.RFC3339), st.Synced, st.Source, st.LastOffset.Truncate(time.Millisecond), st.NTPServer)
+		fmt.Fprintf(out, "Clock: %s local=%s tz_min=%d synced=%v source=%s offset=%s ntp=%s\n",
+			st.Now.Format(time.RFC3339), st.LocalNow.Format("15:04:05"), st.TZOffsetMin,
+			st.Synced, st.Source, st.LastOffset.Truncate(time.Millisecond), st.NTPServer)
 		return nil
 	}
 	switch args[0] {
