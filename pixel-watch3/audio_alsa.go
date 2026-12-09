@@ -1,0 +1,550 @@
+//go:build linux
+
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"strconv"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+// Pure-Go Linux ALSA Control (/dev/snd/controlC0) and PCM (/dev/snd/pcmC0D0p) driver
+// for Pixel Watch 3 (SW5100 LPASS + besbev SoundWire speaker amplifier).
+// Struct layouts and ioctl numbers match 64-bit Linux kernel 6.6 UAPI <sound/asound.h>.
+
+const (
+	sndrvCtlIoctlElemList  = uintptr(0xc0505510)
+	sndrvCtlIoctlElemInfo  = uintptr(0xc1105511)
+	sndrvCtlIoctlElemRead  = uintptr(0xc4c85512)
+	sndrvCtlIoctlElemWrite = uintptr(0xc4c85513)
+
+	sndrvPCMIoctlHWRefine    = uintptr(0xc2604110)
+	sndrvPCMIoctlHWParams    = uintptr(0xc2604111)
+	sndrvPCMIoctlSWParams    = uintptr(0xc0884113)
+	sndrvPCMIoctlPrepare     = uintptr(0x4140)
+	sndrvPCMIoctlDrain       = uintptr(0x4144)
+	sndrvPCMIoctlWriteIFrame = uintptr(0x40184150)
+
+	sndrvCtlElemTypeBoolean    = uint32(1)
+	sndrvCtlElemTypeInteger    = uint32(2)
+	sndrvCtlElemTypeEnumerated = uint32(3)
+
+	sndrvPCMAccessRWInterleaved = 3
+	sndrvPCMFormatS16LE         = 2
+	sndrvPCMSubformatStd        = 0
+
+	sndrvPCMHWParamAccess     = 0
+	sndrvPCMHWParamFormat     = 1
+	sndrvPCMHWParamSubformat  = 2
+	sndrvPCMHWParamFirstInt   = 8
+	sndrvPCMHWParamSampleBits = 8
+	sndrvPCMHWParamFrameBits  = 9
+	sndrvPCMHWParamChannels   = 10
+	sndrvPCMHWParamRate       = 11
+	sndrvPCMHWParamPeriodSize = 13
+	sndrvPCMHWParamPeriods    = 15
+	sndrvPCMHWParamBufferSize = 17
+)
+
+type alsaElemID struct {
+	NumID uint32
+	Iface uint32
+	Name  string
+}
+
+type alsaControlInfo struct {
+	ID         alsaElemID
+	Type       uint32
+	Count      uint32
+	IntMin     int64
+	IntMax     int64
+	EnumItems  []string
+	CurrentInt int64
+	CurrentStr string
+}
+
+func alsaCString(b []byte) string {
+	if i := strings.IndexByte(string(b), 0); i >= 0 {
+		return string(b[:i])
+	}
+	return string(b)
+}
+
+func alsaListElemIDs(fd int) ([]alsaElemID, error) {
+	// Query total control count first.
+	var listBuf [80]byte
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemList, uintptr(unsafe.Pointer(&listBuf[0]))); errno != 0 {
+		return nil, fmt.Errorf("SNDRV_CTL_IOCTL_ELEM_LIST(count): %w", errno)
+	}
+	total := binary.LittleEndian.Uint32(listBuf[12:16])
+	if total == 0 {
+		return nil, nil
+	}
+	if total > 4096 {
+		total = 4096
+	}
+	idsRaw := make([]byte, int(total)*64)
+	binary.LittleEndian.PutUint32(listBuf[0:4], 0)
+	binary.LittleEndian.PutUint32(listBuf[4:8], total)
+	binary.LittleEndian.PutUint32(listBuf[8:12], 0)
+	binary.LittleEndian.PutUint64(listBuf[16:24], uint64(uintptr(unsafe.Pointer(&idsRaw[0]))))
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemList, uintptr(unsafe.Pointer(&listBuf[0]))); errno != 0 {
+		return nil, fmt.Errorf("SNDRV_CTL_IOCTL_ELEM_LIST(read): %w", errno)
+	}
+	used := binary.LittleEndian.Uint32(listBuf[8:12])
+	if used > total {
+		used = total
+	}
+	out := make([]alsaElemID, 0, used)
+	for i := uint32(0); i < used; i++ {
+		off := int(i) * 64
+		out = append(out, alsaElemID{
+			NumID: binary.LittleEndian.Uint32(idsRaw[off : off+4]),
+			Iface: binary.LittleEndian.Uint32(idsRaw[off+4 : off+8]),
+			Name:  alsaCString(idsRaw[off+16 : off+60]),
+		})
+	}
+	return out, nil
+}
+
+func alsaQueryControlInfo(fd int, id alsaElemID) (alsaControlInfo, error) {
+	var infoBuf [272]byte
+	binary.LittleEndian.PutUint32(infoBuf[0:4], id.NumID)
+	binary.LittleEndian.PutUint32(infoBuf[4:8], id.Iface)
+	copy(infoBuf[16:60], id.Name)
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemInfo, uintptr(unsafe.Pointer(&infoBuf[0]))); errno != 0 {
+		return alsaControlInfo{}, fmt.Errorf("SNDRV_CTL_IOCTL_ELEM_INFO(%q): %w", id.Name, errno)
+	}
+	ci := alsaControlInfo{
+		ID:    id,
+		Type:  binary.LittleEndian.Uint32(infoBuf[64:68]),
+		Count: binary.LittleEndian.Uint32(infoBuf[72:76]),
+	}
+	switch ci.Type {
+	case sndrvCtlElemTypeBoolean:
+		ci.IntMin, ci.IntMax = 0, 1
+	case sndrvCtlElemTypeInteger:
+		ci.IntMin = int64(binary.LittleEndian.Uint64(infoBuf[80:88]))
+		ci.IntMax = int64(binary.LittleEndian.Uint64(infoBuf[88:96]))
+	case sndrvCtlElemTypeEnumerated:
+		items := binary.LittleEndian.Uint32(infoBuf[80:84])
+		if items > 128 {
+			items = 128
+		}
+		for idx := uint32(0); idx < items; idx++ {
+			binary.LittleEndian.PutUint32(infoBuf[84:88], idx)
+			if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemInfo, uintptr(unsafe.Pointer(&infoBuf[0]))); errno != 0 {
+				break
+			}
+			ci.EnumItems = append(ci.EnumItems, alsaCString(infoBuf[88:152]))
+		}
+	}
+
+	var valBuf [1224]byte
+	binary.LittleEndian.PutUint32(valBuf[0:4], id.NumID)
+	binary.LittleEndian.PutUint32(valBuf[4:8], id.Iface)
+	copy(valBuf[16:60], id.Name)
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemRead, uintptr(unsafe.Pointer(&valBuf[0]))); errno == 0 {
+		switch ci.Type {
+		case sndrvCtlElemTypeBoolean, sndrvCtlElemTypeInteger:
+			ci.CurrentInt = int64(binary.LittleEndian.Uint64(valBuf[72:80]))
+			ci.CurrentStr = strconv.FormatInt(ci.CurrentInt, 10)
+		case sndrvCtlElemTypeEnumerated:
+			idx := binary.LittleEndian.Uint32(valBuf[72:76])
+			ci.CurrentInt = int64(idx)
+			if int(idx) < len(ci.EnumItems) {
+				ci.CurrentStr = ci.EnumItems[idx]
+			} else {
+				ci.CurrentStr = strconv.FormatUint(uint64(idx), 10)
+			}
+		}
+	}
+	return ci, nil
+}
+
+func alsaSetControlValue(fd int, id alsaElemID, value string) error {
+	ci, err := alsaQueryControlInfo(fd, id)
+	if err != nil {
+		return err
+	}
+	var valBuf [1224]byte
+	binary.LittleEndian.PutUint32(valBuf[0:4], id.NumID)
+	binary.LittleEndian.PutUint32(valBuf[4:8], id.Iface)
+	copy(valBuf[16:60], id.Name)
+	// Read current values first so multi-channel elements keep sane defaults.
+	_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemRead, uintptr(unsafe.Pointer(&valBuf[0])))
+
+	count := ci.Count
+	if count == 0 {
+		count = 1
+	}
+	if count > 64 {
+		count = 64
+	}
+	switch ci.Type {
+	case sndrvCtlElemTypeBoolean, sndrvCtlElemTypeInteger:
+		var v int64
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "on", "true":
+			v = 1
+		case "off", "false":
+			v = 0
+		default:
+			parsed, pErr := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+			if pErr != nil {
+				return fmt.Errorf("control %q expects integer/bool, got %q", id.Name, value)
+			}
+			v = parsed
+		}
+		if ci.Type == sndrvCtlElemTypeInteger && (v < ci.IntMin || v > ci.IntMax) {
+			if v < ci.IntMin {
+				v = ci.IntMin
+			} else if v > ci.IntMax {
+				v = ci.IntMax
+			}
+		}
+		for i := uint32(0); i < count; i++ {
+			binary.LittleEndian.PutUint64(valBuf[72+int(i)*8:80+int(i)*8], uint64(v))
+		}
+	case sndrvCtlElemTypeEnumerated:
+		idx := -1
+		for i, item := range ci.EnumItems {
+			if strings.EqualFold(item, strings.TrimSpace(value)) {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			if parsed, pErr := strconv.Atoi(strings.TrimSpace(value)); pErr == nil && parsed >= 0 && parsed < len(ci.EnumItems) {
+				idx = parsed
+			} else {
+				return fmt.Errorf("control %q enum value %q not in %v", id.Name, value, ci.EnumItems)
+			}
+		}
+		for i := uint32(0); i < count; i++ {
+			binary.LittleEndian.PutUint32(valBuf[72+int(i)*4:76+int(i)*4], uint32(idx))
+		}
+	default:
+		return fmt.Errorf("control %q unsupported type %d", id.Name, ci.Type)
+	}
+
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvCtlIoctlElemWrite, uintptr(unsafe.Pointer(&valBuf[0]))); errno != 0 {
+		return fmt.Errorf("SNDRV_CTL_IOCTL_ELEM_WRITE(%q=%q): %w", id.Name, value, errno)
+	}
+	return nil
+}
+
+// alsaConfigurePW3Speaker applies Pixel Watch 3 mixer_paths_monaco_idp_google.xml speaker routing.
+func alsaConfigurePW3Speaker(ctlPath string, enable bool, out io.Writer) (int, error) {
+	if ctlPath == "" {
+		ctlPath = "/dev/snd/controlC0"
+	}
+	fd, err := syscall.Open(ctlPath, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open %s: %w", ctlPath, err)
+	}
+	defer syscall.Close(fd)
+
+	ids, err := alsaListElemIDs(fd)
+	if err != nil {
+		return 0, err
+	}
+	byName := make(map[string]alsaElemID, len(ids))
+	for _, id := range ids {
+		byName[id.Name] = id
+	}
+
+	type kv struct{ k, v string }
+	var seq []kv
+	if enable {
+		seq = []kv{
+			{"RX_CDC_DMA_RX_0 Channels", "One"},
+			{"RX_MACRO RX0 MUX", "AIF1_PB"},
+			{"RX INT2_1 MIX1 INP0", "RX0"},
+			{"RX0 Digital Volume", "74"},
+			{"SWR DAC_Port Switch", "1"},
+			{"VISENSE Switch", "1"},
+		}
+	} else {
+		seq = []kv{
+			{"SWR DAC_Port Switch", "0"},
+			{"VISENSE Switch", "0"},
+			{"RX INT2_1 MIX1 INP0", "ZERO"},
+			{"RX_MACRO RX0 MUX", "ZERO"},
+		}
+	}
+	applied := 0
+	for _, item := range seq {
+		id, ok := byName[item.k]
+		if !ok {
+			continue
+		}
+		if err := alsaSetControlValue(fd, id, item.v); err != nil {
+			if out != nil {
+				fmt.Fprintf(out, "  mixer %q=%q warn: %v\n", item.k, item.v, err)
+			}
+		} else {
+			applied++
+			if out != nil {
+				fmt.Fprintf(out, "  mixer %q -> %s\n", item.k, item.v)
+			}
+		}
+	}
+	return applied, nil
+}
+
+// hwParamsBuffer helpers for 608-byte struct snd_pcm_hw_params.
+func hwParamsSetAll(p *[608]byte) {
+	for i := range p {
+		p[i] = 0
+	}
+	// Masks 0..2 (32 bytes each starting at offset 4): set all bits to 0xFF.
+	for m := 0; m < 3; m++ {
+		base := 4 + m*32
+		for j := 0; j < 32; j++ {
+			p[base+j] = 0xFF
+		}
+	}
+	// Intervals 0..11 (12 bytes each starting at offset 260): min=0, max=0xFFFFFFFF.
+	for iv := 0; iv < 12; iv++ {
+		base := 260 + iv*12
+		binary.LittleEndian.PutUint32(p[base:base+4], 0)
+		binary.LittleEndian.PutUint32(p[base+4:base+8], math.MaxUint32)
+		binary.LittleEndian.PutUint32(p[base+8:base+12], 0)
+	}
+	binary.LittleEndian.PutUint32(p[512:516], math.MaxUint32) // rmask = ~0
+}
+
+func hwParamsSetMaskBit(p *[608]byte, param int, bit uint) {
+	base := 4 + param*32
+	for j := 0; j < 32; j++ {
+		p[base+j] = 0
+	}
+	word := int(bit / 32)
+	if word < 8 {
+		binary.LittleEndian.PutUint32(p[base+word*4:base+word*4+4], 1<<(bit%32))
+	}
+}
+
+func hwParamsSetIntervalExact(p *[608]byte, param int, val uint32) {
+	idx := param - sndrvPCMHWParamFirstInt
+	if idx < 0 || idx >= 12 {
+		return
+	}
+	base := 260 + idx*12
+	binary.LittleEndian.PutUint32(p[base:base+4], val)
+	binary.LittleEndian.PutUint32(p[base+4:base+8], val)
+	binary.LittleEndian.PutUint32(p[base+8:base+12], 1<<2) // integer=1
+}
+
+func hwParamsSetIntervalRange(p *[608]byte, param int, minVal, maxVal uint32) {
+	idx := param - sndrvPCMHWParamFirstInt
+	if idx < 0 || idx >= 12 {
+		return
+	}
+	base := 260 + idx*12
+	binary.LittleEndian.PutUint32(p[base:base+4], minVal)
+	binary.LittleEndian.PutUint32(p[base+4:base+8], maxVal)
+	binary.LittleEndian.PutUint32(p[base+8:base+12], 1<<2) // integer=1
+}
+
+func hwParamsGetIntervalMin(p *[608]byte, param int) uint32 {
+	idx := param - sndrvPCMHWParamFirstInt
+	if idx < 0 || idx >= 12 {
+		return 0
+	}
+	base := 260 + idx*12
+	return binary.LittleEndian.Uint32(p[base : base+4])
+}
+
+// generateSineTonePCM generates a click-free 16-bit mono sine tone with 15ms cosine fade edges.
+func generateSineTonePCM(freqHz float64, durationMs, sampleRate int, amp float64) []int16 {
+	if sampleRate <= 0 {
+		sampleRate = 48000
+	}
+	if durationMs <= 0 {
+		durationMs = 350
+	}
+	if amp <= 0 || amp > 0.9 {
+		amp = 0.25
+	}
+	n := sampleRate * durationMs / 1000
+	fade := sampleRate * 15 / 1000
+	if fade*2 > n {
+		fade = n / 2
+	}
+	out := make([]int16, n)
+	omega := 2.0 * math.Pi * freqHz / float64(sampleRate)
+	for i := 0; i < n; i++ {
+		env := 1.0
+		if fade > 0 && i < fade {
+			env = 0.5 * (1.0 - math.Cos(math.Pi*float64(i)/float64(fade)))
+		} else if fade > 0 && i >= n-fade {
+			env = 0.5 * (1.0 - math.Cos(math.Pi*float64(n-1-i)/float64(fade)))
+		}
+		v := math.Sin(omega*float64(i)) * amp * env * 32767.0
+		out[i] = int16(math.Round(v))
+	}
+	return out
+}
+
+// alsaPlayPCMMono16 writes mono S16_LE PCM frames directly to an ALSA playback node.
+func alsaPlayPCMMono16(pcmPath string, sampleRate int, samples []int16) (writtenFrames int, err error) {
+	if pcmPath == "" {
+		pcmPath = "/dev/snd/pcmC0D0p"
+	}
+	if len(samples) == 0 {
+		return 0, nil
+	}
+	if sampleRate <= 0 {
+		sampleRate = 48000
+	}
+	fd, err := syscall.Open(pcmPath, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open %s: %w", pcmPath, err)
+	}
+	defer syscall.Close(fd)
+
+	var hw [608]byte
+	hwParamsSetAll(&hw)
+	hwParamsSetMaskBit(&hw, sndrvPCMHWParamAccess, sndrvPCMAccessRWInterleaved)
+	hwParamsSetMaskBit(&hw, sndrvPCMHWParamFormat, sndrvPCMFormatS16LE)
+	hwParamsSetMaskBit(&hw, sndrvPCMHWParamSubformat, sndrvPCMSubformatStd)
+	hwParamsSetIntervalExact(&hw, sndrvPCMHWParamChannels, 1)
+	hwParamsSetIntervalExact(&hw, sndrvPCMHWParamRate, uint32(sampleRate))
+	hwParamsSetIntervalRange(&hw, sndrvPCMHWParamPeriodSize, 256, 2048)
+	hwParamsSetIntervalRange(&hw, sndrvPCMHWParamPeriods, 2, 8)
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlHWParams, uintptr(unsafe.Pointer(&hw[0]))); errno != 0 {
+		return 0, fmt.Errorf("SNDRV_PCM_IOCTL_HW_PARAMS(%s): %w", pcmPath, errno)
+	}
+	periodSize := hwParamsGetIntervalMin(&hw, sndrvPCMHWParamPeriodSize)
+	if periodSize == 0 {
+		periodSize = 1024
+	}
+	bufSize := hwParamsGetIntervalMin(&hw, sndrvPCMHWParamBufferSize)
+	if bufSize == 0 {
+		bufSize = periodSize * 4
+	}
+
+	var sw [136]byte
+	binary.LittleEndian.PutUint32(sw[4:8], 1)                     // period_step = 1
+	binary.LittleEndian.PutUint64(sw[16:24], uint64(periodSize))  // avail_min
+	binary.LittleEndian.PutUint64(sw[32:40], uint64(periodSize))  // start_threshold
+	binary.LittleEndian.PutUint64(sw[40:48], uint64(bufSize))     // stop_threshold
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlSWParams, uintptr(unsafe.Pointer(&sw[0]))); errno != 0 {
+		return 0, fmt.Errorf("SNDRV_PCM_IOCTL_SW_PARAMS(%s): %w", pcmPath, errno)
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlPrepare, 0); errno != 0 {
+		return 0, fmt.Errorf("SNDRV_PCM_IOCTL_PREPARE(%s): %w", pcmPath, errno)
+	}
+
+	raw := make([]byte, len(samples)*2)
+	for i, s := range samples {
+		binary.LittleEndian.PutUint16(raw[i*2:i*2+2], uint16(s))
+	}
+
+	offsetFrames := 0
+	totalFrames := len(samples)
+	for offsetFrames < totalFrames {
+		chunk := int(periodSize)
+		if offsetFrames+chunk > totalFrames {
+			chunk = totalFrames - offsetFrames
+		}
+		var xferi [24]byte
+		binary.LittleEndian.PutUint64(xferi[8:16], uint64(uintptr(unsafe.Pointer(&raw[offsetFrames*2]))))
+		binary.LittleEndian.PutUint64(xferi[16:24], uint64(chunk))
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlWriteIFrame, uintptr(unsafe.Pointer(&xferi[0])))
+		if errno == syscall.EPIPE {
+			_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlPrepare, 0)
+			continue
+		}
+		if errno != 0 {
+			return offsetFrames, fmt.Errorf("SNDRV_PCM_IOCTL_WRITEI_FRAMES(%s): %w", pcmPath, errno)
+		}
+		res := int(int64(binary.LittleEndian.Uint64(xferi[0:8])))
+		if res <= 0 {
+			break
+		}
+		offsetFrames += res
+	}
+	_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), sndrvPCMIoctlDrain, 0)
+	return offsetFrames, nil
+}
+
+func runDiagAudioMixer(out io.Writer, args []string) error {
+	filter := ""
+	if len(args) >= 1 {
+		filter = strings.ToLower(args[0])
+	}
+	fd, err := syscall.Open("/dev/snd/controlC0", syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open /dev/snd/controlC0: %w", err)
+	}
+	defer syscall.Close(fd)
+	ids, err := alsaListElemIDs(fd)
+	if err != nil {
+		return err
+	}
+	shown := 0
+	for _, id := range ids {
+		if filter != "" && !strings.Contains(strings.ToLower(id.Name), filter) {
+			continue
+		}
+		ci, qErr := alsaQueryControlInfo(fd, id)
+		if qErr != nil {
+			continue
+		}
+		fmt.Fprintf(out, "  [%3d] %-36s = %s", id.NumID, id.Name, ci.CurrentStr)
+		if ci.Type == sndrvCtlElemTypeInteger {
+			fmt.Fprintf(out, " (range %d..%d)", ci.IntMin, ci.IntMax)
+		} else if ci.Type == sndrvCtlElemTypeEnumerated && len(ci.EnumItems) <= 8 {
+			fmt.Fprintf(out, " %v", ci.EnumItems)
+		}
+		fmt.Fprintln(out)
+		shown++
+		if shown >= 50 {
+			break
+		}
+	}
+	fmt.Fprintf(out, "ALSA mixer controls: total=%d shown=%d\n", len(ids), shown)
+	return nil
+}
+
+func runDiagAudioTone(out io.Writer, args []string) error {
+	freq := 880.0
+	durMs := 350
+	if len(args) >= 1 {
+		if f, err := strconv.ParseFloat(args[0], 64); err == nil && f >= 100 && f <= 8000 {
+			freq = f
+		}
+	}
+	if len(args) >= 2 {
+		if d, err := strconv.Atoi(args[1]); err == nil && d >= 50 && d <= 3000 {
+			durMs = d
+		}
+	}
+	fmt.Fprintf(out, "Routing PW3 speaker mixer path (/dev/snd/controlC0)...\n")
+	applied, err := alsaConfigurePW3Speaker("/dev/snd/controlC0", true, out)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = alsaConfigurePW3Speaker("/dev/snd/controlC0", false, nil)
+	}()
+	fmt.Fprintf(out, "Applied %d speaker mixer controls; playing %.0fHz chime (%dms, 48kHz S16_LE mono) on /dev/snd/pcmC0D0p...\n",
+		applied, freq, durMs)
+	pcm := generateSineTonePCM(freq, durMs, 48000, 0.30)
+	written, err := alsaPlayPCMMono16("/dev/snd/pcmC0D0p", 48000, pcm)
+	if err != nil {
+		return errors.New("PCM playback failed: " + err.Error())
+	}
+	fmt.Fprintf(out, "Speaker PCM playback COMPLETE: wrote %d/%d frames (%.1fms)\n",
+		written, len(pcm), float64(written)*1000.0/48000.0)
+	return nil
+}

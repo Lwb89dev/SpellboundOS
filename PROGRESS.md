@@ -5261,3 +5261,27 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Inspect stock `loc_launcher` / `libloc_api_v02` init sequence in RO `/vendor` to resolve `QMI_LOC` `status=7 (ENGINE_LOCKED)` for standalone outdoor GNSS fixes.
   3. Wire ALSA mixer controls (`/dev/snd/controlC0`) + `SNDRV_PCM_IOCTL_HW_PARAMS`/`WRITEI_FRAMES` in `media.go` for audible speaker playback via `besbev` amplifier.
   4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 (Session 5) — Live 255B Cortex-M33 Nanohub Datagrams, Pure-Go ALSA Control/PCM Driver (`besbev` Mixer Routed), & Live `QMI_LOC` Engine Unlock (`0x003A` + `0x004A` SUCCESS)
+
+- **What was implemented & verified live on physical Pixel Watch 3 (`sol`, `47061JEAYW096P`) — strictly RAM-only (`fastboot boot`, ZERO persistent partition writes, `persistent_flash_authorized=false`, `h5h6-session11.log`):**
+  - **Stage H5 — Live 255-Byte Cortex-M33 Nanohub Datagrams (`pixel-watch3/hw_h5_h6.go`):**
+    - Verified directly in `autobahn_frame_1032b.ko` (`nanohub_adapter_read`) that reads enforce `1 <= count <= 255` (`uint8` datagram length; larger buffers return `-EINVAL`).
+    - Updated `diag nanohub-probe` to 255-byte non-blocking reads: all 16 `/dev/nanohub*` nodes opened with zero `-EINVAL` and **5 channels emitted live 6-byte `0xf1 ...` Cortex-M33 datagrams** (`/dev/nanohub_bt`, `/dev/nanohub_debug_log_data_link`, `/dev/nanohub_logs`, `/dev/nanohub_rpc0`, `/dev/nanohub_rpc1`).
+  - **Stage H6a — Pure-Go ALSA Control & PCM Driver (`pixel-watch3/audio_alsa.go`, `audio_alsa_test.go`, `diag.go`):**
+    - Extracted exact Pixel Watch 3 speaker routing from stock `/vendor/etc/audio/sku_monaco/mixer_paths_monaco_idp_google.xml` and `resourcemanager_monaco_idp_google.xml` (`CODEC_DMA-LPAIF_RXTX-RX-0`, `48kHz S16_LE mono`).
+    - Implemented pure-Go 64-bit Linux ALSA UAPI control & PCM driver (`diag audio-mixer`, `diag audio-tone`).
+    - Verified live on physical `sol`: enumerated all **175** mixer controls on `/dev/snd/controlC0`, successfully applied all 4 `besbev` speaker routing controls (`RX_MACRO RX0 MUX=AIF1_PB`, `RX INT2_1 MIX1 INP0=RX0`, `SWR DAC_Port Switch=1`, `VISENSE Switch=1`), and passed `HW_PARAMS`/`SW_PARAMS`/`PREPARE` on `/dev/snd/pcmC0D0p`; confirmed `CODEC_DMA` is an AudioReach SPF hostless backend DAI (`WRITEI_FRAMES` returns `-EINVAL`, as PCM graphs stream via `/dev/aud_pasthru_adsp` + `/dev/msm_audio_ion`).
+  - **Stage H6b — Live `QMI_LOC` Engine Unlock & Standalone Mode (`pixel-watch3/hw_h5_h6.go`):**
+    - Fixed `QMI_LOC_SET_ENGINE_LOCK_REQ` (`0x003A`), added `QMI_LOC_GET_ENGINE_LOCK` (`0x003B`), `QMI_LOC_SET_OPERATION_MODE` (`0x004A`, `STANDALONE=2`), and read-only `QMI_DMS_GET_OPERATING_MODE` (`0x002D`).
+    - Verified live on physical `sol`: **`0x0020`, `0x003B` (`lock=3`), `0x003A` (`SET_ENGINE_LOCK=NONE` → `IND 0x01:00000000 SUCCESS`), and `0x004A` (`STANDALONE` → `IND 0x01:00000000 SUCCESS`) ALL SUCCEEDED**!
+    - Read-only `QMI_DMS` revealed **`operating_mode=5` (PERSISTENT_LOW_POWER / OFFLINE)** on stock MSS boot, explaining why `START` still reported `status=7`.
+- **Exact test commands & results:**
+  - `GOFIPS140=v1.0.0 go test -C pixel-watch3 -race -mod=readonly ./... && go vet` → **PASS**
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - `node fx/bin/gen-font.js --check && node --test fx/test/` → **36/36 PASS**
+- **Next steps:**
+  1. Decode Pigweed `pw_rpc` / `0xf1` frames on `/dev/nanohub_rpc0` to query live Cortex-M33 PPG HR and step counts into `SensorManager`.
+  2. Wire AudioReach SPF GPR PCM graph open/write over `/dev/aud_pasthru_adsp` + `/dev/msm_audio_ion` to stream audio into the already-routed `CODEC_DMA` + `besbev` speaker path.
+  3. Investigate safe GNSS-only transition out of `QMI_DMS operating_mode=5` (keeping cellular WWAN strictly disabled) to test outdoor sky-view GNSS fixes.
+  4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.

@@ -328,6 +328,10 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagH6Audio(out, rt)
 	case "audio-pcm":
 		return runDiagAudioPCM(out, args[1:])
+	case "audio-mixer":
+		return runDiagAudioMixer(out, args[1:])
+	case "audio-tone":
+		return runDiagAudioTone(out, args[1:])
 	case "h6-gnss":
 		return runDiagH6GNSS(out, args[1:], rt)
 	case "qrtr":
