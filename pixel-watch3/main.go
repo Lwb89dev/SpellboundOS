@@ -44,6 +44,7 @@ type osRuntime struct {
 	sensors  *SensorManager
 	thermal  *ThermalManager
 	media    *MediaManager
+	workouts *WorkoutManager
 	ui       *WatchUIShell
 	signer  *NIP46Manager
 	relays  *RelayPool
@@ -93,6 +94,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.sensors = newSensorManager(rt, defaultIIODir)
 	rt.thermal = newThermalManager(rt, defaultThermalDir)
 	rt.media = newMediaManager(rt, filepath.Join(defaultStateDir, "media"), defaultMediaQuotaB)
+	rt.workouts = newWorkoutManager(rt)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
@@ -473,6 +475,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc | alarm list|add|remove|toggle | timer ... | stopwatch ...")
 		fmt.Fprintln(out, "media status | mode | scan | library | play | pause | next | prev | seek | speed | sleep | bookmark")
+		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
 		fmt.Fprintln(out, "privacy status")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
@@ -526,6 +529,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runStopwatchCommand(out, args[1:], rt)
 	case "media":
 		return runMediaCommand(out, args[1:], rt)
+	case "workout":
+		return runWorkoutCommand(out, args[1:], rt)
+	case "health":
+		return runHealthCommand(out, args[1:], rt)
 	case "privacy":
 		return runPrivacyCommand(out, args[1:], rt)
 	case "outbox":
