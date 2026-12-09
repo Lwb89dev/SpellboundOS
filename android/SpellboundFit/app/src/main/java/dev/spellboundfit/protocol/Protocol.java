@@ -38,6 +38,8 @@ public final class Protocol {
     public static final int MSG_NAV_CLEAR = 0x31;
     public static final int MSG_CALL_STATE = 0x40;
     public static final int MSG_TELEMETRY = 0x50;
+    public static final int MSG_MEDIA_STATE = 0x52;
+    public static final int MSG_MEDIA_CMD = 0x53;
     public static final int MSG_DEVICE_QUERY = 0x60;
     public static final int MSG_DEVICE_SET = 0x61;
     public static final int MSG_DEVICE_STATUS = 0x62;
@@ -51,6 +53,37 @@ public final class Protocol {
     public static final int FEATURE_AUTO_BRIGHTNESS = 8;
     public static final int CAPABILITY_WATCH_FACE = 16;
     public static final int CHUNK_KIND_WATCH_FACE = 0x20;
+    public static final int CHUNK_KIND_MEDIA = 0x21;
+    public static final int CHUNK_KIND_WORKOUT = 0x22;
+    public static final int CHUNK_KIND_MAP = 0x23;
+
+    public static final int MEDIA_STATE_STOPPED = 0;
+    public static final int MEDIA_STATE_PLAYING = 1;
+    public static final int MEDIA_STATE_PAUSED = 2;
+
+    public static final int MEDIA_KIND_MUSIC = 0;
+    public static final int MEDIA_KIND_PODCAST = 1;
+    public static final int MEDIA_KIND_AUDIOBOOK = 2;
+
+    public static final int MEDIA_CAP_PLAY = 1;
+    public static final int MEDIA_CAP_PAUSE = 2;
+    public static final int MEDIA_CAP_NEXT = 4;
+    public static final int MEDIA_CAP_PREV = 8;
+    public static final int MEDIA_CAP_SEEK = 16;
+    public static final int MEDIA_CAP_SKIP = 32;
+    public static final int MEDIA_CAP_SPEED = 64;
+    public static final int MEDIA_CAP_VOLUME = 128;
+
+    public static final int MEDIA_CMD_PLAY = 1;
+    public static final int MEDIA_CMD_PAUSE = 2;
+    public static final int MEDIA_CMD_TOGGLE = 3;
+    public static final int MEDIA_CMD_NEXT = 4;
+    public static final int MEDIA_CMD_PREV = 5;
+    public static final int MEDIA_CMD_SKIP_BACK = 6;
+    public static final int MEDIA_CMD_SKIP_FWD = 7;
+    public static final int MEDIA_CMD_SEEK_TO = 8;
+    public static final int MEDIA_CMD_VOL_UP = 9;
+    public static final int MEDIA_CMD_VOL_DOWN = 10;
 
     public static final int NAV_NONE = 0;
     public static final int NAV_STRAIGHT = 1;
@@ -323,6 +356,70 @@ public final class Protocol {
             frames.add(bb.array());
         }
         return frames;
+    }
+
+    public static final class MediaCommandEvent {
+        public final int command;
+        public final int arg;
+
+        public MediaCommandEvent(int command, int arg) {
+            this.command = command;
+            this.arg = arg;
+        }
+    }
+
+    public static byte[] encodeMediaState(
+            int seq,
+            int playbackState,
+            int mediaKind,
+            int capabilities,
+            long positionSec,
+            long durationSec,
+            int speedX100,
+            String app,
+            String title,
+            String artist,
+            String album) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(playbackState & 0xFF);
+        out.write(mediaKind & 0xFF);
+        out.write(capabilities & 0xFF);
+        out.write((capabilities >> 8) & 0xFF);
+        long pos = Math.max(0L, Math.min(positionSec, 0xFFFFFFFFL));
+        long dur = Math.max(0L, Math.min(durationSec, 0xFFFFFFFFL));
+        out.write((int) (pos & 0xFF));
+        out.write((int) ((pos >> 8) & 0xFF));
+        out.write((int) ((pos >> 16) & 0xFF));
+        out.write((int) ((pos >> 24) & 0xFF));
+        out.write((int) (dur & 0xFF));
+        out.write((int) ((dur >> 8) & 0xFF));
+        out.write((int) ((dur >> 16) & 0xFF));
+        out.write((int) ((dur >> 24) & 0xFF));
+        int sp = Math.max(25, Math.min(speedX100, 400));
+        out.write(sp & 0xFF);
+        out.write((sp >> 8) & 0xFF);
+        writeLenStr(out, app == null ? "" : app, 24);
+        writeLenStr(out, title == null ? "" : title, 64);
+        writeLenStr(out, artist == null ? "" : artist, 48);
+        writeLenStr(out, album == null ? "" : album, 48);
+        return encodeFrame(MSG_MEDIA_STATE, seq, out.toByteArray());
+    }
+
+    public static byte[] encodeMediaCommand(int seq, int command, int arg) {
+        ByteBuffer bb = ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN);
+        bb.put((byte) (command & 0xFF));
+        bb.putInt(arg);
+        return encodeFrame(MSG_MEDIA_CMD, seq, bb.array());
+    }
+
+    public static MediaCommandEvent decodeMediaCommand(byte[] payload) {
+        if (payload == null || payload.length < 5) {
+            throw new IllegalArgumentException("MediaCommand payload too short");
+        }
+        ByteBuffer bb = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        int cmd = bb.get() & 0xFF;
+        int arg = bb.getInt();
+        return new MediaCommandEvent(cmd, arg);
     }
 
     public static ChunkAck decodeChunkAck(byte[] payload) {

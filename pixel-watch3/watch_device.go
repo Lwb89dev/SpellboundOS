@@ -118,6 +118,12 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 				reply.kind = msgAck
 			}
 		}
+	case msgMediaState:
+		if media, err := decodeMediaState(frame.payload); err == nil {
+			if sink, ok := device.(watchMediaSink); !ok || sink.updateMedia(media) == nil {
+				reply.kind = msgAck
+			}
+		}
 	case msgChunk:
 		if cs, ok := device.(watchChunkSink); ok {
 			if ackPayload, err := cs.receiveChunk(frame.payload); err == nil {

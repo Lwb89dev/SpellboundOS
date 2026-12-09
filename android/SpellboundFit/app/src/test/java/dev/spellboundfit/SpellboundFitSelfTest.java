@@ -1,5 +1,6 @@
 package dev.spellboundfit;
 
+import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.nostr.NostrClientRegistry;
 import dev.spellboundfit.nostr.NostrEventModel;
 import dev.spellboundfit.protocol.Protocol;
@@ -264,6 +265,38 @@ public final class SpellboundFitSelfTest {
         NostrEventModel.NormalizedEvent zLater = reg.classifyNotification(
                 out, "satoshi", "zapped your note for a total of 21,000 sats", t0 + 200, "k5");
         check(dedup.admit(zLater), "repeat zap outside dedup window admitted");
+
+        // M7: Mode A MediaSession selector (AUXIO preferred default; never disrupts active Fountain/AntennaPod/Clio)
+        long playPauseNext = MediaSessionSelector.ACTION_PLAY | MediaSessionSelector.ACTION_PAUSE
+                | MediaSessionSelector.ACTION_SKIP_TO_NEXT;
+        MediaSessionSelector.SessionSnapshot auxioPaused = new MediaSessionSelector.SessionSnapshot(
+                MediaSessionSelector.PKG_AUXIO, Protocol.MEDIA_STATE_PAUSED, playPauseNext, 12, 200, 100,
+                "Track A", "Artist", "Album", 1000L);
+        MediaSessionSelector.SessionSnapshot otherPaused = new MediaSessionSelector.SessionSnapshot(
+                "com.example.music", Protocol.MEDIA_STATE_PAUSED, playPauseNext, 5, 180, 100,
+                "Track B", "Other", "Album", 2000L);
+        MediaSessionSelector.SessionSnapshot selIdle = MediaSessionSelector.select(
+                Arrays.asList(otherPaused, auxioPaused), MediaSessionSelector.PKG_AUXIO);
+        check(selIdle == auxioPaused, "AUXIO preferred among idle music sessions");
+
+        MediaSessionSelector.SessionSnapshot fountainPlaying = new MediaSessionSelector.SessionSnapshot(
+                MediaSessionSelector.PKG_FOUNTAIN, Protocol.MEDIA_STATE_PLAYING,
+                playPauseNext | MediaSessionSelector.ACTION_SEEK_TO, 300, 3600, 125,
+                "Bitcoin Pod", "Fountain", "Show", 1500L);
+        MediaSessionSelector.SessionSnapshot selActive = MediaSessionSelector.select(
+                Arrays.asList(auxioPaused, fountainPlaying), MediaSessionSelector.PKG_AUXIO);
+        check(selActive == fountainPlaying, "active Fountain podcast not interrupted by AUXIO");
+        check(MediaSessionSelector.profileForPackage(MediaSessionSelector.PKG_ANTENNAPOD).mediaKind
+                == Protocol.MEDIA_KIND_PODCAST, "AntennaPod classified as podcast");
+        check(MediaSessionSelector.profileForPackage(MediaSessionSelector.PKG_CLIO).mediaKind
+                == Protocol.MEDIA_KIND_AUDIOBOOK, "Clio classified as audiobook");
+
+        byte[] mediaFrame = MediaSessionSelector.encodeSnapshot(12, fountainPlaying, true);
+        List<Protocol.Frame> mf = new Protocol.StreamDecoder().feed(mediaFrame);
+        check(mf.size() == 1 && mf.get(0).type == Protocol.MSG_MEDIA_STATE, "MSG_MEDIA_STATE wire framing");
+        byte[] cmdFrame = Protocol.encodeMediaCommand(13, Protocol.MEDIA_CMD_SKIP_FWD, 30);
+        List<Protocol.Frame> cf = new Protocol.StreamDecoder().feed(cmdFrame);
+        check(cf.size() == 1 && Protocol.decodeMediaCommand(cf.get(0).payload).arg == 30, "MSG_MEDIA_CMD roundtrip");
     }
 
     private static void sendPkt(DataOutputStream out, byte[] data) throws Exception {

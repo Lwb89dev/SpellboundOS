@@ -41,6 +41,10 @@ type watchEventSink interface {
 	updateCall(call CallBanner) error
 }
 
+type watchMediaSink interface {
+	updateMedia(st RemoteMediaState) error
+}
+
 func readLenPrefixedString(payload []byte, off *int) (string, error) {
 	if *off >= len(payload) {
 		return "", errors.New("truncated length-prefixed string")
@@ -469,5 +473,12 @@ func (b *osWatchBridge) updateCall(call CallBanner) error {
 			"number": call.Number,
 		},
 	})
+	return nil
+}
+
+func (b *osWatchBridge) updateMedia(st RemoteMediaState) error {
+	if b.rt != nil && b.rt.media != nil {
+		b.rt.media.UpdateRemoteState(st)
+	}
 	return nil
 }
