@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	watchFaceFile = "active.spellface"
-	maxFaceBytes  = 8192
-	chunkKindFace = 0x20
-	featureFace   = 0x10 // capability only, not a feature toggle
+	watchFaceFile     = "active.spellface"
+	prevWatchFaceFile = "previous.spellface"
+	maxFaceBytes      = 8192
+	chunkKindFace     = 0x20
+	featureFace       = 0x10 // capability only, not a feature toggle
 )
 
 type faceLayer struct {
@@ -120,13 +121,22 @@ func (u *WatchUIShell) installWatchFace(raw []byte) error {
 	if err != nil {
 		return err
 	}
+	// Staged dry-run render before activation so a broken face never crashes the live shell.
+	probeCanvas := newCanvas(defaultWatchSize, defaultWatchSize)
+	if err := renderWatchFaceSafe(probeCanvas, face, faceData{now: time.Date(2026, 12, 9, 10, 8, 0, 0, time.UTC), battery: 80}, false); err != nil {
+		return err
+	}
 	u.mu.Lock()
 	dir, err := u.rt.store.StateDir()
 	if err != nil {
 		u.mu.Unlock()
 		return err
 	}
-	if err := atomicWriteFile(filepath.Join(dir, watchFaceFile), raw, 0o600); err != nil {
+	activePath := filepath.Join(dir, watchFaceFile)
+	if prevRaw, readErr := os.ReadFile(activePath); readErr == nil && len(prevRaw) > 0 && len(prevRaw) <= maxFaceBytes {
+		_ = atomicWriteFile(filepath.Join(dir, prevWatchFaceFile), prevRaw, 0o600)
+	}
+	if err := atomicWriteFile(activePath, raw, 0o600); err != nil {
 		u.mu.Unlock()
 		return err
 	}
@@ -137,17 +147,165 @@ func (u *WatchUIShell) installWatchFace(raw []byte) error {
 	return nil
 }
 
+func (u *WatchUIShell) rollbackWatchFace() error {
+	u.mu.Lock()
+	dir, err := u.rt.store.StateDir()
+	if err != nil {
+		u.mu.Unlock()
+		return err
+	}
+	prevPath := filepath.Join(dir, prevWatchFaceFile)
+	prevRaw, err := os.ReadFile(prevPath)
+	if err != nil {
+		u.mu.Unlock()
+		return u.resetWatchFace()
+	}
+	prevFace, err := decodeWatchFace(prevRaw)
+	if err != nil {
+		u.mu.Unlock()
+		return u.resetWatchFace()
+	}
+	if err := atomicWriteFile(filepath.Join(dir, watchFaceFile), prevRaw, 0o600); err != nil {
+		u.mu.Unlock()
+		return err
+	}
+	_ = os.Remove(prevPath)
+	u.face = prevFace
+	u.dirty = true
+	u.mu.Unlock()
+	_ = u.Render()
+	return nil
+}
+
 func (u *WatchUIShell) resetWatchFace() error {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	for _, dir := range u.rt.store.SearchDirs() {
 		if err := os.Remove(filepath.Join(dir, watchFaceFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			u.mu.Unlock()
 			return err
 		}
 	}
 	u.face = nil
 	u.dirty = true
+	u.mu.Unlock()
+	_ = u.Render()
 	return nil
+}
+
+// aodBurnInShift computes a deterministic minute-by-minute +/-3px pixel-shift orbit
+// to prevent static OLED subpixel burn-in during Always-On Display mode.
+func aodBurnInShift(now time.Time) (dx, dy int) {
+	offsets := [12][2]int{
+		{0, 0}, {2, 0}, {3, 2}, {2, 3},
+		{0, 3}, {-2, 3}, {-3, 2}, {-3, 0},
+		{-2, -2}, {0, -3}, {2, -2}, {3, -1},
+	}
+	idx := (now.Hour()*60 + now.Minute()) % len(offsets)
+	if idx < 0 {
+		idx += len(offsets)
+	}
+	return offsets[idx][0], offsets[idx][1]
+}
+
+func dimColorForAOD(c RGB) RGB {
+	// Cap luminance to <= 35% to preserve OLED lifetime and power budget in AOD.
+	return RGB{
+		R: uint8((uint16(c.R) * 35) / 100),
+		G: uint8((uint16(c.G) * 35) / 100),
+		B: uint8((uint16(c.B) * 35) / 100),
+	}
+}
+
+// renderWatchFaceSafe invokes the face renderer with panic recovery for crash-safe fallback.
+func renderWatchFaceSafe(c *Canvas, face *WatchFace, data faceData, aod bool) (err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			err = fmt.Errorf("watch face renderer panic: %v", rec)
+		}
+	}()
+	if aod {
+		renderWatchFaceAOD(c, face, data)
+	} else {
+		renderWatchFace(c, face, data)
+	}
+	return nil
+}
+
+// renderWatchFaceAOD draws a simplified, low-OPR Always-On layout on pure OLED black
+// with burn-in pixel shift and dimmed luminance, omitting heavy fills/effects.
+func renderWatchFaceAOD(c *Canvas, face *WatchFace, data faceData) {
+	c.Clear(colorBlack)
+	dx, dy := aodBurnInShift(data.now)
+	side := float64(min(c.Width, c.Height))
+	cx, cy, radius := float64(c.Width)/2+float64(dx), float64(c.Height)/2+float64(dy), side/2
+	drewClock := false
+	for _, layer := range face.Layers {
+		switch layer.Kind {
+		case "time", "analog", "date", "battery":
+			aodLayer := layer
+			aodLayer.Style = "clean" // strip glow/shadow in AOD to minimize lit pixels
+			dim := dimColorForAOD(faceRGB(layer.Color))
+			aodLayer.Color = uint32(dim.R)<<16 | uint32(dim.G)<<8 | uint32(dim.B)
+			drawFaceLayer(c, aodLayer, side, cx-radius, cy-radius, data, colorBlack)
+			if layer.Kind == "time" || layer.Kind == "analog" {
+				drewClock = true
+			}
+		}
+	}
+	if !drewClock {
+		// Guarantee time remains visible even if a custom face omitted a clock layer.
+		c.DrawTextCentered(int(cy)-28, data.now.Format("15:04"), 5, dimColorForAOD(colorWhite))
+	}
+}
+
+func renderHomeScreenAOD(c *Canvas, cx, cy int, now time.Time, power PowerSnapshot) {
+	c.Clear(colorBlack)
+	dx, dy := aodBurnInShift(now)
+	dimWhite := dimColorForAOD(colorWhite)
+	dimMuted := dimColorForAOD(colorMuted)
+	// Pure black OLED + dimmed time/date/battery shifted by (dx, dy) for burn-in mitigation.
+	c.DrawText(cx-5*6*5/2+dx, cy-36+dy, now.Format("15:04"), 5, dimWhite)
+	dateStr := strings.ToUpper(now.Format("MON 02 JAN"))
+	c.DrawText(cx-len(dateStr)*6*2/2+dx, cy-72+dy, dateStr, 2, dimMuted)
+	if power.Battery.Present && power.Battery.Capacity >= 0 {
+		batStr := fmt.Sprintf("BAT %d%%", power.Battery.Capacity)
+		c.DrawText(cx-len(batStr)*6*2/2+dx, cy+28+dy, batStr, 2, dimMuted)
+	}
+}
+
+func runFaceCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if rt == nil || rt.ui == nil {
+		return errors.New("ui shell unavailable")
+	}
+	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
+		rt.ui.mu.Lock()
+		f := rt.ui.face
+		rt.ui.mu.Unlock()
+		name := "builtin"
+		layers := 0
+		if f != nil {
+			name = f.Name
+			layers = len(f.Layers)
+		}
+		fmt.Fprintf(out, "WatchFace: active=%s layers=%d aod=enabled burn_in_shift=true\n", name, layers)
+		return nil
+	}
+	switch args[0] {
+	case "reset":
+		if err := rt.ui.resetWatchFace(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "WatchFace reset to built-in fallback.")
+		return nil
+	case "rollback":
+		if err := rt.ui.rollbackWatchFace(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "WatchFace rolled back to previous face.")
+		return nil
+	default:
+		return errors.New("usage: face status | face reset | face rollback")
+	}
 }
 
 func faceRGB(color uint32) RGB {

@@ -84,3 +84,71 @@ func TestWatchFaceCompanionInstallValidateAndReset(t *testing.T) {
 		t.Fatal("oversized file did not fall back")
 	}
 }
+
+func TestWatchFaceAODLowOPRBurnInShiftAndRollback(t *testing.T) {
+	store := newStateStore(t.TempDir(), "", nil)
+	rt := &osRuntime{store: store, display: newDisplayManager("/nonexistent/fb", nil)}
+	rt.ui = newWatchUIShell(rt)
+
+	face1 := WatchFace{
+		Version: 1, Name: "First", Background: 0x101820, Accent: 0xFF6238, Effect: "halo",
+		Layers: []faceLayer{
+			{Kind: "circle", X: 500, Y: 500, Size: 800, Color: 0x444444, Style: "glow"},
+			{Kind: "time", X: 500, Y: 480, Size: 520, Color: 0xFFFFFF, Style: "glow"},
+			{Kind: "battery", X: 500, Y: 700, Size: 180, Color: 0xFF6238, Style: "shadow"},
+		},
+	}
+	face2 := face1
+	face2.Name = "Second"
+
+	raw1, _ := json.Marshal(face1)
+	raw2, _ := json.Marshal(face2)
+	if err := rt.ui.installWatchFace(raw1); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.ui.installWatchFace(raw2); err != nil {
+		t.Fatal(err)
+	}
+	if rt.ui.face == nil || rt.ui.face.Name != "Second" {
+		t.Fatalf("expected Second face active, got %+v", rt.ui.face)
+	}
+
+	// Compare Active vs AOD lit-pixel count (OPR): AOD must omit background/halo/circle and stay < 15% OPR.
+	t0 := time.Date(2026, 12, 9, 10, 8, 0, 0, time.UTC)
+	cActive := newCanvas(456, 456)
+	cAOD0 := newCanvas(456, 456)
+	cAOD1 := newCanvas(456, 456)
+	renderWatchFace(cActive, rt.ui.face, faceData{now: t0, battery: 82})
+	renderWatchFaceAOD(cAOD0, rt.ui.face, faceData{now: t0, battery: 82})
+	renderWatchFaceAOD(cAOD1, rt.ui.face, faceData{now: t0.Add(time.Minute), battery: 82})
+
+	activeLit, _ := countLitPixels(cActive, 0, 0, 456, 456)
+	aodLit, _ := countLitPixels(cAOD0, 0, 0, 456, 456)
+	totalPixels := 456 * 456
+	if aodLit == 0 || aodLit*100/totalPixels >= 15 {
+		t.Fatalf("expected low-OPR AOD (<15%% lit), got aodLit=%d (%.1f%%)", aodLit, float64(aodLit)*100/float64(totalPixels))
+	}
+	if aodLit >= activeLit/2 {
+		t.Fatalf("expected AOD lit area (%d) significantly smaller than active face (%d)", aodLit, activeLit)
+	}
+	// Minute-by-minute burn-in shift must move the rendered pixels.
+	if bytes.Equal(cAOD0.Pixels, cAOD1.Pixels) {
+		t.Fatal("expected AOD burn-in pixel shift across consecutive minutes")
+	}
+
+	// Rollback restores "First" cleanly.
+	if err := rt.ui.rollbackWatchFace(); err != nil {
+		t.Fatal(err)
+	}
+	if rt.ui.face == nil || rt.ui.face.Name != "First" {
+		t.Fatalf("expected rollback to restore First face, got %+v", rt.ui.face)
+	}
+
+	// Built-in AOD home screen also shifts cleanly with low OPR.
+	cHomeAOD := newCanvas(456, 456)
+	renderHomeScreenAOD(cHomeAOD, 228, 228, t0, PowerSnapshot{State: PowerDim, Battery: BatteryInfo{Present: true, Capacity: 85}})
+	homeAODLit, _ := countLitPixels(cHomeAOD, 0, 0, 456, 456)
+	if homeAODLit == 0 || homeAODLit*100/totalPixels >= 15 {
+		t.Fatalf("expected low-OPR built-in AOD, got %d lit pixels", homeAODLit)
+	}
+}
