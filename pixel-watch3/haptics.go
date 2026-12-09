@@ -38,8 +38,12 @@ const (
 	HapticComment HapticPattern = "comment"
 	HapticLike    HapticPattern = "like"
 	HapticZap     HapticPattern = "zap"
-	HapticNav     HapticPattern = "nav"
-	HapticCall    HapticPattern = "call"
+	HapticNav         HapticPattern = "nav"
+	HapticNavLeft     HapticPattern = "nav-left"
+	HapticNavRight    HapticPattern = "nav-right"
+	HapticNavArrive   HapticPattern = "nav-arrive"
+	HapticNavOffRoute HapticPattern = "nav-off-route"
+	HapticCall        HapticPattern = "call"
 )
 
 // HapticPulse is one atomic vibration segment followed by an optional pause.
@@ -85,6 +89,27 @@ func patternPulses(pattern HapticPattern, sats uint64) []HapticPulse {
 		return []HapticPulse{
 			{DurationMS: 50, Intensity: 75, PauseMS: 50},
 			{DurationMS: 50, Intensity: 75},
+		}
+	case HapticNavLeft:
+		return []HapticPulse{
+			{DurationMS: 35, Intensity: 70, PauseMS: 45},
+			{DurationMS: 35, Intensity: 70},
+		}
+	case HapticNavRight:
+		return []HapticPulse{
+			{DurationMS: 80, Intensity: 80, PauseMS: 45},
+			{DurationMS: 30, Intensity: 65},
+		}
+	case HapticNavArrive:
+		return []HapticPulse{
+			{DurationMS: 45, Intensity: 85, PauseMS: 40},
+			{DurationMS: 45, Intensity: 85, PauseMS: 40},
+			{DurationMS: 90, Intensity: 95},
+		}
+	case HapticNavOffRoute:
+		return []HapticPulse{
+			{DurationMS: 120, Intensity: 95, PauseMS: 80},
+			{DurationMS: 120, Intensity: 95},
 		}
 	case HapticCall:
 		return []HapticPulse{
@@ -396,7 +421,19 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		}
 	case "nav":
 		if ev.Type == "update" {
-			_ = h.Play(HapticNav, 0)
+			man, _ := ev.Payload["maneuver"].(string)
+			switch strings.ToLower(man) {
+			case "left", "slight-left", "sharp-left":
+				_ = h.Play(HapticNavLeft, 0)
+			case "right", "slight-right", "sharp-right":
+				_ = h.Play(HapticNavRight, 0)
+			case "arrive":
+				_ = h.Play(HapticNavArrive, 0)
+			case "off-route":
+				_ = h.Play(HapticNavOffRoute, 0)
+			default:
+				_ = h.Play(HapticNav, 0)
+			}
 		}
 	case "call":
 		if ev.Type == "ringing" {
