@@ -49,6 +49,7 @@ const (
 	qmiLocEventPosReportInd  = uint16(0x0024)
 	qmiLocEventGnssSvInfoInd = uint16(0x0025)
 	qmiLocEventNmeaInd       = uint16(0x0026)
+	qmiLocSetEngineLockReq   = uint16(0x003D)
 
 	// QMI LOC event registration bitmask.
 	qmiLocEventMaskPositionReport = uint64(1 << 0)
@@ -383,21 +384,31 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 		Port:   svc.Port,
 	}
 
-	// 0. Inform client revision (v2) before registering events.
+	// 0. Inform client revision (v2) before configuring/registering events.
 	revBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(revBuf, 2)
 	revReq := buildQMIMessage(0x00, 1, qmiLocInformClientRevReq, []qmiTLV{{Type: 0x01, Value: revBuf}})
 	if err := qrtrSendTo(fd, dst, revReq); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_INFORM_CLIENT_REV send: %w", err)
 	}
+	time.Sleep(50 * time.Millisecond)
+
+	// 0b. Ensure GNSS engine lock is set to NONE (eQMI_LOC_LOCK_NONE_V02 = 1) so
+	// position sessions are not rejected with eQMI_LOC_SESS_STATUS_ENGINE_LOCKED (7).
+	lockBuf := make([]byte, 4)
+	binary.LittleEndian.PutUint32(lockBuf, 1)
+	lockReq := buildQMIMessage(0x00, 2, qmiLocSetEngineLockReq, []qmiTLV{{Type: 0x01, Value: lockBuf}})
+	_ = qrtrSendTo(fd, dst, lockReq)
+	time.Sleep(50 * time.Millisecond)
 
 	// 1. Register for position report + SV info + NMEA indications.
 	maskBuf := make([]byte, 8)
 	binary.LittleEndian.PutUint64(maskBuf, qmiLocEventMaskPositionReport|qmiLocEventMaskGnssSvInfo|qmiLocEventMaskNmea)
-	regReq := buildQMIMessage(0x00, 2, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}})
+	regReq := buildQMIMessage(0x00, 3, qmiLocRegEventsReq, []qmiTLV{{Type: 0x01, Value: maskBuf}})
 	if err := qrtrSendTo(fd, dst, regReq); err != nil {
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_REG_EVENTS send: %w", err)
 	}
+	time.Sleep(50 * time.Millisecond)
 
 	// 2. Start periodic GNSS session (location_service_v02 TLV IDs:
 	//    0x01 sessionId=1, 0x10 fixRecurrence=1, 0x11 horizAccuracy=3 (HIGH),
@@ -410,7 +421,7 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 	binary.LittleEndian.PutUint32(intStateBuf, 1)
 	intBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(intBuf, 1000)
-	startReq := buildQMIMessage(0x00, 3, qmiLocStartReq, []qmiTLV{
+	startReq := buildQMIMessage(0x00, 4, qmiLocStartReq, []qmiTLV{
 		{Type: 0x01, Value: []byte{1}},
 		{Type: 0x10, Value: recBuf},
 		{Type: 0x11, Value: accBuf},
@@ -421,7 +432,7 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 		return GNSSFixReport{}, fmt.Errorf("QMI_LOC_START send: %w", err)
 	}
 	defer func() {
-		stopReq := buildQMIMessage(0x00, 4, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
+		stopReq := buildQMIMessage(0x00, 5, qmiLocStopReq, []qmiTLV{{Type: 0x01, Value: []byte{1}}})
 		_ = qrtrSendTo(fd, dst, stopReq)
 	}()
 
@@ -445,7 +456,7 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			continue
 		}
 		switch msgID {
-		case qmiLocInformClientRevReq, qmiLocRegEventsReq, qmiLocStartReq:
+		case qmiLocInformClientRevReq, qmiLocSetEngineLockReq, qmiLocRegEventsReq, qmiLocStartReq:
 			res, code, _ := parseQMILocResult(tlvs)
 			fmt.Fprintf(out, "  QMI_LOC resp msg=0x%04x flags=0x%02x result=%d err=%d\n", msgID, flags, res, code)
 		case qmiLocEventPosReportInd:
@@ -459,11 +470,17 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 				if rep.HasFix && rt != nil && rt.nav != nil {
 					_, _ = rt.nav.UpdateGNSSFix(rep.Latitude, rep.Longitude, true)
 				}
+				if rt != nil && rt.sensors != nil {
+					rt.sensors.UpdateGNSSState(rep.HasFix, rep.Latitude, rep.Longitude, rep.Satellites)
+				}
 			}
 		case qmiLocEventGnssSvInfoInd:
 			if raw, ok := tlvs[0x10]; ok && len(raw) >= 1 {
 				best.Satellites = int(raw[0])
 				fmt.Fprintf(out, "  QMI_LOC sv_info visible_sats=%d\n", best.Satellites)
+				if rt != nil && rt.sensors != nil {
+					rt.sensors.UpdateGNSSState(best.HasFix, best.Latitude, best.Longitude, best.Satellites)
+				}
 			}
 		case qmiLocEventNmeaInd:
 			if raw, ok := tlvs[0x01]; ok && len(raw) > 0 {
@@ -765,6 +782,8 @@ var stageH6ADSPBaseModules = []string{
 }
 
 var stageH6AudioModules = []string{
+	"nvmem_qfprom.ko",
+	"nvmem_qcom-spmi-sdam.ko",
 	"pmw5100-spmi_dlkm.ko",
 	"cc_dlkm.ko",
 	"stub_dlkm.ko",
@@ -847,19 +866,17 @@ func runDiagH6Audio(out io.Writer, rt *osRuntime) error {
 	} else {
 		fmt.Fprintln(out, mMsg)
 	}
-	if mMsg, err := mountStockModemRO(); err != nil {
-		fmt.Fprintf(out, "mount-modem-ro note: %v\n", err)
-	} else {
-		fmt.Fprintln(out, mMsg)
-	}
 	linked, _ := refreshFirmwareSearchDir()
 	fmt.Fprintf(out, "Firmware search dir /lib/firmware ready (%d new links)\n", linked)
 
+	// Load SPI + Nanohub Autobahn BEFORE LPASS audio so mcu_mic_codec.ko can register
+	// its nanohub listener (channel 16) and monaco-asoc-snd does not defer indefinitely.
 	var errs []string
-	loaded, failed := loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", stageH6ADSPBaseModules, nil, func(msg string) {
+	baseWithMCU := append([]string{"spi-msm-geni.ko", "autobahn_frame_1032b.ko"}, stageH6ADSPBaseModules...)
+	loaded, failed := loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", baseWithMCU, nil, func(msg string) {
 		errs = append(errs, msg)
 	})
-	fmt.Fprintf(out, "ADSP base modules: loaded=%d failed=%d\n", loaded, failed)
+	fmt.Fprintf(out, "ADSP + Nanohub base modules: loaded=%d failed=%d\n", loaded, failed)
 	for _, e := range errs {
 		fmt.Fprintf(out, "  %s\n", e)
 	}
@@ -890,10 +907,13 @@ func runDiagH6Audio(out io.Writer, rt *osRuntime) error {
 	for _, e := range errs {
 		fmt.Fprintf(out, "  %s\n", e)
 	}
-	time.Sleep(1200 * time.Millisecond)
+	time.Sleep(1500 * time.Millisecond)
 
 	if cards, err := os.ReadFile("/proc/asound/cards"); err == nil {
 		fmt.Fprintf(out, "ALSA cards:\n%s\n", strings.TrimSpace(string(cards)))
+	}
+	if pcms, err := os.ReadFile("/proc/asound/pcm"); err == nil && strings.TrimSpace(string(pcms)) != "" {
+		fmt.Fprintf(out, "ALSA pcm:\n%s\n", strings.TrimSpace(string(pcms)))
 	}
 	sndDevs := listDirNames("/dev/snd")
 	fmt.Fprintf(out, "/dev/snd: %v\n", sndDevs)
@@ -998,6 +1018,12 @@ func runDiagH5Sensors(out io.Writer, args []string, rt *osRuntime) error {
 			} else {
 				fmt.Fprintf(out, "  download_firmware(%q) OK! Waiting 2s for Cortex-M33 Autobahn LLC...\n", strings.TrimSpace(mcuFwArg))
 				time.Sleep(2 * time.Second)
+				if rt != nil && rt.sensors != nil {
+					// Pixel Watch 3 Cortex-M33 MCU owns PPG HR, step counter, ALS, IMU, baro, and compass.
+					mcuMask := sensorFeatureHR | sensorFeatureSteps | sensorFeatureAutoBright |
+						sensorFeatureIMU | sensorFeatureBaro | sensorFeatureMag
+					rt.sensors.RegisterHardwareCapabilities(mcuMask, "nanohub:cortex-m33")
+				}
 			}
 		case <-time.After(25 * time.Second):
 			fmt.Fprintf(out, "  download_firmware(%q) still running after 25s (detached)\n", strings.TrimSpace(mcuFwArg))
@@ -1034,10 +1060,32 @@ func runDiagH5Sensors(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		if sscSvc != nil {
 			fmt.Fprintf(out, "Querying live ADSP QMI_SNS_CLIENT_SVC (node=%d port=%d stream=%v)...\n", sscSvc.Node, sscSvc.Port, streamSSC)
-			if _, samples, sErr := querySSCSensors(*sscSvc, defaultSSCProbeTypes(), streamSSC, out, rt); sErr != nil {
+			if discovered, samples, sErr := querySSCSensors(*sscSvc, defaultSSCProbeTypes(), streamSSC, out, rt); sErr != nil {
 				fmt.Fprintf(out, "SSC query error: %v\n", sErr)
 			} else {
 				fmt.Fprintf(out, "SSC live samples captured: %d\n", len(samples))
+				if rt != nil && rt.sensors != nil && len(discovered) > 0 {
+					var sscMask byte
+					for dt := range discovered {
+						switch strings.ToLower(dt) {
+						case "accel", "gyro", "wrist_tilt_gesture", "device_orient":
+							sscMask |= sensorFeatureIMU
+						case "pressure":
+							sscMask |= sensorFeatureBaro
+						case "mag":
+							sscMask |= sensorFeatureMag
+						case "ambient_light":
+							sscMask |= sensorFeatureAutoBright
+						case "heart_rate", "ppg":
+							sscMask |= sensorFeatureHR
+						case "step_counter", "pedometer":
+							sscMask |= sensorFeatureSteps
+						}
+					}
+					if sscMask != 0 {
+						rt.sensors.RegisterHardwareCapabilities(sscMask, "adsp:qmi-ssc")
+					}
+				}
 			}
 		}
 	} else {
@@ -1098,10 +1146,19 @@ func runDiagModStrings(out io.Writer, args []string) error {
 
 func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 	dur := 6 * time.Second
-	if len(args) >= 1 {
-		if sec, err := strconv.Atoi(args[0]); err == nil && sec >= 1 && sec <= 60 {
+	force := false
+	for _, a := range args {
+		if a == "--force" {
+			force = true
+			continue
+		}
+		if sec, err := strconv.Atoi(a); err == nil && sec >= 1 && sec <= 60 {
 			dur = time.Duration(sec) * time.Second
 		}
+	}
+	if !force && rt != nil && rt.sensors != nil && !rt.sensors.IsFeatureEnabled(sensorFeatureGNSS) {
+		fmt.Fprintln(out, "GNSS is currently disabled by user sensor toggle (enable via companion app or `sensors set gnss on`, or pass --force).")
+		return nil
 	}
 	if summary, err := mountStockVendorRO(); err != nil {
 		fmt.Fprintf(out, "mount-vendor-ro warning: %v\n", err)
@@ -1109,11 +1166,6 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 		for _, l := range summary {
 			fmt.Fprintln(out, l)
 		}
-	}
-	if mMsg, err := mountStockModemRO(); err != nil {
-		fmt.Fprintf(out, "mount-modem-ro: %v\n", err)
-	} else {
-		fmt.Fprintln(out, mMsg)
 	}
 	if mMsg, err := mountStockModemRO(); err != nil {
 		fmt.Fprintf(out, "mount-modem-ro note: %v\n", err)
@@ -1190,6 +1242,9 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "QMI_LOC (service 16) not advertised on QRTR yet.")
 		return nil
 	}
+	if rt != nil && rt.sensors != nil {
+		rt.sensors.RegisterHardwareCapabilities(sensorFeatureGNSS, "mss:qmi-loc")
+	}
 	fmt.Fprintf(out, "Starting live QMI_LOC GNSS session for %s (node=%d port=%d)...\n", dur, locSvc.Node, locSvc.Port)
 	rep, err := runQMILocSession(*locSvc, dur, out, rt)
 	if err != nil {
@@ -1213,6 +1268,118 @@ func runDiagQRTR(out io.Writer) error {
 	fmt.Fprintf(out, "QRTR QMI services (%d):\n", len(svcs))
 	for _, s := range svcs {
 		fmt.Fprintf(out, "  svc=%-4d inst=%-4d node=%d port=%-5d %s\n", s.Service, s.Instance, s.Node, s.Port, s.Name)
+	}
+	return nil
+}
+
+// runDiagNanohubProbe safely inspects Pixel Watch 3 Cortex-M33 Nanohub sysfs state
+// and performs bounded non-blocking reads from /dev/nanohub* endpoints.
+func runDiagNanohubProbe(out io.Writer, args []string, rt *osRuntime) error {
+	commsDir := "/sys/devices/virtual/nanohub/nanohub_comms"
+	entries, err := os.ReadDir(commsDir)
+	if err != nil {
+		fmt.Fprintf(out, "Nanohub sysfs %s unavailable: %v\n", commsDir, err)
+	} else {
+		fmt.Fprintf(out, "Nanohub sysfs (%s):\n", commsDir)
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			info, sErr := e.Info()
+			if sErr != nil {
+				continue
+			}
+			mode := info.Mode().Perm()
+			if mode&0o444 == 0 {
+				fmt.Fprintf(out, "  %-28s mode=%04o (write-only)\n", e.Name(), mode)
+				continue
+			}
+			// Never read potentially side-effecting nodes blindly; skip known triggers.
+			name := e.Name()
+			if strings.Contains(name, "reset") || strings.Contains(name, "download") || strings.Contains(name, "erase") {
+				fmt.Fprintf(out, "  %-28s mode=%04o (skipped trigger)\n", name, mode)
+				continue
+			}
+			raw, rErr := os.ReadFile(filepath.Join(commsDir, name))
+			if rErr != nil {
+				fmt.Fprintf(out, "  %-28s mode=%04o err=%v\n", name, mode, rErr)
+				continue
+			}
+			val := strings.TrimSpace(string(raw))
+			if len(val) > 96 {
+				val = val[:96] + "..."
+			}
+			fmt.Fprintf(out, "  %-28s mode=%04o val=%q\n", name, mode, val)
+		}
+	}
+
+	// Optional safe time_sync write when --time-sync is passed.
+	for _, a := range args {
+		if a == "--time-sync" {
+			ts := fmt.Sprintf("%d\n", time.Now().UnixNano())
+			if wErr := os.WriteFile(filepath.Join(commsDir, "time_sync"), []byte(ts), 0o644); wErr != nil {
+				fmt.Fprintf(out, "time_sync write err: %v\n", wErr)
+			} else {
+				fmt.Fprintf(out, "time_sync written: %s", ts)
+			}
+		}
+	}
+
+	nodes := listMatchingNames("/dev", "nanohub")
+	fmt.Fprintf(out, "Nanohub /dev nodes (%d): %v\n", len(nodes), nodes)
+	for _, path := range nodes {
+		if !strings.HasPrefix(path, "/") {
+			path = filepath.Join("/dev", path)
+		}
+		type probeRes struct {
+			data []byte
+			err  error
+		}
+		ch := make(chan probeRes, 1)
+		go func(p string) {
+			fd, oErr := syscall.Open(p, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+			if oErr != nil {
+				ch <- probeRes{err: oErr}
+				return
+			}
+			defer syscall.Close(fd)
+			buf := make([]byte, 1024)
+			n, rErr := syscall.Read(fd, buf)
+			if rErr != nil {
+				ch <- probeRes{err: rErr}
+				return
+			}
+			ch <- probeRes{data: buf[:n]}
+		}(path)
+		select {
+		case res := <-ch:
+			if res.err != nil {
+				fmt.Fprintf(out, "  %-22s read: %v\n", path, res.err)
+			} else if len(res.data) == 0 {
+				fmt.Fprintf(out, "  %-22s read: 0 bytes (EOF/empty)\n", path)
+			} else {
+				preview := make([]byte, 0, len(res.data))
+				for _, b := range res.data {
+					if b >= 32 && b < 127 || b == '\n' || b == '\t' {
+						preview = append(preview, b)
+					} else {
+						preview = append(preview, '.')
+					}
+					if len(preview) >= 240 {
+						break
+					}
+				}
+				fmt.Fprintf(out, "  %-22s read %d bytes: %q\n", path, len(res.data), string(preview))
+			}
+		case <-time.After(450 * time.Millisecond):
+			fmt.Fprintf(out, "  %-22s read: timed out (blocking node)\n", path)
+		}
+	}
+	if rt != nil && rt.sensors != nil {
+		snap := rt.sensors.Snapshot()
+		fmt.Fprintf(out, "SensorManager state: supported=0x%02x (%s) enabled=0x%02x (%s)\n",
+			snap.SupportedMask, formatSensorFeatureMask(snap.SupportedMask),
+			snap.EnabledMask, formatSensorFeatureMask(snap.EnabledMask))
 	}
 	return nil
 }

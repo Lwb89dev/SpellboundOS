@@ -322,6 +322,8 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return err
 	case "h5-sensors":
 		return runDiagH5Sensors(out, args[1:], rt)
+	case "nanohub-probe":
+		return runDiagNanohubProbe(out, args[1:], rt)
 	case "h6-audio":
 		return runDiagH6Audio(out, rt)
 	case "h6-gnss":

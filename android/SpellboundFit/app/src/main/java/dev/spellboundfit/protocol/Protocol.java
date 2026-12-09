@@ -52,6 +52,9 @@ public final class Protocol {
     public static final int FEATURE_GNSS = 4;
     public static final int FEATURE_AUTO_BRIGHTNESS = 8;
     public static final int CAPABILITY_WATCH_FACE = 16;
+    public static final int FEATURE_IMU = 32;
+    public static final int FEATURE_BAROMETER = 64;
+    public static final int FEATURE_MAGNETOMETER = 128;
     public static final int CHUNK_KIND_WATCH_FACE = 0x20;
     public static final int CHUNK_KIND_MEDIA = 0x21;
     public static final int CHUNK_KIND_WORKOUT = 0x22;

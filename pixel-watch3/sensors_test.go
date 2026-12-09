@@ -44,12 +44,15 @@ func TestIIOSensorsAutoBrightnessWristRaiseAndCompanionTelemetry(t *testing.T) {
 	rt.power = newPowerManager(defaultPowerConfig(), psDir, blDir, &fakeSuspendBackend{}, rt.logs)
 	rt.sensors = newSensorManager(rt, iioDir)
 
-	// Enable auto-brightness via companion bridge SetFeature.
+	// All detected sensors default ON and are individually toggleable via companion bridge SetFeature.
 	bridge := newOSWatchBridge(rt, false)
 	st := bridge.status()
-	wantSupported := sensorFeatureHR | sensorFeatureSteps | sensorFeatureAutoBright
+	wantSupported := sensorFeatureHR | sensorFeatureSteps | sensorFeatureAutoBright | sensorFeatureIMU
 	if st.steps != 4321 || st.heartRate != 68 || st.supported&featureMask != wantSupported {
 		t.Fatalf("unexpected bridge sensor telemetry: %+v (want supported=0x%x)", st, wantSupported)
+	}
+	if st.enabled&featureMask != wantSupported {
+		t.Fatalf("expected all supported sensors enabled by default, got enabled=0x%x want=0x%x", st.enabled, wantSupported)
 	}
 	if err := bridge.setFeature(sensorFeatureAutoBright, true); err != nil {
 		t.Fatalf("enable auto-brightness failed: %v", err)
@@ -85,5 +88,55 @@ func TestIIOSensorsAutoBrightnessWristRaiseAndCompanionTelemetry(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Steps: 4321") || !strings.Contains(out.String(), "Heart rate: 68 bpm") {
 		t.Fatalf("unexpected sensors status output:\n%s", out.String())
+	}
+}
+
+func TestAllSevenSensorsDefaultOnAndToggleableFromCompanion(t *testing.T) {
+	rt := newOSRuntime(context.Background(), "")
+	rt.sensors = newSensorManager(rt, t.TempDir())
+	rt.sensors.RegisterHardwareCapabilities(sensorFeatureAll, "pw3:mcu+ssc+gnss")
+
+	// Polling empty IIO directory must NOT erase registered MCU/SSC/GNSS capabilities.
+	snap := rt.sensors.SampleOnce()
+	if snap.SupportedMask != sensorFeatureAll {
+		t.Fatalf("supported mask lost after SampleOnce: got 0x%02x want 0x%02x", snap.SupportedMask, sensorFeatureAll)
+	}
+	if snap.EnabledMask != sensorFeatureAll {
+		t.Fatalf("all sensors must default ON: got enabled=0x%02x want 0x%02x", snap.EnabledMask, sensorFeatureAll)
+	}
+
+	bridge := newOSWatchBridge(rt, false)
+	// Toggle each of the 7 sensors OFF and back ON through dispatchControl (BLE companion path).
+	allBits := []byte{
+		sensorFeatureHR, sensorFeatureSteps, sensorFeatureGNSS,
+		sensorFeatureAutoBright, sensorFeatureIMU, sensorFeatureBaro, sensorFeatureMag,
+	}
+	for _, bit := range allBits {
+		respOff := dispatchControl(bridge, controlFrame{kind: msgSet, seq: 1, payload: []byte{bit, 0}})
+		if respOff.kind != msgStatus {
+			t.Fatalf("disable bit 0x%02x rejected: kind=0x%02x", bit, respOff.kind)
+		}
+		if rt.sensors.IsFeatureEnabled(bit) {
+			t.Fatalf("expected bit 0x%02x disabled", bit)
+		}
+		respOn := dispatchControl(bridge, controlFrame{kind: msgSet, seq: 2, payload: []byte{bit, 1}})
+		if respOn.kind != msgStatus {
+			t.Fatalf("re-enable bit 0x%02x rejected: kind=0x%02x", bit, respOn.kind)
+		}
+		if !rt.sensors.IsFeatureEnabled(bit) {
+			t.Fatalf("expected bit 0x%02x re-enabled", bit)
+		}
+	}
+
+	// Verify CLI `sensors set baro off` works and persists in snapshot.
+	var out bytes.Buffer
+	if err := runWithRuntime(&out, []string{"sensors", "set", "baro", "off"}, rt); err != nil {
+		t.Fatalf("sensors set baro off failed: %v", err)
+	}
+	if rt.sensors.IsFeatureEnabled(sensorFeatureBaro) {
+		t.Fatalf("expected baro disabled after CLI toggle")
+	}
+	if !rt.sensors.IsFeatureEnabled(sensorFeatureMag) {
+		t.Fatalf("expected mag to remain enabled")
 	}
 }

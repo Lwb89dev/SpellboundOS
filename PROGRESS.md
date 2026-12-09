@@ -5210,3 +5210,28 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Resolve deferred probe on `soc:spf_core_platform:sound` (`monaco-asoc-snd`) so `/dev/snd/pcmC0D*p` binds for M7 Mode B speaker playback.
   3. Add direct Nanohub RPC (`/dev/nanohub_rpc0` / `/dev/nanohub_rpc1`) or `sscrpcd` registry reader to stream live PPG heart-rate / step-counter samples from the now-running Cortex-M33 MCU.
   4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.
+
+## 2026-12-09 (Session 3) — Stage H6a Full ALSA Soundcard ONLINE (`monaco-idp-google-snd-card`), All 7 Watch Sensors Enabled by Default with Per-Sensor Companion Toggles, & `QMI_LOC` Engine-Unlock
+
+- **What was implemented & verified live on physical Pixel Watch 3 (`sol`, `47061JEAYW096P`) + Pixel 10 (`frankel`, `65160DLCR000GM`) — strictly RAM-only (`fastboot boot`, ZERO persistent partition writes, `persistent_flash_authorized=false`):**
+  - **Stage H6a — FULL LPASS ALSA Soundcard ONLINE (`pixel-watch3/hw_h5_h6.go`, `h5h6-session8.log`):**
+    - Diagnosed `waiting_for_supplier=1` on `soc:spf_core_platform:sound` directly on live hardware: loading `spi-msm-geni.ko` + `autobahn_frame_1032b.ko` BEFORE `mcu_mic_codec.ko` opened Autobahn channel `[16]` (`state 1`), and inspecting `of_node/nvmem-cell-names` (`adsp_variant`) revealed the single missing `fw_devlink` supplier **`nvmem_qfprom.ko`**.
+    - Loading `nvmem_qfprom.ko` + `nvmem_qcom-spmi-sdam.ko` immediately bound `monaco-asoc-snd` (`Sound card monaco-idp-google-snd-card registered`, `Sound card is in ONLINE`) with **all 13 ALSA DAI links** (`CODEC_DMA-LPAIF_RXTX`, `MI2S-LPAIF_VA`, `TDM`), `/dev/snd/controlC0`, `/dev/snd/pcmC0D0p..pcmC0D12c`, and **`MediaManager audio=alsa:pcmC0D0p`**!
+    - Added `nvmem_qfprom.ko` + `nvmem_qcom-spmi-sdam.ko` and Autobahn-first loading directly into `runDiagH6Audio` (`stageH6AudioModules`).
+  - **All 7 Watch Sensors Enabled by Default + Optional Per-Sensor Toggles in Android Companion (`pixel-watch3/watch_device.go`, `sensors.go`, `sensors_test.go`, `android/SpellboundFit/.../Protocol.java`, `MainActivity.java`, `SpellboundFitSelfTest.java`):**
+    - Expanded wire-compatible 1-byte sensor bitmask (`featureMask = 0xEF`, preserving bit 4 `0x10` for `CAPABILITY_WATCH_FACE`): `HR (0x01)`, `Steps (0x02)`, `GNSS (0x04)`, `Auto-Brightness (0x08)`, `IMU (0x20)`, `Barometer (0x40)`, `Magnetometer (0x80)`.
+    - Defaulted `SensorManager.enabled = sensorFeatureAll (0xEF)` (all hardware-present sensors active by default), separated `hwSupported` from IIO scans so Cortex-M33/ADSP-SSC/GNSS capabilities persist across polling, wired `sensors set <name|all> <on|off>` CLI + BLE `MSG_DEVICE_SET`, and added Italian per-sensor switches in `SpellboundFit` (built, signed, and installed on Pixel 10).
+    - Verified live on physical `sol`: `supported=0xef (hr,steps,gnss,autobright,imu,baro,mag) enabled=0xef (hr,steps,gnss,autobright,imu,baro,mag)` plus live monotonic workout duration (`Finished workout ... (running, 0.0m, 2s)`).
+  - **Stage H5 Nanohub Probe & Stage H6b `QMI_LOC` GNSS Diagnostics (`pixel-watch3/hw_h5_h6.go`, `diag.go`):**
+    - Added safe non-blocking `diag nanohub-probe` (verified live `nanohub_comms/time_sync = "ap time: 73516449502 mcu time: 3379974365"` and all 16 `/dev/nanohub*` nodes; fixed `/dev` double-prefix in v9).
+    - Verified live `QMI_LOC_INFORM_CLIENT_REV (0x0020)` → `result=0 err=0` and observed `QMI_LOC_EVENT_POSITION_REPORT_IND` `status=7` (`eQMI_LOC_SESS_STATUS_ENGINE_LOCKED_V02`); added `QMI_LOC_SET_ENGINE_LOCK_REQ (0x003D, eQMI_LOC_LOCK_NONE_V02=1)` before `REG_EVENTS`/`START` in v9.
+- **Exact test commands & results:**
+  - `go test -C pixel-watch3 -race -mod=readonly ./... && go vet -C pixel-watch3 -mod=readonly ./...` → **PASS**
+  - `python3 -m unittest pixel-watch3/test_python_tools.py -v` → **3/3 PASS**
+  - `node fx/bin/gen-font.js --check && node --test fx/test/` → **36/36 PASS**
+  - `python3 android/SpellboundFit/build_apk.py --out build/android/SpellboundFit-debug.apk` → **BUILT AND VERIFIED** (re-signed & installed on Pixel 10)
+- **Next steps:**
+  1. Boot `build/pixel-watch3/h5h6-v9-boot-6.6.img` in RAM (`fastboot boot`) to test `QMI_LOC_SET_ENGINE_LOCK_REQ (0x003D)` unlock + `/dev/nanohub*` live endpoint reads + live speaker PCM tone test over `/dev/snd/pcmC0D0p`.
+  2. Implement direct Nanohub RPC (`/dev/nanohub_rpc0`) frame parser to stream real-time PPG HR & step counts from Cortex-M33 into `SensorManager`.
+  3. Optional user decision: add a FIPS-algorithm BLE cipher option (`ECDH P-256 + HKDF-SHA256 + AES-256-GCM`) alongside current `X25519 + HKDF-SHA256 + ChaCha20-Poly1305` if desired.
+  4. Persistent flashing remains strictly **LOCKED (`PERSISTENT_FLASH_AUTHORIZED: NO`)** until independent owner Gate E approval.

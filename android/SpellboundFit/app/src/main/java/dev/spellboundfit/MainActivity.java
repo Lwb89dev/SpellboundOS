@@ -421,7 +421,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         LinearLayout sensors = card(surface, 24);
         feature(sensors, "Frequenza cardiaca", Protocol.FEATURE_HEART_RATE);
         feature(sensors, "Conteggio passi", Protocol.FEATURE_STEPS);
+        feature(sensors, "Movimento (IMU / Polso)", Protocol.FEATURE_IMU);
         feature(sensors, "Luminosità automatica", Protocol.FEATURE_AUTO_BRIGHTNESS);
+        feature(sensors, "Barometro / Altimetro", Protocol.FEATURE_BAROMETER);
+        feature(sensors, "Bussola / Magnetometro", Protocol.FEATURE_MAGNETOMETER);
         add(body, sensors, 18);
         section("Posizione");
         LinearLayout location = card(surface, 24);
