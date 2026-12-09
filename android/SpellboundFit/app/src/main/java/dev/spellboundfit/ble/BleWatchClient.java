@@ -43,6 +43,7 @@ public final class BleWatchClient {
         void onReply(int seq, boolean accepted);
         void onChunkAck(int seq, Protocol.ChunkAck ack);
         void onNotifyAction(Protocol.NotifyActionEvent event);
+        default void onMediaCommand(Protocol.MediaCommandEvent event) {}
     }
 
     private final SecureLink secureLink;
@@ -223,6 +224,9 @@ public final class BleWatchClient {
                             break;
                         case Protocol.MSG_NOTIFY_ACTION:
                             listener.onNotifyAction(Protocol.decodeNotifyAction(frame.payload));
+                            break;
+                        case Protocol.MSG_MEDIA_CMD:
+                            listener.onMediaCommand(Protocol.decodeMediaCommand(frame.payload));
                             break;
                         default:
                             break;
