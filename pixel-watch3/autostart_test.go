@@ -69,3 +69,19 @@ func TestAutostartStepsAreReadOnlyCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestAutostartLoadsChargerAfterVendorMount(t *testing.T) {
+	mount, charger := -1, -1
+	for i, step := range autostartSteps {
+		joined := strings.Join(step, " ")
+		if strings.Contains(joined, "h5-sensors") {
+			mount = i
+		}
+		if strings.Contains(joined, "insmod-vendor") && strings.Contains(joined, "google-charger.ko") {
+			charger = i
+		}
+	}
+	if mount < 0 || charger <= mount {
+		t.Fatalf("google-charger step %d must follow the vendor_dlkm mount step %d", charger, mount)
+	}
+}

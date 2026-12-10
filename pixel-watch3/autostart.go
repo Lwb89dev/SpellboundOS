@@ -28,9 +28,11 @@ var autostartSteps = [][]string{
 		"touch_nt383x0.ko", "msm_drm.ko", "dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:"},
 	{"display", "reinit"},
 	{"diag", "h5-sensors", "--mcu-fw", "auto"},
-	// The PixArt crown and Broadcom Bluetooth drivers ship only in the stock
-	// vendor_dlkm, which h5-sensors mounts read-only.
-	{"diag", "insmod-vendor", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko"},
+	// The charging policy, PixArt crown and Broadcom Bluetooth drivers ship
+	// only in the stock vendor_dlkm, which h5-sensors mounts read-only.
+	// Without google-charger's votes the PMIC charger stays disabled on USB
+	// power ("Not charging", 0 mA into the battery).
+	{"diag", "insmod-vendor", "google-charger.ko", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko"},
 	// BLE companion link with the pairing key kept in the state directory.
 	{"companion", "ble-autostart"},
 }
