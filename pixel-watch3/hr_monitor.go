@@ -5,8 +5,6 @@ package main
 import (
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -106,22 +104,9 @@ var hrWindowLogPath string
 const hrWindowLogMax = 64 * 1024
 
 func appendHRWindowLog(line string) {
-	if hrWindowLogPath == "" {
-		return
+	if hrWindowLogPath != "" {
+		appendRotatingLog(hrWindowLogPath, hrWindowLogMax, line)
 	}
-	if err := os.MkdirAll(filepath.Dir(hrWindowLogPath), 0o700); err != nil {
-		return
-	}
-	if info, err := os.Stat(hrWindowLogPath); err == nil && info.Size() > hrWindowLogMax {
-		_ = os.Rename(hrWindowLogPath, hrWindowLogPath+".1")
-	}
-	f, err := os.OpenFile(hrWindowLogPath, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return
-	}
-	fmt.Fprintln(f, line)
-	_ = f.Sync()
-	f.Close()
 }
 
 // finishHRWindow reports one window measured by the fitness service.
