@@ -5386,3 +5386,18 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - The PixArt crown (`pat9xxx.ko`) is loaded from the read-only stock `vendor_dlkm` after `h5-sensors` mounts it.
   - On hardware, the touch decoded swipes and the crown was registered as `event3`. The owner confirmed that switching screens works.
   - `gate-e-v21-boot.img` (`e926b17b…`) was RAM-tested, then flashed to `boot_b`. The on-device hash `08226838…` was verified.
+
+## 2026-12-10 (late night) — Persistent state on `userdata`, automatic BLE and correct clock at boot
+
+- **Approval.** The owner approved using `userdata` for SpellboundOS state. The Wear OS user data was erased.
+- **Format (once, from the host).** The host formatted `userdata` as ext4 with label `spellbound-data`: Android platform-tools `mke2fs -E android_sparse`, full partition, with a journal. It was sent with `fastboot flash userdata`.
+- **Mount (`pixel-watch3/data_mount.go`).** Before the runtime reads its state, init loads the eMMC/RTC modules and mounts `userdata` on `/var/lib/spellbound` (`nosuid,nodev,noexec,noatime,errors=remount-ro`). It mounts only when the superblock carries that label. Init never formats.
+- **BLE.** The pairing key is generated once and stored with mode 0600 (`companion pairing-key [--rotate]`). The autostart now loads the Broadcom BT and crown drivers from the read-only stock `vendor_dlkm` and starts the BLE companion link with the stored key.
+  - The key was moved to the Pixel 10 app with `adb shell input text` straight from the console reader. It never went through chat or log files.
+  - A first attempt lost keystrokes to the Autofill popup, which had window focus. That key was rotated.
+- **Clock.** The PMIC RTC rejects writes; it stayed at 1972. Like Android, SpellboundOS stores the wall-clock offset from the RTC (`clock/rtc_offset.json`) on every companion sync and applies it at boot.
+- **Verified from flash** (v24 on `boot_b`, hash `335629b2…`):
+  - correct time immediately at boot (`restored … from rtc+offset`, within 282 ms of the phone);
+  - the Pixel 10 reconnected automatically with an authenticated v3 session about 1 s after BLE started;
+  - the key and state persisted across reboots.
+- **Restore to Wear OS** now also needs `fastboot -w` (`docs/PERSISTENT_INSTALL_MANIFEST.md`).
