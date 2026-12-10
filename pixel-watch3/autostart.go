@@ -1,0 +1,87 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"runtime"
+	"strings"
+	"time"
+)
+
+const (
+	autostartDelay       = 20 * time.Second
+	autostartStepTimeout = 90 * time.Second
+	autostartStepGap     = time.Second
+)
+
+// autostartSteps is the console bring-up sequence that RAM sessions ran by
+// hand, for an image that boots without a host (spellbound.autostart=1).
+// It loads stock vendor modules and starts the display and the MCU only;
+// it never writes to a partition. BLE is left out: its pairing key would
+// otherwise have to be stored in the boot image.
+var autostartSteps = [][]string{
+	{"diag", "insmod", "rtc-pm8xxx.ko", "cqhci.ko", "sdhci-msm.ko", "sw5100_bms.ko", "google-bms.ko", "google-battery.ko"},
+	{"diag", "insmod", "i2c-msm-geni.ko", "msm_gpi.ko", "pm8941-pwrkey.ko", "qcom-pon.ko", "dispcc-monaco.ko",
+		"panel_event_notifier.ko", "mcu_transport.ko", "mcu_display.ko", "wear_touch_interface.ko",
+		"touch_nt383x0.ko", "msm_drm.ko", "dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:"},
+	{"display", "reinit"},
+	{"diag", "h5-sensors", "--mcu-fw", "auto"},
+}
+
+func autostartEnabled(cmdline string) bool {
+	for _, arg := range strings.Fields(cmdline) {
+		if arg == "spellbound.autostart=1" {
+			return true
+		}
+	}
+	return false
+}
+
+// runAutostart executes the bring-up steps in order and records a summary
+// line per step in the system log (`sys log`).
+func runAutostart(rt *osRuntime) {
+	// Console sessions started the bring-up ~20 s after boot, once the
+	// boot-time module stage had settled; keep that timing.
+	time.Sleep(autostartDelay)
+	run := func(args []string) error { return runWithRuntime(new(bytes.Buffer), args, rt) }
+	runAutostartSteps(autostartSteps, run, func(format string, args ...any) {
+		rt.logs.Log("notice", "autostart", format, args...)
+	})
+}
+
+// goroutineDump returns the stacks of all goroutines, to find a stuck step.
+func goroutineDump() string {
+	buf := make([]byte, 1<<20)
+	return string(buf[:runtime.Stack(buf, true)])
+}
+
+func runAutostartSteps(steps [][]string, run func([]string) error, logf func(string, ...any)) {
+	runAutostartStepsTimeout(steps, run, logf, autostartStepTimeout, autostartStepGap)
+}
+
+// runAutostartStepsTimeout bounds each step: a step that does not return in
+// time is left running and the sequence moves on, so one stuck driver call
+// cannot keep the rest of the device down.
+func runAutostartStepsTimeout(steps [][]string, run func([]string) error, logf func(string, ...any), timeout, gap time.Duration) {
+	for i, step := range steps {
+		if i > 0 {
+			time.Sleep(gap)
+		}
+		start := time.Now()
+		name := strings.Join(step[:min(len(step), 3)], " ")
+		done := make(chan error, 1)
+		go func(step []string) { done <- run(step) }(step)
+		select {
+		case err := <-done:
+			if err != nil {
+				logf("step %q failed after %s: %v", name, time.Since(start).Truncate(time.Millisecond), err)
+				continue
+			}
+			logf("step %q done in %s", name, time.Since(start).Truncate(time.Millisecond))
+		case <-time.After(timeout):
+			logf("step %q still running after %s; continuing (diag goroutines shows where)", name, timeout)
+		}
+	}
+	logf("bring-up complete")
+}
