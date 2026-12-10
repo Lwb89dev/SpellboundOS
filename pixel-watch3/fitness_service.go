@@ -1,0 +1,500 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+// The fitness service keeps one USF session open on the sensor hub. The
+// hub's step counter (its own low-power algorithm, no LEDs) is subscribed
+// all the time, and the raw PPG is added for a heart-rate window every
+// hrInterval. /dev/nanohub is a single channel, and request IDs restart in
+// every session, so a diagnostic session (diag nanohub-usf, field test)
+// takes usfSessionMu and the service yields to it.
+var (
+	usfSessionMu      sync.Mutex
+	usfSessionWaiters atomic.Int32
+)
+
+// usfAcquireExclusive waits until no other USF session is open.
+func usfAcquireExclusive() func() {
+	usfSessionWaiters.Add(1)
+	usfSessionMu.Lock()
+	return func() {
+		usfSessionMu.Unlock()
+		usfSessionWaiters.Add(-1)
+	}
+}
+
+const (
+	fitnessClient   = uint64(0x53424653)
+	stepsStateFile  = "steps/today.json"
+	stepsSaveEvery  = time.Minute
+	stepsMaxJump    = 20000
+	fitnessRetry    = 30 * time.Second
+	fitnessIdlePoll = 2 * time.Second
+)
+
+// hrWindowSensors are the USF sensors the stock stack enables for a PPG
+// measurement; the PPG controller drives the LEDs.
+var hrWindowSensors = []struct {
+	name string
+	mode uint32
+}{
+	{"ppg sensor", 1},
+	{"ppg controller", 2},
+	{"low latency off body detect", 2},
+}
+
+type usfSample struct {
+	stamp uint64
+	body  []byte
+}
+
+// usfParseCompact splits a compact sample frame addressed to client.
+func usfParseCompact(payload []byte, client uint32) (sampling, kind uint32, values int, samples []usfSample, ok bool) {
+	if len(payload) < 16 || binary.LittleEndian.Uint32(payload) != 1 ||
+		binary.LittleEndian.Uint32(payload[4:]) != client {
+		return 0, 0, 0, nil, false
+	}
+	sampling = binary.LittleEndian.Uint32(payload[8:])
+	meta := binary.LittleEndian.Uint32(payload[12:])
+	kind, n, values := meta&0xffff, int((meta>>16)&0x3ff), int(meta>>26)
+	size := 8 + values*4
+	if values == 0 || len(payload) != 16+n*size {
+		return 0, 0, 0, nil, false
+	}
+	for off := 16; off < len(payload); off += size {
+		samples = append(samples, usfSample{binary.LittleEndian.Uint64(payload[off:]), payload[off+8 : off+size]})
+	}
+	return sampling, kind, values, samples, true
+}
+
+// stepTracker turns the hub's step counter, which restarts with every
+// subscription and every boot, into a daily total kept on userdata.
+type stepTracker struct {
+	mu       sync.Mutex
+	path     string
+	local    func(time.Time) time.Time
+	publish  func(uint32)
+	date     string
+	total    uint32
+	last     uint64
+	haveLast bool
+	dirty    bool
+	lastSave time.Time
+	events   int
+}
+
+func newStepTracker(path string, local func(time.Time) time.Time, publish func(uint32)) *stepTracker {
+	if local == nil {
+		local = func(t time.Time) time.Time { return t.UTC() }
+	}
+	t := &stepTracker{path: path, local: local, publish: publish}
+	t.load(time.Now())
+	return t
+}
+
+type stepsRecord struct {
+	Date  string `json:"date"`
+	Steps uint32 `json:"steps"`
+}
+
+func (t *stepTracker) today(now time.Time) (string, bool) {
+	l := t.local(now)
+	return l.Format("2006-01-02"), l.Year() >= 2025
+}
+
+func (t *stepTracker) load(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.path != "" {
+		if raw, err := os.ReadFile(t.path); err == nil {
+			var rec stepsRecord
+			if json.Unmarshal(raw, &rec) == nil {
+				t.date, t.total = rec.Date, rec.Steps
+			}
+		}
+	}
+	t.rolloverLocked(now)
+	t.publishLocked()
+}
+
+// rolloverLocked starts a new day at local midnight. Without a plausible
+// clock the current day is kept.
+func (t *stepTracker) rolloverLocked(now time.Time) {
+	day, ok := t.today(now)
+	if !ok || day == t.date {
+		return
+	}
+	if t.date != "" {
+		t.total = 0
+	}
+	t.date, t.dirty = day, true
+	t.publishLocked()
+}
+
+func (t *stepTracker) publishLocked() {
+	if t.publish != nil {
+		t.publish(t.total)
+	}
+}
+
+// resetBaseline is called on every new subscription: the next counter
+// value is only a baseline.
+func (t *stepTracker) resetBaseline() {
+	t.mu.Lock()
+	t.haveLast = false
+	t.mu.Unlock()
+}
+
+func (t *stepTracker) observe(counter uint64, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.events++
+	t.rolloverLocked(now)
+	if !t.haveLast {
+		t.last, t.haveLast = counter, true
+		return
+	}
+	delta := counter
+	if counter >= t.last {
+		delta = counter - t.last
+	}
+	t.last = counter
+	if delta == 0 || delta > stepsMaxJump {
+		return
+	}
+	t.total += uint32(delta)
+	t.dirty = true
+	t.publishLocked()
+}
+
+// tick handles midnight and saves at most once per stepsSaveEvery, or
+// always when force is set.
+func (t *stepTracker) tick(now time.Time, force bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rolloverLocked(now)
+	if !t.dirty || t.path == "" || (!force && now.Sub(t.lastSave) < stepsSaveEvery) {
+		return
+	}
+	raw, _ := json.Marshal(stepsRecord{Date: t.date, Steps: t.total})
+	if err := os.MkdirAll(filepath.Dir(t.path), 0o700); err != nil {
+		return
+	}
+	tmp := t.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err == nil && os.Rename(tmp, t.path) == nil {
+		t.dirty, t.lastSave = false, now
+	}
+}
+
+func (t *stepTracker) status() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	persist := "RAM only"
+	if t.path != "" {
+		persist = "saved on userdata"
+	}
+	return fmt.Sprintf("Steps today (%s): %d; counter events=%d; %s", t.date, t.total, t.events, persist)
+}
+
+var activeStepTracker atomic.Pointer[stepTracker]
+
+func formatStepsStatus() string {
+	if t := activeStepTracker.Load(); t != nil {
+		return t.status()
+	}
+	return "Steps: fitness service not running"
+}
+
+type fitnessSession struct {
+	u       *nanohubUSF
+	sensors map[string]usfFitnessSensor
+	active  map[uint32]usfFitnessSensor
+}
+
+func openFitnessSession(initRegistry bool) (*fitnessSession, error) {
+	fd, err := syscall.Open("/dev/nanohub", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("open Nanohub USF transport: %w", err)
+	}
+	s := &fitnessSession{u: &nanohubUSF{fd: fd, keepSamples: true}, sensors: map[string]usfFitnessSensor{}, active: map[uint32]usfFitnessSensor{}}
+	fail := func(err error) (*fitnessSession, error) {
+		syscall.Close(fd)
+		return nil, err
+	}
+	_, _ = s.u.request(usfEcho, 1, usfTable([]uint32{0}, 0, []byte{'W'}))
+	if initRegistry {
+		if err := s.u.loadStockRegistry(io.Discard); err != nil {
+			return fail(err)
+		}
+		time.Sleep(2 * time.Second)
+	}
+	handle, err := s.u.getServer(usfSensorManagerUUID)
+	if err != nil {
+		return fail(err)
+	}
+	reply, err := s.u.request(usfSensorList, handle, nil)
+	if err != nil {
+		return fail(err)
+	}
+	handles := usfVector(reply, 0, 4)
+	if len(handles) > 256*4 {
+		return fail(errors.New("USF sensor list exceeds device limits"))
+	}
+	for ; len(handles) >= 4; handles = handles[4:] {
+		sensor := binary.LittleEndian.Uint32(handles)
+		info, err := s.u.request(usfSensorInfo, sensor, nil)
+		if err != nil {
+			return fail(err)
+		}
+		name := string(bytesTrimNUL(usfVector(info, 0, 1)))
+		s.sensors[strings.ToLower(name)] = usfFitnessSensor{handle: sensor, kind: usfUint32(info, 1), name: name}
+	}
+	return s, nil
+}
+
+func bytesTrimNUL(b []byte) []byte {
+	for len(b) > 0 && b[len(b)-1] == 0 {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
+func (s *fitnessSession) start(name string, mode uint32) (uint32, error) {
+	sensor, ok := s.sensors[name]
+	if !ok {
+		return 0, fmt.Errorf("USF sensor %q not found", name)
+	}
+	reply, err := s.u.request(usfStartSampling, sensor.handle, usfStartSamplingPayload(mode, fitnessClient))
+	if err != nil {
+		return 0, err
+	}
+	id := usfUint32(reply, 0)
+	if id == 0 {
+		return 0, errors.New("USF did not assign a sampling ID")
+	}
+	sensor.sampling, sensor.mode = id, mode
+	s.active[id] = sensor
+	return id, nil
+}
+
+// stop asks the hub to end a subscription. The hub often sends no reply
+// to this request; the subscription is dropped locally either way.
+func (s *fitnessSession) stop(id uint32) {
+	if sensor, ok := s.active[id]; ok {
+		_, _ = s.u.request(usfStopSampling, sensor.handle, usfTable([]uint32{id}, -1, nil))
+		delete(s.active, id)
+	}
+}
+
+func (s *fitnessSession) close() {
+	for id := range s.active {
+		s.stop(id)
+	}
+	syscall.Close(s.u.fd)
+}
+
+// fitnessOnCharger reports USB power. The charging cradle covers the PPG
+// window and the watch cannot be on the wrist, so, as on Wear OS, no
+// heart-rate window runs while charging (it measured false pulses there).
+var fitnessOnCharger = func() bool { return readBatteryInfo(defaultPowerSupplyDir).ChargerOnline }
+
+const hrChargerRecheck = time.Minute
+
+func fitnessFeatureOn(rt *osRuntime, feature byte) bool {
+	return rt == nil || rt.sensors == nil || rt.sensors.IsFeatureEnabled(feature)
+}
+
+func fitnessMustYield(ctx context.Context) bool {
+	return ctx.Err() != nil || usfSessionWaiters.Load() > 0 || activeFieldTest.Load() != nil
+}
+
+// runFitnessService runs until ctx ends.
+func runFitnessService(ctx context.Context, rt *osRuntime) {
+	path := ""
+	if userdataMounted {
+		path = filepath.Join(defaultStateDir, stepsStateFile)
+		hrWindowLogPath = filepath.Join(defaultStateDir, "fitness", "hr_windows.log")
+	}
+	var local func(time.Time) time.Time
+	var publish func(uint32)
+	if rt != nil && rt.clock != nil {
+		local = rt.clock.LocalTime
+	}
+	if rt != nil && rt.sensors != nil {
+		publish = func(n uint32) { rt.sensors.ingestNanohubFitness(sensorFeatureSteps, n) }
+	}
+	steps := newStepTracker(path, local, publish)
+	activeStepTracker.Store(steps)
+	defer steps.tick(time.Now(), true)
+
+	logf := func(level, format string, args ...any) {
+		if rt != nil && rt.logs != nil {
+			rt.logs.Log(level, "fitness", format, args...)
+		}
+	}
+	registryLoaded, lastErr := false, ""
+	nextHR := time.Now()
+	for ctx.Err() == nil {
+		if fitnessMustYield(ctx) || (!fitnessFeatureOn(rt, sensorFeatureHR) && !fitnessFeatureOn(rt, sensorFeatureSteps)) {
+			steps.tick(time.Now(), false)
+			sleepCtx(ctx, fitnessIdlePoll)
+			continue
+		}
+		usfSessionMu.Lock()
+		opened, err := runFitnessSession(ctx, rt, !registryLoaded, steps, &nextHR, logf)
+		usfSessionMu.Unlock()
+		steps.tick(time.Now(), true)
+		if opened {
+			registryLoaded = true
+		}
+		if err != nil {
+			if err.Error() != lastErr {
+				logf("warn", "USF session ended: %v; retrying every %s", err, fitnessRetry)
+				lastErr = err.Error()
+			}
+			sleepCtx(ctx, fitnessRetry)
+		} else {
+			lastErr = ""
+		}
+	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, steps *stepTracker,
+	nextHR *time.Time, logf func(string, string, ...any)) (bool, error) {
+	sess, err := openFitnessSession(initRegistry)
+	if err != nil {
+		return false, err
+	}
+	defer sess.close()
+
+	var stepID uint32
+	var win *hrWindowState
+	var winIDs []uint32
+	var winStart time.Time
+	endWindow := func(report bool) {
+		for _, id := range winIDs {
+			sess.stop(id)
+		}
+		if report {
+			finishHRWindow(rt, win)
+		}
+		win, winIDs = nil, nil
+		*nextHR = winStart.Add(hrInterval)
+	}
+	defer func() {
+		if win != nil {
+			endWindow(false)
+			*nextHR = time.Now() // the window was cut short: measure again soon
+		}
+	}()
+
+	for {
+		if fitnessMustYield(ctx) {
+			return true, nil
+		}
+		now := time.Now()
+		switch stepsOn := fitnessFeatureOn(rt, sensorFeatureSteps); {
+		case stepsOn && stepID == 0:
+			id, err := sess.start("step counter", 2)
+			if err != nil {
+				return true, fmt.Errorf("subscribe step counter: %w", err)
+			}
+			stepID = id
+			steps.resetBaseline()
+			logf("info", "step counter subscribed (sampling=%d)", id)
+		case !stepsOn && stepID != 0:
+			sess.stop(stepID)
+			stepID = 0
+		}
+		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
+		if win == nil && hrOn && !now.Before(*nextHR) && fitnessOnCharger() {
+			hrStatus.Lock()
+			hrStatus.chargerSkips++
+			hrStatus.Unlock()
+			*nextHR = now.Add(hrChargerRecheck)
+		}
+		if win == nil && hrOn && !now.Before(*nextHR) {
+			win, winStart = &hrWindowState{}, now
+			for _, s := range hrWindowSensors {
+				if id, err := sess.start(s.name, s.mode); err == nil {
+					winIDs = append(winIDs, id)
+				} else {
+					logf("warn", "heart-rate window: subscribe %s: %v", s.name, err)
+				}
+			}
+			if len(winIDs) == 0 {
+				win = nil
+				*nextHR = now.Add(hrInterval)
+			}
+		}
+		if win != nil && (!hrOn || now.Sub(winStart) >= hrWindow) {
+			// Put on the charger during the window: not on the wrist.
+			endWindow(hrOn && !fitnessOnCharger())
+		}
+		steps.tick(now, false)
+
+		deadline := now.Add(time.Second)
+		if win != nil && winStart.Add(hrWindow).Before(deadline) {
+			deadline = winStart.Add(hrWindow)
+		}
+		kind, payload, err := sess.u.receive(deadline)
+		if err == syscall.ETIMEDOUT {
+			continue
+		}
+		if err != nil {
+			return true, err
+		}
+		if kind != usfCompact {
+			continue
+		}
+		sampling, _, values, samples, ok := usfParseCompact(payload, uint32(fitnessClient))
+		if !ok {
+			continue
+		}
+		sensor, known := sess.active[sampling]
+		switch {
+		case sampling == stepID && stepID != 0:
+			for _, s := range samples {
+				if c := binary.LittleEndian.Uint64(s.body); c < math.MaxUint32 {
+					steps.observe(c, time.Now())
+				}
+			}
+		case win != nil && known && strings.EqualFold(sensor.name, "ppg sensor"):
+			for _, s := range samples {
+				vals := make([]float32, values)
+				for i := range vals {
+					vals[i] = math.Float32frombits(binary.LittleEndian.Uint32(s.body[i*4:]))
+				}
+				win.addAt(time.Now(), vals)
+			}
+		case !known:
+			hrStatus.Lock()
+			hrStatus.strayFrames++
+			hrStatus.Unlock()
+		}
+	}
+}

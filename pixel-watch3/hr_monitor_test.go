@@ -3,6 +3,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,6 @@ func TestHRWindowStateEstimatesFromPPG(t *testing.T) {
 	for i, v := range raw {
 		w.addAt(base.Add(time.Duration(i)*40*time.Millisecond), []float32{float32(v)})
 	}
-	w.onSample(usfFitnessSensor{name: "HeartRate"}, 0, []float32{99})
 	bpm, ok := hrWindowResult(w.estimates)
 	if !ok || bpm < 61 || bpm > 67 {
 		t.Fatalf("bpm=%.1f ok=%v n=%d", bpm, ok, len(w.estimates))
@@ -46,5 +47,23 @@ func TestPeriodicHeartRateStaysValid(t *testing.T) {
 	}
 	if !strings.Contains(formatHRStatus(), "every 5m0s") {
 		t.Fatal(formatHRStatus())
+	}
+}
+
+func TestPPGChannelStatsAndWindowLog(t *testing.T) {
+	got := ppgChannelStats([][]float64{{1, 3}, nil, {5, 5}})
+	if got != "c0=2/1 c2=5/0" {
+		t.Fatalf("stats %q", got)
+	}
+	hrWindowLogPath = filepath.Join(t.TempDir(), "fitness", "hr_windows.log")
+	defer func() { hrWindowLogPath = "" }()
+	appendHRWindowLog("a")
+	appendHRWindowLog("b")
+	raw, err := os.ReadFile(hrWindowLogPath)
+	if err != nil || string(raw) != "a\nb\n" {
+		t.Fatalf("log %q %v", raw, err)
+	}
+	if info, _ := os.Stat(hrWindowLogPath); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode())
 	}
 }

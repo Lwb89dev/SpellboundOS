@@ -622,6 +622,21 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, formatHRStatus())
 		return nil
 	}
+	if len(args) == 1 && args[0] == "hr-log" {
+		if hrWindowLogPath == "" {
+			return errors.New("heart-rate window log needs userdata")
+		}
+		raw, err := os.ReadFile(hrWindowLogPath)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(raw)
+		return err
+	}
+	if len(args) == 1 && args[0] == "steps" {
+		fmt.Fprintln(out, formatStepsStatus())
+		return nil
+	}
 	var snap SensorSnapshot
 	if len(args) == 3 && args[0] == "set" {
 		onVal := strings.ToLower(strings.TrimSpace(args[2]))

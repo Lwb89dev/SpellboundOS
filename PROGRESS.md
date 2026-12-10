@@ -5412,3 +5412,14 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Status.** `sensors hr` shows the last value, window count and misses.
 - **Verified from flash** (v25 on `boot_b`, hash `4828a671…`): off the cradle and on the wrist, the Pixel 10 app showed 58 bpm with no console attached.
 - **Steps are not live yet.** The stock step counter also emits nothing under SpellboundOS, so the app shows "—" for steps.
+
+## 2026-12-10 (night) — Steps from the sensor hub's step counter
+
+- **Why steps showed "—".** The USF Step Counter works; it was only subscribed during the 45 s heart-rate windows, and it counts only while subscribed.
+- **One fitness session.** `pixel-watch3/fitness_service.go` keeps one USF session open. The Step Counter is subscribed continuously; it is the hub's low-power algorithm, with no LEDs. The PPG is added for the heart-rate window every 5 minutes. `/dev/nanohub` is a single channel, and request IDs restart per session, so `diag nanohub-usf` and the field test take the session over (`usfAcquireExclusive`) and the service yields.
+- **Daily total.** The hub counter restarts with every subscription and every boot. The first value after a subscription is only a baseline, and implausible jumps are ignored. The total is kept at `/var/lib/spellbound/steps/today.json` and reset at local midnight; without a valid clock, the current day is kept.
+- **Bug found on hardware.** `request()` dropped sample frames that arrived while it waited for a reply, so the counter's baseline was lost. Long-lived sessions now queue them.
+- **Heart rate on the cradle.** The PPG produced false pulses on the charging cradle (100 and 50 bpm, from a stepping channel). As on Wear OS, no window now runs on USB power (`power_supply/usb/online`). Each window's per-channel PPG statistics are kept in `fitness/hr_windows.log` on userdata, readable with `sensors hr-log` after a reboot, since the console does not return after unplugging the cradle.
+- **Verified from flash:**
+  - v26: walking off the cradle, the watch counted 157 steps against 157 counted by the owner, and the total survived a reboot;
+  - v27 (hash `4d26a1c4…`): on the cradle, heart-rate windows are skipped and the 157 steps are restored at boot.
