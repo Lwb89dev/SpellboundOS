@@ -70,6 +70,7 @@ struct agm_buffer_config {
 #define PCM_GENERIC_PLAYBACK 0xA1000014u
 #define KEY_DEVICERX 0xA2000000u
 #define SPEAKER 0xA2000001u
+#define HANDSET 0xA2000004u /* present in IDP_acdb_cal_monaco_google.acdb; same mixer path, no SP */
 #define KEY_VOLUME 0xA4000000u          /* PAL PayloadBuilder::populateStreamCkv (0..15) */
 #define KEY_DEVICE_CHANNELS 0xA9000000u /* PAL PayloadBuilder::populateDevicePPCkv */
 #define KEY_INSTANCE 0xAB000000u
@@ -106,6 +107,7 @@ struct tone_variant {
     uint32_t devicepp_kv; /* 0 = omit DEVICEPP_RX */
     uint32_t ckv_flags;   /* bit0=VOL(0xA4), bit1=STREAM_CH(0xD4), bit2=DEV_CH(0xA9), bit3=SPKR_PROT(0xBE/0xBF) */
     uint32_t channels;
+    uint32_t device_kv;   /* 0 = SPEAKER */
 };
 
 /* Plays a bounded 1 kHz tone on the stock speaker backend through AGM. */
@@ -140,14 +142,15 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, const struct to
     const uint32_t ch = var->channels ? var->channels : 1;
     struct agm_media_config media = {48000, ch, 2, 1};
     uint32_t md[64];
-    printf("=== tone variant %s stream=0x%x inst=%u devicepp=0x%x ckv=0x%x ch=%u ===\n",
-           var->name, var->stream_kv, var->instance, var->devicepp_kv, var->ckv_flags, ch);
+    const uint32_t device_kv = var->device_kv ? var->device_kv : SPEAKER;
+    printf("=== tone variant %s device=0x%x stream=0x%x inst=%u devicepp=0x%x ckv=0x%x ch=%u ===\n",
+           var->name, device_kv, var->stream_kv, var->instance, var->devicepp_kv, var->ckv_flags, ch);
     int rc = agm_aif_set_media_config(aif_id, &media);
     printf("agm_aif_set_media_config=%d\n", rc);
     if (rc)
         return EXIT_FAILURE;
 
-    const uint32_t device_gkv[] = {KEY_DEVICERX, SPEAKER};
+    const uint32_t device_gkv[] = {KEY_DEVICERX, device_kv};
     uint32_t device_ckv[8];
     uint32_t device_ckv_n = 0;
     if (var->ckv_flags & 0x4) {
@@ -167,7 +170,15 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, const struct to
     uint32_t stream_ckv_n = 0;
     if (var->ckv_flags & 0x1) {
         stream_ckv[stream_ckv_n * 2] = KEY_VOLUME;
-        stream_ckv[stream_ckv_n * 2 + 1] = 15; /* LEVEL_15 */
+        /* PAL volume CKV: LEVEL_0 is full scale, LEVEL_15 the quietest step
+         * (verified on the watch 2026-12-10: LEVEL_15 was inaudible on every
+         * variant, LEVEL_0 plays through the speaker). */
+        uint32_t level = 0;
+        const char *lvl_env = getenv("SPELLBOUND_TONE_VOL_LEVEL");
+        if (lvl_env != NULL && atoi(lvl_env) >= 0 && atoi(lvl_env) <= 15)
+            level = (uint32_t)atoi(lvl_env);
+        printf("stream volume CKV level=%u\n", level);
+        stream_ckv[stream_ckv_n * 2 + 1] = level;
         stream_ckv_n++;
     }
     if (var->ckv_flags & 0x2) {
@@ -236,10 +247,15 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, const struct to
     if (rc)
         goto close;
     int16_t pcm[960 * 2];
+    double amp = 12000.0; /* -8.7 dBFS default */
+    const char *amp_env = getenv("SPELLBOUND_TONE_AMP");
+    if (amp_env != NULL && atoi(amp_env) > 0 && atoi(amp_env) <= 32000)
+        amp = (double)atoi(amp_env);
+    printf("tone amplitude=%.0f\n", amp);
     uint32_t frame = 0, periods = (uint32_t)(seconds * 50), written = 0;
     for (uint32_t p = 0; p < periods; ++p) {
         for (uint32_t i = 0; i < 960; ++i, ++frame) {
-            int16_t s = (int16_t)(12000.0 * sin(2.0 * M_PI * 1000.0 * frame / 48000.0));
+            int16_t s = (int16_t)(amp * sin(2.0 * M_PI * 1000.0 * frame / 48000.0));
             for (uint32_t c = 0; c < ch; ++c)
                 pcm[i * ch + c] = s;
         }
@@ -311,21 +327,29 @@ int main(int argc, char **argv)
         int status = EXIT_FAILURE;
         for (size_t i = 0; i < count && i < sizeof(interfaces) / sizeof(interfaces[0]); ++i) {
             if (strncmp(interfaces[i].name, "CODEC_DMA-LPAIF_RXTX-RX-0", sizeof(interfaces[i].name)) == 0) {
-                /* Exact PAL PayloadBuilder CKVs: 0xA4=VOLUME(15), 0xD4=STREAM_CH, 0xA9=DEV_CH, 0xBE/0xBF=SPKR_PROT. */
+                /* Exact PAL PayloadBuilder CKVs: 0xA4=VOLUME(level, default 0), 0xD4=STREAM_CH, 0xA9=DEV_CH, 0xBE/0xBF=SPKR_PROT. */
                 static const struct tone_variant variants[] = {
-                    {"ULL-2key-vol15",       PCM_ULL_PLAYBACK,     0, 0,                      0x1, 1},
-                    {"ULL-2key-vol15-ch1",   PCM_ULL_PLAYBACK,     0, 0,                      0x7, 1},
-                    {"LL-bypass-vol15",      PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x1, 1},
-                    {"LL-bypass-vol15-ch1",  PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x7, 1},
+                    {"ULL-2key-vol",       PCM_ULL_PLAYBACK,     0, 0,                      0x1, 1},
+                    {"ULL-2key-vol-ch1",   PCM_ULL_PLAYBACK,     0, 0,                      0x7, 1},
+                    {"LL-bypass-vol",      PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x1, 1},
+                    {"LL-bypass-vol-ch1",  PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x7, 1},
                     {"DEEP_BUF-MBDRC-pal",   PCM_DEEP_BUFFER,      1, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
                     {"LL-MBDRC-pal",         PCM_LL_PLAYBACK,      1, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
                     {"GENERIC-MBDRC-pal",    PCM_GENERIC_PLAYBACK, 0, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
+                    /* Handset: same backend and mixer path, graph without speaker protection. */
+                    {"HANDSET-LL-bypass",    PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x1, 1, HANDSET},
+                    {"HANDSET-LL-MBDRC",     PCM_LL_PLAYBACK,      1, DEVICEPP_RX_AUDIO_MBDRC, 0x7, 1, HANDSET},
+                    {"HANDSET-DEEP-MBDRC",   PCM_DEEP_BUFFER,      1, DEVICEPP_RX_AUDIO_MBDRC, 0x7, 1, HANDSET},
                 };
                 size_t nvars = sizeof(variants) / sizeof(variants[0]);
                 for (size_t v = 0; v < nvars && status != EXIT_SUCCESS; ++v) {
                     if (only_variant >= 0 && (int)v != only_variant)
                         continue;
-                    status = play_tone(agm, (uint32_t)i, 2.5, &variants[v]);
+                    double secs = 2.5;
+                    const char *secs_env = getenv("SPELLBOUND_TONE_SECONDS");
+                    if (secs_env != NULL && atoi(secs_env) >= 1 && atoi(secs_env) <= 10)
+                        secs = (double)atoi(secs_env);
+                    status = play_tone(agm, (uint32_t)i, secs, &variants[v]);
                 }
                 break;
             }
