@@ -61,6 +61,7 @@ func runAutostart(rt *osRuntime) {
 		ctx = context.Background()
 	}
 	go runFitnessService(ctx, rt)
+	go runBatteryLog(ctx, rt)
 }
 
 // goroutineDump returns the stacks of all goroutines, to find a stuck step.

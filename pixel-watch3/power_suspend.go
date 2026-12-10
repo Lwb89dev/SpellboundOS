@@ -1,0 +1,199 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// Suspend bring-up on the Pixel Watch 3. `power suspend-test` arms the RTC
+// alarm, enters kernel suspend and reports how long the SoC really slept,
+// why it woke and the kernel's suspend statistics. The battery log keeps
+// periodic readings on userdata, so the drain off the cradle (no USB
+// console) can be read after a reboot.
+
+const (
+	rtcWakealarmPath   = "/sys/class/rtc/rtc0/wakealarm"
+	suspendStatsDir    = "/sys/power/suspend_stats"
+	wakeupReasonPath   = "/sys/kernel/wakeup_reasons/last_resume_reason"
+	pmWakeupIRQPath    = "/sys/power/pm_wakeup_irq"
+	batteryLogInterval = 5 * time.Minute
+	batteryLogMax      = 64 * 1024
+)
+
+var suspendStatFiles = []string{
+	"success", "fail", "failed_freeze", "failed_prepare", "failed_suspend",
+	"failed_suspend_late", "failed_suspend_noirq", "failed_resume",
+	"last_failed_dev", "last_failed_errno", "last_failed_step",
+}
+
+func clockNS(id int) int64 {
+	var ts syscall.Timespec
+	syscall.Syscall(syscall.SYS_CLOCK_GETTIME, uintptr(id), uintptr(unsafe.Pointer(&ts)), 0)
+	return ts.Nano()
+}
+
+const (
+	clockMonotonic = 1
+	clockBoottime  = 7
+)
+
+// sleptFor is the time spent suspended between two (boottime, monotonic)
+// readings: CLOCK_MONOTONIC stops in suspend, CLOCK_BOOTTIME does not.
+func sleptFor(boot0, mono0, boot1, mono1 int64) time.Duration {
+	d := (boot1 - boot0) - (mono1 - mono0)
+	if d < 0 {
+		return 0
+	}
+	return time.Duration(d)
+}
+
+func readTrim(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func suspendStats() string {
+	var parts []string
+	for _, name := range suspendStatFiles {
+		if v := readTrim(filepath.Join(suspendStatsDir, name)); v != "" && v != "0" {
+			parts = append(parts, name+"="+strings.Join(strings.Fields(v), ","))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func runPowerSuspendTest(out io.Writer, rt *osRuntime, seconds int) error {
+	if seconds < 5 || seconds > 3600 {
+		return errors.New("usage: power suspend-test <5-3600 seconds>")
+	}
+	_ = os.WriteFile(rtcWakealarmPath, []byte("0"), 0o644)
+	alarm := "armed"
+	if err := os.WriteFile(rtcWakealarmPath, []byte(fmt.Sprintf("+%d", seconds)), 0o644); err != nil {
+		alarm = "not armed: " + err.Error()
+	}
+	bat0 := readBatteryInfo(defaultPowerSupplyDir)
+	boot0, mono0 := clockNS(clockBoottime), clockNS(clockMonotonic)
+	wall0 := time.Now()
+
+	err := rt.power.SuspendNow(true)
+
+	boot1, mono1 := clockNS(clockBoottime), clockNS(clockMonotonic)
+	bat1 := readBatteryInfo(defaultPowerSupplyDir)
+	reason := readTrim(wakeupReasonPath)
+	if reason == "" {
+		reason = "irq " + readTrim(pmWakeupIRQPath)
+	}
+	result := "ok"
+	if err != nil {
+		result = "failed: " + err.Error()
+	}
+	line := fmt.Sprintf("suspend-test %ds: %s; alarm %s; slept=%s wall=%s; wake=%q; battery %d%% %dmV -> %d%% %dmV; stats: %s",
+		seconds, result, alarm, sleptFor(boot0, mono0, boot1, mono1).Truncate(time.Millisecond),
+		time.Since(wall0).Truncate(time.Millisecond), reason,
+		bat0.Capacity, bat0.VoltageMV, bat1.Capacity, bat1.VoltageMV, suspendStats())
+	fmt.Fprintln(out, line)
+	if rt.logs != nil {
+		rt.logs.Log("notice", "power", "%s", line)
+	}
+	appendBatteryLog(rt, line)
+	return nil
+}
+
+// batteryLogPath is set when userdata is mounted.
+var batteryLogPath string
+
+func appendBatteryLog(rt *osRuntime, line string) {
+	if batteryLogPath == "" {
+		return
+	}
+	now := time.Now().UTC()
+	if rt != nil && rt.clock != nil {
+		now = rt.clock.LocalTime(now)
+	}
+	appendRotatingLog(batteryLogPath, batteryLogMax, now.Format(time.RFC3339)+" "+line)
+}
+
+// appendRotatingLog appends one line (0600, fsync'd), keeping one older
+// generation once the file passes max bytes.
+func appendRotatingLog(path string, max int64, line string) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	if info, err := os.Stat(path); err == nil && info.Size() > max {
+		_ = os.Rename(path, path+".1")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	fmt.Fprintln(f, line)
+	_ = f.Sync()
+	f.Close()
+}
+
+func batteryLogLine(rt *osRuntime) string {
+	bat := readBatteryInfo(defaultPowerSupplyDir)
+	state, suspends := "?", 0
+	if rt != nil && rt.power != nil {
+		snap := rt.power.Snapshot()
+		state, suspends = string(snap.State), snap.SuspendCount
+	}
+	return fmt.Sprintf("battery %d%% %dmV %dmA %s charger=%v state=%s suspends=%d up=%s",
+		bat.Capacity, bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
+		time.Duration(clockNS(clockBoottime)).Truncate(time.Second))
+}
+
+// runBatteryLog records a battery reading every batteryLogInterval.
+func runBatteryLog(ctx context.Context, rt *osRuntime) {
+	if !userdataMounted {
+		return
+	}
+	batteryLogPath = filepath.Join(defaultStateDir, "power", "battery.log")
+	for {
+		appendBatteryLog(rt, batteryLogLine(rt))
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(batteryLogInterval):
+		}
+	}
+}
+
+// runUnpluggedSuspendTest waits for the USB cable to be removed (the USB
+// controller refuses suspend while connected), then runs suspend cycles
+// and logs each to the battery log on userdata.
+func runUnpluggedSuspendTest(rt *osRuntime, seconds, cycles int) {
+	appendBatteryLog(rt, fmt.Sprintf("suspend-test armed: waiting for unplug, %d cycles of %ds", cycles, seconds))
+	deadline := time.Now().Add(10 * time.Minute)
+	for readBatteryInfo(defaultPowerSupplyDir).ChargerOnline {
+		if time.Now().After(deadline) {
+			appendBatteryLog(rt, "suspend-test cancelled: USB still connected after 10 minutes")
+			return
+		}
+		time.Sleep(2 * time.Second)
+	}
+	appendBatteryLog(rt, "suspend-test: unplugged; "+batteryLogLine(rt))
+	for i := 1; i <= cycles; i++ {
+		time.Sleep(10 * time.Second)
+		if readBatteryInfo(defaultPowerSupplyDir).ChargerOnline {
+			appendBatteryLog(rt, "suspend-test stopped: USB connected again")
+			return
+		}
+		_ = runPowerSuspendTest(io.Discard, rt, seconds)
+		appendBatteryLog(rt, fmt.Sprintf("suspend-test cycle %d/%d awake: %s", i, cycles, batteryLogLine(rt)))
+	}
+	appendBatteryLog(rt, "suspend-test done")
+}
