@@ -9,7 +9,7 @@
 | Field | Verified Value (2026-12-08) |
 |---|---|
 | `DEVICE_VARIANT` | `sol` (`solios`, 45 mm Wi-Fi) |
-| `STOCK_FIRMWARE` | `CP2A.260603.001.S1` (stock restore set: `CP3A.260905.002`, SHA-256 verified) |
+| `STOCK_FIRMWARE` | `CP2A.260603.001.S1`. The `CP3A.260905.002` factory set requires bootloader `seluna-6.08` and is **not** a valid restore for this unit's boot chain; use the §3a backup. |
 | `KERNEL_VERSION` | `6.6.118-android15-8-ge6d21220be73-ab15042318-4k` |
 | `BOOTLOADER_VERSION` | `seluna-5.28-15165501` |
 | `ACTIVE_SLOT` | `b` (`slot-successful:b=yes`, **`slot-unbootable:a=yes`**) |
@@ -27,10 +27,10 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 
 | Target Partition | Slot | Partition Size | Proposed Image | Failure Consequence | Exact Restore Method |
 |---|---|---|---|---|---|
-| `boot_b` *(only after Stage H5/H6 + owner Gate E sign-off)* | `b` | `64 MiB` (`0x4000000`) | Signed Android v4 `spellbound-os-6.6.img` (~34 MiB, `< 64 MiB`, embedded initramfs) | Watch fails to boot userspace; `abl_b` Fastboot remains intact (hold crown + side button) | `fastboot flash boot_b stock-boot.img && fastboot reboot` (using verified stock `CP3A.260905.002` `boot.img`) |
+| `boot_b` *(only after Stage H5/H6 + owner Gate E sign-off)* | `b` | `64 MiB` (`0x4000000`) | Signed Android v4 `spellbound-os-6.6.img` (~34 MiB, `< 64 MiB`, embedded initramfs) | Watch fails to boot userspace; `abl_b` Fastboot remains intact (hold crown + side button) | `fastboot flash boot_b boot_b-stock.img && fastboot reboot`, using the bit-exact backup of this unit's own `boot_b` (`c7444438…`, see §3a). The CP3A factory `boot.img` does not match this unit. |
 
 > [!WARNING]
-> Because `slot-unbootable:a=yes` on this unit, A/B automatic fallback to `_a` is **NOT** available unless `_a` is first populated with a verified bootable stock image. Therefore, before any Gate E flash of `boot_b`, the exact stock `boot_b` / `CP3A.260905.002` restore image and Fastboot entry must be confirmed on the desk.
+> Because `slot-unbootable:a=yes` on this unit, A/B automatic fallback to `_a` is **NOT** available unless `_a` is first populated with a verified bootable stock image. Therefore, before any Gate E flash of `boot_b`, a bit-exact restore image of the unit's own `boot_b` and the Fastboot entry must be confirmed on the desk. Both were confirmed on 2026-12-10 (§3a).
 
 ## 3a. Gate E Execution Record (2026-12-10)
 
