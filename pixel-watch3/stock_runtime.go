@@ -17,10 +17,21 @@ import (
 )
 
 func runDiagStockRuntime(out io.Writer, args []string) error {
-	if len(args) != 1 || (args[0] != "agm" && args[0] != "tone") {
-		return errors.New("usage: diag stock-runtime <agm|tone>")
+	if len(args) < 1 || (args[0] != "agm" && args[0] != "tone") {
+		return errors.New("usage: diag stock-runtime <agm|tone> [variant-index] [--verbose]")
 	}
 	tone := args[0] == "tone"
+	verbose := false
+	variantIdx := ""
+	for _, arg := range args[1:] {
+		if arg == "--verbose" {
+			verbose = true
+		} else if tone && variantIdx == "" && len(arg) > 0 && arg[0] >= '0' && arg[0] <= '9' {
+			variantIdx = arg
+		} else {
+			return errors.New("usage: diag stock-runtime <agm|tone> [variant-index] [--verbose]")
+		}
+	}
 	const probe = "/stock-agm-probe"
 	if _, err := os.Stat(probe); err != nil {
 		return errors.New("this RAM image has no stock AGM probe")
@@ -29,6 +40,10 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 	if _, err := mountStockVendorRO(); err != nil {
 		return err
 	}
+	// Provide tmpfs directories expected by audioadsprpcd and ACDB delta lookup (zero eMMC writes).
+	_ = os.MkdirAll("/data/vendor/audio_dsp", 0o755)
+	_ = os.MkdirAll("/data/vendor/audio/acdbdata/delta", 0o755)
+
 	const root = "/run/spellbound/stock-system"
 	const runtimeApex = "/apex/com.android.runtime"
 	if !isMountPoint(root) {
@@ -45,7 +60,10 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 		"LD_LIBRARY_PATH=" + strings.Join(paths, ":"),
 		"ANDROID_ROOT=" + system,
 		"ANDROID_DATA=/data",
-		"ADSP_LIBRARY_PATH=/vendor/etc/dsp/adsp;/vendor/dsp",
+		"ADSP_LIBRARY_PATH=/vendor/etc/dsp/adsp;/vendor/dsp/adsp;/vendor/dsp",
+	}
+	if verbose {
+		env = append(env, "SPELLBOUND_LOG_MIN_PRIO=3")
 	}
 	// Without logd the stock libraries drop their diagnostics; preload a
 	// liblog replacement that writes them to the console when present.
@@ -77,6 +95,9 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 		}
 		defer alsaConfigurePW3Speaker("", false, out)
 		probeArgs = append(probeArgs, "tone")
+		if variantIdx != "" {
+			probeArgs = append(probeArgs, variantIdx)
+		}
 	}
 	cmd := exec.CommandContext(ctx, linker, probeArgs...)
 	cmd.Env = env
