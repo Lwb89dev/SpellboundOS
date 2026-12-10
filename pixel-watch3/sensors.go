@@ -121,6 +121,7 @@ type SensorManager struct {
 	heartRate      uint16
 	hasHR          bool
 	heartRateAt    time.Time
+	heartRateTTL   time.Duration // 0 = streaming default (12 s)
 	lux            float64
 	hasLux         bool
 	accel          AccelSample
@@ -348,6 +349,7 @@ func (s *SensorManager) SampleOnce() SensorSnapshot {
 		s.heartRate = hr
 		s.hasHR = true
 		s.heartRateAt = time.Now()
+		s.heartRateTTL = 0
 	}
 	if hasLux && s.enabled&sensorFeatureAutoBright != 0 {
 		s.lux = lux
@@ -457,6 +459,7 @@ func (s *SensorManager) IngestSSCSample(samp SNSSensorSample) {
 			s.heartRate = uint16(math.Round(float64(samp.Values[0])))
 			s.hasHR = true
 			s.heartRateAt = time.Now()
+			s.heartRateTTL = 0
 		}
 	case "step_counter", "pedometer":
 		s.hwSupported |= sensorFeatureSteps
@@ -481,6 +484,25 @@ func (s *SensorManager) Snapshot() SensorSnapshot {
 	return s.snapshotLocked()
 }
 
+func (s *SensorManager) heartRateValidity() time.Duration {
+	if s.heartRateTTL > 0 {
+		return s.heartRateTTL
+	}
+	return 12 * time.Second
+}
+
+// ingestPeriodicHeartRate stores a duty-cycled measurement that stays valid
+// until the next one is due.
+func (s *SensorManager) ingestPeriodicHeartRate(bpm uint16, validFor time.Duration) {
+	s.RegisterHardwareCapabilities(sensorFeatureHR, "spellbound:ppg-estimate")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.enabled&sensorFeatureHR == 0 {
+		return
+	}
+	s.heartRate, s.hasHR, s.heartRateAt, s.heartRateTTL = bpm, true, time.Now(), validFor
+}
+
 func (s *SensorManager) ingestNanohubFitness(feature byte, sample uint32) {
 	s.RegisterHardwareCapabilities(feature, "nanohub:usf")
 	s.mu.Lock()
@@ -490,7 +512,7 @@ func (s *SensorManager) ingestNanohubFitness(feature byte, sample uint32) {
 	}
 	switch feature {
 	case sensorFeatureHR:
-		s.heartRate, s.hasHR, s.heartRateAt = uint16(sample), true, time.Now()
+		s.heartRate, s.hasHR, s.heartRateAt, s.heartRateTTL = uint16(sample), true, time.Now(), 0
 	case sensorFeatureSteps:
 		s.steps, s.hasSteps = sample, true
 	}
@@ -508,7 +530,7 @@ func (s *SensorManager) snapshotLocked() SensorSnapshot {
 		Steps:          s.steps,
 		HasSteps:       s.hasSteps,
 		HeartRateBPM:   s.heartRate,
-		HasHeartRate:   s.hasHR && now.Sub(s.heartRateAt) <= 12*time.Second,
+		HasHeartRate:   s.hasHR && now.Sub(s.heartRateAt) <= s.heartRateValidity(),
 		AmbientLux:     s.lux,
 		HasAmbientLux:  s.hasLux,
 		Accel:          s.accel,
@@ -595,6 +617,10 @@ func parseSensorFeatureName(name string) (byte, bool) {
 func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 	if rt == nil || rt.sensors == nil {
 		return errors.New("sensor manager unavailable")
+	}
+	if len(args) == 1 && args[0] == "hr" {
+		fmt.Fprintln(out, formatHRStatus())
+		return nil
 	}
 	var snap SensorSnapshot
 	if len(args) == 3 && args[0] == "set" {

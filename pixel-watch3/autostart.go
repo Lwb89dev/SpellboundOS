@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"runtime"
 	"strings"
 	"time"
@@ -53,6 +54,11 @@ func runAutostart(rt *osRuntime) {
 	runAutostartSteps(autostartSteps, run, func(format string, args ...any) {
 		rt.logs.Log("notice", "autostart", format, args...)
 	})
+	ctx := rt.rootCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go runHRMonitor(ctx, rt)
 }
 
 // goroutineDump returns the stacks of all goroutines, to find a stuck step.

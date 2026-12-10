@@ -5401,3 +5401,14 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - the Pixel 10 reconnected automatically with an authenticated v3 session about 1 s after BLE started;
   - the key and state persisted across reboots.
 - **Restore to Wear OS** now also needs `fastboot -w` (`docs/PERSISTENT_INSTALL_MANIFEST.md`).
+
+## 2026-12-10 (late night) — Automatic heart rate
+
+- **Why not the stock sensor.** The stock USF HeartRate sensor emits no samples under SpellboundOS. `pixel-watch3/hr_monitor.go` therefore reuses the PPG pulse estimator validated for Gate D.
+- **Schedule.** After the autostart, a 45 s window streams the raw PPG, then repeats every 5 minutes. The LEDs are off in between, to save battery as Wear OS does at rest.
+- **Acceptance.** A window counts only with at least 3 estimates above quality 0.4, and the median is used. Off the wrist, nothing is reported.
+- **Reporting.** The value feeds the SensorManager and stays valid for 6 minutes, so it reaches the watch face and the BLE telemetry.
+- **Pauses.** The monitor stops while a `diag field-test` runs, or while the user's HR toggle is off.
+- **Status.** `sensors hr` shows the last value, window count and misses.
+- **Verified from flash** (v25 on `boot_b`, hash `4828a671…`): off the cradle and on the wrist, the Pixel 10 app showed 58 bpm with no console attached.
+- **Steps are not live yet.** The stock step counter also emits nothing under SpellboundOS, so the app shows "—" for steps.
