@@ -47,7 +47,8 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 
 | `userdata` (owner approval) | The host formatted `userdata` once as ext4 with label `spellbound-data`: Android `mke2fs -E android_sparse`, 5,615,099 × 4 KiB blocks, with a journal, sent with `fastboot flash userdata` (6.4 MB sparse). Init never formats. Early in boot it loads the eMMC driver and mounts `userdata` on `/var/lib/spellbound` (`nosuid,nodev,noexec,noatime`), and only when the superblock carries that label. Otherwise the state stays in RAM. |
 | BLE + clock | The pairing key is created once at `ble/psk` (0600, fsync'd) and rotated with `companion pairing-key --rotate`. BLE now starts automatically, and the Pixel 10 reconnects after every reboot (v3, ECDH-P256 + AES-256-GCM). The PMIC RTC cannot be set, so, as Android does, the wall-clock offset from the RTC is stored at `clock/rtc_offset.json` on every companion sync and applied at boot. After a reboot the clock was within 282 ms of the phone before BLE connected. |
-| Image | `gate-e-v24-boot.img` (`f2977a5e…`) on `boot_b`. On-device hash `335629b2…` (image followed by the stock tail). |
+| Heart rate | Measured automatically from the raw PPG stream: a 45 s window 1 minute after boot, then one every 5 minutes. The PPG LEDs are off between windows, and the user's HR toggle stops the windows. A window counts only with at least 3 estimates above quality 0.4, and the median is reported. Each value stays valid for 6 minutes, on the watch face and over BLE. Verified on the wrist: 58 bpm on the Pixel 10 app. |
+| Image | `gate-e-v25-boot.img` (`b29fd7cf…`) on `boot_b`. On-device hash `4828a671…` (image followed by the stock tail). |
 
 **Restore to stock Wear OS:**
 1. Enter Fastboot with `reboot bootloader` on the USB console, or with the crown and side button held from power-off.
