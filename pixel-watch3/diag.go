@@ -368,6 +368,11 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		for _, e := range errs {
 			fmt.Fprintf(out, "  %s\n", e)
 		}
+		// Report failures to callers such as the autostart log; an
+		// unreadable vendor_dlkm (not mounted yet) loads nothing.
+		if loaded == 0 || failed > 0 {
+			return fmt.Errorf("insmod-vendor %v: loaded=%d failed=%d (is vendor_dlkm mounted?)", targets, loaded, failed)
+		}
 		return nil
 	case "pstore":
 		limit := 80

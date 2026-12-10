@@ -5423,3 +5423,13 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Verified from flash:**
   - v26: walking off the cradle, the watch counted 157 steps against 157 counted by the owner, and the total survived a reboot;
   - v27 (hash `4d26a1c4…`): on the cradle, heart-rate windows are skipped and the 157 steps are restored at boot.
+
+## 2026-12-10 (night) — Battery charging under SpellboundOS
+
+- **Symptom.** On the cradle the battery went from 89% to 85% instead of charging. The USB supply was online, drawing about 125 mA, but `sw5100_bms` reported "Not charging", 0 mA, `bat_chg_status=0x80`.
+- **Cause.** The stock charging policy `google-charger.ko` was not loaded. Its dependencies (`gvotable`, `google-bms`, `logbuffer`) and the PM5100 `qpnp-smblite-main` charger driver already were. Without its votes the charger stays disabled.
+- **Fix.** Loaded from the read-only stock `vendor_dlkm`, the module votes `disable_charging=0` with a 200 mA current limit, and charging starts at once. The autostart now loads it in the `insmod-vendor` step, after `h5-sensors` mounts `vendor_dlkm`.
+  - A first attempt placed it before that mount, and it silently loaded nothing.
+  - `diag insmod-vendor` now returns an error when nothing loads or a module fails, so the autostart log shows it.
+- **Verified from flash** (v28 on `boot_b`, hash `bd520f92…`): `Charging` at boot. Over 10 minutes on a PC USB port, the current tapered from 150 to 92 mA once the voltage reached the 4.48 V float, in CV.
+- **Not verified yet.** The reported capacity stayed at 89% during the test, and `charge_counter` reads 0. Charging over a wall charger (DCP) is not verified yet.
