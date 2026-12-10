@@ -9,9 +9,20 @@
 #include <stdlib.h>
 
 /* Stock liblog normally sends these diagnostics to Android's logd. */
+static int probe_min_prio(void)
+{
+    static int cached = -1;
+    if (cached < 0) {
+        const char *env = getenv("SPELLBOUND_LOG_MIN_PRIO");
+        int v = env ? atoi(env) : 4;
+        cached = (v >= 1 && v <= 7) ? v : 4;
+    }
+    return cached;
+}
+
 int __android_log_print(int priority, const char *tag, const char *format, ...)
 {
-    if (priority < 4)
+    if (priority < probe_min_prio())
         return 0;
     fprintf(stderr, "%s: ", tag ? tag : "Android");
     va_list args;
@@ -51,24 +62,36 @@ struct agm_buffer_config {
     size_t max_metadata_size;
 };
 
-/* Stock graph keys from vendor usecaseKvManager.xml. */
+/* Stock graph & calibration keys from vendor usecaseKvManager.xml, libar-pal.so, and cal.acdb. */
 #define KEY_STREAMRX 0xA1000000u
 #define PCM_DEEP_BUFFER 0xA1000001u
 #define PCM_LL_PLAYBACK 0xA100000Eu
+#define PCM_ULL_PLAYBACK 0xA1000011u
+#define PCM_GENERIC_PLAYBACK 0xA1000014u
 #define KEY_DEVICERX 0xA2000000u
 #define SPEAKER 0xA2000001u
+#define KEY_VOLUME 0xA4000000u          /* PAL PayloadBuilder::populateStreamCkv (0..15) */
+#define KEY_DEVICE_CHANNELS 0xA9000000u /* PAL PayloadBuilder::populateDevicePPCkv */
 #define KEY_INSTANCE 0xAB000000u
 #define KEY_DEVICEPP_RX 0xAC000000u
 #define DEVICEPP_RX_AUDIO_MBDRC 0xAC000002u
+#define DEVICEPP_RX_BYPASS 0xAC0000FEu
+#define KEY_SPKR_PROT_MODE 0xBE000000u
+#define KEY_SPKR_PROT_VI_MAP 0xBF000000u
+#define KEY_STREAM_CHANNELS 0xD4000000u /* PAL PayloadBuilder::populateStreamCkv */
 
 /* AGM metadata: num_gkv, gkv pairs, num_ckv, ckv pairs, prop_id, num_props. */
-static uint32_t build_metadata(uint32_t *md, const uint32_t *pairs, uint32_t count)
+static uint32_t build_metadata_ckv(uint32_t *md,
+                                   const uint32_t *gkv_pairs, uint32_t gkv_count,
+                                   const uint32_t *ckv_pairs, uint32_t ckv_count)
 {
     uint32_t n = 0;
-    md[n++] = count;
-    for (uint32_t i = 0; i < count * 2; ++i)
-        md[n++] = pairs[i];
-    md[n++] = 0; /* no CKVs */
+    md[n++] = gkv_count;
+    for (uint32_t i = 0; i < gkv_count * 2; ++i)
+        md[n++] = gkv_pairs[i];
+    md[n++] = ckv_count;
+    for (uint32_t i = 0; i < ckv_count * 2; ++i)
+        md[n++] = ckv_pairs[i];
     md[n++] = 0; /* no sub-graph property */
     md[n++] = 0;
     return n * sizeof(uint32_t);
@@ -76,8 +99,17 @@ static uint32_t build_metadata(uint32_t *md, const uint32_t *pairs, uint32_t cou
 
 #define LOAD(sym) do { sym = dlsym(agm, #sym); if (sym == NULL) { fprintf(stderr, "missing %s\n", #sym); return EXIT_FAILURE; } } while (0)
 
+struct tone_variant {
+    const char *name;
+    uint32_t stream_kv;
+    uint32_t instance;    /* 0 = omit KEY_INSTANCE */
+    uint32_t devicepp_kv; /* 0 = omit DEVICEPP_RX */
+    uint32_t ckv_flags;   /* bit0=VOL(0xA4), bit1=STREAM_CH(0xD4), bit2=DEV_CH(0xA9), bit3=SPKR_PROT(0xBE/0xBF) */
+    uint32_t channels;
+};
+
 /* Plays a bounded 1 kHz tone on the stock speaker backend through AGM. */
-static int play_tone(void *agm, uint32_t aif_id, double seconds, uint32_t stream_kv, uint32_t devicepp_kv)
+static int play_tone(void *agm, uint32_t aif_id, double seconds, const struct tone_variant *var)
 {
     int (*agm_aif_set_media_config)(uint32_t, struct agm_media_config *);
     int (*agm_aif_set_metadata)(uint32_t, uint32_t, uint8_t *);
@@ -105,26 +137,78 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, uint32_t stream
     LOAD(agm_session_close);
 
     const uint32_t session = 100;
-    struct agm_media_config media = {48000, 1, 2, 1};
-    uint32_t md[32];
+    const uint32_t ch = var->channels ? var->channels : 1;
+    struct agm_media_config media = {48000, ch, 2, 1};
+    uint32_t md[64];
+    printf("=== tone variant %s stream=0x%x inst=%u devicepp=0x%x ckv=0x%x ch=%u ===\n",
+           var->name, var->stream_kv, var->instance, var->devicepp_kv, var->ckv_flags, ch);
     int rc = agm_aif_set_media_config(aif_id, &media);
     printf("agm_aif_set_media_config=%d\n", rc);
     if (rc)
         return EXIT_FAILURE;
-    const uint32_t device[] = {KEY_DEVICERX, SPEAKER};
-    rc = agm_aif_set_metadata(aif_id, build_metadata(md, device, 1), (uint8_t *)md);
+
+    const uint32_t device_gkv[] = {KEY_DEVICERX, SPEAKER};
+    uint32_t device_ckv[8];
+    uint32_t device_ckv_n = 0;
+    if (var->ckv_flags & 0x4) {
+        device_ckv[device_ckv_n * 2] = KEY_DEVICE_CHANNELS;
+        device_ckv[device_ckv_n * 2 + 1] = ch;
+        device_ckv_n++;
+    }
+    rc = agm_aif_set_metadata(aif_id,
+                              build_metadata_ckv(md, device_gkv, 1,
+                                                 device_ckv, device_ckv_n),
+                              (uint8_t *)md);
     printf("agm_aif_set_metadata=%d\n", rc);
-    printf("tone graph stream=0x%x devicepp=0x%x\n", stream_kv, devicepp_kv);
-    const uint32_t stream[] = {KEY_STREAMRX, stream_kv, KEY_INSTANCE, 1};
-    rc = agm_session_set_metadata(session, build_metadata(md, stream, 2), (uint8_t *)md);
+
+    uint32_t stream_gkv[4] = {KEY_STREAMRX, var->stream_kv, KEY_INSTANCE, var->instance};
+    uint32_t stream_gkv_n = var->instance ? 2 : 1;
+    uint32_t stream_ckv[8];
+    uint32_t stream_ckv_n = 0;
+    if (var->ckv_flags & 0x1) {
+        stream_ckv[stream_ckv_n * 2] = KEY_VOLUME;
+        stream_ckv[stream_ckv_n * 2 + 1] = 15; /* LEVEL_15 */
+        stream_ckv_n++;
+    }
+    if (var->ckv_flags & 0x2) {
+        stream_ckv[stream_ckv_n * 2] = KEY_STREAM_CHANNELS;
+        stream_ckv[stream_ckv_n * 2 + 1] = ch;
+        stream_ckv_n++;
+    }
+    rc = agm_session_set_metadata(session,
+                                  build_metadata_ckv(md, stream_gkv, stream_gkv_n,
+                                                     stream_ckv, stream_ckv_n),
+                                  (uint8_t *)md);
     printf("agm_session_set_metadata=%d\n", rc);
     if (rc)
         return EXIT_FAILURE;
-    const uint32_t devicepp[] = {KEY_DEVICERX, SPEAKER, KEY_DEVICEPP_RX, devicepp_kv};
-    rc = agm_session_aif_set_metadata(session, aif_id, build_metadata(md, devicepp, devicepp_kv ? 2 : 1), (uint8_t *)md);
-    printf("agm_session_aif_set_metadata=%d\n", rc);
-    if (rc)
-        return EXIT_FAILURE;
+
+    if (var->devicepp_kv) {
+        const uint32_t devicepp_gkv[] = {KEY_DEVICEPP_RX, var->devicepp_kv};
+        uint32_t devicepp_ckv[8];
+        uint32_t devicepp_ckv_n = 0;
+        if (var->ckv_flags & 0x8) {
+            devicepp_ckv[devicepp_ckv_n * 2] = KEY_SPKR_PROT_VI_MAP;
+            devicepp_ckv[devicepp_ckv_n * 2 + 1] = 0; /* mono right */
+            devicepp_ckv_n++;
+            devicepp_ckv[devicepp_ckv_n * 2] = KEY_SPKR_PROT_MODE;
+            devicepp_ckv[devicepp_ckv_n * 2 + 1] = 3; /* PAL default processing mode */
+            devicepp_ckv_n++;
+        }
+        rc = agm_session_aif_set_metadata(session, aif_id,
+                                          build_metadata_ckv(md, devicepp_gkv, 1,
+                                                             devicepp_ckv, devicepp_ckv_n),
+                                          (uint8_t *)md);
+        printf("agm_session_aif_set_metadata=%d\n", rc);
+        if (rc)
+            return EXIT_FAILURE;
+    } else {
+        rc = agm_session_aif_set_metadata(session, aif_id,
+                                          build_metadata_ckv(md, NULL, 0, NULL, 0),
+                                          (uint8_t *)md);
+        printf("agm_session_aif_set_metadata(empty)=%d\n", rc);
+    }
+
     rc = agm_session_aif_connect(session, aif_id, true);
     printf("agm_session_aif_connect=%d\n", rc);
     if (rc)
@@ -136,7 +220,7 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, uint32_t stream
     printf("agm_session_open=%d\n", rc);
     if (rc)
         goto disconnect;
-    const size_t period = 960 * sizeof(int16_t); /* 20 ms */
+    const size_t period = 960 * ch * sizeof(int16_t); /* 20 ms */
     struct agm_session_config config = {.dir = 1, .data_mode = 1};
     struct agm_buffer_config buffers = {.count = 4, .size = period};
     rc = agm_session_set_config(handle, &config, &media, &buffers);
@@ -151,11 +235,14 @@ static int play_tone(void *agm, uint32_t aif_id, double seconds, uint32_t stream
     printf("agm_session_start=%d\n", rc);
     if (rc)
         goto close;
-    int16_t pcm[960];
+    int16_t pcm[960 * 2];
     uint32_t frame = 0, periods = (uint32_t)(seconds * 50), written = 0;
     for (uint32_t p = 0; p < periods; ++p) {
-        for (int i = 0; i < 960; ++i, ++frame)
-            pcm[i] = (int16_t)(9000.0 * sin(2.0 * M_PI * 1000.0 * frame / 48000.0));
+        for (uint32_t i = 0; i < 960; ++i, ++frame) {
+            int16_t s = (int16_t)(12000.0 * sin(2.0 * M_PI * 1000.0 * frame / 48000.0));
+            for (uint32_t c = 0; c < ch; ++c)
+                pcm[i * ch + c] = s;
+        }
         size_t count = period;
         rc = agm_session_write(handle, pcm, &count);
         if (rc) {
@@ -184,6 +271,7 @@ struct aif_info {
 int main(int argc, char **argv)
 {
     bool tone = argc > 1 && strcmp(argv[1], "tone") == 0;
+    int only_variant = (argc > 2) ? atoi(argv[2]) : -1;
     setvbuf(stdout, NULL, _IONBF, 0);
     void *agm = dlopen("libagm.so", RTLD_NOW);
     if (agm == NULL) {
@@ -223,15 +311,22 @@ int main(int argc, char **argv)
         int status = EXIT_FAILURE;
         for (size_t i = 0; i < count && i < sizeof(interfaces) / sizeof(interfaces[0]); ++i) {
             if (strncmp(interfaces[i].name, "CODEC_DMA-LPAIF_RXTX-RX-0", sizeof(interfaces[i].name)) == 0) {
-                /* Stock PAL graphs first, then reduced key sets. */
-                static const uint32_t variants[][2] = {
-                    {PCM_DEEP_BUFFER, DEVICEPP_RX_AUDIO_MBDRC},
-                    {PCM_LL_PLAYBACK, DEVICEPP_RX_AUDIO_MBDRC},
-                    {PCM_DEEP_BUFFER, 0},
-                    {PCM_LL_PLAYBACK, 0},
+                /* Exact PAL PayloadBuilder CKVs: 0xA4=VOLUME(15), 0xD4=STREAM_CH, 0xA9=DEV_CH, 0xBE/0xBF=SPKR_PROT. */
+                static const struct tone_variant variants[] = {
+                    {"ULL-2key-vol15",       PCM_ULL_PLAYBACK,     0, 0,                      0x1, 1},
+                    {"ULL-2key-vol15-ch1",   PCM_ULL_PLAYBACK,     0, 0,                      0x7, 1},
+                    {"LL-bypass-vol15",      PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x1, 1},
+                    {"LL-bypass-vol15-ch1",  PCM_LL_PLAYBACK,      1, DEVICEPP_RX_BYPASS,     0x7, 1},
+                    {"DEEP_BUF-MBDRC-pal",   PCM_DEEP_BUFFER,      1, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
+                    {"LL-MBDRC-pal",         PCM_LL_PLAYBACK,      1, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
+                    {"GENERIC-MBDRC-pal",    PCM_GENERIC_PLAYBACK, 0, DEVICEPP_RX_AUDIO_MBDRC, 0xf, 1},
                 };
-                for (size_t v = 0; v < sizeof(variants) / sizeof(variants[0]) && status != EXIT_SUCCESS; ++v)
-                    status = play_tone(agm, (uint32_t)i, 3.0, variants[v][0], variants[v][1]);
+                size_t nvars = sizeof(variants) / sizeof(variants[0]);
+                for (size_t v = 0; v < nvars && status != EXIT_SUCCESS; ++v) {
+                    if (only_variant >= 0 && (int)v != only_variant)
+                        continue;
+                    status = play_tone(agm, (uint32_t)i, 2.5, &variants[v]);
+                }
                 break;
             }
         }

@@ -686,6 +686,36 @@ func mountStockModemRO() (string, error) {
 	return "", fmt.Errorf("mount RO %s (%s) -> %s failed: %w", partName, dev, mnt, lastErr)
 }
 
+// mountStockPersistRO mounts the device's unique calibration partition (persist)
+// STRICTLY READ-ONLY at /mnt/vendor/persist so stock USF sensor factory calibration
+// (.reg files for PPG/HR, accel, gyro, mag, baro, ALS) can be loaded into RAM/MCU
+// without ever writing to eMMC.
+func mountStockPersistRO() (string, error) {
+	mnt := "/mnt/vendor/persist"
+	if isMountPoint(mnt) {
+		entries, _ := os.ReadDir(mnt)
+		return fmt.Sprintf("%s already mounted RO (%d entries)", mnt, len(entries)), nil
+	}
+	dev := findBlockDeviceByPartname("persist")
+	if dev == "" {
+		return "", errors.New("partition persist not found in /sys/block/mmcblk0")
+	}
+	if err := os.MkdirAll(mnt, 0o755); err != nil {
+		return "", err
+	}
+	var lastErr error
+	flags := uintptr(syscall.MS_RDONLY | syscall.MS_NODEV | syscall.MS_NOSUID)
+	for _, fsType := range []string{"ext4", "f2fs", "vfat"} {
+		if err := syscall.Mount(dev, mnt, fsType, flags, ""); err == nil {
+			entries, _ := os.ReadDir(mnt)
+			return fmt.Sprintf("persist (%s, %s) mounted RO at %s (%d entries)", dev, fsType, mnt, len(entries)), nil
+		} else {
+			lastErr = err
+		}
+	}
+	return "", fmt.Errorf("mount RO persist (%s) -> %s failed: %w", dev, mnt, lastErr)
+}
+
 func mountStoredApexRO(apexPath, mnt string) error {
 	if isMountPoint(mnt) {
 		return nil

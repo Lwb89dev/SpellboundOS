@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -114,10 +117,46 @@ func usfVector(raw []byte, slot, width int) []byte {
 }
 
 type nanohubUSF struct {
-	fd     int
-	nextID uint32
-	frag   []byte
-	offset int
+	fd         int
+	nextID     uint32
+	nextFragID uint32
+	frag       []byte
+	offset     int
+}
+
+func usfBuildFragments(fragID uint32, msg []byte) [][]byte {
+	if len(msg) <= nanohubDatagram {
+		return [][]byte{msg}
+	}
+	// Outer usfTable (28B) + inner usfFrag table (40B) = 68B overhead; 180B payload <= 248B <= 255B.
+	const maxChunk = 180
+	var frames [][]byte
+	for off := 0; off < len(msg); off += maxChunk {
+		end := min(off+maxChunk, len(msg))
+		inner := usfTable([]uint32{fragID, uint32(len(msg)), uint32(off), 0}, 3, msg[off:end])
+		frames = append(frames, usfTable([]uint32{usfFrag, 0}, 1, inner))
+	}
+	return frames
+}
+
+func (u *nanohubUSF) writeDatagram(frame []byte, deadline time.Time) error {
+	if len(frame) > nanohubDatagram {
+		return errors.New("USF frame exceeds Nanohub datagram size")
+	}
+	for {
+		n, err := syscall.Write(u.fd, frame)
+		if (err == syscall.EINTR || err == syscall.EAGAIN) && time.Now().Before(deadline) {
+			time.Sleep(15 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if n != len(frame) {
+			return io.ErrShortWrite
+		}
+		return nil
+	}
 }
 
 func (u *nanohubUSF) receive(deadline time.Time) (uint32, []byte, error) {
@@ -176,23 +215,18 @@ func (u *nanohubUSF) request(messageID, handle uint32, payload []byte) ([]byte, 
 		fields = append(fields, 0)
 	}
 	req := usfTable([]uint32{usfRequest, 0}, 1, usfTable(fields, slot, payload))
-	if len(req) > nanohubDatagram {
-		return nil, errors.New("USF request exceeds Nanohub datagram size")
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	var frames [][]byte
+	if len(req) <= nanohubDatagram {
+		frames = [][]byte{req}
+	} else {
+		u.nextFragID++
+		frames = usfBuildFragments(u.nextFragID, req)
 	}
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	for {
-		n, err := syscall.Write(u.fd, req)
-		if (err == syscall.EINTR || err == syscall.EAGAIN) && time.Now().Before(deadline) {
-			time.Sleep(15 * time.Millisecond)
-			continue
-		}
-		if err != nil {
+	for _, frame := range frames {
+		if err := u.writeDatagram(frame, deadline); err != nil {
 			return nil, fmt.Errorf("send USF request %d: %w", messageID, err)
 		}
-		if n != len(req) {
-			return nil, io.ErrShortWrite
-		}
-		break
 	}
 	for {
 		kind, message, err := u.receive(deadline)
@@ -237,25 +271,65 @@ func (u *nanohubUSF) getServer(uuid [16]byte) (uint32, error) {
 	return handle, nil
 }
 
+func collectUSFRegistryFiles(roots []string) []string {
+	var files []string
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d == nil || d.IsDir() {
+				return nil
+			}
+			if strings.HasSuffix(strings.ToLower(d.Name()), ".reg") {
+				files = append(files, path)
+			}
+			return nil
+		})
+	}
+	sort.Strings(files)
+	return files
+}
+
 func (u *nanohubUSF) loadStockRegistry(out io.Writer) error {
+	if msg, err := mountStockPersistRO(); err != nil {
+		fmt.Fprintf(out, "persist RO mount note: %v\n", err)
+	} else {
+		fmt.Fprintln(out, msg)
+	}
 	handle, err := u.getServer(usfRegistryUUID)
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"motion_state.reg", "power.reg"} {
-		script, err := os.ReadFile("/vendor/etc/sensors/registry/append/" + name)
+	roots := []string{
+		"/vendor/etc/sensors/registry",
+		"/mnt/vendor/persist/sensors/registry",
+	}
+	regFiles := collectUSFRegistryFiles(roots)
+	if len(regFiles) == 0 {
+		return errors.New("no stock USF .reg files found under /vendor/etc/sensors/registry or /mnt/vendor/persist/sensors/registry")
+	}
+	loadedCount := 0
+	for _, path := range regFiles {
+		script, err := os.ReadFile(path)
 		if err != nil {
-			return err
+			fmt.Fprintf(out, "USF skip registry %s: %v\n", path, err)
+			continue
+		}
+		if len(bytes.TrimSpace(script)) == 0 {
+			continue
 		}
 		if _, err := u.request(usfRegistryLoad, handle, usfTable([]uint32{0, 0, 0}, 0, append(script, 0))); err != nil {
-			return fmt.Errorf("load stock USF registry %s: %w", name, err)
+			fmt.Fprintf(out, "USF registry load %s (%dB) warn: %v\n", path, len(script), err)
+			continue
 		}
-		fmt.Fprintf(out, "USF loaded stock registry %s into MCU\n", name)
+		loadedCount++
+		fmt.Fprintf(out, "USF loaded stock registry %s (%dB) into MCU\n", path, len(script))
+	}
+	if loadedCount == 0 {
+		return errors.New("failed to load any stock USF registry files into MCU")
 	}
 	if _, err := u.request(usfRegistrySet, handle, usfLoadedProperty()); err != nil {
 		return fmt.Errorf("mark MCU registry loaded: %w", err)
 	}
-	fmt.Fprintln(out, "USF registry marked loaded")
+	fmt.Fprintf(out, "USF registry marked loaded (%d files)\n", loadedCount)
 	return nil
 }
 
@@ -282,6 +356,8 @@ type usfFitnessSensor struct {
 	kind     uint32
 	sampling uint32
 	feature  byte
+	name     string
+	mode     uint32
 }
 
 func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, duration time.Duration, rt *osRuntime) error {
@@ -295,16 +371,17 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 		}
 	}()
 	for _, sensor := range sensors {
-		if rt != nil && rt.sensors != nil && !rt.sensors.IsFeatureEnabled(sensor.feature) {
+		if sensor.feature != 0 && rt != nil && rt.sensors != nil && !rt.sensors.IsFeatureEnabled(sensor.feature) {
 			continue
 		}
-		// Android reports both heart rate and step counter as on-change
-		// sensors; continuous mode (1) was accepted for heart rate but the
-		// MCU never emitted a sample, on the wrist or on the cradle.
-		mode := uint32(2)
+		mode := sensor.mode
+		if mode == 0 {
+			// Android reports heart rate, step counter, and off-body detect as on-change (2).
+			mode = 2
+		}
 		reply, err := u.request(usfStartSampling, sensor.handle, usfStartSamplingPayload(mode, client))
 		if err != nil {
-			fmt.Fprintln(out, err)
+			fmt.Fprintf(out, "subscribe handle=%d (%s) mode=%d: %v\n", sensor.handle, sensor.name, mode, err)
 			continue
 		}
 		sensor.sampling = usfUint32(reply, 0)
@@ -312,16 +389,16 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 			return errors.New("USF did not assign a sampling ID")
 		}
 		active[sensor.sampling] = sensor
-		fmt.Fprintf(out, "USF subscribed handle=%d sampling=%d\n", sensor.handle, sensor.sampling)
+		fmt.Fprintf(out, "USF subscribed handle=%d (%s) mode=%d sampling=%d\n", sensor.handle, sensor.name, mode, sensor.sampling)
 	}
 	if len(active) == 0 {
 		return errors.New("no heart-rate or step-counter subscription opened")
 	}
-	count, dumped := 0, 0
+	count, dumped, ppgSamples := 0, 0, 0
 	// Bounded hex dump of frames the decoder does not accept, so new USF
-	// sample layouts (for example heart rate) can be identified on hardware.
+	// sample layouts (for example heart rate or PPG) can be identified on hardware.
 	dump := func(reason string, payload []byte) {
-		if dumped < 12 {
+		if dumped < 20 {
 			dumped++
 			fmt.Fprintf(out, "  USF unparsed %s len=%d %x\n", reason, len(payload), payload[:min(len(payload), 96)])
 		}
@@ -346,8 +423,26 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 		sensor, ok := active[binary.LittleEndian.Uint32(payload[8:])]
 		meta := binary.LittleEndian.Uint32(payload[12:])
 		samples, values := int((meta>>16)&0x3ff), int(meta>>26)
-		if !ok || (meta&0xffff) != sensor.kind || values != 2 || len(payload) != 16+samples*16 {
-			dump(fmt.Sprintf("compact-layout values=%d samples=%d", values, samples), payload)
+		if !ok || (meta&0xffff) != sensor.kind {
+			dump(fmt.Sprintf("compact-sensor ok=%v kind=%d values=%d samples=%d", ok, meta&0xffff, values, samples), payload)
+			continue
+		}
+		// Off-body detect and raw PPG sensors can have 1..N float values per sample.
+		if sensor.feature == 0 {
+			sampleSize := 8 + values*4
+			if sampleSize > 8 && len(payload) == 16+samples*sampleSize {
+				ppgSamples += samples
+				if ppgSamples <= 12 || sensor.kind == 50 {
+					v0 := math.Float32frombits(binary.LittleEndian.Uint32(payload[24:]))
+					fmt.Fprintf(out, "  USF %s (type=%d) samples=%d values=%d v0=%.3f\n", sensor.name, sensor.kind, samples, values, v0)
+				}
+			} else {
+				dump(fmt.Sprintf("%s values=%d samples=%d", sensor.name, values, samples), payload)
+			}
+			continue
+		}
+		if values != 2 || len(payload) != 16+samples*16 {
+			dump(fmt.Sprintf("compact-layout sensor=%s values=%d samples=%d", sensor.name, values, samples), payload)
 			continue
 		}
 		for off := 16; off < len(payload); off += 16 {
@@ -361,7 +456,7 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 					continue
 				}
 				count++
-				fmt.Fprintf(out, "  USF heart_rate=%.1f bpm\n", bpm)
+				fmt.Fprintf(out, "  USF heart_rate=%.1f bpm (accuracy=%d)\n", bpm, accuracy)
 				if rt != nil && rt.sensors != nil {
 					rt.sensors.ingestNanohubFitness(sensorFeatureHR, uint32(math.Round(float64(bpm))))
 				}
@@ -378,7 +473,7 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 			}
 		}
 	}
-	fmt.Fprintf(out, "USF valid fitness samples=%d\n", count)
+	fmt.Fprintf(out, "USF valid fitness samples=%d aux_samples=%d\n", count, ppgSamples)
 	return nil
 }
 
@@ -433,14 +528,26 @@ func runDiagNanohubUSF(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	var initRegistry bool
+	var allPPG bool
+	var hrMode uint32 = 2
 	var duration time.Duration
-	for _, arg := range args {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		if arg == "--init-registry" {
 			initRegistry = true
+		} else if arg == "--all-ppg" {
+			allPPG = true
+		} else if arg == "--hr-mode" && i+1 < len(args) {
+			i++
+			m, err := strconv.Atoi(args[i])
+			if err != nil || (m != 1 && m != 2) {
+				return errors.New("--hr-mode must be 1 (continuous) or 2 (on-change)")
+			}
+			hrMode = uint32(m)
 		} else if sec, err := strconv.Atoi(arg); err == nil && sec >= 1 && sec <= 120 {
 			duration = time.Duration(sec) * time.Second
 		} else {
-			return errors.New("usage: diag nanohub-usf [--background] [--init-registry] [stream-seconds] | --last")
+			return errors.New("usage: diag nanohub-usf [--background] [--init-registry] [--all-ppg] [--hr-mode 1|2] [stream-seconds] | --last")
 		}
 	}
 	fd, err := syscall.Open("/dev/nanohub", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
@@ -491,9 +598,21 @@ func runDiagNanohubUSF(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "  handle=%d type=%d index=%d name=%q\n", sensor, kind, usfUint32(info, 11), name)
 		switch strings.ToLower(string(name)) {
 		case "heart rate", "heartrate", "heart_rate":
-			fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, feature: sensorFeatureHR})
+			fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, feature: sensorFeatureHR, name: string(name), mode: hrMode})
 		case "step counter", "stepcounter", "step_counter":
-			fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, feature: sensorFeatureSteps})
+			fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, feature: sensorFeatureSteps, name: string(name), mode: 2})
+		case "low latency off body detect":
+			if allPPG {
+				fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, name: string(name), mode: 2})
+			}
+		case "ppg sensor":
+			if allPPG {
+				fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, name: string(name), mode: 1})
+			}
+		case "ppg controller":
+			if allPPG {
+				fitness = append(fitness, usfFitnessSensor{handle: sensor, kind: kind, name: string(name), mode: 2})
+			}
 		}
 	}
 	if duration > 0 {

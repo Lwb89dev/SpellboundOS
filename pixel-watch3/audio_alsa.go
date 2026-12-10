@@ -264,11 +264,16 @@ func alsaConfigurePW3Speaker(ctlPath string, enable bool, out io.Writer) (int, e
 	type kv struct{ k, v string }
 	var seq []kv
 	if enable {
+		// "RX INT2_1 INTERP" is a virtual (SND_SOC_NOPM) DAPM mux that boots
+		// on ZERO: unless it selects MIX1 the INT2 interpolator and the BESBEV
+		// SoundWire port never power up, so AGM streams into a dead path.
 		seq = []kv{
-			{"RX_CDC_DMA_RX_0 Channels", "One"},
 			{"RX_MACRO RX0 MUX", "AIF1_PB"},
 			{"RX INT2_1 MIX1 INP0", "RX0"},
-			{"RX0 Digital Volume", "74"},
+			{"RX INT2_1 INTERP", "RX INT2_1 MIX1"},
+			{"RX_RX2 Digital Volume", "84"},
+			{"BESBEV MODE", "speaker"},
+			{"BESBEV PA Mute", "0"},
 			{"SWR DAC_Port Switch", "1"},
 			{"VISENSE Switch", "1"},
 		}
@@ -276,6 +281,7 @@ func alsaConfigurePW3Speaker(ctlPath string, enable bool, out io.Writer) (int, e
 		seq = []kv{
 			{"SWR DAC_Port Switch", "0"},
 			{"VISENSE Switch", "0"},
+			{"RX INT2_1 INTERP", "ZERO"},
 			{"RX INT2_1 MIX1 INP0", "ZERO"},
 			{"RX_MACRO RX0 MUX", "ZERO"},
 		}
@@ -284,6 +290,9 @@ func alsaConfigurePW3Speaker(ctlPath string, enable bool, out io.Writer) (int, e
 	for _, item := range seq {
 		id, ok := byName[item.k]
 		if !ok {
+			if out != nil {
+				fmt.Fprintf(out, "  mixer %q missing on card, skipped\n", item.k)
+			}
 			continue
 		}
 		if err := alsaSetControlValue(fd, id, item.v); err != nil {
@@ -479,6 +488,9 @@ func alsaPlayPCMMono16(pcmPath string, sampleRate int, samples []int16) (written
 }
 
 func runDiagAudioMixer(out io.Writer, args []string) error {
+	if len(args) >= 3 && args[0] == "set" {
+		return runDiagAudioMixerSet(out, args[1], strings.Join(args[2:], " "))
+	}
 	filter := ""
 	if len(args) >= 1 {
 		filter = strings.ToLower(args[0])
@@ -515,6 +527,36 @@ func runDiagAudioMixer(out io.Writer, args []string) error {
 	}
 	fmt.Fprintf(out, "ALSA mixer controls: total=%d shown=%d\n", len(ids), shown)
 	return nil
+}
+
+// runDiagAudioMixerSet handles "diag audio-mixer set <value> <control name...>".
+// The value comes first because control names contain spaces; enum values
+// with spaces can be given by index.
+func runDiagAudioMixerSet(out io.Writer, value, name string) error {
+	fd, err := syscall.Open("/dev/snd/controlC0", syscall.O_RDWR|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("open /dev/snd/controlC0: %w", err)
+	}
+	defer syscall.Close(fd)
+	ids, err := alsaListElemIDs(fd)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if id.Name != name {
+			continue
+		}
+		if err := alsaSetControlValue(fd, id, value); err != nil {
+			return err
+		}
+		ci, qErr := alsaQueryControlInfo(fd, id)
+		if qErr != nil {
+			return qErr
+		}
+		fmt.Fprintf(out, "  [%3d] %-36s = %s\n", id.NumID, id.Name, ci.CurrentStr)
+		return nil
+	}
+	return fmt.Errorf("control %q not found", name)
 }
 
 func runDiagAudioTone(out io.Writer, args []string) error {
