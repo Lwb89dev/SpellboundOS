@@ -5331,3 +5331,16 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Likely cause of the silence (untested).** The speaker mixer path left the virtual DAPM mux `RX INT2_1 INTERP` on `ZERO`, so the INT2 interpolator and the BESBEV SoundWire port never power up. It also tried a non-existent `RX0 Digital Volume` control and skipped it silently. Live readback: `RX_RX2 Digital Volume`=84 (0 dB), `BESBEV PA Gain`=G_18_DB, `BESBEV PA Mute`=0. The path now sets `RX INT2_1 INTERP`=`RX INT2_1 MIX1`, `RX_RX2 Digital Volume`=84, `BESBEV MODE`=speaker and PA unmute, and logs missing controls. `diag audio-mixer set <value> <control name>` sets a control live (enum values by index when they contain spaces). Image `gate-d-v6-boot.img` is built but not yet booted.
 - **USF sensors.** The registry loader also reads factory calibration from `persist`, mounted strictly read-only at `/mnt/vendor/persist`; long USF messages are fragmented into 255-byte datagrams. The PPG sensor streams samples (~25 Hz); a heart-rate value has not been verified on the wrist yet.
 - All boots used `fastboot boot`; no persistent writes. Gate D remains open: audible speaker (v6 test), HR on the wrist, GNSS fix with sky view.
+
+## 2026-12-10 (afternoon) — Gate D: Pixel Watch 3 speaker audible
+
+- **The speaker plays.** `diag stock-runtime tone 2 --amp 16000 --seconds 3 --vol-level 0` played a 1 kHz tone through the stock AGM speaker graph (LL playback, DEVICEPP bypass, `CODEC_DMA-LPAIF_RXTX-RX-0`). The owner heard it (`gate-d-v14-vol-level.log`, image `gate-d-v15-boot.img`).
+- **Root cause of the silence.** The probe sent the stream volume CKV `KEY_VOLUME` (`0xA4000000`) = `LEVEL_15`, which is the quietest PAL step. `LEVEL_0` is full scale. The INT2 DAPM fix from the morning was also needed, because the path stays unpowered without it.
+- **Checks that ruled out other causes.** The kernel path was verified while the tone played:
+  - DAPM powered `RX AIF1 PB → RX0 MUX → INT2_1 MIX1 → INTERP → AUX_OUT → SWR DAC_Port → SPKR`.
+  - The RX SoundWire master ports were enabled.
+  - `tracefs` kprobes recorded `besbev_spkr_event` POST_PMU in full: supply `ret=0`, `PDM_WD_CTL`, `PA_FSM_CTL`=1, RX2 unmute (`gate-d-v13-kprobe.log`).
+  - Higher digital gain, `External VDD_SPK`, the handset graph (`DEVICERX=0xA2000004`) and a tone played off the cradle were all still silent with `LEVEL_15`.
+  - Regmap debugfs dumps taken with `cache_bypass` were misleading. SoundWire reads underflowed and returned zeros.
+- **New diagnostics on `diag stock-runtime tone`:** `--amp`, `--gain`, `--seconds`, `--delay` (for tests off the cradle), `--vol-level`, `--dapm` (powered widgets plus RX SoundWire, BESBEV and bolero-RX register snapshots) and `--kprobe` (RAM-only tracefs probes on the speaker power-up path). There are also three handset tone variants (7–9).
+- **Console:** commands are sent one at a time over a single persistent session, and `reboot bootloader` is used between images. All boots used `fastboot boot`; there were no persistent writes. Gate D remains open for HR on the wrist and a GNSS fix with sky view.
