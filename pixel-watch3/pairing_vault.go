@@ -135,6 +135,32 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 			dbusErr == nil, hci, listMatchingNames("/dev", "ttyHS"))
 		return nil
 	}
+	if len(args) == 2 && args[0] == "pairing-key" && args[1] == "--rotate" {
+		if _, err := rotateBLEPSK(defaultStateDir); err != nil {
+			return err
+		}
+		if rt != nil && rt.logs != nil {
+			rt.logs.Log("notice", "ble", "pairing key rotated (persistent=%v); reboot to advertise with it", userdataMounted)
+		}
+		fmt.Fprintln(out, "pairing key rotated; reboot, then read it with: companion pairing-key")
+		return nil
+	}
+	if len(args) == 1 && (args[0] == "ble-autostart" || args[0] == "pairing-key") {
+		// The pairing key lives in the state directory (userdata when it is
+		// mounted), so the phone reconnects after every reboot.
+		key, created, err := loadOrCreateBLEPSK(defaultStateDir)
+		if err != nil {
+			return err
+		}
+		if args[0] == "pairing-key" {
+			fmt.Fprintf(out, "PAIRINGKEY %s persistent=%v\n", hex.EncodeToString(key), userdataMounted)
+			return nil
+		}
+		if rt != nil && rt.logs != nil {
+			rt.logs.Log("notice", "ble", "pairing key loaded (new=%v persistent=%v)", created, userdataMounted)
+		}
+		args = []string{"ble-start", "--psk", hex.EncodeToString(key)}
+	}
 	if args[0] == "ble-start" {
 		var psk []byte
 		if len(args) == 3 && args[1] == "--psk" {
@@ -193,7 +219,7 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
-		return errors.New("usage: companion status | ble-start [--psk <64hex>] | provision <archive> | serve <archive> [--allow-clock-set]")
+		return errors.New("usage: companion status | ble-start [--psk <64hex>] | ble-autostart | pairing-key [--rotate] | provision <archive> | serve <archive> [--allow-clock-set]")
 	}
 	passphrase, err := promptSecret("Watch archive passphrase: ")
 	if err != nil {

@@ -309,7 +309,18 @@ func runInit() {
 		time.Sleep(500 * time.Millisecond)
 	}
 
+	if autostartEnabled(cmdlineStr) {
+		// Mount persistent state before the runtime reads it.
+		if err := mountUserdataState(defaultStateDir, func(format string, args ...any) {
+			logs.Log("notice", "data", format, args...)
+		}); err != nil {
+			logs.Log("warn", "data", "persistent state unavailable, staying in RAM: %v", err)
+		}
+	}
 	rt := newOSRuntimeWithLogs(ctx, logs)
+	if userdataMounted {
+		rt.clock.SetRTCOffsetFile(filepath.Join(defaultStateDir, "clock", "rtc_offset.json"))
+	}
 	_ = rt.clock.RestoreFromRTC()
 	rt.watchdog.RecordBootStart()
 	startZombieReaper(ctx, rt.logs)
