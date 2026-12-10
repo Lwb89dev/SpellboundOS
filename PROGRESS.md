@@ -5344,3 +5344,18 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - Regmap debugfs dumps taken with `cache_bypass` were misleading. SoundWire reads underflowed and returned zeros.
 - **New diagnostics on `diag stock-runtime tone`:** `--amp`, `--gain`, `--seconds`, `--delay` (for tests off the cradle), `--vol-level`, `--dapm` (powered widgets plus RX SoundWire, BESBEV and bolero-RX register snapshots) and `--kprobe` (RAM-only tracefs probes on the speaker power-up path). There are also three handset tone variants (7–9).
 - **Console:** commands are sent one at a time over a single persistent session, and `reboot bootloader` is used between images. All boots used `fastboot boot`; there were no persistent writes. Gate D remains open for HR on the wrist and a GNSS fix with sky view.
+
+## 2026-12-10 (evening) — Gate D closed: heart rate on the wrist and GNSS fix outdoors
+
+- **Field test.** New `diag field-test start [--seconds] [--utc-ms]` (`pixel-watch3/fieldtest.go`) runs the USF fitness stream and a `QMI_LOC` session in the background and draws live values on the display, so the watch can leave the cradle (the USB console does not come back after an unplug). `status` and `stop` read and release it from the console. It keeps the panel lit while it runs.
+- **Heart rate on the wrist.** The stock USF `HeartRate` sensor still emitted no samples. SpellboundOS now estimates pulse rate from the raw `PPG Sensor` stream: 25 Hz, 12 channels, first difference plus normalized autocorrelation in the 40–200 bpm band, best channel, median of the last five estimates. On the owner's wrist it showed **88 bpm** at quality 0.83 (channel 6, 3848 samples). The estimate has not been compared against a reference monitor.
+- **GNSS fix outdoors.** With a RAM-only UTC hint passed from the host console, the modem knew GPS time (week 2448, previously 65535). Outdoors the standalone session reached a **fix after 143 s**, with horizontal uncertainty 5 m and session status 0, over 157 position reports. The coordinates are not recorded here. `QMI_LOC` SV-info indications still never arrive, so the panel's satellite count reads 0.
+- The step counter also counted on the wrist during the walk.
+- Image `gate-d-v16-boot.img`. The build-only kernel command line raised `spellbound.safety_reboot` to 1500 s for the walk.
+- All boots used `fastboot boot`. There were no persistent writes: no RTC, NV or partition writes. Persistent flashing remains locked until owner Gate E approval.
+- **Gate D criteria met.** Speaker audible, heart-rate value on the wrist, GNSS fix with sky view.
+- **Still open, outside Gate D:**
+  - the stock MCU `HeartRate` output;
+  - SV-info and satellite counts;
+  - native media playback over AGM;
+  - BT audio.

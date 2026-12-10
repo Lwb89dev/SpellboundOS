@@ -328,6 +328,8 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagNanohubLink(out, args[1:])
 	case "nanohub-usf":
 		return runDiagNanohubUSF(out, args[1:], rt)
+	case "field-test":
+		return runDiagFieldTest(out, args[1:], rt)
 	case "stock-runtime":
 		return runDiagStockRuntime(out, args[1:])
 	case "h6-audio":
