@@ -1,8 +1,8 @@
-# SpellboundOS Declarative Persistent Installation Manifest (Gate E Draft)
+# SpellboundOS Declarative Persistent Installation Manifest (Gate E)
 
 > [!CAUTION]
-> **PERSISTENT_FLASH_AUTHORIZED: NO**  
-> This document is a **reviewable declarative plan only**. No persistent partition writes have been executed or authorized. All Pixel Watch 3 hardware testing continues strictly via reversible RAM-only `fastboot boot`.
+> **PERSISTENT_FLASH_AUTHORIZED: YES — `boot_b` ONLY (owner Gate E approval, 2026-12-10)**  
+> The owner approved Gate E on 2026-12-10 and confirmed the flash of one image to `boot_b`. Every other partition in Section 2 stays untouched. Further persistent writes, including user data, need a new owner approval.
 
 ## 1. Exact Physical Device Profile
 
@@ -31,6 +31,27 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 
 > [!WARNING]
 > Because `slot-unbootable:a=yes` on this unit, A/B automatic fallback to `_a` is **NOT** available unless `_a` is first populated with a verified bootable stock image. Therefore, before any Gate E flash of `boot_b`, the exact stock `boot_b` / `CP3A.260905.002` restore image and Fastboot entry must be confirmed on the desk.
+
+## 3a. Gate E Execution Record (2026-12-10)
+
+| Step | Result |
+|---|---|
+| Device check | `product=sol`, serial matches, `current-slot=b`, `unlocked=yes`, `partition-size:boot_b=0x4000000` |
+| Restore image | The `CP3A.260905.002` factory `boot.img` (`9948bf6e…`) does **not** match this unit, which runs bootloader `seluna-5.28` while CP3A needs `seluna-6.08`. A bit-exact copy of the live `boot_b` was taken instead from a RAM-booted SpellboundOS: the partition was opened `O_RDONLY` by `diag part-dump`, sent as base64 over the USB console and rebuilt with `tools/rebuild_part_dump.py`. Every 8 MiB range and the whole partition matched the on-device SHA-256 (`diag part-hash`). |
+| Backup set | `boot_b` `c7444438…5fa5893`, `init_boot_b` `26729e3a…`, `vendor_boot_b` `1dc685bf…`, `vendor_kernel_boot_b` `2f2930a6…`, `dtbo_b` `f0cea316…`, `vbmeta_b` `40fe794e…`. Stored outside the repo, in two host locations. |
+| Image | `gate-e-v19-boot.img` (`f95870c3…dd4ff0d4`, 34.5 MiB, header v4, kernel `6.6.118` with embedded initramfs). Kernel command line: `spellbound.m2=h1 spellbound.autostart=1`, no safety reboot. The exact bytes were RAM-tested with `fastboot boot` before the flash. |
+| Flash | `fastboot flash boot_b gate-e-v19-boot.img` → OKAY. `slot-unbootable:b=no` afterwards. |
+| Verification | Booted from flash. The autostart bring-up (stock modules, battery, DRM display, input, Cortex-M33 MCU) completed without a host. On-device `boot_b` SHA-256 `0fd4b31d…` equals the image followed by the untouched stock tail. |
+
+**Restore to stock Wear OS:**
+1. Enter Fastboot with `reboot bootloader` on the USB console, or with the crown and side button held from power-off.
+2. Run `fastboot flash boot_b boot_b-stock.img` with the verified backup (`c7444438…`).
+3. Run `fastboot reboot`.
+
+**Known limits of this install:**
+- The clock starts at the RTC value (1972) until a companion sync.
+- BLE is not started automatically, because the pairing key is not stored in `boot_b`.
+- No state persists across reboots.
 
 ## 4. Offline Signed Update Architecture (`pixel-watch3/updater.go`)
 

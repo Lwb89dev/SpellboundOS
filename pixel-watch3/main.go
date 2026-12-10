@@ -320,6 +320,9 @@ func runInit() {
 	if m2Stage != "" {
 		go serveUSBSerialConsole(ctx, rt)
 	}
+	if autostartEnabled(cmdlineStr) {
+		go runAutostart(rt)
+	}
 
 	// Handle shutdown signals cleanly when running as PID 1.
 	sigCh := make(chan os.Signal, 2)

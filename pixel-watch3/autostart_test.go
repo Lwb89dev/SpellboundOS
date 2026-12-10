@@ -1,0 +1,71 @@
+//go:build linux
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAutostartEnabled(t *testing.T) {
+	if !autostartEnabled("rdinit=/spellbound_init spellbound.m2=h1 spellbound.autostart=1") {
+		t.Fatal("autostart flag not detected")
+	}
+	for _, c := range []string{"", "spellbound.autostart=0", "spellbound.autostart=10", "xspellbound.autostart=1"} {
+		if autostartEnabled(c) {
+			t.Fatalf("%q enabled autostart", c)
+		}
+	}
+}
+
+func TestRunAutostartStepsContinuesAfterFailure(t *testing.T) {
+	var ran []string
+	var logs []string
+	run := func(args []string) error {
+		ran = append(ran, args[0])
+		if args[0] == "b" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	runAutostartStepsTimeout([][]string{{"a"}, {"b"}, {"c"}}, run, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }, time.Second, 0)
+	if strings.Join(ran, ",") != "a,b,c" {
+		t.Fatalf("ran %v", ran)
+	}
+	if !strings.Contains(logs[1], "failed") || !strings.Contains(logs[3], "bring-up complete") {
+		t.Fatalf("logs %v", logs)
+	}
+}
+
+func TestRunAutostartStepsTimesOutStuckStep(t *testing.T) {
+	block := make(chan struct{})
+	defer close(block)
+	var logs []string
+	run := func(args []string) error {
+		if args[0] == "stuck" {
+			<-block
+		}
+		return nil
+	}
+	runAutostartStepsTimeout([][]string{{"stuck"}, {"next"}}, run, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }, 50*time.Millisecond, 0)
+	if len(logs) != 3 || !strings.Contains(logs[0], "still running") || !strings.Contains(logs[1], "next") {
+		t.Fatalf("logs %v", logs)
+	}
+	if !strings.Contains(goroutineDump(), "goroutine") {
+		t.Fatal("goroutine dump empty")
+	}
+}
+
+func TestAutostartStepsAreReadOnlyCommands(t *testing.T) {
+	for _, step := range autostartSteps {
+		joined := strings.Join(step, " ")
+		for _, bad := range []string{"flash", "part-dump", "save", "wipe", "erase", "update"} {
+			if strings.Contains(joined, bad) {
+				t.Fatalf("autostart step %q contains %q", joined, bad)
+			}
+		}
+	}
+}

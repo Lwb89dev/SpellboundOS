@@ -5359,3 +5359,24 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - SV-info and satellite counts;
   - native media playback over AGM;
   - BT audio.
+
+## 2026-12-10 (night) — Gate E: SpellboundOS installed on `boot_b`
+
+- The owner approved Gate E and confirmed the flash. Only `boot_b` was written.
+- **Restore image.** The CP3A factory `boot.img` does not match this watch (bootloader `seluna-5.28`; CP3A requires `seluna-6.08`). A RAM-booted SpellboundOS therefore read the live slot-b boot chain read-only:
+  - `diag part-hash` hashed the partitions on the watch;
+  - `diag part-dump` sent base64 ranges over the USB console;
+  - `pixel-watch3/tools/rebuild_part_dump.py` rebuilt the images and checked every range plus the whole-partition SHA-256.
+
+  The bit-exact `boot_b` backup is `c7444438…`. `init_boot_b`, `vendor_boot_b`, `vendor_kernel_boot_b`, `dtbo_b` and `vbmeta_b` were saved as well, in two host locations outside the repo.
+- **Console reader.** The first dump attempt stalled because the scratch console server rescanned its whole receive buffer on every read. A dedicated reader moves 8 MiB in about 0.6 s.
+- **Autostart.** With `spellbound.autostart=1` (`pixel-watch3/autostart.go`), init runs the console bring-up without a host: stock modules, battery, DRM display, input and the Cortex-M33 MCU.
+  - Run at about 1 s after boot, `display reinit` never returned (cause not identified). Starting 20 s after boot, as the console sessions did, it completes.
+  - Each step is time-bounded, so a stuck step cannot hold back the rest.
+  - `diag goroutines` dumps all init stacks.
+- **Flash.** `gate-e-v19-boot.img` (`f95870c3…`) was RAM-tested with `fastboot boot`, then written with `fastboot flash boot_b`. From flash, SpellboundOS booted with the console up in about 21 s and the autostart complete about 18 s later. On-device `boot_b` hashes to the image followed by the untouched stock tail (`0fd4b31d…`).
+- **Limits:**
+  - the clock starts at the RTC value (1972) until a companion sync;
+  - BLE is not autostarted, because there is no pairing key in the image;
+  - nothing persists across reboots.
+- The restore procedure is in `docs/PERSISTENT_INSTALL_MANIFEST.md` §3a.

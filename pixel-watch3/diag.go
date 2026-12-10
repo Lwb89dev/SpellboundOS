@@ -330,6 +330,13 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagNanohubUSF(out, args[1:], rt)
 	case "field-test":
 		return runDiagFieldTest(out, args[1:], rt)
+	case "goroutines":
+		_, err := io.WriteString(out, goroutineDump())
+		return err
+	case "part-hash":
+		return runDiagPartHash(out, args[1:])
+	case "part-dump":
+		return runDiagPartDump(out, args[1:])
 	case "stock-runtime":
 		return runDiagStockRuntime(out, args[1:])
 	case "h6-audio":
