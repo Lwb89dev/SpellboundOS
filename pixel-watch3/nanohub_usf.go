@@ -123,7 +123,14 @@ type nanohubUSF struct {
 	nextFragID uint32
 	frag       []byte
 	offset     int
+	// keepSamples queues sample frames that arrive while request waits for
+	// its reply, so a long-lived session does not lose them; receive
+	// returns them first.
+	keepSamples bool
+	pending     [][]byte
 }
+
+const usfMaxPending = 512
 
 func usfBuildFragments(fragID uint32, msg []byte) [][]byte {
 	if len(msg) <= nanohubDatagram {
@@ -161,6 +168,16 @@ func (u *nanohubUSF) writeDatagram(frame []byte, deadline time.Time) error {
 }
 
 func (u *nanohubUSF) receive(deadline time.Time) (uint32, []byte, error) {
+	if len(u.pending) > 0 {
+		p := u.pending[0]
+		u.pending = u.pending[1:]
+		return usfCompact, p, nil
+	}
+	return u.receiveRaw(deadline)
+}
+
+// receiveRaw reads the transport only, bypassing the pending queue.
+func (u *nanohubUSF) receiveRaw(deadline time.Time) (uint32, []byte, error) {
 	var raw [nanohubDatagram]byte
 	for time.Now().Before(deadline) {
 		n, err := syscall.Read(u.fd, raw[:])
@@ -230,11 +247,14 @@ func (u *nanohubUSF) request(messageID, handle uint32, payload []byte) ([]byte, 
 		}
 	}
 	for {
-		kind, message, err := u.receive(deadline)
+		kind, message, err := u.receiveRaw(deadline)
 		if err != nil {
 			return nil, fmt.Errorf("USF request %d: %w", messageID, err)
 		}
 		if kind != usfReply || usfUint32(message, 0) != messageID || usfUint32(message, 1) != u.nextID {
+			if kind == usfCompact && u.keepSamples && len(u.pending) < usfMaxPending {
+				u.pending = append(u.pending, message)
+			}
 			continue
 		}
 		if status := usfUint32(message, 2); status != 0 {
@@ -571,6 +591,9 @@ func runDiagNanohubUSF(out io.Writer, args []string, rt *osRuntime) error {
 			return errors.New("usage: diag nanohub-usf [--background] [--init-registry] [--all-ppg] [--hr-mode 1|2] [stream-seconds] | --last")
 		}
 	}
+	// The fitness service yields its USF session while this one runs.
+	release := usfAcquireExclusive()
+	defer release()
 	fd, err := syscall.Open("/dev/nanohub", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("open Nanohub USF transport: %w", err)
