@@ -58,7 +58,7 @@ func runAutostart(rt *osRuntime) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	go runHRMonitor(ctx, rt)
+	go runFitnessService(ctx, rt)
 }
 
 // goroutineDump returns the stacks of all goroutines, to find a stuck step.
