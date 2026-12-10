@@ -27,6 +27,9 @@ var autostartSteps = [][]string{
 		"touch_nt383x0.ko", "msm_drm.ko", "dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:"},
 	{"display", "reinit"},
 	{"diag", "h5-sensors", "--mcu-fw", "auto"},
+	// The PixArt crown driver ships only in the stock vendor_dlkm, which
+	// h5-sensors mounts read-only.
+	{"diag", "insmod-vendor", "pat9xxx.ko"},
 }
 
 func autostartEnabled(cmdline string) bool {

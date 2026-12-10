@@ -43,6 +43,8 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 | Flash | `fastboot flash boot_b gate-e-v19-boot.img` → OKAY. `slot-unbootable:b=no` afterwards. |
 | Verification | Booted from flash. The autostart bring-up (stock modules, battery, DRM display, input, Cortex-M33 MCU) completed without a host. On-device `boot_b` SHA-256 `0fd4b31d…` equals the image followed by the untouched stock tail. |
 
+| Update (same night) | `gate-e-v21-boot.img` (`e926b17b…`) replaced v19 on `boot_b` after a RAM test. Input devices that appear after boot (the Novatek touch and the PixArt crown) are now picked up; the crown driver is loaded from the read-only stock `vendor_dlkm`. On-device `boot_b` SHA-256 is `08226838…` (image followed by the stock tail). |
+
 **Restore to stock Wear OS:**
 1. Enter Fastboot with `reboot bootloader` on the USB console, or with the crown and side button held from power-off.
 2. Run `fastboot flash boot_b boot_b-stock.img` with the verified backup (`c7444438…`).

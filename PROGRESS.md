@@ -5380,3 +5380,9 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - BLE is not autostarted, because there is no pairing key in the image;
   - nothing persists across reboots.
 - The restore procedure is in `docs/PERSISTENT_INSTALL_MANIFEST.md` §3a.
+- **Touch and crown fixed (v21).**
+  - The owner could not swipe between screens. `input-mgr` enumerated `/dev/input` once at boot, before the autostart loaded the Novatek touch driver.
+  - It now rescans every 2 s and watches devices that appear later.
+  - The PixArt crown (`pat9xxx.ko`) is loaded from the read-only stock `vendor_dlkm` after `h5-sensors` mounts it.
+  - On hardware, the touch decoded swipes and the crown was registered as `event3`. The owner confirmed that switching screens works.
+  - `gate-e-v21-boot.img` (`e926b17b…`) was RAM-tested, then flashed to `boot_b`. The on-device hash `08226838…` was verified.

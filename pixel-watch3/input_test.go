@@ -136,3 +136,33 @@ func TestInputManagerStreamWakesPowerAndCLI(t *testing.T) {
 		t.Fatalf("expected injected swipe left in recent events: %+v", rt.input.Recent())
 	}
 }
+
+func TestInputManagerRunPicksUpHotpluggedDevice(t *testing.T) {
+	devDir, sysDir := t.TempDir(), t.TempDir()
+	im := newInputManager(devDir, sysDir, nil, newRingLog(32, ""))
+	got := make(chan WatchInputEvent, 4)
+	im.OnEvent(func(ev WatchInputEvent) { got <- ev })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- im.Run(ctx) }()
+
+	// The device appears after Run started, like the vendor touch driver
+	// loaded by the autostart bring-up.
+	time.Sleep(100 * time.Millisecond)
+	b := encodeRawInputEvent(RawInputEvent{Sec: 1, Type: evRel, Code: relWheel, Value: 2})
+	if err := os.WriteFile(filepath.Join(devDir, "event7"), b[:], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ev := <-got:
+		if ev.Kind != InputCrown || ev.Delta != 2 {
+			t.Fatalf("unexpected event %+v", ev)
+		}
+	case <-time.After(3 * inputRescanInterval):
+		t.Fatal("hotplugged device was never read")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

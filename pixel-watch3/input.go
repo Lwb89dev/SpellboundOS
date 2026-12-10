@@ -424,47 +424,57 @@ func (m *InputManager) ReadStream(ctx context.Context, deviceName string, r io.R
 	}
 }
 
-func (m *InputManager) Run(ctx context.Context) error {
-	devices := m.Devices()
-	if len(devices) == 0 {
-		if m.logs != nil {
-			m.logs.Log("info", "input", "no evdev nodes under %s; standing by for virtual events", m.devDir)
-		}
-		<-ctx.Done()
-		return nil
-	}
+// inputRescanInterval is how often Run looks for evdev nodes that appeared
+// after boot (vendor touch, crown and key drivers are loaded later by the
+// autostart bring-up or from the console).
+const inputRescanInterval = 2 * time.Second
 
+func (m *InputManager) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
-	opened := 0
-	for _, dev := range devices {
-		f, err := os.Open(dev.Path)
-		if err != nil {
-			if m.logs != nil {
-				m.logs.Log("warn", "input", "cannot open %s (%s): %v", dev.Path, dev.Name, err)
+	defer wg.Wait()
+	watching := make(map[string]bool)
+	warned := make(map[string]bool)
+	idleLogged := false
+	ticker := time.NewTicker(inputRescanInterval)
+	defer ticker.Stop()
+	for {
+		for _, dev := range m.Devices() {
+			if watching[dev.Path] {
+				continue
 			}
-			continue
-		}
-		opened++
-		if m.logs != nil {
-			m.logs.Log("info", "input", "watching %s (%s)", dev.Path, dev.Name)
-		}
-		wg.Add(1)
-		go func(file *os.File, info InputDeviceInfo) {
-			defer wg.Done()
-			go func() {
-				<-ctx.Done()
+			f, err := os.Open(dev.Path)
+			if err != nil {
+				if m.logs != nil && !warned[dev.Path] {
+					m.logs.Log("warn", "input", "cannot open %s (%s): %v", dev.Path, dev.Name, err)
+				}
+				warned[dev.Path] = true
+				continue
+			}
+			watching[dev.Path] = true
+			if m.logs != nil {
+				m.logs.Log("info", "input", "watching %s (%s)", dev.Path, dev.Name)
+			}
+			wg.Add(1)
+			go func(file *os.File, info InputDeviceInfo) {
+				defer wg.Done()
+				go func() {
+					<-ctx.Done()
+					_ = file.Close()
+				}()
+				_ = m.ReadStream(ctx, info.Name, file)
 				_ = file.Close()
-			}()
-			_ = m.ReadStream(ctx, info.Name, file)
-			_ = file.Close()
-		}(f, dev)
+			}(f, dev)
+		}
+		if len(watching) == 0 && !idleLogged && m.logs != nil {
+			m.logs.Log("info", "input", "no evdev nodes under %s yet; standing by for virtual events and hotplug", m.devDir)
+			idleLogged = true
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
 	}
-	if opened == 0 {
-		<-ctx.Done()
-		return nil
-	}
-	wg.Wait()
-	return nil
 }
 
 func runInputCommand(out io.Writer, args []string, rt *osRuntime) error {
