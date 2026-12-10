@@ -726,6 +726,13 @@ func (u *WatchUIShell) Render() error {
 	cx, cy := c.Width/2, c.Height/2
 	outerR := min(cx, cy) - 6
 
+	battery := -1
+	if powerSnap.Battery.Present {
+		battery = powerSnap.Battery.Capacity
+	}
+	if renderActiveFieldTest(c, battery) {
+		return dm.backend.Flush(c)
+	}
 	if fxAnim != nil {
 		u.fxSurface = fxAnim.RenderAt(c, u.fxSurface, fxElapsed)
 		return dm.backend.Flush(c)
