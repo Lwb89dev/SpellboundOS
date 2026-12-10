@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -390,6 +391,17 @@ func parseQMILocResult(tlvs map[uint8][]byte) (result uint16, errCode uint16, ok
 	return binary.LittleEndian.Uint16(raw[0:2]), binary.LittleEndian.Uint16(raw[2:4]), true
 }
 
+// qmiLocObserver, when set, sees every QMI_LOC position, SV and NMEA
+// indication ("pos", "sv", "nmea") for the RAM-only field test display.
+var qmiLocObserver atomic.Pointer[func(kind string, rep GNSSFixReport)]
+
+// gnssUTCHint is a RAM-only UTC time given on the console (diag field-test
+// --utc-ms), injected into QMI_LOC when the clock was not synced.
+var gnssUTCHint atomic.Pointer[struct {
+	base time.Time
+	at   time.Time
+}]
+
 func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt *osRuntime) (GNSSFixReport, error) {
 	if duration <= 0 {
 		duration = 6 * time.Second
@@ -500,18 +512,25 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 	verOneBuf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(verOneBuf, 1)
 	txn := uint16(6)
+	var injectUTC time.Time
 	if rt != nil && rt.clock != nil {
-		clock := rt.clock.Status()
-		if clock.Synced && clock.Now.After(time.Unix(1577836800, 0)) {
-			// Companion time sync has whole-second resolution on the wire.
-			utc := binary.LittleEndian.AppendUint64(nil, uint64(clock.Now.UnixMilli()))
-			uncertainty := binary.LittleEndian.AppendUint32(nil, 2000)
-			res, code, err := sendAndDrain(txn, qmiLocInjectUTCTimeReq, []qmiTLV{
-				{Type: 0x01, Value: utc}, {Type: 0x02, Value: uncertainty},
-			})
-			fmt.Fprintf(out, "  QMI_LOC UTC injection result=%d code=%d error=%v\n", res, code, err)
-			txn++
+		if clock := rt.clock.Status(); clock.Synced {
+			injectUTC = clock.Now
 		}
+	}
+	if hint := gnssUTCHint.Load(); injectUTC.IsZero() && hint != nil {
+		// RAM-only hint from the host console; never written to the RTC.
+		injectUTC = hint.base.Add(time.Since(hint.at))
+	}
+	if injectUTC.After(time.Unix(1577836800, 0)) {
+		// Companion time sync has whole-second resolution on the wire.
+		utc := binary.LittleEndian.AppendUint64(nil, uint64(injectUTC.UnixMilli()))
+		uncertainty := binary.LittleEndian.AppendUint32(nil, 2000)
+		res, code, err := sendAndDrain(txn, qmiLocInjectUTCTimeReq, []qmiTLV{
+			{Type: 0x01, Value: utc}, {Type: 0x02, Value: uncertainty},
+		})
+		fmt.Fprintf(out, "  QMI_LOC UTC injection result=%d code=%d error=%v\n", res, code, err)
+		txn++
 	}
 	var registered bool
 	var lastCode uint16
@@ -603,6 +622,9 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 				best = rep
 				fmt.Fprintf(out, "  QMI_LOC pos status=%d fix=%v lat=%.6f lon=%.6f alt=%.1fm unc=%.1fm\n",
 					rep.SessionStatus, rep.HasFix, rep.Latitude, rep.Longitude, rep.AltitudeM, rep.HorUncM)
+				if obs := qmiLocObserver.Load(); obs != nil {
+					(*obs)("pos", rep)
+				}
 				if rep.HasFix && rt != nil && rt.nav != nil {
 					_, _ = rt.nav.UpdateGNSSFix(rep.Latitude, rep.Longitude, true)
 				}
@@ -614,6 +636,9 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 			if raw, ok := tlvs[0x10]; ok && len(raw) >= 1 {
 				best.Satellites = int(raw[0])
 				fmt.Fprintf(out, "  QMI_LOC sv_info visible_sats=%d\n", best.Satellites)
+				if obs := qmiLocObserver.Load(); obs != nil {
+					(*obs)("sv", best)
+				}
 				if rt != nil && rt.sensors != nil {
 					rt.sensors.UpdateGNSSState(best.HasFix, best.Latitude, best.Longitude, best.Satellites)
 				}
@@ -624,6 +649,9 @@ func runQMILocSession(svc QRTRService, duration time.Duration, out io.Writer, rt
 				if nmea != "" {
 					best.LastNMEA = nmea
 					fmt.Fprintf(out, "  QMI_LOC nmea: %s\n", nmea)
+					if obs := qmiLocObserver.Load(); obs != nil {
+						(*obs)("nmea", best)
+					}
 				}
 			}
 		}
@@ -1329,7 +1357,7 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 			force = true
 			continue
 		}
-		if sec, err := strconv.Atoi(a); err == nil && sec >= 1 && sec <= 180 {
+		if sec, err := strconv.Atoi(a); err == nil && sec >= 1 && sec <= 1800 {
 			dur = time.Duration(sec) * time.Second
 		}
 	}

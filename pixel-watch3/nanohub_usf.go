@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -432,6 +433,15 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 			sampleSize := 8 + values*4
 			if sampleSize > 8 && len(payload) == 16+samples*sampleSize {
 				ppgSamples += samples
+				if obs := usfSampleObserver.Load(); obs != nil {
+					for off := 16; off < len(payload); off += sampleSize {
+						vals := make([]float32, values)
+						for i := range vals {
+							vals[i] = math.Float32frombits(binary.LittleEndian.Uint32(payload[off+8+i*4:]))
+						}
+						(*obs)(sensor, binary.LittleEndian.Uint64(payload[off:]), vals)
+					}
+				}
 				if ppgSamples <= 12 || sensor.kind == 50 {
 					v0 := math.Float32frombits(binary.LittleEndian.Uint32(payload[24:]))
 					fmt.Fprintf(out, "  USF %s (type=%d) samples=%d values=%d v0=%.3f\n", sensor.name, sensor.kind, samples, values, v0)
@@ -451,6 +461,9 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 			case sensorFeatureHR:
 				accuracy := binary.LittleEndian.Uint64(payload[off:]) >> 60
 				bpm := math.Float32frombits(binary.LittleEndian.Uint32(words))
+				if obs := usfSampleObserver.Load(); obs != nil {
+					(*obs)(sensor, binary.LittleEndian.Uint64(payload[off:]), []float32{bpm})
+				}
 				if accuracy == 1 || !(bpm > 0 && bpm < 260) {
 					fmt.Fprintf(out, "  USF heart_rate rejected accuracy=%d bpm=%.1f\n", accuracy, bpm)
 					continue
@@ -466,6 +479,9 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 					continue
 				}
 				count++
+				if obs := usfSampleObserver.Load(); obs != nil {
+					(*obs)(sensor, binary.LittleEndian.Uint64(payload[off:]), []float32{float32(steps)})
+				}
 				fmt.Fprintf(out, "  USF step_counter=%d\n", steps)
 				if rt != nil && rt.sensors != nil {
 					rt.sensors.ingestNanohubFitness(sensorFeatureSteps, uint32(steps))
@@ -476,6 +492,11 @@ func (u *nanohubUSF) streamFitness(out io.Writer, sensors []usfFitnessSensor, du
 	fmt.Fprintf(out, "USF valid fitness samples=%d aux_samples=%d\n", count, ppgSamples)
 	return nil
 }
+
+// usfSampleObserver, when set, receives every decoded USF sample: the raw
+// 64-bit sample word (accuracy in the top 4 bits, timestamp below) and its
+// float values. The RAM-only field test uses it to drive the display.
+var usfSampleObserver atomic.Pointer[func(sensor usfFitnessSensor, stamp uint64, values []float32)]
 
 // usfLastRun keeps the output of the latest background USF stream in RAM so
 // it can be read after the USB console was disconnected (for example to free
@@ -544,7 +565,7 @@ func runDiagNanohubUSF(out io.Writer, args []string, rt *osRuntime) error {
 				return errors.New("--hr-mode must be 1 (continuous) or 2 (on-change)")
 			}
 			hrMode = uint32(m)
-		} else if sec, err := strconv.Atoi(arg); err == nil && sec >= 1 && sec <= 120 {
+		} else if sec, err := strconv.Atoi(arg); err == nil && sec >= 1 && sec <= 1800 {
 			duration = time.Duration(sec) * time.Second
 		} else {
 			return errors.New("usage: diag nanohub-usf [--background] [--init-registry] [--all-ppg] [--hr-mode 1|2] [stream-seconds] | --last")
