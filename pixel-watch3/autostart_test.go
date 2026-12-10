@@ -62,7 +62,7 @@ func TestRunAutostartStepsTimesOutStuckStep(t *testing.T) {
 func TestAutostartStepsAreReadOnlyCommands(t *testing.T) {
 	for _, step := range autostartSteps {
 		joined := strings.Join(step, " ")
-		for _, bad := range []string{"flash", "part-dump", "save", "wipe", "erase", "update"} {
+		for _, bad := range []string{"flash", "part-dump", "save", "wipe", "erase", "update", "mkfs", "format"} {
 			if strings.Contains(joined, bad) {
 				t.Fatalf("autostart step %q contains %q", joined, bad)
 			}

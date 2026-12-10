@@ -5,11 +5,13 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -204,9 +206,13 @@ type ClockManager struct {
 	lastSyncAt   time.Time
 	lastOffset   time.Duration
 	setSystemClk func(time.Time) error
-	privacy      *PrivacyPolicy
-	bus          *EventBus
-	logs         *RingLog
+	// offsetFile keeps the wall-clock offset from the hardware RTC on
+	// persistent storage: the PMIC RTC on the Pixel Watch 3 cannot be set,
+	// so (like Android) the offset is stored instead.
+	offsetFile string
+	privacy    *PrivacyPolicy
+	bus        *EventBus
+	logs       *RingLog
 }
 
 func newClockManager(rtcDevice, ntpServer string, allowSysSet bool, logs *RingLog) *ClockManager {
@@ -229,10 +235,70 @@ func newClockManager(rtcDevice, ntpServer string, allowSysSet bool, logs *RingLo
 	}
 }
 
+type rtcOffsetRecord struct {
+	OffsetNS    int64 `json:"offset_ns"`
+	TZOffsetMin int16 `json:"tz_offset_min"`
+}
+
+// SetRTCOffsetFile enables the persistent RTC offset (see offsetFile).
+func (c *ClockManager) SetRTCOffsetFile(path string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.offsetFile = path
+}
+
+func (c *ClockManager) loadRTCOffset() (rtcOffsetRecord, bool) {
+	c.mu.Lock()
+	path := c.offsetFile
+	c.mu.Unlock()
+	if path == "" {
+		return rtcOffsetRecord{}, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return rtcOffsetRecord{}, false
+	}
+	var rec rtcOffsetRecord
+	if json.Unmarshal(raw, &rec) != nil || rec.TZOffsetMin < -720 || rec.TZOffsetMin > 840 {
+		return rtcOffsetRecord{}, false
+	}
+	return rec, true
+}
+
+// saveRTCOffset records wall time minus the current hardware RTC reading.
+func (c *ClockManager) saveRTCOffset(wall time.Time) {
+	c.mu.Lock()
+	path, dev, tz := c.offsetFile, c.rtcDevice, c.tzOffsetMin
+	c.mu.Unlock()
+	if path == "" {
+		return
+	}
+	rtc, err := readLinuxRTC(dev)
+	if err != nil {
+		return
+	}
+	raw, _ := json.Marshal(rtcOffsetRecord{OffsetNS: int64(wall.Sub(rtc)), TZOffsetMin: tz})
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
 func (c *ClockManager) RestoreFromRTC() error {
 	t, err := readLinuxRTC(c.rtcDevice)
 	if err != nil {
 		return err
+	}
+	source := "rtc"
+	if rec, ok := c.loadRTCOffset(); ok {
+		t = t.Add(time.Duration(rec.OffsetNS))
+		source = "rtc+offset"
+		c.mu.Lock()
+		c.tzOffsetMin = rec.TZOffsetMin
+		c.mu.Unlock()
 	}
 	if t.Year() < 2025 {
 		return fmt.Errorf("hardware RTC holds implausible year %d", t.Year())
@@ -248,11 +314,11 @@ func (c *ClockManager) RestoreFromRTC() error {
 		}
 	}
 	c.mu.Lock()
-	c.source = "rtc"
+	c.source = source
 	c.lastSyncAt = time.Now().UTC()
 	c.mu.Unlock()
 	if c.logs != nil {
-		c.logs.Log("info", "clock", "read hardware RTC %s", t.Format(time.RFC3339))
+		c.logs.Log("info", "clock", "restored %s from %s", t.Format(time.RFC3339), source)
 	}
 	return nil
 }
@@ -319,6 +385,10 @@ func (c *ClockManager) applyExternalTime(t time.Time, source string, setTZ bool,
 	c.lastOffset = offset
 	bus := c.bus
 	c.mu.Unlock()
+	if allow {
+		// After the timezone update above, so the stored record carries it.
+		c.saveRTCOffset(t)
+	}
 
 	local := t.UTC()
 	if activeTZ != 0 {

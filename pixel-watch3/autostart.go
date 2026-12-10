@@ -17,9 +17,9 @@ const (
 
 // autostartSteps is the console bring-up sequence that RAM sessions ran by
 // hand, for an image that boots without a host (spellbound.autostart=1).
-// It loads stock vendor modules and starts the display and the MCU only;
-// it never writes to a partition. BLE is left out: its pairing key would
-// otherwise have to be stored in the boot image.
+// It loads stock vendor modules and starts the display, the MCU and the BLE
+// companion link. The only persistent writes go to the SpellboundOS state
+// directory on userdata (pairing key, settings), mounted by init.
 var autostartSteps = [][]string{
 	{"diag", "insmod", "rtc-pm8xxx.ko", "cqhci.ko", "sdhci-msm.ko", "sw5100_bms.ko", "google-bms.ko", "google-battery.ko"},
 	{"diag", "insmod", "i2c-msm-geni.ko", "msm_gpi.ko", "pm8941-pwrkey.ko", "qcom-pon.ko", "dispcc-monaco.ko",
@@ -27,9 +27,11 @@ var autostartSteps = [][]string{
 		"touch_nt383x0.ko", "msm_drm.ko", "dsi_display0=qcom,mdss_dsi_wj014sgm_amoled_14_cmd:"},
 	{"display", "reinit"},
 	{"diag", "h5-sensors", "--mcu-fw", "auto"},
-	// The PixArt crown driver ships only in the stock vendor_dlkm, which
-	// h5-sensors mounts read-only.
-	{"diag", "insmod-vendor", "pat9xxx.ko"},
+	// The PixArt crown and Broadcom Bluetooth drivers ship only in the stock
+	// vendor_dlkm, which h5-sensors mounts read-only.
+	{"diag", "insmod-vendor", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko"},
+	// BLE companion link with the pairing key kept in the state directory.
+	{"companion", "ble-autostart"},
 }
 
 func autostartEnabled(cmdline string) bool {

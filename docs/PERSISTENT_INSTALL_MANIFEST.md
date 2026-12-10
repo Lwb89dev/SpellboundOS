@@ -1,8 +1,8 @@
 # SpellboundOS Declarative Persistent Installation Manifest (Gate E)
 
 > [!CAUTION]
-> **PERSISTENT_FLASH_AUTHORIZED: YES — `boot_b` ONLY (owner Gate E approval, 2026-12-10)**  
-> The owner approved Gate E on 2026-12-10 and confirmed the flash of one image to `boot_b`. Every other partition in Section 2 stays untouched. Further persistent writes, including user data, need a new owner approval.
+> **PERSISTENT_FLASH_AUTHORIZED: YES — `boot_b` and `userdata` ONLY (owner approvals, 2026-12-10)**  
+> The owner approved Gate E on 2026-12-10 and confirmed the flash of `boot_b`. The owner then separately approved using `userdata` for SpellboundOS state; this erases the Wear OS user data. Every other partition in Section 2 stays untouched. Any other persistent write needs a new owner approval.
 
 ## 1. Exact Physical Device Profile
 
@@ -45,15 +45,15 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 
 | Update (same night) | `gate-e-v21-boot.img` (`e926b17b…`) replaced v19 on `boot_b` after a RAM test. Input devices that appear after boot (the Novatek touch and the PixArt crown) are now picked up; the crown driver is loaded from the read-only stock `vendor_dlkm`. On-device `boot_b` SHA-256 is `08226838…` (image followed by the stock tail). |
 
+| `userdata` (owner approval) | The host formatted `userdata` once as ext4 with label `spellbound-data`: Android `mke2fs -E android_sparse`, 5,615,099 × 4 KiB blocks, with a journal, sent with `fastboot flash userdata` (6.4 MB sparse). Init never formats. Early in boot it loads the eMMC driver and mounts `userdata` on `/var/lib/spellbound` (`nosuid,nodev,noexec,noatime`), and only when the superblock carries that label. Otherwise the state stays in RAM. |
+| BLE + clock | The pairing key is created once at `ble/psk` (0600, fsync'd) and rotated with `companion pairing-key --rotate`. BLE now starts automatically, and the Pixel 10 reconnects after every reboot (v3, ECDH-P256 + AES-256-GCM). The PMIC RTC cannot be set, so, as Android does, the wall-clock offset from the RTC is stored at `clock/rtc_offset.json` on every companion sync and applied at boot. After a reboot the clock was within 282 ms of the phone before BLE connected. |
+| Image | `gate-e-v24-boot.img` (`f2977a5e…`) on `boot_b`. On-device hash `335629b2…` (image followed by the stock tail). |
+
 **Restore to stock Wear OS:**
 1. Enter Fastboot with `reboot bootloader` on the USB console, or with the crown and side button held from power-off.
 2. Run `fastboot flash boot_b boot_b-stock.img` with the verified backup (`c7444438…`).
-3. Run `fastboot reboot`.
-
-**Known limits of this install:**
-- The clock starts at the RTC value (1972) until a companion sync.
-- BLE is not started automatically, because the pairing key is not stored in `boot_b`.
-- No state persists across reboots.
+3. Run `fastboot -w`. `userdata` now holds the SpellboundOS ext4 volume, so Wear OS needs it wiped, together with `metadata`, and recreates its encrypted user data on first boot.
+4. Run `fastboot reboot`.
 
 ## 4. Offline Signed Update Architecture (`pixel-watch3/updater.go`)
 
