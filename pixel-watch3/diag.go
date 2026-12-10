@@ -425,6 +425,11 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		if !allowed {
 			return errors.New("diag sysfs: path must be under /sys, /proc, /dev, /vendor_dlkm, /vendor/firmware, or /vendor/etc")
 		}
+		// Reading wakeup_count blocks while wakeup events are in progress
+		// (always, with USB connected), which hung the console.
+		if clean == "/sys/power/wakeup_count" {
+			return errors.New("diag sysfs: /sys/power/wakeup_count blocks; not read")
+		}
 		info, err := os.Stat(clean)
 		if err != nil {
 			return err
@@ -439,7 +444,7 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 			}
 			return nil
 		}
-		raw, err := os.ReadFile(clean)
+		raw, err := readFileTimeout(clean, 3*time.Second)
 		if err != nil {
 			return err
 		}
@@ -534,5 +539,26 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return nil
 	default:
 		return errors.New("usage: diag hardware [--json] | cmdline | pstore [lines] | sysfs <path> | insmod <mod.ko...> | load-stage <h1|h2|h3> | dmesg [lines] | partitions | save [path]")
+	}
+}
+
+// readFileTimeout gives up on reads that block (some sysfs and debug
+// files wait for kernel events), so the console stays usable. The stuck
+// read is left behind in its goroutine.
+func readFileTimeout(path string, timeout time.Duration) ([]byte, error) {
+	type result struct {
+		raw []byte
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		raw, err := os.ReadFile(path)
+		ch <- result{raw, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.raw, r.err
+	case <-time.After(timeout):
+		return nil, fmt.Errorf("read %s: no data after %s", path, timeout)
 	}
 }

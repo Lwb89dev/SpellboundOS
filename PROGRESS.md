@@ -5433,3 +5433,25 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   - `diag insmod-vendor` now returns an error when nothing loads or a module fails, so the autostart log shows it.
 - **Verified from flash** (v28 on `boot_b`, hash `bd520f92…`): `Charging` at boot. Over 10 minutes on a PC USB port, the current tapered from 150 to 92 mA once the voltage reached the 4.48 V float, in CV.
 - **Not verified yet.** The reported capacity stayed at 89% during the test, and `charge_counter` reads 0. Charging over a wall charger (DCP) is not verified yet.
+
+## 2026-12-10 (late night) — Suspend bring-up: first measurements
+
+- **New tools** (RAM-tested as gate-e-v29; not flashed, `boot_b` stays on v28):
+  - `power suspend-test <s>` arms the RTC alarm, writes `mem` to `/sys/power/state`, and reports:
+    - how long the SoC slept (boottime minus monotonic);
+    - the wake reason, from `/sys/kernel/wakeup_reasons`;
+    - the kernel's `suspend_stats`.
+  - `--unplugged <cycles>` waits for the cable to be removed and logs each cycle.
+  - A battery log is written every 5 minutes to `/var/lib/spellbound/power/battery.log` (`power log`), so drain off the cradle can be read after a reboot.
+  - `diag sysfs` gives up on blocking reads after 3 s, and refuses `/sys/power/wakeup_count`: reading it blocks while wakeup events are pending, and it hung the console once.
+- **Kernel support present:** `mem_sleep` is `[deep]`; the RTC `wakealarm`, `suspend_stats` and `wakeup_reasons` are available.
+- **Result:** no suspend yet. Every attempt, on the cradle and off it, aborted in the `prepare` step:
+  `Device 4e00000.dwc3 not prepared for power transition: code -16`.
+  The USB controller stays busy even with the cable removed. It probably never learns that VBUS has gone: the stock `google-extcon-shim.ko` is not loaded, and the gadget stays configured.
+- **Awake drain** with the screen off and no USB: 57–96 mA. That is far too much for a full day, so working suspend is the next step.
+- **Owner observation** (off the cradle, during the test): the crown, side button and double tap wake the screen, which turns off again after about 20 s. The phone stayed connected over BLE.
+- **Next:**
+  1. Make `dwc3` release when unplugged: load `google-extcon-shim`, or detach the USB gadget (UDC) when VBUS drops.
+  2. Repeat the unplugged cycles.
+  3. Check wake by RTC alarm, button and BLE, and that the display comes back on resume.
+  4. Only then enable `auto_suspend` by default, with an RTC wake for the heart-rate windows.

@@ -730,6 +730,38 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		fmt.Fprintf(out, "Backlight set to %d%%\n", pct)
 		return nil
+	case "suspend-test":
+		const usage = "usage: power suspend-test <5-3600 seconds> [--unplugged <cycles 1-100>]"
+		if len(args) != 2 && len(args) != 4 {
+			return errors.New(usage)
+		}
+		sec, err := strconv.Atoi(args[1])
+		if err != nil || sec < 5 || sec > 3600 {
+			return errors.New(usage)
+		}
+		if len(args) == 4 {
+			cycles, err := strconv.Atoi(args[3])
+			if args[2] != "--unplugged" || err != nil || cycles < 1 || cycles > 100 {
+				return errors.New(usage)
+			}
+			if batteryLogPath == "" {
+				return errors.New("suspend-test --unplugged logs to userdata, which is not mounted")
+			}
+			go runUnpluggedSuspendTest(rt, sec, cycles)
+			fmt.Fprintf(out, "armed: unplug USB within 10 minutes; %d cycles of %ds; results in: power log\n", cycles, sec)
+			return nil
+		}
+		return runPowerSuspendTest(out, rt, sec)
+	case "log":
+		if batteryLogPath == "" {
+			return errors.New("battery log needs userdata")
+		}
+		raw, err := os.ReadFile(batteryLogPath)
+		if err != nil {
+			return err
+		}
+		_, err = out.Write(raw)
+		return err
 	case "suspend":
 		force := len(args) == 2 && args[1] == "--force"
 		if len(args) > 2 || (len(args) == 2 && !force) {
