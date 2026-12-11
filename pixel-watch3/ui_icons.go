@@ -62,6 +62,7 @@ const (
 	IconChevronLeft
 	IconChevronRight
 	IconChevronDown
+	IconChevronUp
 	IconPlus
 	IconMinus
 	IconPlay
@@ -81,6 +82,7 @@ const (
 	IconHeart
 	IconComment
 	IconLock
+	IconCall
 	iconCount
 )
 
@@ -146,6 +148,7 @@ func heartPoints() []float64 {
 }
 
 var iconDefs = map[IconID][]iprim{
+	IconCall:           join(fp(4, 6.5, 6.8, 3.5, 10, 5.2, 9.2, 8.8, 10.4, 11.6, 13.2, 14.8, 16.8, 14.2, 18.8, 17, 16.5, 20.4, 12, 19.5, 7, 15.5, 4, 10.5)),
 	IconSettings:       join(ci(12, 12, 3), ci(12, 12, 7.2), rays(12, 12, 8.6, 10.6, 8, 0)),
 	IconBluetooth:      join(path(6.5, 7.5, 17.5, 16.5, 12, 21.5, 12, 2.5, 17.5, 7.5, 6.5, 16.5)),
 	IconCompanion:      join(rr(7, 2.5, 10, 19, 2.5), ln(10.5, 18, 13.5, 18)),
@@ -190,6 +193,7 @@ var iconDefs = map[IconID][]iprim{
 	IconChevronLeft:    join(path(14.5, 4.5, 7, 12, 14.5, 19.5)),
 	IconChevronRight:   join(path(9.5, 4.5, 17, 12, 9.5, 19.5)),
 	IconChevronDown:    join(path(4.5, 9, 12, 16.5, 19.5, 9)),
+	IconChevronUp:      join(path(4.5, 15, 12, 7.5, 19.5, 15)),
 	IconPlus:           join(ln(12, 5, 12, 19), ln(5, 12, 19, 12)),
 	IconMinus:          join(ln(5, 12, 19, 12)),
 	IconPlay:           join(fp(7, 4, 19.5, 12, 7, 20)),
