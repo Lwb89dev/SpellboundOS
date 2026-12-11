@@ -225,6 +225,14 @@ func (u *nanohubUSF) receiveRaw(deadline time.Time) (uint32, []byte, error) {
 }
 
 func (u *nanohubUSF) request(messageID, handle uint32, payload []byte) ([]byte, error) {
+	return u.requestWithin(messageID, handle, payload, usfRequestTimeout)
+}
+
+// usfRequestTimeout is how long a request waits for the hub's answer.
+const usfRequestTimeout = 2500 * time.Millisecond
+
+// requestWithin is request with its own limit on the wait for the reply.
+func (u *nanohubUSF) requestWithin(messageID, handle uint32, payload []byte, wait time.Duration) ([]byte, error) {
 	u.nextID++
 	slot := -1
 	fields := []uint32{messageID, u.nextID, handle}
@@ -233,7 +241,7 @@ func (u *nanohubUSF) request(messageID, handle uint32, payload []byte) ([]byte, 
 		fields = append(fields, 0)
 	}
 	req := usfTable([]uint32{usfRequest, 0}, 1, usfTable(fields, slot, payload))
-	deadline := time.Now().Add(2500 * time.Millisecond)
+	deadline := time.Now().Add(wait)
 	var frames [][]byte
 	if len(req) <= nanohubDatagram {
 		frames = [][]byte{req}

@@ -105,6 +105,12 @@ func TestWakeGraceIsShortOnlyForDataWakes(t *testing.T) {
 		"146 autobahn-irq\n162 pixart_pat9xxx_irq": backgroundWakeGrace,
 		"Abort: Device failed to suspend":          backgroundWakeGrace,
 		"":                                         backgroundWakeGrace,
+		// Every wake from deep idle lists the interrupt controller too.
+		"17 mpm\n146 autobahn-irq":                dataWakeGrace,
+		"17 mpm\n90 qbg-sdam\n146 autobahn-irq":   dataWakeGrace,
+		"17 mpm\n114 pm8xxx_rtc_alarm":            backgroundWakeGrace,
+		"17 mpm\n146 autobahn-irq\n105 wdog-bark": backgroundWakeGrace,
+		"17 mpm": backgroundWakeGrace,
 	} {
 		if got := wakeGrace(reason); got != want {
 			t.Errorf("wakeGrace(%q) = %s, want %s", reason, got, want)
@@ -126,9 +132,19 @@ func TestHRWindowDues(t *testing.T) {
 	if d := hrWindowDues(boot); len(d) != 1 || d[0] != 30*time.Second {
 		t.Fatalf("running window: %v", d)
 	}
-	hrEndAt.Store(boot.Add(-time.Second).UnixNano()) // overdue end: left out
+	// An end already past while the window still runs: wake at once (the
+	// schedule then clamps to its minimum) so the window is closed.
+	hrEndAt.Store(boot.Add(-time.Second).UnixNano())
+	if d := hrWindowDues(boot); len(d) != 1 || d[0] != 0 {
+		t.Fatalf("overdue end: %v", d)
+	}
+	if got := sleepBudget(hrWindowDues(boot)...); got != minSleep {
+		t.Fatalf("overdue end sleeps %s, want %s", got, minSleep)
+	}
+	hrEndAt.Store(0)
+	hrNextAt.Store(boot.Add(-time.Second).UnixNano()) // overdue start: left out
 	if d := hrWindowDues(boot); len(d) != 0 {
-		t.Fatalf("overdue: %v", d)
+		t.Fatalf("overdue start: %v", d)
 	}
 	hrNextAt.Store(0)
 	if d := hrWindowDues(boot); len(d) != 0 {

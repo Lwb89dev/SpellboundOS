@@ -28,16 +28,24 @@ const (
 var dataWakeSources = []string{"qbg-sdam", "autobahn-irq"}
 
 // wakeGrace is how long to stay up after a timed wake, given the kernel's
-// wake reason ("<irq> <name>", one per line).
+// wake reason ("<irq> <name>", one per line). The "mpm" line is the parent
+// interrupt controller that every wake from deep idle goes through; the
+// lines that count are the ones below it. A reason with nothing below it is
+// unknown and gets the long grace.
 func wakeGrace(reason string) time.Duration {
-	if reason == "" {
-		return backgroundWakeGrace
-	}
+	sources := 0
 	for _, line := range strings.Split(reason, "\n") {
 		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == "mpm" {
+			continue
+		}
 		if len(fields) != 2 || !slices.Contains(dataWakeSources, fields[1]) {
 			return backgroundWakeGrace
 		}
+		sources++
+	}
+	if sources == 0 {
+		return backgroundWakeGrace
 	}
 	return dataWakeGrace
 }
@@ -51,18 +59,21 @@ var hrNextAt atomic.Int64
 var hrEndAt atomic.Int64
 
 // hrWindowDues is how long until the next heart-rate window starts and, for
-// a running window, until it ends. A time already past is left out: the
-// fitness service acts on it as soon as it runs, and waking every few
-// seconds would not help a window that cannot start (feature off, sensor
-// hub busy).
+// a running window, until it ends. A start time already past is left out:
+// waking every few seconds would not help a window that cannot start
+// (feature off, sensor hub busy). A window whose end is past but still
+// running is due at once: the fitness service did not get to stop it before
+// the watch went to sleep, and without a wake the hub keeps sampling and the
+// result is lost until something else wakes the watch.
 func hrWindowDues(boot time.Time) []time.Duration {
 	var dues []time.Duration
-	for _, at := range []int64{hrNextAt.Load(), hrEndAt.Load()} {
-		if at != 0 {
-			if d := time.Unix(0, at).Sub(boot); d > 0 {
-				dues = append(dues, d)
-			}
+	if at := hrNextAt.Load(); at != 0 {
+		if d := time.Unix(0, at).Sub(boot); d > 0 {
+			dues = append(dues, d)
 		}
+	}
+	if at := hrEndAt.Load(); at != 0 {
+		dues = append(dues, max(time.Unix(0, at).Sub(boot), 0))
 	}
 	return dues
 }

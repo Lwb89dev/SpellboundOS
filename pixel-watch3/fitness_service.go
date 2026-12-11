@@ -300,13 +300,26 @@ func (s *fitnessSession) startWith(name string, mode uint32, extraSlot int, extr
 	return id, nil
 }
 
-// stop asks the hub to end a subscription. The hub often sends no reply
-// to this request; the subscription is dropped locally either way.
-func (s *fitnessSession) stop(id uint32) {
-	if sensor, ok := s.active[id]; ok {
-		_, _ = s.u.request(usfStopSampling, sensor.handle, usfTable([]uint32{id}, -1, nil))
-		delete(s.active, id)
+// usfStopReplyWait is how long stop waits for an answer. The hub ends the
+// sampling but sends no reply to the request, so waiting the full request
+// timeout only kept the processor awake for 2.5 s per sensor.
+const usfStopReplyWait = 150 * time.Millisecond
+
+// stop ends one subscription and reports how long it took, in boot time
+// (suspended time counts: a stop that straddles a sleep is slow). A missing
+// reply is the normal case, not an error.
+func (s *fitnessSession) stop(id uint32) (time.Duration, error) {
+	sensor, ok := s.active[id]
+	if !ok {
+		return 0, nil
 	}
+	began := bootTime()
+	_, err := s.u.requestWithin(usfStopSampling, sensor.handle, usfTable([]uint32{id}, -1, nil), usfStopReplyWait)
+	delete(s.active, id)
+	if errors.Is(err, syscall.ETIMEDOUT) {
+		err = nil
+	}
+	return bootTime().Sub(began), err
 }
 
 func (s *fitnessSession) close() {
@@ -412,9 +425,20 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	// and the watch may sleep between the bursts; the RTC wakes it for the
 	// end (hrEndAt).
 	endWindow := func(report bool) {
-		for _, id := range winIDs {
-			sess.stop(id)
+		// Closing the window takes the hub a few round trips: do not let
+		// the watch fall asleep halfway (a data wake lasts well under a second).
+		if rt != nil && rt.power != nil {
+			lock := rt.power.AcquireWakeLock("heart-rate", "window end", 5*time.Second)
+			defer rt.power.ReleaseWakeLock(lock)
 		}
+		began := bootTime()
+		for _, id := range winIDs {
+			if took, err := sess.stop(id); err != nil || took > 300*time.Millisecond {
+				logf("warn", "heart-rate window: stop of sampling %d took %s (%v)", id, took.Truncate(time.Millisecond), err)
+			}
+		}
+		logf("info", "heart-rate window ended %s after its start; stopping took %s",
+			began.Sub(winStart).Truncate(time.Millisecond), bootTime().Sub(began).Truncate(time.Millisecond))
 		if report {
 			finishHRWindow(rt, win)
 		}
