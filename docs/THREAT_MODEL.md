@@ -29,8 +29,8 @@
 | 16 | Health data confidentiality | Unwanted cloud sync / leakage | 100% local watch storage; user-controlled `health delete-all` / `workout delete all`; RUNSTR export defaults to `local_import_only: true`. |
 | 17 | Unauthorized media commands | Fabricated controls or hidden payments | Strict capability-mask enforcement (`MediaManager.SendRemoteCommand`); zero watch payment authorization for Fountain V4V. |
 | 18 | Supply-chain compromise | Unpinned deps / proprietary SDKs | `-mod=readonly` pinned Go modules (`go.sum`), zero Google Play Services / Firebase, reproducible offline CycloneDX SBOM (`docs/SBOM.json`). |
-| 19 | Untrusted USB host / public charger | Plugging the watch into a host that enumerates the serial gadget | Optional console passphrase (Argon2id, shared lockout, relock on disconnect and idle) in `console_lock.go`. Off by default. |
+| 19 | Untrusted USB host / public charger | Plugging the watch into a host that enumerates the serial gadget | Optional console passphrase (Argon2id, shared lockout, relock on disconnect and idle) in `console_lock.go`, offered once on the watch screen at first boot (`ui_setup.go`). Off unless chosen. |
 | 20 | BLE resource exhaustion | Oversized or fragmented L2CAP PDUs, connection squatting, repeated failed handshakes, a second central | Bounded reassembly, 30 s authentication deadline, 5-failure disconnect, second connection refused (`ble_gatt_hci.go`). |
 | 21 | Remote crash of PID 1 | A malformed packet reaching a panic | Panics recovered per service and per BLE packet (`supervisor.go`, `ble_gatt_hci.go`); BLE input fuzz target. |
 | 22 | Notification flood from a compromised phone | Hundreds of notifications per second | Token bucket at the bridge (`watch_bridge.go`). |
-| 23 | Wearer tracking over BLE | **Open.** Fixed Bluetooth address and service UUID on every unit | See `SECURITY_AUDIT_2026-12-11.md` A. |
+| 23 | Wearer tracking over BLE | Per-watch random Bluetooth address (`ble_address.go`) removes the class-wide fingerprint. **Open:** the address is stable per watch and the UUID and name are advertised; rotation needs a companion change | See `SECURITY_AUDIT_2026-12-11.md` A. |

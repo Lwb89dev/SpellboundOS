@@ -60,6 +60,11 @@ persistente restano da verificare.
 
 La companion e il servizio Linux sono documentati nella [guida SpellboundFit](../android/SpellboundFit/README.md). Il servizio richiede D-Bus, BlueZ e un adattatore Bluetooth operativo. Le immagini del primo avvio conservano il profilo diagnostico.
 
+## Indirizzo Bluetooth e blocco della console USB
+
+- **Indirizzo Bluetooth.** Ogni watch sceglie a caso il proprio indirizzo la prima volta e lo conserva in `ble/addr` su userdata, accanto alla chiave di pairing (`companion ble-address` lo mostra, `--rotate` lo cambia). Prima era uguale su tutti i watch SpellboundOS e permetteva di riconoscerli. Dopo l'immagine che introduce questa modifica il telefono va associato di nuovo, una volta: *Associa orologio* → *Cerca via Bluetooth* → scegli il watch → incolla la chiave (`companion pairing-key` dalla console) → *Salva*.
+- **Console USB.** La console sulla porta USB è una shell root. Al primo avvio di un'immagine con userdata montato il watch chiede sullo schermo se proteggerla: **PROTECT** crea una passphrase casuale di 12 caratteri (per esempio `K7QH-3MXD-W9PA`), la mostra una sola volta e ne salva solo l'hash Argon2id dopo due tocchi su *I WROTE IT DOWN*; **SKIP** lascia la console aperta; il tasto laterale rimanda la scelta. Con la passphrase impostata, ogni connessione parte bloccata: `unlock <passphrase>`; si blocca di nuovo dopo 10 minuti di inattività. `console status`, `console setup` (richiede di nuovo la scelta), `console pin set <passphrase>` e `console pin clear` completano i comandi. Se la passphrase va persa si recupera montando userdata dall'host e cancellando `console/pin`.
+
 ## Eseguire il prototipo
 
 Servono Go 1.25 o successivo e Python 3.8 o successivo. Per l'emulazione
