@@ -1,14 +1,14 @@
 module dev.spellboundfit/watch
 
-go 1.25
+go 1.26.0
 
 require (
 	fiatjaf.com/nostr v0.0.0-20261109232600-26892fc52a80
 	github.com/btcsuite/btcd/btcec/v2 v2.3.4
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
-	golang.org/x/crypto v0.44.0
-	golang.org/x/term v0.37.0
+	golang.org/x/crypto v0.61.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -29,5 +29,5 @@ require (
 	github.com/tidwall/match v1.1.1 // indirect
 	github.com/tidwall/pretty v1.2.1 // indirect
 	golang.org/x/exp v0.0.0-20250305212735-054e65f0b394 // indirect
-	golang.org/x/sys v0.38.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
