@@ -161,23 +161,54 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		}
 		args = []string{"ble-start", "--psk", hex.EncodeToString(key)}
 	}
+	if len(args) >= 1 && args[0] == "ble-address" {
+		return runBLEAddressCommand(out, args[1:], rt)
+	}
 	if args[0] == "ble-start" {
 		var psk []byte
-		if len(args) == 3 && args[1] == "--psk" {
-			var err error
-			psk, err = hex.DecodeString(args[2])
-			if err != nil || len(psk) != vaultKey {
-				return errors.New("psk must be 64 hex characters (32 bytes)")
+		var addr bleAddress
+		haveAddr := false
+		rest := args[1:]
+		for len(rest) > 0 {
+			if len(rest) < 2 {
+				return errors.New("usage: companion ble-start [--psk <64hex>] [--addr <aa:bb:cc:dd:ee:ff>]")
 			}
-		} else if len(args) == 1 {
+			switch rest[0] {
+			case "--psk":
+				var err error
+				psk, err = hex.DecodeString(rest[1])
+				if err != nil || len(psk) != vaultKey {
+					return errors.New("psk must be 64 hex characters (32 bytes)")
+				}
+			case "--addr":
+				var err error
+				if addr, err = parseBLEAddress(rest[1]); err != nil {
+					return fmt.Errorf("addr: %w", err)
+				}
+				haveAddr = true
+			default:
+				return errors.New("usage: companion ble-start [--psk <64hex>] [--addr <aa:bb:cc:dd:ee:ff>]")
+			}
+			rest = rest[2:]
+		}
+		if psk == nil {
 			psk = make([]byte, vaultKey)
 			if _, err := rand.Read(psk); err != nil {
 				return err
 			}
-		} else {
-			return errors.New("usage: companion ble-start [--psk <64hex>]")
 		}
-		uartFile, err := openBroadcomUART(defaultBTUARTPort, defaultBCMFirmware, func(msg string) {
+		if !haveAddr {
+			// This watch's own address, drawn once and kept with the pairing key.
+			var created bool
+			var err error
+			if addr, created, err = loadOrCreateBLEAddress(defaultStateDir); err != nil {
+				return err
+			}
+			if created && rt != nil && rt.logs != nil {
+				rt.logs.Log("notice", "ble", "new Bluetooth address drawn (persistent=%v): the phone must be paired again", userdataMounted)
+			}
+		}
+		uartFile, err := openBroadcomUART(defaultBTUARTPort, defaultBCMFirmware, addr, func(msg string) {
 			fmt.Fprintln(out, "  "+msg)
 		})
 		if err != nil {
@@ -212,14 +243,14 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 				logs.Log("warn", "ble-hci", "BLE GATT server exited: %v", err)
 			}
 		}()
-		fmt.Fprintf(out, "BLE GATT peripheral started (name=\"SB Watch\", addr=02:53:42:57:03:01, proto=v3-FIPS-140-3, go_fips140: %s)\n", fipsModuleSummary())
+		fmt.Fprintf(out, "BLE GATT peripheral started (name=\"SB Watch\", addr=%s, proto=v3-FIPS-140-3, go_fips140: %s)\n", addr, fipsModuleSummary())
 		fmt.Fprintf(out, "Pairing key (paste into SpellboundFit): %s\n", hex.EncodeToString(psk))
 		return nil
 	}
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
-		return errors.New("usage: companion status | ble-start [--psk <64hex>] | ble-autostart | pairing-key [--rotate] | provision <archive> | serve <archive> [--allow-clock-set]")
+		return errors.New("usage: companion status | ble-start [--psk <64hex>] [--addr <mac>] | ble-autostart | ble-address [--rotate] | pairing-key [--rotate] | provision <archive> | serve <archive> [--allow-clock-set]")
 	}
 	passphrase, err := promptSecret("Watch archive passphrase: ")
 	if err != nil {
@@ -268,4 +299,28 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	return serveBlueZ(ctx, out, psk, device)
+}
+
+// runBLEAddressCommand implements `companion ble-address [--rotate]`.
+func runBLEAddressCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if len(args) == 1 && args[0] == "--rotate" {
+		addr, err := rotateBLEAddress(defaultStateDir)
+		if err != nil {
+			return err
+		}
+		if rt != nil && rt.logs != nil {
+			rt.logs.Log("notice", "ble", "Bluetooth address rotated (persistent=%v); reboot, then pair the phone again", userdataMounted)
+		}
+		fmt.Fprintf(out, "new Bluetooth address %s; reboot, then pair the phone again\n", addr)
+		return nil
+	}
+	if len(args) != 0 {
+		return errors.New("usage: companion ble-address [--rotate]")
+	}
+	addr, created, err := loadOrCreateBLEAddress(defaultStateDir)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "BLEADDRESS %s persistent=%v new=%v\n", addr, userdataMounted, created)
+	return nil
 }
