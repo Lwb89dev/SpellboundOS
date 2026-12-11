@@ -224,6 +224,7 @@ func (s sysfsSuspendBackend) Suspend(mode string) error {
 	}
 	defer releaseUARTForSuspend(btUARTPowerDir, uartSuspendWait)()
 	snapshotBeforeSuspend()
+	defer armSleepMarker(sleepMarker, readBatteryInfo(defaultPowerSupplyDir).VoltageMV)()
 	return os.WriteFile(s.path, []byte(mode+"\n"), 0o644)
 }
 
@@ -762,6 +763,9 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return runPowerCPUCommand(out, args[1:], cpufreqDir)
 	case "sync-state":
 		return runPowerSyncStateCommand(out, args[1:], platformDevicesDir)
+	case "deep-idle":
+		return runPowerDeepIdleCommand(out, args[1:],
+			deepIdle{memSleep: memSleepPath, devices: platformDevicesDir, stateDir: defaultStateDir}, userdataMounted)
 	case "wake":
 		rt.power.NotifyActivity("cli")
 		fmt.Fprintln(out, "Power: awake")
