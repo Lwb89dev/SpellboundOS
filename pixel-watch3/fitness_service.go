@@ -410,7 +410,31 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	}
 	defer sess.close()
 
-	var stepID uint32
+	var stepID, tiltID, gazeID uint32
+	// tiltRetryAt is the boot time before which the tilt sensor is not
+	// subscribed again after a refusal or after it reported too fast.
+	var tiltRetryAt time.Time
+	// holdLock keeps the SoC awake after a tilt until the gaze sensor speaks.
+	var holdLock string
+	releaseHold := func() {
+		if holdLock != "" && rt != nil && rt.power != nil {
+			rt.power.ReleaseWakeLock(holdLock)
+		}
+		holdLock = ""
+	}
+	stopWrist := func() {
+		releaseHold()
+		if tiltID != 0 {
+			sess.stop(tiltID)
+		}
+		if gazeID != 0 {
+			sess.stop(gazeID)
+		}
+		tiltID, gazeID = 0, 0
+		wristWatch.setSubscribed(false, 0, nil)
+		gazeWatch.setSubscribed(false, 0, nil)
+		wristDecider.setGaze(false)
+	}
 	var win *hrWindowState
 	var winIDs []uint32
 	// winStart and nextHR are boot time, which keeps running in suspend.
@@ -470,6 +494,29 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		case !stepsOn && stepID != 0:
 			sess.stop(stepID)
 			stepID = 0
+		}
+		switch tiltOn := fitnessFeatureOn(rt, sensorFeatureIMU); {
+		case tiltOn && tiltID == 0 && !boot.Before(tiltRetryAt):
+			id, mode, err := startWristSensor(sess, wristSensorName)
+			wristWatch.setSubscribed(err == nil, mode, err)
+			if err != nil {
+				logf("warn", "wrist raise: tilt sensor not subscribed: %v; retry in %s", err, wristRetry)
+				tiltRetryAt = boot.Add(wristRetry)
+				break
+			}
+			tiltID = id
+			logf("info", "wrist raise: tilt sensor subscribed (sampling=%d mode=%d)", id, mode)
+			gid, gmode, gerr := startWristSensor(sess, gazeSensorName)
+			gazeWatch.setSubscribed(gerr == nil, gmode, gerr)
+			wristDecider.setGaze(gerr == nil)
+			if gerr != nil {
+				logf("warn", "wrist raise: gaze sensor not subscribed (%v): the tilt alone lights the screen", gerr)
+			} else {
+				gazeID = gid
+				logf("info", "wrist raise: gaze sensor subscribed (sampling=%d mode=%d)", gid, gmode)
+			}
+		case !tiltOn && tiltID != 0:
+			stopWrist()
 		}
 		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
 		if win == nil {
@@ -544,6 +591,42 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				if c := binary.LittleEndian.Uint64(s.body); c < math.MaxUint32 {
 					steps.observe(c, time.Now())
 				}
+			}
+		case (sampling == tiltID && tiltID != 0) || (sampling == gazeID && gazeID != 0):
+			tracker, kind := wristWatch, "tilt"
+			if sampling == gazeID {
+				tracker, kind = gazeWatch, "gaze"
+			}
+			for _, smp := range samples {
+				on, logRaw := tracker.observe(time.Now(), smp.body)
+				wake, hold := false, false
+				switch {
+				case !on:
+				case kind == "tilt":
+					wake, hold = wristDecider.tilt(time.Now())
+				default:
+					wake = wristDecider.gaze(time.Now())
+				}
+				if logRaw {
+					appendBatteryLog(rt, fmt.Sprintf("wrist %s event: stamp=%d words=[%s] wake=%v hold=%v",
+						kind, smp.stamp, wristWords(smp.body), wake, hold))
+				}
+				if hold && rt != nil && rt.power != nil {
+					releaseHold() // an earlier hold may have expired on its own
+					holdLock = rt.power.AcquireWakeLock("wrist", "tilt waits for gaze", wristGazeWait)
+				}
+				if wake {
+					releaseHold()
+					if rt != nil && rt.sensors != nil {
+						rt.sensors.WristRaised("sensor:" + kind)
+					}
+				}
+			}
+			if wristWatch.chatty() || gazeWatch.chatty() {
+				logf("warn", "wrist raise: a gesture sensor reports too fast; off for %s", wristRetry)
+				stopWrist()
+				tiltRetryAt = bootTime().Add(wristRetry)
+				wristWatch.setSubscribed(false, 0, errors.New("reported too fast"))
 			}
 		case win != nil && known && strings.EqualFold(sensor.name, "ppg sensor"):
 			for _, s := range samples {

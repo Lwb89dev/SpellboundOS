@@ -378,17 +378,8 @@ func (s *SensorManager) SampleOnce() SensorSnapshot {
 	snap := s.snapshotLocked()
 	s.mu.Unlock()
 
-	if wristWake && s.rt != nil {
-		if s.rt.power != nil {
-			s.rt.power.NotifyActivity("sensor:wrist-raise")
-		}
-		if s.rt.bus != nil {
-			s.rt.bus.Publish(OSEvent{
-				Topic:  "sensor",
-				Type:   "wrist_raise",
-				Source: "sensor-mgr",
-			})
-		}
+	if wristWake {
+		s.notifyWristRaise("sensor:wrist-raise")
 	}
 	if autoBright && s.rt != nil && s.rt.power != nil {
 		_ = s.rt.power.SetActiveBrightness(luxToBrightness(lux))
@@ -501,6 +492,36 @@ func (s *SensorManager) ingestPeriodicHeartRate(bpm uint16, validFor time.Durati
 		return
 	}
 	s.heartRate, s.hasHR, s.heartRateAt, s.heartRateTTL = bpm, true, time.Now(), validFor
+}
+
+// notifyWristRaise wakes the screen and tells the bus.
+func (s *SensorManager) notifyWristRaise(source string) {
+	if s.rt == nil {
+		return
+	}
+	if s.rt.power != nil {
+		s.rt.power.NotifyActivity(source)
+	}
+	if s.rt.bus != nil {
+		s.rt.bus.Publish(OSEvent{
+			Topic:  "sensor",
+			Type:   "wrist_raise",
+			Source: "sensor-mgr",
+		})
+	}
+}
+
+// WristRaised handles a raise reported by the sensor hub's tilt detector.
+func (s *SensorManager) WristRaised(source string) {
+	s.mu.Lock()
+	on := s.enabled&sensorFeatureIMU != 0
+	if on {
+		s.wristWakeCount++
+	}
+	s.mu.Unlock()
+	if on {
+		s.notifyWristRaise(source)
+	}
 }
 
 func (s *SensorManager) ingestNanohubFitness(feature byte, sample uint32) {
@@ -622,6 +643,19 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, formatHRStatus())
 		return nil
 	}
+	if len(args) >= 1 && args[0] == "wrist" {
+		if len(args) == 3 && args[1] == "policy" {
+			p, ok := parseWristPolicy(args[2])
+			if !ok {
+				return errors.New("usage: sensors wrist [policy gaze|tilt]")
+			}
+			wristDecider.setPolicy(p)
+		} else if len(args) != 1 {
+			return errors.New("usage: sensors wrist [policy gaze|tilt]")
+		}
+		fmt.Fprintf(out, "Wrist raise wake: policy %s; %s; %s\n", wristDecider.current(), wristWatch.status(), gazeWatch.status())
+		return nil
+	}
 	if len(args) >= 1 && args[0] == "hr-window" {
 		const usage = "usage: sensors hr-window [delay seconds 0-600 [force]]  (force also runs on the charger)"
 		var delay time.Duration
@@ -685,7 +719,7 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 	} else if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
 		snap = rt.sensors.Snapshot()
 	} else {
-		return errors.New("usage: sensors status | sensors sample | sensors set <hr|steps|gnss|autobright|imu|baro|mag|all> <on|off>")
+		return errors.New("usage: sensors status | sensors sample | sensors hr | sensors wrist | sensors set <hr|steps|gnss|autobright|imu|baro|mag|all> <on|off>")
 	}
 	fmt.Fprintf(out, "Sensors: sources=%v supported=0x%02x (%s) enabled=0x%02x (%s) wrist_wakes=%d\n",
 		snap.Devices, snap.SupportedMask, formatSensorFeatureMask(snap.SupportedMask),

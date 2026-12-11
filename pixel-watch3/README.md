@@ -109,6 +109,20 @@ smartwatch:
   quando arrivano i frame. `power log` mostra il log batteria corrente (5 min per riga,
   più una riga per ogni risveglio con il tempo da sveglio); `log all` include
   anche la generazione precedente (`battery.log.1`, dopo i 64 KB).
+  **Risveglio al sollevamento del polso** (`wrist_wake.go`): la sessione USF
+  del servizio fitness si iscrive ai rilevatori `TiltToWake` e `GazeSensor`
+  dello hub (girano nel Cortex-M33, come su Wear OS; il secondo è lo stadio
+  con modello ML sul giroscopio). Lo schermo si accende quando il `GazeSensor`
+  conferma; un'inclinazione da sola tiene sveglio il SoC 3 s in attesa della
+  conferma, e senza sottoscrizione al gaze vale l'inclinazione. Gli eventi
+  svegliano anche il SoC sospeso (`autobahn-irq`). Si disattiva col toggle
+  `imu` (`sensors set imu off`). L'evento è un float: 1.0 al sollevamento, 0.0
+  quando il polso torna giù. I primi 100 eventi di ogni sensore e avvio finiscono
+  nel log batteria (`wrist tilt event:`, `wrist gaze event:`); un rilevatore che
+  riporta più di 20 eventi in 10 s viene spento per 10 minuti. Stato e regola:
+  `sensors wrist [policy gaze|tilt]`. Lo schermo si spegne 5 s dopo l'ultimo
+  tocco o sollevamento (attenuato a 3 s) e il SoC si sospende dopo 20 s
+  (`config set dim_sec|off_sec|suspend_sec`).
 - **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
   touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici
   collegati al wake del power manager (la UI ignora la rotazione della corona,

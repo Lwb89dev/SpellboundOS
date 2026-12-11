@@ -60,7 +60,7 @@ func TestIIOSensorsAutoBrightnessWristRaiseAndCompanionTelemetry(t *testing.T) {
 
 	// Put watch to PowerOff, then simulate wrist raise (face up: z=9.6 m/s^2).
 	base := time.Date(2026, 12, 5, 22, 0, 0, 0, time.UTC)
-	rt.power.now = func() time.Time { return base.Add(25 * time.Second) }
+	rt.power.now = func() time.Time { return base.Add(10 * time.Second) }
 	rt.power.lastActivity = base
 	_ = rt.power.Step()
 	if rt.power.Snapshot().State != PowerOff {

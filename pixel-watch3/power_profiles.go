@@ -50,7 +50,7 @@ func getPowerProfileSpec(name PowerProfileName) (PowerProfileSpec, error) {
 	case ProfileNormal:
 		return PowerProfileSpec{
 			Name: ProfileNormal, ActiveBrightnessPct: 80, DimBrightnessPct: 15,
-			DimTimeoutSec: 10, ScreenOffSec: 20, DisableFx: false, ReducedMotion: false,
+			DimTimeoutSec: 3, ScreenOffSec: 5, DisableFx: false, ReducedMotion: false,
 			SensorSampleSec: 15, ThermalGuardLocked: true, ClockAlarmsActive: true,
 		}, nil
 	case ProfileFitness:

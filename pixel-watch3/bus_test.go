@@ -65,7 +65,7 @@ func TestIPCServerAndCrossSubsystemNotificationFlow(t *testing.T) {
 
 	// Put power manager into PowerOff so we prove an IPC notification wakes it and renders OLED!
 	base := time.Date(2026, 12, 5, 20, 0, 0, 0, time.UTC)
-	rt.power.now = func() time.Time { return base.Add(25 * time.Second) }
+	rt.power.now = func() time.Time { return base.Add(10 * time.Second) }
 	rt.power.lastActivity = base
 	_ = rt.power.Step()
 	if rt.power.Snapshot().State != PowerOff || !rt.display.Info().Blanked {

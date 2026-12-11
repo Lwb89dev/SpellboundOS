@@ -251,9 +251,9 @@ type PowerConfig struct {
 
 func defaultPowerConfig() PowerConfig {
 	return PowerConfig{
-		DimTimeout:           10 * time.Second,
-		ScreenOffTimeout:     20 * time.Second,
-		SuspendTimeout:       35 * time.Second,
+		DimTimeout:           3 * time.Second,
+		ScreenOffTimeout:     5 * time.Second,
+		SuspendTimeout:       20 * time.Second,
 		ActiveBrightness:     80,
 		DimBrightness:        15,
 		SuspendWhileCharging: false,

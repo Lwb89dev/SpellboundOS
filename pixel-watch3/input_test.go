@@ -82,7 +82,7 @@ func TestInputManagerStreamWakesPowerAndCLI(t *testing.T) {
 	psDir, blDir := makeFakeSysfsPower(t, "80", "Discharging", "0")
 	pm := newPowerManager(defaultPowerConfig(), psDir, blDir, &fakeSuspendBackend{}, nil)
 	base := time.Date(2026, 12, 5, 20, 0, 0, 0, time.UTC)
-	pm.now = func() time.Time { return base.Add(25 * time.Second) }
+	pm.now = func() time.Time { return base.Add(10 * time.Second) }
 	pm.lastActivity = base
 	_ = pm.Step() // transitions to PowerOff
 	if pm.Snapshot().State != PowerOff {
