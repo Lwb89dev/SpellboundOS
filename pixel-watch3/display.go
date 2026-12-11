@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -65,11 +64,15 @@ func newCanvas(width, height int) *Canvas {
 	}
 }
 
+// Clear fills the canvas with col: one pixel, then doubling copies.
 func (c *Canvas) Clear(col RGB) {
-	for i := 0; i < len(c.Pixels); i += 3 {
-		c.Pixels[i] = col.R
-		c.Pixels[i+1] = col.G
-		c.Pixels[i+2] = col.B
+	p := c.Pixels
+	if len(p) < 3 {
+		return
+	}
+	p[0], p[1], p[2] = col.R, col.G, col.B
+	for filled := 3; filled < len(p); filled *= 2 {
+		copy(p[filled:], p[:filled])
 	}
 }
 
@@ -251,44 +254,57 @@ func (c *Canvas) EncodePPM() []byte {
 }
 
 // ConvertRGB565 converts the canvas into little-endian RGB565 scanlines.
-func (c *Canvas) ConvertRGB565(strideBytes int) []byte {
+func (c *Canvas) ConvertRGB565(strideBytes int) []byte { return c.ConvertRGB565Into(nil, strideBytes) }
+
+// ConvertRGB565Into is ConvertRGB565 writing into dst when it is large enough,
+// so a display backend can reuse one buffer for every frame.
+func (c *Canvas) ConvertRGB565Into(dst []byte, strideBytes int) []byte {
 	minStride := c.Width * 2
 	if strideBytes < minStride {
 		strideBytes = minStride
 	}
-	out := make([]byte, strideBytes*c.Height)
+	n := strideBytes * c.Height
+	if cap(dst) < n {
+		dst = make([]byte, n)
+	} else {
+		dst = dst[:n]
+	}
 	for y := 0; y < c.Height; y++ {
-		rowOff := y * strideBytes
-		for x := 0; x < c.Width; x++ {
-			p := (y*c.Width + x) * 3
-			r := uint16(c.Pixels[p]>>3) << 11
-			g := uint16(c.Pixels[p+1]>>2) << 5
-			b := uint16(c.Pixels[p+2] >> 3)
-			binary.LittleEndian.PutUint16(out[rowOff+x*2:], r|g|b)
+		src := c.Pixels[y*c.Width*3 : (y+1)*c.Width*3]
+		row := dst[y*strideBytes : y*strideBytes+c.Width*2]
+		for x, s := 0, 0; x+1 < len(row); x, s = x+2, s+3 {
+			v := uint16(src[s]>>3)<<11 | uint16(src[s+1]>>2)<<5 | uint16(src[s+2]>>3)
+			row[x], row[x+1] = byte(v), byte(v>>8)
 		}
 	}
-	return out
+	return dst
 }
 
 // ConvertXRGB8888 converts the canvas into little-endian BGRA/XRGB8888 scanlines.
 func (c *Canvas) ConvertXRGB8888(strideBytes int) []byte {
+	return c.ConvertXRGB8888Into(nil, strideBytes)
+}
+
+// ConvertXRGB8888Into is ConvertXRGB8888 writing into dst when it is large enough.
+func (c *Canvas) ConvertXRGB8888Into(dst []byte, strideBytes int) []byte {
 	minStride := c.Width * 4
 	if strideBytes < minStride {
 		strideBytes = minStride
 	}
-	out := make([]byte, strideBytes*c.Height)
+	n := strideBytes * c.Height
+	if cap(dst) < n {
+		dst = make([]byte, n)
+	} else {
+		dst = dst[:n]
+	}
 	for y := 0; y < c.Height; y++ {
-		rowOff := y * strideBytes
-		for x := 0; x < c.Width; x++ {
-			p := (y*c.Width + x) * 3
-			dst := rowOff + x*4
-			out[dst] = c.Pixels[p+2]   // B
-			out[dst+1] = c.Pixels[p+1] // G
-			out[dst+2] = c.Pixels[p]   // R
-			out[dst+3] = 0xFF          // A/X
+		src := c.Pixels[y*c.Width*3 : (y+1)*c.Width*3]
+		row := dst[y*strideBytes : y*strideBytes+c.Width*4]
+		for x, s := 0, 0; x+3 < len(row); x, s = x+4, s+3 {
+			row[x], row[x+1], row[x+2], row[x+3] = src[s+2], src[s+1], src[s], 0xFF // B G R X
 		}
 	}
-	return out
+	return dst
 }
 
 // DisplayInfo describes the active display hardware or fallback surface.
@@ -349,9 +365,9 @@ func (m *MemoryDisplayBackend) Flush(c *Canvas) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.info.BitsPerPx == 16 {
-		m.lastBuf = c.ConvertRGB565(m.info.LineLength)
+		m.lastBuf = c.ConvertRGB565Into(m.lastBuf, m.info.LineLength)
 	} else {
-		m.lastBuf = c.ConvertXRGB8888(m.info.LineLength)
+		m.lastBuf = c.ConvertXRGB8888Into(m.lastBuf, m.info.LineLength)
 	}
 	m.info.FramesDrawn++
 	return nil
@@ -430,6 +446,7 @@ type LinuxFBBackend struct {
 	file *os.File
 	mem  []byte
 	info DisplayInfo
+	buf  []byte // reused conversion buffer, guarded by mu
 }
 
 func openLinuxFB(path string) (*LinuxFBBackend, error) {
@@ -482,9 +499,11 @@ func (l *LinuxFBBackend) Flush(c *Canvas) error {
 	var frame []byte
 	switch l.info.BitsPerPx {
 	case 16:
-		frame = c.ConvertRGB565(l.info.LineLength)
+		l.buf = c.ConvertRGB565Into(l.buf, l.info.LineLength)
+		frame = l.buf
 	case 32:
-		frame = c.ConvertXRGB8888(l.info.LineLength)
+		l.buf = c.ConvertXRGB8888Into(l.buf, l.info.LineLength)
+		frame = l.buf
 	default:
 		return fmt.Errorf("unsupported fbdev bpp: %d", l.info.BitsPerPx)
 	}

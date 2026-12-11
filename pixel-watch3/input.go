@@ -449,6 +449,21 @@ func startsInteraction(ev WatchInputEvent) bool {
 	return false
 }
 
+// emitDrag injects a complete touch lifecycle with synthetic, evenly spaced
+// timestamps (no sleeping): down, eight moves, up.
+func emitDrag(m *InputManager, x0, y0, x1, y1 int, over time.Duration) {
+	const steps = 8
+	t0 := monoNow()
+	emit := func(k WatchInputKind, x, y int, at time.Duration) {
+		m.Emit(WatchInputEvent{Kind: k, Device: "virtual", X: int32(x), Y: int32(y), Mono: t0 + at})
+	}
+	emit(InputTouchDown, x0, y0, 0)
+	for i := 1; i <= steps; i++ {
+		emit(InputTouchMove, x0+(x1-x0)*i/steps, y0+(y1-y0)*i/steps, over*time.Duration(i)/steps)
+	}
+	emit(InputTouchUp, x1, y1, over+time.Millisecond)
+}
+
 func (m *InputManager) OnEvent(fn func(WatchInputEvent)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -622,9 +637,45 @@ func runInputCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	case "inject":
 		if len(args) < 2 {
-			return errors.New("usage: input inject tap <x> <y> | swipe <up|down|left|right> | crown <delta> | button <power|crown|side> [long]")
+			return errors.New("usage: input inject tap <x> <y> | swipe <up|down|left|right> | down|move|up <x> <y> | drag <x0> <y0> <x1> <y1> [ms] | crown <delta> | button <power|crown|side> [long]")
 		}
 		switch args[1] {
+		case "down", "move", "up":
+			if len(args) != 4 {
+				return fmt.Errorf("usage: input inject %s <x> <y>", args[1])
+			}
+			x, err1 := strconv.Atoi(args[2])
+			y, err2 := strconv.Atoi(args[3])
+			if err1 != nil || err2 != nil {
+				return errors.New("coordinates must be integers")
+			}
+			kind := map[string]WatchInputKind{"down": InputTouchDown, "move": InputTouchMove, "up": InputTouchUp}[args[1]]
+			rt.input.Emit(WatchInputEvent{Kind: kind, Device: "virtual", X: int32(x), Y: int32(y)})
+			fmt.Fprintf(out, "Injected touch %s (%d,%d)\n", args[1], x, y)
+			return nil
+		case "drag":
+			if len(args) < 6 || len(args) > 7 {
+				return errors.New("usage: input inject drag <x0> <y0> <x1> <y1> [ms]")
+			}
+			var v [4]int
+			for i := range v {
+				n, err := strconv.Atoi(args[2+i])
+				if err != nil {
+					return errors.New("coordinates must be integers")
+				}
+				v[i] = n
+			}
+			ms := 200
+			if len(args) == 7 {
+				n, err := strconv.Atoi(args[6])
+				if err != nil || n < 20 || n > 5000 {
+					return errors.New("duration must be 20..5000 ms")
+				}
+				ms = n
+			}
+			emitDrag(rt.input, v[0], v[1], v[2], v[3], time.Duration(ms)*time.Millisecond)
+			fmt.Fprintf(out, "Injected drag (%d,%d)->(%d,%d) over %dms\n", v[0], v[1], v[2], v[3], ms)
+			return nil
 		case "tap":
 			if len(args) != 4 {
 				return errors.New("usage: input inject tap <x> <y>")
