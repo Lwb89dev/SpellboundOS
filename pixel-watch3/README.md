@@ -97,8 +97,10 @@ smartwatch:
   (o viene riavviato a forza mentre dorme), dal boot successivo il deep idle
   resta spento finché non si dà `power deep-idle on`. Comandi: `power status |
   wake | brightness <1-100> | suspend [--force] | suspend-test <s> |
-  sleep-test <s> | log | sync-state [list] | deep-idle [status|on|off] |
-  wakelock ...`.
+  sleep-test <s> | log [all] | sync-state [list] | deep-idle [status|on|off] |
+  wakelock ...`. `power log` mostra il log batteria corrente (5 min per riga,
+  più una riga per ogni risveglio con il tempo da sveglio); `log all` include
+  anche la generazione precedente (`battery.log.1`, dopo i 64 KB).
 - **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
   touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici
   collegati al wake del power manager (la UI ignora la rotazione della corona,
