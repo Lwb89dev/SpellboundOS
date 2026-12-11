@@ -113,6 +113,7 @@ type UIShellSnapshot struct {
 	NavActive     bool   `json:"nav_active"`
 	RoadCount     int    `json:"road_count"`
 	CallState     string `json:"call_state,omitempty"`
+	ConsoleSetup  bool   `json:"console_setup,omitempty"`
 }
 
 // WatchUIShell drives the circular OLED compositor from EventBus inputs, Nostr alerts, and Roadstr state.
@@ -138,6 +139,7 @@ type WatchUIShell struct {
 	fxDuration     time.Duration
 	fxSurface      *fxSurface
 	fxWakeCh       chan struct{}
+	setup          consoleSetup
 }
 
 func newWatchUIShell(rt *osRuntime) *WatchUIShell {
@@ -349,6 +351,33 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 		return
 	}
 
+	// While the first-boot question is up it owns the touch screen; nothing else
+	// (swipes, the side button) may navigate away from it by accident.
+	if u.setup.stage != setupNone && u.rt != nil && u.rt.console != nil {
+		var setupAction func()
+		switch ev.Type {
+		case string(InputTap):
+			x := int(int32FromAny(ev.Payload["x"]))
+			y := int(int32FromAny(ev.Payload["y"]))
+			setupAction = u.planSetupTapLocked(x, y, u.now())
+			u.dirty = true
+		case string(InputButton):
+			// A hardware button is the way out of the question for now; it is asked
+			// again at the next boot. A passphrase on screen is not discarded by it
+			// (the side button also wakes the screen).
+			if u.setup.stage == setupOffer {
+				u.setup = consoleSetup{}
+				u.dirty = true
+			}
+		}
+		u.mu.Unlock()
+		if setupAction != nil {
+			setupAction()
+		}
+		_ = u.Render()
+		return
+	}
+
 	var adjustBright int
 	var tapAction func()
 	// Crown rotation is ignored here: it is far too sensitive to navigate
@@ -460,6 +489,7 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 		NavActive:     u.nav.Active,
 		RoadCount:     len(u.roadReports),
 		CallState:     u.call.State,
+		ConsoleSetup:  u.setup.stage != setupNone,
 	}
 }
 
@@ -602,6 +632,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	if u.rt != nil && u.rt.logs != nil {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
 	}
+	u.initConsoleSetup()
 	_ = u.Render()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
@@ -637,6 +668,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				fitness = watchFitnessLabel(u.rt.sensors.Snapshot())
 			}
 			u.mu.Lock()
+			keepLit := u.setupTickLocked(now)
 			expired := u.overlay.active && !u.overlay.expiresAt.IsZero() && !now.Before(u.overlay.expiresAt)
 			if expired {
 				u.overlay.active = false
@@ -653,6 +685,10 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			fitnessChanged := u.screen == ScreenHome && fitness != lastFitness
 			needRender := u.dirty || clockChanged || fxPlaying || fitnessChanged || u.screen == ScreenWorkout
 			u.mu.Unlock()
+			if keepLit && u.rt != nil && u.rt.power != nil {
+				// A passphrase has to stay readable while it is copied down.
+				u.rt.power.NotifyActivity("setup")
+			}
 			if needRender {
 				lastClockKey = clockKey
 				lastFitness = fitness
@@ -705,6 +741,7 @@ func (u *WatchUIShell) Render() error {
 	alertScroll := u.alertScroll
 	roadScroll := u.roadScroll
 	profile := watchWorkoutProfiles[u.workoutProfile]
+	setup := u.setup
 	u.dirty = false
 	u.mu.Unlock()
 
@@ -734,6 +771,14 @@ func (u *WatchUIShell) Render() error {
 	}
 	if overlay.active {
 		renderOverlay(c, cx, cy, outerR, overlay)
+		return dm.backend.Flush(c)
+	}
+	if setup.stage != setupNone {
+		renderConsoleSetup(c, cx, cy, setup, now)
+		if toast != "" {
+			c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
+			c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
+		}
 		return dm.backend.Flush(c)
 	}
 
