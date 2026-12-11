@@ -197,7 +197,8 @@ func setUARTPowerControl(port, mode string, logFn func(string)) {
 
 // openBroadcomUART initializes Pixel Watch 3's BCM4381A1 controller on /dev/ttyHS0
 // using the stock /vendor/firmware/BCM4381A1_SIP.hcd patch and returns a live H4 stream.
-func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error) {
+// The controller is given addr as its device address (see ble_address.go).
+func openBroadcomUART(port, hcdPath string, addr bleAddress, logFn func(string)) (*os.File, error) {
 	if port == "" {
 		port = defaultBTUARTPort
 	}
@@ -311,7 +312,7 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 			logFn(fmt.Sprintf("BCM4381A1 RAM firmware LIVE at %d bps (rts=%v, %d records from %s)!",
 				activeCfg.baud, activeCfg.rts, recs, filepath.Base(hcdPath)))
 		}
-		bdAddr := []byte{0x01, 0x03, 0x57, 0x42, 0x53, 0x02}
+		bdAddr := addr.controllerBytes()
 		_, _ = bcmHCICommandSync(f, r, bcmOpWriteBDAddr, bdAddr)
 		if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
 			logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
@@ -330,7 +331,7 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 	}
 
 	// Fallback if no .hcd file was found:
-	bdAddr := []byte{0x01, 0x03, 0x57, 0x42, 0x53, 0x02}
+	bdAddr := addr.controllerBytes()
 	_, _ = bcmHCICommandSync(f, r, bcmOpWriteBDAddr, bdAddr)
 	if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
 		logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
