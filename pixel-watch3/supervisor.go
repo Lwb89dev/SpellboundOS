@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -353,8 +354,26 @@ func (s *Supervisor) runLoop(ctx context.Context, svc *managedService, done chan
 	}
 }
 
-func executeService(ctx context.Context, spec ServiceSpec) error {
+// panicError turns a recovered panic into an error that keeps the origin of
+// the failure without flooding the log ring with a whole goroutine dump.
+func panicError(recovered any) error {
+	stack := debug.Stack()
+	if len(stack) > 1536 {
+		stack = stack[:1536]
+	}
+	return fmt.Errorf("panic: %v\n%s", recovered, stack)
+}
+
+// executeService runs one service. A panic inside it ends only that service,
+// which the restart policy then handles; unrecovered, it would take down the
+// whole process, and with it PID 1 and the watch.
+func executeService(ctx context.Context, spec ServiceSpec) (err error) {
 	if spec.Run != nil {
+		defer func() {
+			if r := recover(); r != nil {
+				err = panicError(r)
+			}
+		}()
 		return spec.Run(ctx)
 	}
 	cmd := exec.CommandContext(ctx, spec.Command[0], spec.Command[1:]...)
