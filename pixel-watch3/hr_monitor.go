@@ -21,7 +21,40 @@ const (
 	hrInterval   = 5 * time.Minute
 	hrValidFor   = hrInterval + time.Minute
 	hrMinUpdates = 3
+	// The hub holds back PPG samples for at most this long (slot 2 of the
+	// StartSampling request, found with diag usf-batch) and then hands them
+	// over in one burst, so the application processor can sleep in
+	// between. The hub's FIFO holds 95 samples, so in practice the bursts
+	// come every 3.8 s at 25 Hz whatever is asked above that.
+	hrBatchSlot    = 2
+	hrBatchLatency = 30 * time.Second
 )
+
+// hrRequest asks the fitness service for one window after a delay, even on
+// the charger if force is set (bench tests; sensors hr-window).
+var hrRequest struct {
+	sync.Mutex
+	pending bool
+	force   bool
+	delay   time.Duration
+}
+
+func requestHRWindow(delay time.Duration, force bool) {
+	hrRequest.Lock()
+	hrRequest.pending, hrRequest.force, hrRequest.delay = true, force, delay
+	hrRequest.Unlock()
+}
+
+// takeHRRequest returns the pending request, if any, and clears it.
+func takeHRRequest() (delay time.Duration, force, ok bool) {
+	hrRequest.Lock()
+	defer hrRequest.Unlock()
+	if !hrRequest.pending {
+		return 0, false, false
+	}
+	hrRequest.pending = false
+	return hrRequest.delay, hrRequest.force, true
+}
 
 // hrStatus is the last measurement, for `sensors hr`.
 var hrStatus struct {
@@ -54,6 +87,36 @@ type hrWindowState struct {
 	estimates []float64
 	quality   float64
 	channels  []int // channel of each accepted estimate
+
+	// Hub timestamps, mapped to the time axis of the first sample.
+	haveBase  bool
+	baseAt    time.Time
+	baseStamp uint64
+	lastAt    time.Time
+	lastStamp uint64
+}
+
+// hubStampJump is the largest step of the hub clock between two samples
+// that is still taken as continuous; a bigger one, or a step back, starts
+// a new time base.
+const hubStampJump = 10 * time.Second
+
+// addStamped adds one sample with the hub's timestamp (ns). The hub hands
+// samples over in bursts, so the arrival time says nothing about when each
+// was taken; the stamps keep the 25 Hz spacing.
+func (w *hrWindowState) addStamped(arrival time.Time, stamp uint64, values []float32) {
+	w.mu.Lock()
+	if !w.haveBase || stamp < w.lastStamp || stamp-w.lastStamp > uint64(hubStampJump) {
+		base := arrival
+		if w.haveBase && w.lastAt.After(base) {
+			base = w.lastAt
+		}
+		w.baseAt, w.baseStamp, w.haveBase = base, stamp, true
+	}
+	at := w.baseAt.Add(time.Duration(stamp - w.baseStamp))
+	w.lastAt, w.lastStamp = at, stamp
+	w.mu.Unlock()
+	w.addAt(at, values)
 }
 
 func (w *hrWindowState) addAt(now time.Time, values []float32) {
