@@ -649,6 +649,14 @@ func (p *PowerManager) SuspendNow(force bool) error {
 	return nil
 }
 
+// State returns the power state without reading the battery (Snapshot does,
+// from sysfs, on every call).
+func (p *PowerManager) State() PowerState {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.state
+}
+
 func (p *PowerManager) Snapshot() PowerSnapshot {
 	bat := readBatteryInfo(p.powerSupplyDir)
 	p.mu.Lock()
