@@ -3,7 +3,6 @@
 package main
 
 import (
-	"sync/atomic"
 	"bufio"
 	"context"
 	_ "embed"
@@ -16,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
