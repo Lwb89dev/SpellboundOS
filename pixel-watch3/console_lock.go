@@ -28,6 +28,7 @@ import (
 // reports which of the two applies.
 const (
 	consolePINFile     = "console/pin"
+	consoleSetupFile   = "console/setup_done"
 	consolePINMinLen   = 6
 	consolePINMaxLen   = 128
 	consoleIdleLock    = 10 * time.Minute
@@ -95,12 +96,13 @@ type consoleGuard struct {
 	mu          sync.Mutex
 	dir         string
 	now         func() time.Time
+	persistent  func() bool // whether the state directory survives a reboot
 	failures    int
 	lockedUntil time.Time
 }
 
 func newConsoleGuard(stateDir string) *consoleGuard {
-	return &consoleGuard{dir: stateDir, now: time.Now}
+	return &consoleGuard{dir: stateDir, now: time.Now, persistent: func() bool { return userdataMounted }}
 }
 
 func (g *consoleGuard) path() string { return filepath.Join(g.dir, consolePINFile) }
@@ -166,7 +168,82 @@ func (g *consoleGuard) set(pin string) error {
 	if err := os.MkdirAll(filepath.Dir(g.path()), 0o700); err != nil {
 		return err
 	}
-	return atomicWriteFile(g.path(), append(raw, '\n'), 0o600)
+	if err := atomicWriteFile(g.path(), append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	// A passphrase answers the first-boot question as well.
+	return g.markSetupDone()
+}
+
+func (g *consoleGuard) setupPath() string { return filepath.Join(g.dir, consoleSetupFile) }
+
+// setupPending reports whether the watch should still offer to set a console
+// passphrase: none is set, the question has not been answered, and an answer
+// would survive a reboot (otherwise it would be asked on every boot).
+func (g *consoleGuard) setupPending() bool {
+	if g.persistent != nil && !g.persistent() {
+		return false
+	}
+	if g.configured() {
+		return false
+	}
+	_, err := os.Stat(g.setupPath())
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// markSetupDone records that the owner has answered the first-boot question,
+// whichever way.
+func (g *consoleGuard) markSetupDone() error {
+	if err := os.MkdirAll(filepath.Dir(g.setupPath()), 0o700); err != nil {
+		return err
+	}
+	return atomicWriteFile(g.setupPath(), []byte("done\n"), 0o600)
+}
+
+// reopenSetup forgets the answer so the watch offers the choice again.
+func (g *consoleGuard) reopenSetup() error {
+	if err := os.Remove(g.setupPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// consolePassphraseAlphabet leaves out the characters that are easy to confuse
+// on the watch's 5x7 screen font and in handwriting: 0 O 1 I L 2 Z 5 S B G
+// (the digits 6 and 8 stay). It is upper case because the screen font has no
+// lower case.
+const consolePassphraseAlphabet = "ACDEFHJKMNPQRTUVWXY346789"
+
+// generateConsolePassphrase returns twelve characters in three groups, about
+// 55 bits, for example "K7QH-3MXD-W9PA".
+func generateConsolePassphrase() (string, error) {
+	const (
+		groups   = 3
+		perGroup = 4
+		// Largest multiple of the alphabet size that fits in a byte, so every
+		// character is equally likely.
+		limit = 256 / len(consolePassphraseAlphabet) * len(consolePassphraseAlphabet)
+	)
+	out := make([]byte, 0, groups*perGroup+groups-1)
+	buf := make([]byte, 32)
+	for n := 0; n < groups*perGroup; {
+		if _, err := io.ReadFull(rand.Reader, buf); err != nil {
+			return "", err
+		}
+		for _, b := range buf {
+			if int(b) >= limit {
+				continue
+			}
+			if n > 0 && n%perGroup == 0 {
+				out = append(out, '-')
+			}
+			out = append(out, consolePassphraseAlphabet[int(b)%len(consolePassphraseAlphabet)])
+			if n++; n == groups*perGroup {
+				break
+			}
+		}
+	}
+	return string(out), nil
 }
 
 func (g *consoleGuard) clear() error {

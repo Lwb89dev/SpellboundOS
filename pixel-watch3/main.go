@@ -500,7 +500,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
 		fmt.Fprintln(out, "nav status | poi [query] | route <region> <from> <to> [walking|cycling|hiking] | render <ppm>")
 		fmt.Fprintln(out, "update status | abort | storage status | cleanup")
-		fmt.Fprintln(out, "privacy status | console status | console pin set <passphrase> | console pin clear | unlock <passphrase> | lock")
+		fmt.Fprintln(out, "privacy status | console status | console setup | console pin set <passphrase> | console pin clear | unlock <passphrase> | lock")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
 		if os.Getpid() == 1 {
@@ -515,6 +515,16 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		var guard *consoleGuard
 		if rt != nil {
 			guard = rt.console
+		}
+		if len(args) == 2 && args[1] == "setup" {
+			if rt == nil || rt.ui == nil {
+				return errors.New("watch screen unavailable")
+			}
+			if err := rt.ui.OfferConsoleSetup(); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, "The question is on the watch screen.")
+			return nil
 		}
 		return runConsoleCommand(out, args[1:], guard)
 	case "sys":
