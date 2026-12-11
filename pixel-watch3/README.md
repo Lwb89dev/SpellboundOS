@@ -91,11 +91,18 @@ smartwatch:
   `poweroff`.
 - **Power e suspend** (`power.go`): telemetria sysfs batteria/ricarica,
   backlight, wake-lock con TTL e macchina a stati `active → dim → screen-off →
-  suspended` su `/sys/power/state`. Comandi: `power status | wake | brightness
-  <1-100> | suspend [--force] | wakelock ...`.
+  suspended` su `/sys/power/state`. All'avvio `power sync-state apply all`
+  rilascia i clock lasciati accesi dal bootloader e `power deep-idle boot`
+  imposta la sospensione `s2idle`, come Wear OS. Se l'orologio non si risveglia
+  (o viene riavviato a forza mentre dorme), dal boot successivo il deep idle
+  resta spento finché non si dà `power deep-idle on`. Comandi: `power status |
+  wake | brightness <1-100> | suspend [--force] | suspend-test <s> |
+  sleep-test <s> | log | sync-state [list] | deep-idle [status|on|off] |
+  wakelock ...`.
 - **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
   touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici
-  collegati al wake del power manager; framebuffer `/dev/fb0` (RGB565/XRGB8888)
+  collegati al wake del power manager (la UI ignora la rotazione della corona,
+  troppo sensibile: risveglia solo lo schermo); framebuffer `/dev/fb0` (RGB565/XRGB8888)
   con fallback offscreen `408×408` e rendering della status card OLED. Comandi:
   `input devices | recent | inject ...`, `display info | blank on|off |
   test-card [ppm]`.
@@ -108,7 +115,9 @@ smartwatch:
 
 - **Watch UI Shell OLED e Bridge Companion** (`ui_shell.go`, `watch_bridge.go`):
   compositor circolare con 4 schermate (`home`, `alerts`, `road`, `settings`),
-  overlay per zap/like/commenti/chiamate, navigazione da corona/swipe e bridge
+  overlay per zap/like/commenti/chiamate, navigazione a swipe (orizzontale tra
+  le schermate, verticale per le liste e, nelle impostazioni, per la
+  luminosità; corona o tasto laterale premuti tornano alla home) e bridge
   completo dei frame cifrati BLE (`PROTO_NOTIFY_POST` con trailer Nostr
   categoria+sat, `PROTO_NAV_UPDATE`/`CLEAR`, `PROTO_CALL_STATE`). Comandi: `ui
   status | screen <home|alerts|road|settings> | render <ppm>`.
