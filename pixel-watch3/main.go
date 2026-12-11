@@ -54,6 +54,7 @@ type osRuntime struct {
 	outbox  *ActionOutbox
 	sync    *NostrSyncService
 	ipc     *IPCServer
+	console *consoleGuard
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
@@ -106,6 +107,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.ui = newWatchUIShell(rt)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
+	rt.console = newConsoleGuard(defaultStateDir)
 	rt.wireSubsystems()
 	return rt
 }
@@ -498,7 +500,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
 		fmt.Fprintln(out, "nav status | poi [query] | route <region> <from> <to> [walking|cycling|hiking] | render <ppm>")
 		fmt.Fprintln(out, "update status | abort | storage status | cleanup")
-		fmt.Fprintln(out, "privacy status")
+		fmt.Fprintln(out, "privacy status | console status | console pin set <passphrase> | console pin clear | unlock <passphrase> | lock")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
 		if os.Getpid() == 1 {
@@ -509,6 +511,12 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 	switch args[0] {
 	case "companion":
 		return runCompanionWithRuntime(out, args[1:], rt)
+	case "console":
+		var guard *consoleGuard
+		if rt != nil {
+			guard = rt.console
+		}
+		return runConsoleCommand(out, args[1:], guard)
 	case "sys":
 		return runSysCommand(out, args[1:], rt)
 	case "svc":
