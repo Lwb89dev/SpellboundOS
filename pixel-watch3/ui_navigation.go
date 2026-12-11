@@ -344,3 +344,31 @@ func enabledTiles(cfg OSConfig) []string {
 
 // pageCountLocked is 1 (the face) plus the enabled tiles.
 func (u *WatchUIShell) pageCountLocked() int { return 1 + len(enabledTiles(u.data.cfg)) }
+
+// flashlightMaxOn bounds how long the torch screen may stay lit.
+const flashlightMaxOn = 5 * time.Minute
+
+// trackRouteLocked reacts to the flashlight screen appearing or going away:
+// full brightness while it shows, the configured brightness afterwards. The
+// stored configuration is never touched.
+func (u *WatchUIShell) trackRouteLocked() {
+	on := u.topRouteLocked() == routeApps+"flashlight"
+	if on == u.flashOn {
+		return
+	}
+	u.flashOn = on
+	if on {
+		u.flashSince = u.clk()
+		u.queueLocked(func() {
+			if u.rt != nil && u.rt.power != nil {
+				_ = u.rt.power.SetActiveBrightness(100)
+			}
+		})
+		return
+	}
+	u.queueLocked(func() {
+		if u.rt != nil && u.rt.store != nil {
+			u.applyPowerConfig(u.rt.store.Config())
+		}
+	})
+}

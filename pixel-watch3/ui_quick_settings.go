@@ -290,7 +290,7 @@ func (u *WatchUIShell) runToggle(def *qsDef, want bool) {
 		u.mu.Unlock()
 		u.requestRender()
 	}
-	if u.async {
+	if u.async.Load() {
 		go run()
 	} else {
 		run()
