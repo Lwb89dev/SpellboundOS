@@ -67,3 +67,71 @@ func TestPPGChannelStatsAndWindowLog(t *testing.T) {
 		t.Fatalf("mode %v", info.Mode())
 	}
 }
+
+// The hub hands PPG samples over in bursts: every sample of a burst arrives
+// at the same moment, so the stamps must carry the 25 Hz spacing.
+func TestHRWindowStateBurstsGiveSamePulse(t *testing.T) {
+	raw := synthPPG(64, 25, 20, 3, 5)
+	streamed := &hrWindowState{}
+	base := time.Now()
+	for i, v := range raw {
+		streamed.addAt(base.Add(time.Duration(i)*40*time.Millisecond), []float32{float32(v)})
+	}
+	want, ok := hrWindowResult(streamed.estimates)
+	if !ok {
+		t.Fatal("reference window has no result")
+	}
+
+	bursty := &hrWindowState{}
+	const burst = 95 // the hub FIFO, 3.8 s
+	for i, v := range raw {
+		arrival := base.Add(time.Duration(i/burst+1) * burst * 40 * time.Millisecond)
+		bursty.addStamped(arrival, 5_000_000_000+uint64(i)*40_000_000, []float32{float32(v)})
+	}
+	got, ok := hrWindowResult(bursty.estimates)
+	if !ok || got < want-2 || got > want+2 {
+		t.Fatalf("bursts: %.1f bpm ok=%v n=%d, streaming gave %.1f", got, ok, len(bursty.estimates), want)
+	}
+	if r := bursty.ppg.rate(); r < 24.9 || r > 25.1 {
+		t.Fatalf("rate %.2f Hz, want 25", r)
+	}
+}
+
+func TestHRWindowStateRebasesOnStampJump(t *testing.T) {
+	w := &hrWindowState{}
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		w.addStamped(now, 1_000_000_000+uint64(i)*40_000_000, []float32{1})
+	}
+	before := w.lastAt
+	// The hub clock restarts: the new stamps are far below the old ones.
+	w.addStamped(now.Add(time.Second), 100, []float32{1})
+	if w.lastAt.Before(before) {
+		t.Fatalf("time went back by %s", before.Sub(w.lastAt))
+	}
+	w.addStamped(now.Add(time.Second), 100+40_000_000, []float32{1})
+	if d := w.lastAt.Sub(before); d < 0 || d > time.Second {
+		t.Fatalf("after the restart the axis moved by %s", d)
+	}
+	// A forward jump beyond hubStampJump starts a new base too.
+	last := w.lastAt
+	w.addStamped(now.Add(2*time.Second), 100+40_000_000+uint64(time.Hour), []float32{1})
+	if w.lastAt.Sub(last) > time.Second {
+		t.Fatalf("a one-hour jump moved the axis by %s", w.lastAt.Sub(last))
+	}
+}
+
+func TestHRWindowRequestIsTakenOnce(t *testing.T) {
+	takeHRRequest() // clear leftovers
+	if _, _, ok := takeHRRequest(); ok {
+		t.Fatal("request without asking")
+	}
+	requestHRWindow(40*time.Second, true)
+	delay, force, ok := takeHRRequest()
+	if !ok || delay != 40*time.Second || !force {
+		t.Fatalf("got %v %v %v", delay, force, ok)
+	}
+	if _, _, ok := takeHRRequest(); ok {
+		t.Fatal("request taken twice")
+	}
+}

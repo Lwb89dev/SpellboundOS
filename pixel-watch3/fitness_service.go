@@ -277,11 +277,17 @@ func bytesTrimNUL(b []byte) []byte {
 }
 
 func (s *fitnessSession) start(name string, mode uint32) (uint32, error) {
+	return s.startWith(name, mode, -1, 0)
+}
+
+// startWith is start with one extra 64-bit request field (see
+// usfStartSamplingPayloadExtra); extraSlot < 0 sends the stock request.
+func (s *fitnessSession) startWith(name string, mode uint32, extraSlot int, extra int64) (uint32, error) {
 	sensor, ok := s.sensors[name]
 	if !ok {
 		return 0, fmt.Errorf("USF sensor %q not found", name)
 	}
-	reply, err := s.u.request(usfStartSampling, sensor.handle, usfStartSamplingPayload(mode, fitnessClient))
+	reply, err := s.u.request(usfStartSampling, sensor.handle, usfStartSamplingPayloadExtra(mode, fitnessClient, extraSlot, extra))
 	if err != nil {
 		return 0, err
 	}
@@ -396,17 +402,15 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	var winIDs []uint32
 	// winStart and nextHR are boot time, which keeps running in suspend.
 	var winStart time.Time
-	var winLock string
+	// hrForce lets one window run on the charger (sensors hr-window force).
+	hrForce := false
 	setNextHR := func(at time.Time) {
 		*nextHR = at
 		hrNextAt.Store(at.UnixNano())
 	}
-	unlock := func() {
-		if winLock != "" {
-			rt.power.ReleaseWakeLock(winLock)
-			winLock = ""
-		}
-	}
+	// The window does not hold a wake lock: the hub batches the PPG samples
+	// and the watch may sleep between the bursts; the RTC wakes it for the
+	// end (hrEndAt).
 	endWindow := func(report bool) {
 		for _, id := range winIDs {
 			sess.stop(id)
@@ -414,8 +418,8 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		if report {
 			finishHRWindow(rt, win)
 		}
-		win, winIDs = nil, nil
-		unlock()
+		win, winIDs, hrForce = nil, nil, false
+		hrEndAt.Store(0)
 		setNextHR(winStart.Add(hrInterval))
 	}
 	defer func() {
@@ -444,7 +448,13 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			stepID = 0
 		}
 		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
-		if win == nil && hrOn && !boot.Before(*nextHR) && fitnessOnCharger() {
+		if win == nil {
+			if delay, force, ok := takeHRRequest(); ok {
+				setNextHR(boot.Add(delay))
+				hrForce = force
+			}
+		}
+		if win == nil && hrOn && !boot.Before(*nextHR) && !hrForce && fitnessOnCharger() {
 			hrStatus.Lock()
 			hrStatus.chargerSkips++
 			hrStatus.Unlock()
@@ -452,25 +462,34 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		if win == nil && hrOn && !boot.Before(*nextHR) {
 			win, winStart = &hrWindowState{}, boot
-			if rt != nil && rt.power != nil {
-				winLock = rt.power.AcquireWakeLock("heart-rate", "ppg window", hrWindow+15*time.Second)
-			}
+			hrEndAt.Store(boot.Add(hrWindow).UnixNano())
 			for _, s := range hrWindowSensors {
-				if id, err := sess.start(s.name, s.mode); err == nil {
+				var id uint32
+				var err error
+				if s.name == "ppg sensor" {
+					id, err = sess.startWith(s.name, s.mode, hrBatchSlot, int64(hrBatchLatency))
+					if err != nil {
+						logf("warn", "heart-rate window: PPG batching refused (%v); plain request", err)
+						id, err = sess.start(s.name, s.mode)
+					}
+				} else {
+					id, err = sess.start(s.name, s.mode)
+				}
+				if err == nil {
 					winIDs = append(winIDs, id)
 				} else {
 					logf("warn", "heart-rate window: subscribe %s: %v", s.name, err)
 				}
 			}
 			if len(winIDs) == 0 {
-				win = nil
-				unlock()
+				win, hrForce = nil, false
+				hrEndAt.Store(0)
 				setNextHR(boot.Add(hrInterval))
 			}
 		}
 		if win != nil && (!hrOn || boot.Sub(winStart) >= hrWindow) {
 			// Put on the charger during the window: not on the wrist.
-			endWindow(hrOn && !fitnessOnCharger())
+			endWindow(hrOn && (hrForce || !fitnessOnCharger()))
 		}
 		steps.tick(now, false)
 
@@ -508,7 +527,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				for i := range vals {
 					vals[i] = math.Float32frombits(binary.LittleEndian.Uint32(s.body[i*4:]))
 				}
-				win.addAt(time.Now(), vals)
+				win.addStamped(time.Now(), s.stamp, vals)
 			}
 		case !known:
 			hrStatus.Lock()

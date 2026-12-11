@@ -45,6 +45,28 @@ func wakeGrace(reason string) time.Duration {
 // hrNextAt is the boot time (ns) of the next heart-rate window, 0 if unknown.
 var hrNextAt atomic.Int64
 
+// hrEndAt is the boot time (ns) at which the running heart-rate window must
+// end, 0 when none runs. The window no longer keeps the watch awake, so the
+// RTC wakes it for the end.
+var hrEndAt atomic.Int64
+
+// hrWindowDues is how long until the next heart-rate window starts and, for
+// a running window, until it ends. A time already past is left out: the
+// fitness service acts on it as soon as it runs, and waking every few
+// seconds would not help a window that cannot start (feature off, sensor
+// hub busy).
+func hrWindowDues(boot time.Time) []time.Duration {
+	var dues []time.Duration
+	for _, at := range []int64{hrNextAt.Load(), hrEndAt.Load()} {
+		if at != 0 {
+			if d := time.Unix(0, at).Sub(boot); d > 0 {
+				dues = append(dues, d)
+			}
+		}
+	}
+	return dues
+}
+
 // bootTime reads CLOCK_BOOTTIME as a time.Time. Unlike time.Now's monotonic
 // reading, it keeps running while the SoC is suspended.
 func bootTime() time.Time { return time.Unix(0, clockNS(clockBoottime)) }
@@ -72,13 +94,7 @@ func scheduleRTCWake(rt *osRuntime) {
 			dues = append(dues, d)
 		}
 	}
-	// A window that is already overdue cannot start right now (feature off,
-	// sensor hub busy); waking every few seconds would not help it.
-	if at := hrNextAt.Load(); at != 0 {
-		if d := time.Unix(0, at).Sub(bootTime()); d > 0 {
-			dues = append(dues, d)
-		}
-	}
+	dues = append(dues, hrWindowDues(bootTime())...)
 	if err := armRTCWake(rtcWakealarmPath, sleepBudget(dues...)); err != nil && rt.logs != nil {
 		rt.logs.Log("warn", "power", "RTC wake not armed: %v", err)
 	}
