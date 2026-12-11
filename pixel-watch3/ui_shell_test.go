@@ -14,7 +14,7 @@ import (
 	"fiatjaf.com/nostr"
 )
 
-func TestWatchUIShellNavigationCrownBrightnessAndOverlays(t *testing.T) {
+func TestWatchUIShellNavigationBrightnessAndOverlays(t *testing.T) {
 	psDir, blDir := makeFakeSysfsPower(t, "64", "Discharging", "0")
 	rt := newOSRuntime(context.Background(), "")
 	rt.store = newStateStore(t.TempDir(), "", rt.logs)
@@ -31,12 +31,22 @@ func TestWatchUIShellNavigationCrownBrightnessAndOverlays(t *testing.T) {
 		{Category: "police", Geohash: "u09tv", Score: 3, Remaining: "18m", Detail: "ring road"},
 	})
 
-	// Swipe left -> alerts, crown +1 -> scroll index 1
+	// Turning the crown on the home screen does not switch screens.
+	rt.input.Emit(WatchInputEvent{Kind: InputCrown, Delta: 3, Device: "crown"})
+	if snap := rt.ui.Snapshot(); snap.Screen != "home" {
+		t.Fatalf("crown left the home screen for %s", snap.Screen)
+	}
+
+	// Swipe left -> alerts, swipe up -> scroll index 1; the crown does not scroll.
 	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "left", Device: "touch"})
 	if snap := rt.ui.Snapshot(); snap.Screen != "alerts" {
 		t.Fatalf("expected alerts screen, got %s", snap.Screen)
 	}
 	rt.input.Emit(WatchInputEvent{Kind: InputCrown, Delta: 1, Device: "crown"})
+	if snap := rt.ui.Snapshot(); snap.ScrollIndex != 0 {
+		t.Fatalf("crown scrolled to %d", snap.ScrollIndex)
+	}
+	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "up", Device: "touch"})
 	if snap := rt.ui.Snapshot(); snap.ScrollIndex != 1 {
 		t.Fatalf("expected scroll index 1, got %d", snap.ScrollIndex)
 	}
@@ -48,12 +58,20 @@ func TestWatchUIShellNavigationCrownBrightnessAndOverlays(t *testing.T) {
 		}
 	}
 
-	// Crown on settings adjusts brightness live (+2 detents = +10% from 80 -> 90%)
-	rt.input.Emit(WatchInputEvent{Kind: InputCrown, Delta: 2, Device: "crown"})
-	if rt.power.Snapshot().ActiveBrightPct != 90 || rt.store.Config().ActiveBrightness != 90 {
-		t.Fatalf("expected brightness 90%%, got power=%d%% store=%d%%",
-			rt.power.Snapshot().ActiveBrightPct, rt.store.Config().ActiveBrightness)
+	// On settings a swipe changes the brightness by one step; the crown does not.
+	wantBrightness := func(want int) {
+		t.Helper()
+		if rt.power.Snapshot().ActiveBrightPct != want || rt.store.Config().ActiveBrightness != want {
+			t.Fatalf("expected brightness %d%%, got power=%d%% store=%d%%",
+				want, rt.power.Snapshot().ActiveBrightPct, rt.store.Config().ActiveBrightness)
+		}
 	}
+	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "up", Device: "touch"})
+	wantBrightness(90)
+	rt.input.Emit(WatchInputEvent{Kind: InputCrown, Delta: -14, Device: "crown"})
+	wantBrightness(90)
+	rt.input.Emit(WatchInputEvent{Kind: InputSwipe, Direction: "down", Device: "touch"})
+	wantBrightness(80)
 
 	// Publish zap notification on bus -> shows zap overlay, tap dismisses it
 	rt.bus.Publish(OSEvent{
@@ -183,8 +201,8 @@ func TestUIShellInteractiveTapActionsQueueOutboxAndToggleSettings(t *testing.T) 
 		t.Fatal("expected top tap on settings to mute haptics")
 	}
 	rt.input.Emit(WatchInputEvent{Kind: InputTap, X: 204, Y: 300, Device: "touch"})
-	if !rt.store.Config().AutoSuspend {
-		t.Fatal("expected bottom tap on settings to enable auto-suspend from safe default false")
+	if rt.store.Config().AutoSuspend {
+		t.Fatal("expected bottom tap on settings to turn off auto-suspend, on by default")
 	}
 }
 

@@ -5455,3 +5455,31 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. Repeat the unplugged cycles.
   3. Check wake by RTC alarm, button and BLE, and that the display comes back on resume.
   4. Only then enable `auto_suspend` by default, with an RTC wake for the heart-rate windows.
+
+## 2026-12-11 — Suspend works; BLE wakes the watch
+
+- **Overnight baseline** (v29, from the battery log): 51–73 mA, mean 58 mA, with the SoC never asleep; empty about 6 h after unplugging. The battery percentage stayed at 98% down to 2.97 V: the gauge only updates at boot (`charge_counter` and `charge_full` read 0).
+- **Suspend blockers fixed:**
+  - `4e00000.dwc3` (-16, `peripheral mode still active`): our extcon shim always reports the cable as connected. The port role now follows the charger through `/sys/bus/platform/devices/4e00000.hsusb/mode` (`usb_power.go`).
+  - `4a94000.qcom,qup_uart` (-16, `Active userspace vote`): the Bluetooth UART was pinned with `power/control=on`. It is released only around suspend (`bt_suspend.go`).
+- **CPU:** `qcom-cpufreq-hw.ko` is now loaded, with `schedutil` (614 MHz idle; its default governor pinned 1.7 GHz).
+- **Timed wakes** (`sleep_schedule.go`): the RTC is armed for the next alarm, timer or heart-rate window, at most 5 min ahead. Timed wakes keep the screen dark. The heart-rate schedule uses boot time and holds a wake lock during the window.
+- **BLE wake:** the stock `hci_setup_low_power_mode` command (0xFC27) is sent to the controller, and the `nitrous` LPM is enabled once with its device pinned `on`. Do not toggle the LPM around suspend: disabling it leaves `DEV_WAKE` low and the controller stops answering.
+- **Tested on the cradle with USB switched off in software** (v34, RAM boot; `power sleep-test <s>`): wakes by `bt_host_wake`, four of four test notifications turned the screen on, no BLE disconnect. The other wake sources seen there (`wdog-bark`, `usbin-icl-change`, `qbg-sdam`) are charger or gauge interrupts.
+- **Not verified yet:** off the cradle — button/touch/crown wake, display after resume, heart rate with auto sleep, real drain, USB console after a physical replug. v34 is not flashed; `boot_b` stays on v28.
+
+## 2026-12-11 (afternoon) — Suspend gate closed: boot votes released, verified off the cradle
+
+- **Suspending saved almost nothing.** Worn with v34, the watch died after about 3 h. It was suspended 74% of the time between 08:45 and 11:25, yet the voltage fell from 3.81 V to 3.40 V in 175 min, against 160 min the night before with no suspend at all.
+- **Cause: boot votes never released.** The kernel keeps every clock and bus the bootloader left on until all their consumers have a driver (`sync_state`). SpellboundOS loads only what it uses, so `gcc`, the interconnects and several GDSCs stayed at `state_synced=0`. 48 clocks were still on at suspend, including the USB controller, eMMC, a UART, I²C and two PLLs.
+- **Fix** (`sync_state.go`): after bring-up the autostart runs `power sync-state apply all`. Off the cradle, 18 clocks remain at suspend, all active-only or voting 0 Hz, and the USB PHY powers down. `soc:psci` is left held: releasing it made every suspend end at once on the `mpm` interrupt.
+- **On the cradle the oscillator stays on** whatever we do: the charger driver holds the PHY's `dpdm` regulator while VBUS is present.
+- **Shorter wakes:** after a gauge (`qbg-sdam`) or sensor-hub (`autobahn-irq`) wake the watch sleeps again after 0.5 s instead of 2 s. The gauge driver enables its wake unconditionally.
+- **`auto_suspend` is now on by default**; it stays inhibited on external power.
+- **Crown:** rotation no longer does anything in the UI (the owner found it far too sensitive; half a turn took 70% off the brightness). Lists scroll with a swipe up or down, and on the settings screen the same swipe changes the brightness by 10%.
+- **Diagnostics** (RAM only): `diag debugfs`, `diag sleep-stats`, `diag suspend-debug` (the kernel lists clocks and regulators left on at each suspend), `diag sysfs <path> [offset]`, `power sync-state`. Battery log lines now carry the SoC sleep counters.
+- **Owner check off the cradle** (v38, RAM boot, about 9 min): the notification arrived at once, steps were counted and the screen came back. The log shows wakes from suspend by touch, gauge and sensor hub; the USB console returned by itself on replug; two heart-rate windows, no misses. The morning run had also shown RTC, side-button, crown and Bluetooth wakes.
+- **Bluetooth wake with the votes released** (v41, on the cradle with USB off in software): three of three test notifications woke the watch from suspend (`bt_host_wake`) within about a second.
+- **Awake current** off the cradle read 34 and 25 mA, against 53–65 mA in the morning. Only two samples; the drain over a long run is not measured yet.
+- **Not reached yet: SoC deep sleep** (`vlow` count 0). The RPM is told it may stop the oscillator only when the CPU cluster power domain turns off (`rpm_smd_power_cb` in `rpm-smd.c`), which needs `soc:psci` released. Likely reason for the instant wake: that happens before `system_state` is `SYSTEM_SUSPEND`, so `msm_mpm_timer_write` programs the next timer tick as the wake time. Not verified. Next experiment: `soc:psci` released and `freeze` (s2idle) instead of `mem`.
+- **Not re-tested** with the boot votes released: speaker and GNSS.
