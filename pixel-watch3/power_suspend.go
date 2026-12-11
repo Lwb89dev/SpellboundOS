@@ -117,6 +117,29 @@ func runPowerSuspendTest(out io.Writer, rt *osRuntime, seconds int) error {
 // batteryLogPath is set when userdata is mounted.
 var batteryLogPath string
 
+// readBatteryLog returns the battery log. With all set it starts with the
+// older generation that appendRotatingLog keeps in "<path>.1".
+func readBatteryLog(path string, all bool) ([]byte, error) {
+	var out []byte
+	if all {
+		if old, err := os.ReadFile(path + ".1"); err == nil {
+			out = append(out, old...)
+		}
+	}
+	cur, err := os.ReadFile(path)
+	if err != nil && (!all || len(out) == 0) {
+		return nil, err
+	}
+	return append(out, cur...), nil
+}
+
+// wakeLogLine is the battery-log entry for one resume: how long the SoC
+// slept, and how long it stayed awake since the previous resume.
+func wakeLogLine(slept, awake time.Duration, reason string) string {
+	return fmt.Sprintf("woke after %s (awake %s before): %s",
+		slept.Truncate(time.Second), awake.Truncate(10*time.Millisecond), reason)
+}
+
 func appendBatteryLog(rt *osRuntime, line string) {
 	if batteryLogPath == "" {
 		return
