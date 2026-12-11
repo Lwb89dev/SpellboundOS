@@ -42,6 +42,21 @@ type OSConfig struct {
 	FxNoFlash            bool     `json:"fx_no_flash,omitempty"`
 	FxDisableSatsScaling bool     `json:"fx_disable_sats_scaling,omitempty"`
 	FxHideZapAmount      bool     `json:"fx_hide_zap_amount,omitempty"`
+
+	// UI preferences (theme schema version 1). Every field is optional in the
+	// file: a config written before the redesign loads with the defaults below.
+	ThemeVersion    int      `json:"theme_version,omitempty"`
+	AccentColor     string   `json:"accent_color,omitempty"`
+	TextScale       float64  `json:"text_scale,omitempty"`
+	UIReducedMotion bool     `json:"reduced_motion,omitempty"`
+	HighContrast    bool     `json:"high_contrast,omitempty"`
+	Clock12h        bool     `json:"clock_12h,omitempty"`
+	Language        string   `json:"language,omitempty"` // "en" (default) or "it"
+	CrownMode       string   `json:"crown_mode,omitempty"`
+	LauncherGrid    bool     `json:"launcher_grid,omitempty"`
+	TilesOff        []string `json:"tiles_off,omitempty"`
+	DoNotDisturb    bool     `json:"dnd,omitempty"`
+	BatterySaver    bool     `json:"battery_saver,omitempty"`
 }
 
 func defaultOSConfig() OSConfig {
@@ -57,6 +72,18 @@ func defaultOSConfig() OSConfig {
 }
 
 func (c *OSConfig) normalize() {
+	if c.ThemeVersion <= themeVersion {
+		// A newer build's theme fields are left alone (themeFromConfig ignores them).
+		c.ThemeVersion = themeVersion
+		c.AccentColor = normalizeAccentHex(c.AccentColor)
+		c.TextScale = clampTextScale(c.TextScale)
+	}
+	if !validLanguage(c.Language) {
+		c.Language = defaultLanguage
+	}
+	if !validCrownMode(c.CrownMode) {
+		c.CrownMode = crownOff
+	}
 	if c.ActiveBrightness < 1 || c.ActiveBrightness > 100 {
 		c.ActiveBrightness = 80
 	}
@@ -74,8 +101,19 @@ func (c *OSConfig) normalize() {
 	}
 }
 
+// Battery saver is applied on top of the stored values, never written into
+// them, so switching it off restores exactly what the user had chosen.
+const (
+	batterySaverMaxActive = 35
+	batterySaverMaxDim    = 8
+)
+
 func (c OSConfig) toPowerConfig() PowerConfig {
 	c.normalize()
+	if c.BatterySaver {
+		c.ActiveBrightness = min(c.ActiveBrightness, batterySaverMaxActive)
+		c.DimBrightness = min(c.DimBrightness, batterySaverMaxDim)
+	}
 	return PowerConfig{
 		DimTimeout:           time.Duration(c.DimTimeoutSec) * time.Second,
 		ScreenOffTimeout:     time.Duration(c.ScreenOffTimeoutSec) * time.Second,
@@ -195,6 +233,33 @@ func (s *StateStore) activeDirLocked() (string, error) {
 	return "", fmt.Errorf("no writable state directory (%s, %s)", s.dir, s.fallback)
 }
 
+// decodeOSConfig reads a config file. When the file as a whole does not decode
+// (one field of the wrong type is enough) it falls back to reading the fields
+// one by one, so a single bad value cannot reset the rest of the configuration.
+func decodeOSConfig(raw []byte) (OSConfig, bool) {
+	var cfg OSConfig
+	if json.Unmarshal(raw, &cfg) == nil {
+		return cfg, true
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return OSConfig{}, false
+	}
+	cfg = OSConfig{}
+	for key, val := range fields {
+		one, err := json.Marshal(map[string]json.RawMessage{key: val})
+		if err != nil {
+			continue
+		}
+		var probe OSConfig
+		if json.Unmarshal(one, &probe) != nil {
+			continue // wrong type for this field: keep its default
+		}
+		_ = json.Unmarshal(one, &cfg)
+	}
+	return cfg, true
+}
+
 func (s *StateStore) loadFromDisk() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,8 +268,7 @@ func (s *StateStore) loadFromDisk() {
 			continue
 		}
 		if raw, err := os.ReadFile(filepath.Join(dir, configFileName)); err == nil {
-			var cfg OSConfig
-			if json.Unmarshal(raw, &cfg) == nil {
+			if cfg, ok := decodeOSConfig(raw); ok {
 				cfg.normalize()
 				s.cfg = cfg
 				break
@@ -270,6 +334,7 @@ func (s *StateStore) Config() OSConfig {
 	cp.RelayURLs = append([]string(nil), s.cfg.RelayURLs...)
 	cp.Identities = append([]string(nil), s.cfg.Identities...)
 	cp.Geohashes = append([]string(nil), s.cfg.Geohashes...)
+	cp.TilesOff = append([]string(nil), s.cfg.TilesOff...)
 	return cp
 }
 
@@ -280,6 +345,7 @@ func (s *StateStore) UpdateConfig(fn func(*OSConfig) error) (OSConfig, error) {
 	next.RelayURLs = append([]string(nil), s.cfg.RelayURLs...)
 	next.Identities = append([]string(nil), s.cfg.Identities...)
 	next.Geohashes = append([]string(nil), s.cfg.Geohashes...)
+	next.TilesOff = append([]string(nil), s.cfg.TilesOff...)
 	if err := fn(&next); err != nil {
 		return s.cfg, err
 	}
