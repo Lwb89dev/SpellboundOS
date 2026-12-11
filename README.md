@@ -9,11 +9,19 @@ Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
 client, offline action outbox and encrypted BLE companion bridge.
 
-**Status (2026-12-11):** SpellboundOS boots from flash on a real Pixel Watch 3,
-on a Linux 6.6 kernel with the stock Qualcomm vendor modules. Display, touch,
-buttons, charging, steps, heart rate and phone notifications over BLE work on
-the device. The watch suspends and notifications wake it. Battery life is still
-being optimized and has not been measured over a full day.
+**Status (2026-12-11):** SpellboundOS boots from flash on a real Pixel Watch 3
+(`boot_b` and `userdata` only; the stock Wear OS image can be restored, see the
+install manifest), on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
+Display, touch, buttons, charging, steps, heart rate and phone notifications over
+BLE work on the device; the speaker is audible and GNSS gets a fix outdoors. The
+watch suspends in s2idle deep idle and wakes for notifications, alarms, the
+button, touch and the sensor hub. The heart-rate window (45 s every 5 min) lets
+the SoC sleep while the hub batches the PPG samples. All safety gates (A–E) are
+closed. Battery life is still being optimized: a 4 h wrist test of the flashed
+image estimated about 16 mA on average (not a measurement, the gauge counts no
+charge), and the oscillator is not yet switched off in sleep. Not done yet:
+native media playback and Bluetooth audio, the stock MCU heart-rate output, and
+satellite counts. See the [roadmap](docs/IMPLEMENTATION_ROADMAP.md).
 
 [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
 [Install and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·

@@ -5525,3 +5525,10 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **v48:** `stop` waits 150 ms (`requestWithin`), a missing reply is not an error; `wakeGrace` skips the `mpm` line; a 5 s wake lock covers the closing of a window; a running window whose end has passed makes the RTC wake the watch in 5 s (`hrWindowDues`), instead of being left out. New tests for each.
 - **Bench v48** (on the cradle): awake, the window ends 45.001 s after its start and stopping takes 488 ms (was 7.5 s). With `power sleep-test 150`, it ended 45.014 s after its start, at a hub wake, and was reported at once. The grace itself can only be seen off the cradle.
 - **Next:** wrist test of v48 (look at the `awake … before` of the `autobahn-irq` wakes, expected under 1 s, and at the time between the window start and its `hr-log` line), then the drain over a longer run. Still open: `vlow` stays 0, the crown wake, and `poll` instead of the 15 ms read loop.
+
+## 2026-12-11 (late night) — Roadmap, README and progress brought up to date; v48 ready for the wrist
+
+- **Docs:** `docs/IMPLEMENTATION_ROADMAP.md` now has a gate table (A–E and the suspend gate all closed) and an open-work list, and its M7, M8, M10, M11 and M12 rows match what was measured: speaker audible, steps and pulse live on the hub, GNSS fix outdoors, Gate E done from the host on `boot_b` and `userdata`, battery life still being optimized (M12 is `PARTIAL` now). The root `README.md` status paragraph says the same.
+- **Pushed:** `fedc8c2` is on `pixel-watch3-bringup` and `main` (fast-forward, owner's identity).
+- **Owner decisions:** the next test is the wrist test of v48 (RAM boot, 30–60 min, no reboot). The owner authorized the flash of `gate-e-v48-boot.img` (`2d25c941…`) to `boot_b` after that test comes out well; the same flow as v42 (RAM test, flash, check the on-device `part-hash`). The multi-hour drain run needs no exercise: the watch can be worn normally or lie on a desk off the cradle, and the log is kept on `userdata`.
+
