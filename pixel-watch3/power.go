@@ -696,7 +696,8 @@ func (p *PowerManager) Run(ctx context.Context) error {
 		p.logs.Log("info", "power", "power manager started (dim=%s off=%s suspend=%s)",
 			p.cfg.DimTimeout, p.cfg.ScreenOffTimeout, p.cfg.SuspendTimeout)
 	}
-	ticker := time.NewTicker(time.Second)
+	period := stepSlow
+	ticker := time.NewTicker(period)
 	defer ticker.Stop()
 	for {
 		select {
@@ -704,8 +705,36 @@ func (p *PowerManager) Run(ctx context.Context) error {
 			return nil
 		case <-ticker.C:
 			_ = p.Step()
+			if want := p.stepPeriod(); want != period {
+				period = want
+				ticker.Reset(period)
+			}
 		}
 	}
+}
+
+const (
+	stepSlow = time.Second
+	// After a timed wake the watch only waits out a short grace (half a
+	// second for sensor data) before it sleeps again. A one-second step
+	// would double that, and the hub wakes the watch every few seconds
+	// during a heart-rate window.
+	stepFast = 100 * time.Millisecond
+)
+
+// stepPeriod is how often Step should run: fast while the watch waits to
+// go back to sleep after a timed wake, slow otherwise.
+func (p *PowerManager) stepPeriod() time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// Only while the grace runs (plus a second): a wake lock or the charger
+	// can keep the watch awake much longer, and then there is nothing to
+	// wait for.
+	if p.state == PowerOff && p.lastActivityFrom == "timed wake" &&
+		p.now().Sub(p.lastActivity) < p.cfg.SuspendTimeout+time.Second {
+		return stepFast
+	}
+	return stepSlow
 }
 
 func formatPowerStatus(out io.Writer, snap PowerSnapshot) {

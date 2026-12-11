@@ -622,6 +622,24 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, formatHRStatus())
 		return nil
 	}
+	if len(args) >= 1 && args[0] == "hr-window" {
+		const usage = "usage: sensors hr-window [delay seconds 0-600 [force]]  (force also runs on the charger)"
+		var delay time.Duration
+		if len(args) >= 2 {
+			sec, err := strconv.Atoi(args[1])
+			if err != nil || sec < 0 || sec > 600 {
+				return errors.New(usage)
+			}
+			delay = time.Duration(sec) * time.Second
+		}
+		force := len(args) == 3 && args[2] == "force"
+		if len(args) > 3 || (len(args) == 3 && !force) {
+			return errors.New(usage)
+		}
+		requestHRWindow(delay, force)
+		fmt.Fprintf(out, "heart-rate window in %s (force=%v); result in: sensors hr-log\n", delay, force)
+		return nil
+	}
 	if len(args) == 1 && args[0] == "hr-log" {
 		if hrWindowLogPath == "" {
 			return errors.New("heart-rate window log needs userdata")

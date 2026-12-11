@@ -280,3 +280,34 @@ func TestPowerWakeLockAcrossWallClockJump(t *testing.T) {
 		t.Fatalf("expected human-readable remaining duration in power status:\n%s", out.String())
 	}
 }
+
+func TestPowerStepPeriodFastOnlyWhileTimedWakeGraceRuns(t *testing.T) {
+	psDir, blDir := makeFakeSysfsPower(t, "78", "Discharging", "0")
+	cfg := defaultPowerConfig()
+	pm := newPowerManager(cfg, psDir, blDir, &fakeSuspendBackend{states: []string{"mem"}}, nil)
+	base := time.Date(2026, 12, 5, 20, 0, 0, 0, time.UTC)
+	now := base
+	pm.now = func() time.Time { return now }
+
+	if got := pm.stepPeriod(); got != stepSlow {
+		t.Fatalf("awake and active: %v", got)
+	}
+	// A data wake: screen off, grace of 0.5 s counted back from the suspend timeout.
+	pm.state, pm.lastActivityFrom = PowerOff, "timed wake"
+	pm.lastActivity = now.Add(dataWakeGrace - cfg.SuspendTimeout)
+	if got := pm.stepPeriod(); got != stepFast {
+		t.Fatalf("waiting to sleep again: %v", got)
+	}
+	// The suspend never comes (a wake lock, the charger): back to slow.
+	now = base.Add(5 * time.Second)
+	pm.lastActivity = base.Add(-cfg.SuspendTimeout)
+	now = base.Add(2 * time.Second)
+	if got := pm.stepPeriod(); got != stepSlow {
+		t.Fatalf("grace long over: %v", got)
+	}
+	// A wake by the user is never fast.
+	pm.state, pm.lastActivityFrom, pm.lastActivity = PowerActive, "input:button", now
+	if got := pm.stepPeriod(); got != stepSlow {
+		t.Fatalf("user wake: %v", got)
+	}
+}

@@ -111,3 +111,27 @@ func TestWakeGraceIsShortOnlyForDataWakes(t *testing.T) {
 		}
 	}
 }
+
+func TestHRWindowDues(t *testing.T) {
+	defer func() { hrNextAt.Store(0); hrEndAt.Store(0) }()
+	boot := time.Unix(1000, 0)
+	hrNextAt.Store(boot.Add(200 * time.Second).UnixNano())
+	hrEndAt.Store(0)
+	if d := hrWindowDues(boot); len(d) != 1 || d[0] != 200*time.Second {
+		t.Fatalf("next window only: %v", d)
+	}
+	// A running window: the RTC must also wake the watch for its end.
+	hrEndAt.Store(boot.Add(30 * time.Second).UnixNano())
+	hrNextAt.Store(boot.Add(-15 * time.Second).UnixNano()) // already due: left out
+	if d := hrWindowDues(boot); len(d) != 1 || d[0] != 30*time.Second {
+		t.Fatalf("running window: %v", d)
+	}
+	hrEndAt.Store(boot.Add(-time.Second).UnixNano()) // overdue end: left out
+	if d := hrWindowDues(boot); len(d) != 0 {
+		t.Fatalf("overdue: %v", d)
+	}
+	hrNextAt.Store(0)
+	if d := hrWindowDues(boot); len(d) != 0 {
+		t.Fatalf("nothing known: %v", d)
+	}
+}

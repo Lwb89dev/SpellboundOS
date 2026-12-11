@@ -355,20 +355,39 @@ func (u *nanohubUSF) loadStockRegistry(out io.Writer) error {
 }
 
 func usfStartSamplingPayload(mode uint32, client uint64) []byte {
-	const vtableSize, tableOffset, tableSize = 38, 48, 32
+	return usfStartSamplingPayloadExtra(mode, client, -1, 0)
+}
+
+// usfStartSamplingPayloadExtra is the StartSampling request with one more
+// 64-bit field in flatbuffer slot extraSlot (none if negative). The stock
+// request has slots for mode (0), period (1), client (10) and a flag (15);
+// the others are being probed (diag usf-batch).
+func usfStartSamplingPayloadExtra(mode uint32, client uint64, extraSlot int, extra int64) []byte {
+	const vtableSize, tableOffset = 38, 48
+	tableSize := 32
+	flagAt := 24
+	if extraSlot >= 0 {
+		tableSize, flagAt = 40, 32
+	}
 	data := make([]byte, tableOffset+tableSize)
 	binary.LittleEndian.PutUint32(data, tableOffset)
 	binary.LittleEndian.PutUint16(data[4:], vtableSize)
-	binary.LittleEndian.PutUint16(data[6:], tableSize)
-	binary.LittleEndian.PutUint16(data[8:], 4)       // slot 0: mode
-	binary.LittleEndian.PutUint16(data[10:], 8)      // slot 1: period
-	binary.LittleEndian.PutUint16(data[8+10*2:], 16) // slot 10: client ID
-	binary.LittleEndian.PutUint16(data[8+15*2:], 24) // slot 15: stock request flag
+	binary.LittleEndian.PutUint16(data[6:], uint16(tableSize))
+	binary.LittleEndian.PutUint16(data[8:], 4)                   // slot 0: mode
+	binary.LittleEndian.PutUint16(data[10:], 8)                  // slot 1: period
+	binary.LittleEndian.PutUint16(data[8+10*2:], 16)             // slot 10: client ID
+	binary.LittleEndian.PutUint16(data[8+15*2:], uint16(flagAt)) // slot 15: stock request flag
+	if extraSlot >= 0 {
+		binary.LittleEndian.PutUint16(data[8+extraSlot*2:], 24)
+	}
 	binary.LittleEndian.PutUint32(data[tableOffset:], tableOffset-4)
 	binary.LittleEndian.PutUint32(data[tableOffset+4:], mode)
 	binary.LittleEndian.PutUint64(data[tableOffset+8:], uint64(time.Second))
 	binary.LittleEndian.PutUint64(data[tableOffset+16:], client)
-	binary.LittleEndian.PutUint32(data[tableOffset+24:], 1)
+	if extraSlot >= 0 {
+		binary.LittleEndian.PutUint64(data[tableOffset+24:], uint64(extra))
+	}
+	binary.LittleEndian.PutUint32(data[tableOffset+flagAt:], 1)
 	return data
 }
 
