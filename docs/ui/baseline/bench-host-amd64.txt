@@ -1,0 +1,11 @@
+goos: linux
+goarch: amd64
+pkg: dev.spellboundfit/watch
+cpu: AMD Ryzen 9 8940HX with Radeon Graphics        
+BenchmarkCanvasClear456-32         	     200	    301874 ns/op	    3154 B/op	       0 allocs/op
+BenchmarkConvertXRGB8888_456-32    	     200	    735271 ns/op	  838738 B/op	       1 allocs/op
+BenchmarkConvertRGB565_456-32      	     200	    768208 ns/op	  420947 B/op	       1 allocs/op
+BenchmarkRenderHome456-32          	     200	   2447512 ns/op	  887170 B/op	      94 allocs/op
+BenchmarkRenderSettings456-32      	     200	   1857196 ns/op	  886248 B/op	      90 allocs/op
+PASS
+ok  	dev.spellboundfit/watch	1.262s
