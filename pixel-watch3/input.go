@@ -100,7 +100,27 @@ const (
 	InputSwipe  WatchInputKind = "swipe"
 	InputCrown  WatchInputKind = "crown"
 	InputButton WatchInputKind = "button"
+
+	// Continuous pointer lifecycle. The decoder emits these in addition to the
+	// legacy tap and swipe (which then carry Derived=true) once pointer mode is
+	// on; the UI arbitrates gestures from them.
+	InputTouchDown   WatchInputKind = "touch_down"
+	InputTouchMove   WatchInputKind = "touch_move"
+	InputTouchUp     WatchInputKind = "touch_up"
+	InputTouchCancel WatchInputKind = "touch_cancel"
 )
+
+// monoStart anchors the monotonic input clock. Gesture durations and
+// velocities use it instead of event timestamps, which are wall-clock and jump
+// when the companion synchronises the time.
+var monoStart = time.Now()
+
+func monoNow() time.Duration { return time.Since(monoStart) }
+
+// isPointerKind reports whether k belongs to the continuous touch lifecycle.
+func (k WatchInputKind) isPointer() bool {
+	return k == InputTouchDown || k == InputTouchMove || k == InputTouchUp || k == InputTouchCancel
+}
 
 // WatchInputEvent is a normalized smartwatch interaction event.
 type WatchInputEvent struct {
@@ -115,6 +135,17 @@ type WatchInputEvent struct {
 	Delta     int32          `json:"delta,omitempty"`
 	Button    string         `json:"button,omitempty"`
 	LongPress bool           `json:"long_press,omitempty"`
+
+	// Mono is the monotonic time of the event (ns since process start).
+	Mono time.Duration `json:"mono_ns,omitempty"`
+	// Raw is crown movement in 1/120 detent units, before detent rounding.
+	Raw int32 `json:"raw,omitempty"`
+	// Woke is set when the event arrived while the screen was off or dimmed: it
+	// woke the display and must not also activate a control.
+	Woke bool `json:"woke,omitempty"`
+	// Derived marks a tap or swipe synthesised from the pointer stream that was
+	// already delivered as touch_down/move/up.
+	Derived bool `json:"derived,omitempty"`
 }
 
 // InputDeviceInfo describes a discovered Linux evdev node.
@@ -170,7 +201,22 @@ type InputDecoder struct {
 
 	hiResAccum int32
 	btnDownAt  map[uint16]time.Time
+
+	// pointer enables the continuous touch events (see InputTouchDown).
+	pointer bool
+	// monoFn is the monotonic clock; tests replace it.
+	monoFn func() time.Duration
+	// lastMoveX/Y are the coordinates of the last touch_move sent.
+	lastMoveX, lastMoveY int32
+
+	// A crown can report the same rotation as REL_WHEEL and REL_WHEEL_HI_RES;
+	// whichever kind arrives second within crownDupWindow is dropped.
+	lastCrownHi bool
+	lastCrownAt time.Time
+	hasCrown    bool
 }
+
+const crownDupWindow = 30 * time.Millisecond
 
 func newInputDecoder(deviceName string) *InputDecoder {
 	return &InputDecoder{
@@ -178,7 +224,18 @@ func newInputDecoder(deviceName string) *InputDecoder {
 		swipeThreshPx: defaultSwipeThreshPx,
 		longPress:     defaultLongPress,
 		btnDownAt:     make(map[uint16]time.Time),
+		monoFn:        monoNow,
 	}
+}
+
+// crownDuplicate reports whether a crown event of the given kind repeats the
+// rotation another kind has just reported, and records it otherwise.
+func (d *InputDecoder) crownDuplicate(hires bool, ts time.Time) bool {
+	dup := d.hasCrown && d.lastCrownHi != hires && ts.Sub(d.lastCrownAt) >= 0 && ts.Sub(d.lastCrownAt) < crownDupWindow
+	if !dup {
+		d.hasCrown, d.lastCrownHi, d.lastCrownAt = true, hires, ts
+	}
+	return dup
 }
 
 func (d *InputDecoder) Feed(raw RawInputEvent) []WatchInputEvent {
@@ -227,6 +284,7 @@ func (d *InputDecoder) Feed(raw RawInputEvent) []WatchInputEvent {
 				Kind:      InputButton,
 				Device:    d.deviceName,
 				Timestamp: ts,
+				Mono:      d.monoFn(),
 				Button:    btn,
 				LongPress: long,
 			}}
@@ -234,24 +292,34 @@ func (d *InputDecoder) Feed(raw RawInputEvent) []WatchInputEvent {
 	case evRel:
 		switch raw.Code {
 		case relWheel, relHWheel, relDial:
-			if raw.Value != 0 {
+			if raw.Value != 0 && !d.crownDuplicate(false, ts) {
 				return []WatchInputEvent{{
 					Kind:      InputCrown,
 					Device:    d.deviceName,
 					Timestamp: ts,
+					Mono:      d.monoFn(),
 					Delta:     raw.Value,
+					Raw:       raw.Value * 120,
 				}}
 			}
 		case relWheelHiRes, relHWheelHiRes:
+			if raw.Value == 0 || d.crownDuplicate(true, ts) {
+				return nil
+			}
 			d.hiResAccum += raw.Value
 			detents := d.hiResAccum / 120
-			if detents != 0 {
-				d.hiResAccum -= detents * 120
+			d.hiResAccum -= detents * 120
+			// Legacy consumers only see whole detents; pointer mode also
+			// delivers every fractional step (Delta 0, Raw set) so the crown
+			// normaliser can scroll smoothly.
+			if detents != 0 || d.pointer {
 				return []WatchInputEvent{{
 					Kind:      InputCrown,
 					Device:    d.deviceName,
 					Timestamp: ts,
+					Mono:      d.monoFn(),
 					Delta:     detents,
+					Raw:       raw.Value,
 				}}
 			}
 		}
@@ -267,12 +335,26 @@ func (d *InputDecoder) Feed(raw RawInputEvent) []WatchInputEvent {
 			if d.hasY {
 				d.startY = d.curY
 			}
+			if d.pointer {
+				d.lastMoveX, d.lastMoveY = d.curX, d.curY
+				return []WatchInputEvent{{Kind: InputTouchDown, Device: d.deviceName, Timestamp: ts, Mono: d.monoFn(), X: d.curX, Y: d.curY}}
+			}
 			return nil
+		}
+		if d.touchDown && d.touchActive && d.pointer && (d.curX != d.lastMoveX || d.curY != d.lastMoveY) {
+			d.lastMoveX, d.lastMoveY = d.curX, d.curY
+			return []WatchInputEvent{{Kind: InputTouchMove, Device: d.deviceName, Timestamp: ts, Mono: d.monoFn(), X: d.curX, Y: d.curY, DX: d.curX - d.startX, DY: d.curY - d.startY}}
 		}
 		if !d.touchDown && d.touchActive {
 			d.touchActive = false
 			ev := d.finishTouch(ts)
+			ev.Mono = d.monoFn()
 			d.hasX, d.hasY = false, false
+			if d.pointer {
+				up := WatchInputEvent{Kind: InputTouchUp, Device: d.deviceName, Timestamp: ts, Mono: ev.Mono, X: d.curX, Y: d.curY, DX: ev.DX, DY: ev.DY}
+				ev.Derived = true
+				return []WatchInputEvent{up, ev}
+			}
 			return []WatchInputEvent{ev}
 		}
 	}
@@ -356,6 +438,17 @@ func newInputManager(devDir, sysDir string, power *PowerManager, logs *RingLog) 
 	}
 }
 
+// startsInteraction reports whether ev is the first event of a user action.
+func startsInteraction(ev WatchInputEvent) bool {
+	switch ev.Kind {
+	case InputTouchDown, InputButton, InputCrown:
+		return true
+	case InputTap, InputSwipe:
+		return !ev.Derived
+	}
+	return false
+}
+
 func (m *InputManager) OnEvent(fn func(WatchInputEvent)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -378,8 +471,30 @@ func (m *InputManager) Emit(ev WatchInputEvent) {
 	if ev.Timestamp.IsZero() {
 		ev.Timestamp = time.Now().UTC()
 	}
+	if ev.Mono == 0 {
+		ev.Mono = monoNow()
+	}
 	if m.power != nil {
+		// A touch, tap or button that finds the screen off or dimmed is what wakes
+		// it; mark it so the UI does not also act on it.
+		if !ev.Woke && ev.Device != "virtual" && startsInteraction(ev) {
+			switch m.power.State() {
+			case PowerOff, PowerSuspended, PowerDim:
+				ev.Woke = true
+			}
+		}
 		m.power.NotifyActivity("input:" + string(ev.Kind))
+	}
+	if ev.Kind.isPointer() {
+		// Continuous touch events stay between the input manager and the UI:
+		// at 100+ Hz they would flood the log, the recent list and the bus.
+		m.mu.Lock()
+		handlers := append([]func(WatchInputEvent){}, m.handlers...)
+		m.mu.Unlock()
+		for _, fn := range handlers {
+			fn(ev)
+		}
+		return
 	}
 	m.mu.Lock()
 	if len(m.recent) >= m.recentLimit {
@@ -403,6 +518,7 @@ func (m *InputManager) Emit(ev WatchInputEvent) {
 // ReadStream decodes Linux evdev events from an io.Reader until EOF or ctx cancellation.
 func (m *InputManager) ReadStream(ctx context.Context, deviceName string, r io.Reader) error {
 	dec := newInputDecoder(deviceName)
+	dec.pointer = true
 	buf := make([]byte, evdevEventSize)
 	for {
 		if ctx.Err() != nil {
