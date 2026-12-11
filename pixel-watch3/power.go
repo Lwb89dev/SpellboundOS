@@ -222,6 +222,8 @@ func (s sysfsSuspendBackend) Suspend(mode string) error {
 	if mode == "" {
 		return errors.New("empty suspend mode")
 	}
+	defer releaseUARTForSuspend(btUARTPowerDir, uartSuspendWait)()
+	snapshotBeforeSuspend()
 	return os.WriteFile(s.path, []byte(mode+"\n"), 0o644)
 }
 
@@ -293,6 +295,34 @@ type PowerManager struct {
 	warnedLow        bool
 	warnedCritical   bool
 	onStateChange    func(from, to PowerState)
+	// activitySeq counts NotifyActivity calls, to tell whether the user did
+	// something while a suspend was returning.
+	activitySeq  uint64
+	scheduleWake func()
+	onResume     func(slept time.Duration, reason string)
+}
+
+// SetSleepHooks installs what runs around kernel sleep. With schedule set,
+// an unforced suspend may end by a timed wake, so it resumes with the screen
+// dark and only user activity turns it on.
+func (p *PowerManager) SetSleepHooks(schedule func(), resumed func(slept time.Duration, reason string)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.scheduleWake, p.onResume = schedule, resumed
+}
+
+// allowSleepOnCharger turns auto sleep on, also on external power, until the
+// returned function restores the settings.
+func (p *PowerManager) allowSleepOnCharger() (restore func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	auto, charging := p.cfg.AutoSuspend, p.cfg.SuspendWhileCharging
+	p.cfg.AutoSuspend, p.cfg.SuspendWhileCharging = true, true
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.cfg.AutoSuspend, p.cfg.SuspendWhileCharging = auto, charging
+	}
 }
 
 func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspend SuspendBackend, logs *RingLog) *PowerManager {
@@ -374,6 +404,7 @@ func (p *PowerManager) NotifyActivity(source string) {
 	now := p.now()
 	p.lastActivity = now
 	p.lastActivityFrom = source
+	p.activitySeq++
 	prev := p.state
 	p.state = PowerActive
 	bright := p.cfg.ActiveBrightness
@@ -543,16 +574,23 @@ func (p *PowerManager) SuspendNow(force bool) error {
 	}
 	prev := p.state
 	cb := p.onStateChange
+	schedule, resumed := p.scheduleWake, p.onResume
 	p.mu.Unlock()
 
 	mode := p.preferredSuspendMode()
 	if mode == "" {
 		return errors.New("no supported kernel suspend state")
 	}
+	// A forced suspend (CLI, tests) arms its own alarm, or none on purpose.
+	timed := schedule != nil && !force
+	if timed {
+		schedule()
+	}
 
 	_ = p.backlight.SetPercent(0)
 	p.mu.Lock()
 	p.state = PowerSuspended
+	seq := p.activitySeq
 	p.mu.Unlock()
 	if cb != nil && prev != PowerSuspended {
 		cb(prev, PowerSuspended)
@@ -561,16 +599,29 @@ func (p *PowerManager) SuspendNow(force bool) error {
 		p.logs.Log("notice", "power", "entering kernel suspend (%s)", mode)
 	}
 
+	boot0, mono0 := clockNS(clockBoottime), clockNS(clockMonotonic)
 	err := p.suspend.Suspend(mode)
+	slept := sleptFor(boot0, mono0, clockNS(clockBoottime), clockNS(clockMonotonic))
+	reason := readTrim(wakeupReasonPath)
 
 	p.mu.Lock()
-	p.lastActivity = p.now()
 	if err == nil {
 		p.suspendCount++
+	}
+	switch {
+	case p.activitySeq != seq:
+		// Input arrived while resuming and already woke the screen.
+	case err != nil:
+		p.lastActivity = p.now()
+		p.state = PowerOff
+	case timed:
+		p.lastActivity = p.now().Add(wakeGrace(reason) - p.cfg.SuspendTimeout)
+		p.lastActivityFrom = "timed wake"
+		p.state = PowerOff
+	default:
+		p.lastActivity = p.now()
 		p.lastActivityFrom = "resume"
 		p.state = PowerActive
-	} else {
-		p.state = PowerOff
 	}
 	bright := p.cfg.ActiveBrightness
 	resumedState := p.state
@@ -582,9 +633,14 @@ func (p *PowerManager) SuspendNow(force bool) error {
 		}
 		return err
 	}
-	_ = p.backlight.SetPercent(bright)
+	if resumedState == PowerActive {
+		_ = p.backlight.SetPercent(bright)
+	}
 	if p.logs != nil {
-		p.logs.Log("notice", "power", "resumed from suspend (%s)", mode)
+		p.logs.Log("notice", "power", "resumed from suspend (%s) after %s, wake=%q", mode, slept.Truncate(time.Millisecond), reason)
+	}
+	if resumed != nil {
+		resumed(slept, reason)
 	}
 	if cb != nil {
 		cb(PowerSuspended, resumedState)
@@ -702,6 +758,10 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	switch args[0] {
+	case "cpu":
+		return runPowerCPUCommand(out, args[1:], cpufreqDir)
+	case "sync-state":
+		return runPowerSyncStateCommand(out, args[1:], platformDevicesDir)
 	case "wake":
 		rt.power.NotifyActivity("cli")
 		fmt.Fprintln(out, "Power: awake")
@@ -730,14 +790,40 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		fmt.Fprintf(out, "Backlight set to %d%%\n", pct)
 		return nil
+	case "sleep-test":
+		const usage = "usage: power sleep-test <60-3600 seconds>"
+		if len(args) != 2 {
+			return errors.New(usage)
+		}
+		sec, err := strconv.Atoi(args[1])
+		if err != nil || sec < 60 || sec > 3600 {
+			return errors.New(usage)
+		}
+		if batteryLogPath == "" {
+			return errors.New("sleep-test logs to userdata, which is not mounted")
+		}
+		go runSleepTest(rt, time.Duration(sec)*time.Second)
+		fmt.Fprintf(out, "armed: the USB console drops for about %ds; results in: power log\n", sec+5)
+		return nil
 	case "suspend-test":
-		const usage = "usage: power suspend-test <5-3600 seconds> [--unplugged <cycles 1-100>]"
-		if len(args) != 2 && len(args) != 4 {
+		const usage = "usage: power suspend-test <5-3600 seconds> [--usb-off | --unplugged <cycles 1-100>]"
+		if len(args) < 2 || len(args) > 4 {
 			return errors.New(usage)
 		}
 		sec, err := strconv.Atoi(args[1])
 		if err != nil || sec < 5 || sec > 3600 {
 			return errors.New(usage)
+		}
+		if len(args) == 3 {
+			if args[2] != "--usb-off" {
+				return errors.New(usage)
+			}
+			if batteryLogPath == "" {
+				return errors.New("suspend-test --usb-off logs to userdata, which is not mounted")
+			}
+			go runUSBOffSuspendTest(rt, sec)
+			fmt.Fprintf(out, "armed: the USB console drops for about %ds; results in: power log\n", sec+10)
+			return nil
 		}
 		if len(args) == 4 {
 			cycles, err := strconv.Atoi(args[3])
@@ -811,7 +897,7 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 			return errors.New("usage: power wakelock list | acquire <owner> [seconds] | release <token>")
 		}
 	default:
-		return errors.New("usage: power status | wake | brightness <1-100> | suspend [--force] | wakelock ...")
+		return errors.New("usage: power status | wake | brightness <1-100> | cpu [governor] | suspend [--force] | suspend-test <s> | log | wakelock ...")
 	}
 }
 
