@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -140,7 +142,7 @@ type WatchUIShell struct {
 	rt     *osRuntime
 	now    func() time.Time // wall clock (time-zone adjusted by localNow)
 	clock  func() uiTime    // monotonic UI clock; tests replace it
-	async  bool             // Run is active: frames are coalesced and animated by it
+	async  atomic.Bool      // Run is active: frames are coalesced and animated by it (read outside mu by collect)
 	manual bool             // tests: animations only move on stepFrame
 
 	// Legacy-compatible state.
@@ -180,6 +182,8 @@ type WatchUIShell struct {
 	post          []func() // work to run after mu is released
 	gx            gestureState
 	crown         crownNorm
+	flashOn       bool // the flashlight screen is showing: keep the display lit
+	flashSince    uiTime
 	previewAccent string // accent shown while the hue slider is dragged
 	previewUntil  uiTime
 	special       specialTouch
@@ -192,6 +196,7 @@ type WatchUIShell struct {
 	renderMu   sync.Mutex
 	renderCh   chan struct{}
 	scratch    *Canvas
+	powerMu    sync.Mutex // guards the three fields below; collect runs outside mu
 	powerCache PowerSnapshot
 	powerAt    uiTime
 	powerOK    bool
@@ -226,7 +231,13 @@ func (u *WatchUIShell) with(fn func()) {
 	u.mu.Lock()
 	fn()
 	u.dirty = true
+	u.settleLocked()
+	u.trackRouteLocked()
+	work := u.takePostLocked()
 	u.mu.Unlock()
+	for _, fn := range work {
+		fn()
+	}
 	u.requestRender()
 }
 
@@ -244,7 +255,7 @@ func (u *WatchUIShell) takePostLocked() []func() {
 // running, rendered at once otherwise (CLI, tests).
 func (u *WatchUIShell) requestRender() {
 	u.mu.Lock()
-	async := u.async
+	async := u.async.Load()
 	u.mu.Unlock()
 	if !async {
 		_ = u.Render()
@@ -262,7 +273,12 @@ func (u *WatchUIShell) SetScreen(screen WatchScreen) error {
 	u.fxAnim = nil
 	u.openNamedLocked(screen.String(), false)
 	u.settleLocked()
+	u.trackRouteLocked()
+	work := u.takePostLocked()
 	u.mu.Unlock()
+	for _, fn := range work {
+		fn()
+	}
 	return u.Render()
 }
 
@@ -271,7 +287,12 @@ func (u *WatchUIShell) SetNavigation(name string) error {
 	u.mu.Lock()
 	ok := u.openNamedLocked(name, false)
 	u.settleLocked()
+	u.trackRouteLocked()
+	work := u.takePostLocked()
 	u.mu.Unlock()
+	for _, fn := range work {
+		fn()
+	}
 	if !ok {
 		return fmt.Errorf("unknown screen %q", name)
 	}
@@ -551,10 +572,12 @@ func (u *WatchUIShell) collect(prev *frameData, full bool) *frameData {
 	fd.linked = rt.companionLinked(2 * time.Minute)
 	if rt.power != nil {
 		now := u.clk()
-		if full && (!u.powerOK || now-u.powerAt >= powerCacheTTL || !u.async) {
+		u.powerMu.Lock()
+		if full && (!u.powerOK || now-u.powerAt >= powerCacheTTL || !u.async.Load()) {
 			u.powerCache, u.powerAt, u.powerOK = rt.power.Snapshot(), now, true
 		}
 		fd.power = u.powerCache
+		u.powerMu.Unlock()
 		fd.power.State = rt.power.State()
 		fd.aod = fd.power.State == PowerDim
 	}
@@ -613,15 +636,22 @@ func (u *WatchUIShell) stepFrameLocked(now uiTime) (moving bool) {
 // settleLocked jumps every movement to its end: used outside the frame loop so
 // that a navigation call leaves the UI in its final state.
 func (u *WatchUIShell) settleLocked() {
-	if u.async || u.manual {
+	if u.async.Load() || u.manual {
 		return
 	}
 	u.anim.finishAll()
 	for _, s := range u.navS.scrolls {
-		s.vel, s.gliding = 0, false
-		if !s.dragging {
-			s.off = clampF(s.off, 0, s.max)
+		if s.dragging {
+			continue
 		}
+		switch {
+		case s.gliding:
+			s.off = s.target
+		case math.Abs(s.vel) > scrollStopSpeed:
+			s.off += s.vel / scrollFriction // where the fling would have come to rest
+		}
+		s.vel, s.gliding = 0, false
+		s.off = clampF(s.off, 0, s.max)
 	}
 	u.navS.transFrom = ""
 	u.navS.pageOff = 0
@@ -660,6 +690,10 @@ func (u *WatchUIShell) screenWentOffLocked() {
 	u.modal = nil
 	u.touchLocked = false
 	u.qs.brightDrag = false
+	for u.topRouteLocked() == routeApps+"flashlight" {
+		u.popLocked(false)
+	}
+	u.trackRouteLocked()
 	if u.navS.sheet != sheetNone {
 		u.navS.sheet, u.navS.sheetP, u.navS.sheetOpen, u.navS.sheetRoute = sheetNone, 0, false, ""
 	}
@@ -671,14 +705,8 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
 	}
 	u.initConsoleSetup()
-	u.mu.Lock()
-	u.async = true
-	u.mu.Unlock()
-	defer func() {
-		u.mu.Lock()
-		u.async = false
-		u.mu.Unlock()
-	}()
+	u.async.Store(true)
+	defer u.async.Store(false)
 	_ = u.Render()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
@@ -738,6 +766,13 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				u.fxAnim = nil
 				u.dirty = true
 			}
+			u.trackRouteLocked()
+			if u.flashOn && u.clk()-u.flashSince > flashlightMaxOn {
+				u.popLocked(false) // never leave the screen at full brightness for good
+				u.toastLocked(tr(u.langLocked(), "flashlight.timeout"), false)
+				u.trackRouteLocked()
+			}
+			flash := u.flashOn
 			moving := u.stepFrameLocked(u.clk())
 			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
 			clockChanged := minuteKey != u.lastMinute
@@ -752,6 +787,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			}
 			if keepLit && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("setup") // a passphrase must stay readable while it is copied down
+			}
+			if flash && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("flashlight") // the torch screen is the point: it must not dim
 			}
 			if render {
 				u.lastMinute = minuteKey
@@ -785,7 +823,7 @@ func (u *WatchUIShell) Render() error {
 	u.data.hasFace = u.face != nil
 	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
 	now := u.now()
-	if !u.manual && !u.async {
+	if !u.manual && !u.async.Load() {
 		u.settleLocked()
 	}
 	overlay := u.overlay

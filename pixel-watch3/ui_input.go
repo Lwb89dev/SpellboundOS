@@ -82,6 +82,7 @@ func (u *WatchUIShell) OnInput(ev WatchInputEvent) {
 	}
 	u.dirty = true
 	u.settleLocked() // may finish animations whose completion queues work
+	u.trackRouteLocked()
 	work := u.takePostLocked()
 	u.mu.Unlock()
 	for _, fn := range work {
@@ -325,6 +326,7 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 // on the first units). It never changes brightness, never switches screens and
 // never wakes more than the power manager already does.
 func (u *WatchUIShell) crownLocked(ev WatchInputEvent) {
+	u.refreshDataLocked()
 	mode := u.data.cfg.CrownMode
 	if mode == "" || mode == crownOff || u.touchLocked || u.modal != nil || u.arena.active() {
 		return

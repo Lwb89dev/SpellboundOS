@@ -58,19 +58,10 @@ func (f *uiFix) button(name string, long bool) {
 	f.rt.input.Emit(WatchInputEvent{Kind: InputButton, Button: name, LongPress: long, Device: "keys"})
 }
 
-// drag injects a real pointer lifecycle from (x0,y0) to (x1,y1) in steps.
+// drag injects a real pointer lifecycle from (x0,y0) to (x1,y1).
 func (f *uiFix) drag(x0, y0, x1, y1 int, over time.Duration) {
 	f.t.Helper()
-	const steps = 8
-	t0 := monoNow()
-	emit := func(k WatchInputKind, x, y int, at time.Duration) {
-		f.rt.input.Emit(WatchInputEvent{Kind: k, X: int32(x), Y: int32(y), Device: "touch", Mono: t0 + at})
-	}
-	emit(InputTouchDown, x0, y0, 0)
-	for i := 1; i <= steps; i++ {
-		emit(InputTouchMove, x0+(x1-x0)*i/steps, y0+(y1-y0)*i/steps, over*time.Duration(i)/steps)
-	}
-	emit(InputTouchUp, x1, y1, over+time.Millisecond)
+	emitDrag(f.rt.input, x0, y0, x1, y1, over)
 }
 
 // find returns the on-screen centre of an item by id, searching top layer first.
@@ -113,11 +104,21 @@ func (f *uiFix) item(id string) *uiItem {
 // scrollToItem drags the foremost list up until the item can be touched.
 func (f *uiFix) scrollToItem(id string) {
 	f.t.Helper()
-	for i := 0; i < 14; i++ {
+	// Deliberate, slow drags (little fling) in small steps so no row can be
+	// skipped over; when the end of the list is reached, turn around.
+	dir := 1
+	last := -1
+	for i := 0; i < 60; i++ {
 		if _, _, ok := f.find(id); ok {
 			return
 		}
-		f.drag(f.size/2, f.size*3/4, f.size/2, f.size/4, 120*time.Millisecond)
+		cur := f.snap().ScrollOffset
+		if cur == last {
+			dir = -dir
+		}
+		last = cur
+		y0, y1 := f.size*5/8, f.size*5/8-dir*f.size/5
+		f.drag(f.size/2, y0, f.size/2, y1, 900*time.Millisecond)
 	}
 	f.t.Fatalf("could not scroll %q into view", id)
 }

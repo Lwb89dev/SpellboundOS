@@ -61,7 +61,8 @@ var stringsEN = map[string]string{
 	"touchlock.off":      "Touch unlocked",
 	"touchlock.how":      "Hold a button to unlock",
 
-	"flashlight.hint": "Tap to turn off",
+	"flashlight.hint":    "Tap to turn off",
+	"flashlight.timeout": "Flashlight turned off",
 
 	"power.title":         "Power",
 	"power.restart":       "Restart",
@@ -306,7 +307,8 @@ var stringsIT = map[string]string{
 	"touchlock.off":      "Touch sbloccato",
 	"touchlock.how":      "Tieni premuto un tasto per sbloccare",
 
-	"flashlight.hint": "Tocca per spegnere",
+	"flashlight.hint":    "Tocca per spegnere",
+	"flashlight.timeout": "Torcia spenta",
 
 	"power.title":         "Alimentazione",
 	"power.restart":       "Riavvia",

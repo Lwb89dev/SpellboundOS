@@ -143,6 +143,9 @@ func (u *WatchUIShell) layoutLocked() {
 	if u.touchLocked {
 		layers = append(layers, uiLayer{sc: c.lockScene(), modal: true, name: "lock"})
 	}
+	for _, l := range layers {
+		l.sc.freeze() // painting happens outside the lock: hand it a copy of the scroll state
+	}
 	u.layers = layers
 }
 
