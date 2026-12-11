@@ -351,6 +351,8 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 
 	var adjustBright int
 	var tapAction func()
+	// Crown rotation is ignored here: it is far too sensitive to navigate
+	// with (half a turn took 70% off the brightness). Swipes do it instead.
 	switch ev.Type {
 	case string(InputTap):
 		x := int(int32FromAny(ev.Payload["x"]))
@@ -365,28 +367,17 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 		case "right":
 			u.screen = (u.screen + screenCount - 1) % screenCount
 		case "up":
+			if u.screen == ScreenSettings {
+				adjustBright = brightnessSwipeStep
+			}
 			u.scrollLocked(1)
 		case "down":
+			if u.screen == ScreenSettings {
+				adjustBright = -brightnessSwipeStep
+			}
 			u.scrollLocked(-1)
 		}
 		u.dirty = true
-	case string(InputCrown):
-		delta := int(int32FromAny(ev.Payload["delta"]))
-		if delta != 0 {
-			switch u.screen {
-			case ScreenHome:
-				if delta > 0 {
-					u.screen = (u.screen + 1) % screenCount
-				} else {
-					u.screen = (u.screen + screenCount - 1) % screenCount
-				}
-			case ScreenAlerts, ScreenRoad, ScreenWorkout:
-				u.scrollLocked(delta)
-			case ScreenSettings:
-				adjustBright = delta * 5
-			}
-			u.dirty = true
-		}
 	case string(InputButton):
 		btn, _ := ev.Payload["button"].(string)
 		switch btn {
@@ -413,6 +404,10 @@ func (u *WatchUIShell) handleInput(ev OSEvent) {
 	}
 	_ = u.Render()
 }
+
+// brightnessSwipeStep is how much one swipe up or down on the settings
+// screen changes the brightness, in percent.
+const brightnessSwipeStep = 10
 
 func (u *WatchUIShell) scrollLocked(delta int) {
 	switch u.screen {
@@ -912,7 +907,7 @@ func renderRoadScreen(c *Canvas, cx, cy, outerR int, nav NavBanner, reports []Ro
 func renderSettingsScreen(c *Canvas, cx, cy, outerR int, power PowerSnapshot, cfg OSConfig) {
 	c.DrawArc(cx, cy, outerR, 6, float64(power.ActiveBrightPct)/100.0, colorOrange)
 	c.DrawTextCentered(cy-132, "SETTINGS", 2, colorOrange)
-	c.DrawTextCentered(cy-106, fmt.Sprintf("CROWN: BRIGHTNESS %d%%", power.ActiveBrightPct), 2, colorWhite)
+	c.DrawTextCentered(cy-106, fmt.Sprintf("SWIPE: BRIGHTNESS %d%%", power.ActiveBrightPct), 2, colorWhite)
 	drawWatchButton(c, cx, cy-56, 240, "HAPTICS "+watchToggleLabel(!cfg.HapticsMuted), true)
 	drawWatchButton(c, cx, cy+45, 240, "AUTO SLEEP "+watchToggleLabel(cfg.AutoSuspend), true)
 }

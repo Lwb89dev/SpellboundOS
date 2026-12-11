@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -408,9 +409,34 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 			}
 		}
 		return nil
+	case "debugfs":
+		// RAM only; the power, clock and regulator state used to find what
+		// keeps the SoC awake lives here.
+		if err := mountDebugfs(); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "debugfs mounted on /sys/kernel/debug")
+		return nil
+	case "suspend-debug":
+		return enableSuspendDebug(out)
+	case "sleep-stats":
+		if s := sleepStats(sleepStatsDir); s != "" {
+			fmt.Fprintln(out, s)
+			return nil
+		}
+		return errors.New("no sleep stats: run diag debugfs and diag insmod-vendor qcom_stats.ko")
 	case "sysfs":
-		if len(args) != 2 {
-			return errors.New("usage: diag sysfs <path>")
+		const usage = "usage: diag sysfs <path> [byte-offset]"
+		if len(args) != 2 && len(args) != 3 {
+			return errors.New(usage)
+		}
+		offset := 0
+		if len(args) == 3 {
+			n, err := strconv.Atoi(args[2])
+			if err != nil || n < 0 {
+				return errors.New(usage)
+			}
+			offset = n
 		}
 		clean := filepath.Clean(args[1])
 		allowed := strings.HasPrefix(clean, "/sys/") || clean == "/sys" ||
@@ -448,10 +474,7 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		if err != nil {
 			return err
 		}
-		if len(raw) > 8192 {
-			raw = raw[:8192]
-		}
-		fmt.Fprintln(out, strings.TrimRight(string(raw), "\r\n"))
+		fmt.Fprintln(out, strings.TrimRight(string(window(raw, offset, 8192)), "\r\n"))
 		return nil
 	case "insmod":
 		if len(args) < 2 {
@@ -561,4 +584,18 @@ func readFileTimeout(path string, timeout time.Duration) ([]byte, error) {
 	case <-time.After(timeout):
 		return nil, fmt.Errorf("read %s: no data after %s", path, timeout)
 	}
+}
+
+// window returns at most size bytes of raw, starting at offset.
+func window(raw []byte, offset, size int) []byte {
+	raw = raw[min(offset, len(raw)):]
+	return raw[:min(size, len(raw))]
+}
+
+func mountDebugfs() error {
+	const dir = "/sys/kernel/debug"
+	if err := syscall.Mount("debugfs", dir, "debugfs", 0, ""); err != nil && !errors.Is(err, syscall.EBUSY) {
+		return fmt.Errorf("mount debugfs: %w", err)
+	}
+	return nil
 }

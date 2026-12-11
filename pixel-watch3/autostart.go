@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"runtime"
 	"strings"
 	"time"
@@ -32,9 +33,16 @@ var autostartSteps = [][]string{
 	// only in the stock vendor_dlkm, which h5-sensors mounts read-only.
 	// Without google-charger's votes the PMIC charger stays disabled on USB
 	// power ("Not charging", 0 mA into the battery).
-	{"diag", "insmod-vendor", "google-charger.ko", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko"},
+	{"diag", "insmod-vendor", "google-charger.ko", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko", "qcom-cpufreq-hw.ko"},
+	{"power", "cpu", "schedutil"},
 	// BLE companion link with the pairing key kept in the state directory.
 	{"companion", "ble-autostart"},
+	// Every driver we use is loaded now: drop the bootloader's clock and bus
+	// votes, without which the SoC never sleeps (see sync_state.go).
+	{"power", "sync-state", "apply", "all"},
+	// SoC sleep counters for the battery log, to check that it does sleep.
+	{"diag", "debugfs"},
+	{"diag", "insmod-vendor", "qcom_stats.ko"},
 }
 
 func autostartEnabled(cmdline string) bool {
@@ -60,8 +68,14 @@ func runAutostart(rt *osRuntime) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if rt.power != nil {
+		rt.power.SetSleepHooks(func() { scheduleRTCWake(rt) }, func(slept time.Duration, reason string) {
+			appendBatteryLog(rt, fmt.Sprintf("woke after %s: %s", slept.Truncate(time.Second), reason))
+		})
+	}
 	go runFitnessService(ctx, rt)
 	go runBatteryLog(ctx, rt)
+	go runUSBRoleSwitch(ctx, rt)
 }
 
 // goroutineDump returns the stacks of all goroutines, to find a stuck step.

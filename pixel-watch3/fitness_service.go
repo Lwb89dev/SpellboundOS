@@ -350,7 +350,7 @@ func runFitnessService(ctx context.Context, rt *osRuntime) {
 		}
 	}
 	registryLoaded, lastErr := false, ""
-	nextHR := time.Now()
+	nextHR := bootTime()
 	for ctx.Err() == nil {
 		if fitnessMustYield(ctx) || (!fitnessFeatureOn(rt, sensorFeatureHR) && !fitnessFeatureOn(rt, sensorFeatureSteps)) {
 			steps.tick(time.Now(), false)
@@ -394,7 +394,19 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	var stepID uint32
 	var win *hrWindowState
 	var winIDs []uint32
+	// winStart and nextHR are boot time, which keeps running in suspend.
 	var winStart time.Time
+	var winLock string
+	setNextHR := func(at time.Time) {
+		*nextHR = at
+		hrNextAt.Store(at.UnixNano())
+	}
+	unlock := func() {
+		if winLock != "" {
+			rt.power.ReleaseWakeLock(winLock)
+			winLock = ""
+		}
+	}
 	endWindow := func(report bool) {
 		for _, id := range winIDs {
 			sess.stop(id)
@@ -403,12 +415,13 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			finishHRWindow(rt, win)
 		}
 		win, winIDs = nil, nil
-		*nextHR = winStart.Add(hrInterval)
+		unlock()
+		setNextHR(winStart.Add(hrInterval))
 	}
 	defer func() {
 		if win != nil {
 			endWindow(false)
-			*nextHR = time.Now() // the window was cut short: measure again soon
+			setNextHR(bootTime()) // the window was cut short: measure again soon
 		}
 	}()
 
@@ -416,7 +429,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		if fitnessMustYield(ctx) {
 			return true, nil
 		}
-		now := time.Now()
+		now, boot := time.Now(), bootTime()
 		switch stepsOn := fitnessFeatureOn(rt, sensorFeatureSteps); {
 		case stepsOn && stepID == 0:
 			id, err := sess.start("step counter", 2)
@@ -431,14 +444,17 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			stepID = 0
 		}
 		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
-		if win == nil && hrOn && !now.Before(*nextHR) && fitnessOnCharger() {
+		if win == nil && hrOn && !boot.Before(*nextHR) && fitnessOnCharger() {
 			hrStatus.Lock()
 			hrStatus.chargerSkips++
 			hrStatus.Unlock()
-			*nextHR = now.Add(hrChargerRecheck)
+			setNextHR(boot.Add(hrChargerRecheck))
 		}
-		if win == nil && hrOn && !now.Before(*nextHR) {
-			win, winStart = &hrWindowState{}, now
+		if win == nil && hrOn && !boot.Before(*nextHR) {
+			win, winStart = &hrWindowState{}, boot
+			if rt != nil && rt.power != nil {
+				winLock = rt.power.AcquireWakeLock("heart-rate", "ppg window", hrWindow+15*time.Second)
+			}
 			for _, s := range hrWindowSensors {
 				if id, err := sess.start(s.name, s.mode); err == nil {
 					winIDs = append(winIDs, id)
@@ -448,18 +464,21 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			}
 			if len(winIDs) == 0 {
 				win = nil
-				*nextHR = now.Add(hrInterval)
+				unlock()
+				setNextHR(boot.Add(hrInterval))
 			}
 		}
-		if win != nil && (!hrOn || now.Sub(winStart) >= hrWindow) {
+		if win != nil && (!hrOn || boot.Sub(winStart) >= hrWindow) {
 			// Put on the charger during the window: not on the wrist.
 			endWindow(hrOn && !fitnessOnCharger())
 		}
 		steps.tick(now, false)
 
 		deadline := now.Add(time.Second)
-		if win != nil && winStart.Add(hrWindow).Before(deadline) {
-			deadline = winStart.Add(hrWindow)
+		if win != nil {
+			if left := hrWindow - boot.Sub(winStart); left < time.Second {
+				deadline = now.Add(left)
+			}
 		}
 		kind, payload, err := sess.u.receive(deadline)
 		if err == syscall.ETIMEDOUT {

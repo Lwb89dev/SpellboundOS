@@ -27,7 +27,9 @@ const (
 	wakeupReasonPath   = "/sys/kernel/wakeup_reasons/last_resume_reason"
 	pmWakeupIRQPath    = "/sys/power/pm_wakeup_irq"
 	batteryLogInterval = 5 * time.Minute
-	batteryLogMax      = 64 * 1024
+	// Short enough to run within the grace period of a timed wake.
+	batteryLogPoll = 2 * time.Second
+	batteryLogMax  = 64 * 1024
 )
 
 var suspendStatFiles = []string{
@@ -151,25 +153,81 @@ func batteryLogLine(rt *osRuntime) string {
 		snap := rt.power.Snapshot()
 		state, suspends = string(snap.State), snap.SuspendCount
 	}
-	return fmt.Sprintf("battery %d%% %dmV %dmA %s charger=%v state=%s suspends=%d up=%s",
+	up := time.Duration(clockNS(clockBoottime))
+	asleep := sleptFor(0, 0, int64(up), clockNS(clockMonotonic))
+	return fmt.Sprintf("battery %d%% %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s %s",
 		bat.Capacity, bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
-		time.Duration(clockNS(clockBoottime)).Truncate(time.Second))
+		up.Truncate(time.Second), asleep.Truncate(time.Second), usbPortState(),
+		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), sleepStats(sleepStatsDir))
 }
 
-// runBatteryLog records a battery reading every batteryLogInterval.
+// runBatteryLog records a battery reading every batteryLogInterval of
+// boot time. Go timers stop while the SoC is suspended, so it polls.
 func runBatteryLog(ctx context.Context, rt *osRuntime) {
 	if !userdataMounted {
 		return
 	}
 	batteryLogPath = filepath.Join(defaultStateDir, "power", "battery.log")
-	for {
-		appendBatteryLog(rt, batteryLogLine(rt))
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(batteryLogInterval):
+	last := time.Duration(-1)
+	for ctx.Err() == nil {
+		if now := time.Duration(clockNS(clockBoottime)); last < 0 || now-last >= batteryLogInterval {
+			appendBatteryLog(rt, batteryLogLine(rt))
+			last = now
 		}
+		sleepCtx(ctx, batteryLogPoll)
 	}
+}
+
+// runUSBOffSuspendTest runs one suspend cycle without anyone pulling the
+// cable: it drops the USB port itself and brings it back afterwards.
+func runUSBOffSuspendTest(rt *osRuntime, seconds int) {
+	usbRoleHeld.Store(true)
+	defer func() {
+		if err := os.WriteFile(usbRoleModePath, []byte("peripheral"), 0o644); err != nil {
+			appendBatteryLog(rt, "suspend-test: usb restore failed: "+err.Error())
+		}
+		usbRoleHeld.Store(false)
+	}()
+	time.Sleep(2 * time.Second) // let the console reply leave first
+	if err := os.WriteFile(usbRoleModePath, []byte("none"), 0o644); err != nil {
+		appendBatteryLog(rt, "suspend-test cancelled: "+err.Error())
+		return
+	}
+	for deadline := time.Now().Add(10 * time.Second); readTrim(usbRuntimeStatusPath) != "suspended" && time.Now().Before(deadline); {
+		time.Sleep(100 * time.Millisecond)
+	}
+	appendBatteryLog(rt, "suspend-test (usb off) entering: usb="+usbPortState())
+	_ = runPowerSuspendTest(io.Discard, rt, seconds)
+}
+
+// runSleepTest exercises the real auto sleep on the cradle for a while: USB
+// off, external power ignored. The charger wakes the SoC more often than it
+// would on battery.
+func runSleepTest(rt *osRuntime, total time.Duration) {
+	usbRoleHeld.Store(true)
+	restore := rt.power.allowSleepOnCharger()
+	defer func() {
+		restore()
+		if err := os.WriteFile(usbRoleModePath, []byte("peripheral"), 0o644); err != nil {
+			appendBatteryLog(rt, "sleep-test: usb restore failed: "+err.Error())
+		}
+		usbRoleHeld.Store(false)
+	}()
+	time.Sleep(2 * time.Second) // let the console reply leave first
+	if err := os.WriteFile(usbRoleModePath, []byte("none"), 0o644); err != nil {
+		appendBatteryLog(rt, "sleep-test cancelled: "+err.Error())
+		return
+	}
+	start, before := bootTime(), rt.power.Snapshot().SuspendCount
+	asleep0 := sleptFor(0, 0, clockNS(clockBoottime), clockNS(clockMonotonic))
+	appendBatteryLog(rt, fmt.Sprintf("sleep-test start: %s", total))
+	for bootTime().Sub(start) < total {
+		time.Sleep(time.Second)
+	}
+	asleep := sleptFor(0, 0, clockNS(clockBoottime), clockNS(clockMonotonic)) - asleep0
+	appendBatteryLog(rt, fmt.Sprintf("sleep-test done: %d suspends, asleep %s of %s; stats: %s",
+		rt.power.Snapshot().SuspendCount-before, asleep.Truncate(time.Second),
+		bootTime().Sub(start).Truncate(time.Second), suspendStats()))
 }
 
 // runUnpluggedSuspendTest waits for the USB cable to be removed (the USB
@@ -192,6 +250,8 @@ func runUnpluggedSuspendTest(rt *osRuntime, seconds, cycles int) {
 			appendBatteryLog(rt, "suspend-test stopped: USB connected again")
 			return
 		}
+		// Written first, so a cycle that never resumes still shows up.
+		appendBatteryLog(rt, fmt.Sprintf("suspend-test cycle %d/%d entering: usb=%s", i, cycles, usbPortState()))
 		_ = runPowerSuspendTest(io.Discard, rt, seconds)
 		appendBatteryLog(rt, fmt.Sprintf("suspend-test cycle %d/%d awake: %s", i, cycles, batteryLogLine(rt)))
 	}

@@ -142,8 +142,8 @@ smartwatch:
   pulito (`'V'`) allo shutdown, contatore `boot-state.json` con safe-mode dopo
   3 boot non sani e archiviazione automatica dei crash da `/sys/fs/pstore`;
   configurazione ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o
-  `composite`). `auto_suspend` parte disattivato di default e viene inibito se
-  manca la telemetria batteria/charger. Comandi: `boot status | mark-healthy |
+  `composite`). `auto_suspend` è attivo di default, ma viene inibito su
+  alimentazione esterna o se manca la telemetria batteria/charger. Comandi: `boot status | mark-healthy |
   arm | pet | crashes`, `usb status | setup [acm|ecm|composite] | teardown`.
 - **Multi-relay Nostr pool, Thermal Guard e `watchctl.py`** (`relay_pool.go`,
   `thermal.go`, `watchctl.py`): query/publish paralleli multi-relay con

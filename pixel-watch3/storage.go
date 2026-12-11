@@ -51,7 +51,7 @@ func defaultOSConfig() OSConfig {
 		DimTimeoutSec:        10,
 		ScreenOffTimeoutSec:  20,
 		SuspendTimeoutSec:    35,
-		AutoSuspend:          false, // opt-in after verifying battery/charger + wake sources on real watch
+		AutoSuspend:          true, // wake sources verified off the cradle on 2026-12-11
 		SuspendWhileCharging: false,
 	}
 }

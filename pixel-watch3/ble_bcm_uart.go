@@ -23,6 +23,7 @@ const (
 	bcmOpUpdateBaudRate  = 0xFC18
 	bcmOpDownloadMiniDrv = 0xFC2E
 	bcmOpLaunchRAM       = 0xFC4E
+	bcmOpWriteSleepMode  = 0xFC27
 
 	tcgets2Ioctl = 0x802C542A // _IOR('T', 0x2A, struct termios2)
 	tcsets2Ioctl = 0x402C542B // _IOW('T', 0x2B, struct termios2)
@@ -86,6 +87,11 @@ func configureUARTBaud(fd uintptr, baud uint32, flowControl bool, vtimeDeciSec u
 	}
 	return nil
 }
+
+// bcmSleepMode is hci_setup_low_power_mode for the 3 Mbps transport in the
+// stock /vendor/etc/bluetooth/firmware_config.json. With it the controller
+// raises HOST_WAKE when it has data, which can wake the suspended SoC.
+var bcmSleepMode = []byte{0x01, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}
 
 // toggleBluetoothRFKill cycles Bluetooth power via /sys/class/rfkill (goog,nitrous / brcm,rfkill).
 func toggleBluetoothRFKill() (string, error) {
@@ -310,6 +316,13 @@ func openBroadcomUART(port, hcdPath string, logFn func(string)) (*os.File, error
 		if got, err := bcmHCICommandSync(f, r, hciOpReadBDAddr, nil); err == nil && len(got) >= 6 && logFn != nil {
 			logFn(fmt.Sprintf("BCM4381A1 active BD_ADDR: %02X:%02X:%02X:%02X:%02X:%02X",
 				got[5], got[4], got[3], got[2], got[1], got[0]))
+		}
+		_, wakeErr := bcmHCICommandSync(f, r, bcmOpWriteSleepMode, bcmSleepMode)
+		if wakeErr == nil {
+			wakeErr = enableBluetoothHostWake(btDriverPMDir, btLPMPath)
+		}
+		if wakeErr != nil && logFn != nil {
+			logFn(fmt.Sprintf("BLE will not wake the watch from sleep: %v", wakeErr))
 		}
 		_ = configureUARTBaud(f.Fd(), activeCfg.baud, activeCfg.rts, 0)
 		setUARTPowerControl(port, "on", logFn)
