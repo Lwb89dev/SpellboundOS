@@ -9,7 +9,7 @@ Execution strictly follows the Anti-Brick Approval Gates (Gates A–E) and hardw
 | **A/B** | Repository, host and read-only device audit | **CLOSED** |
 | **C** | Owner-approved bootloader unlock and RAM boot (`fastboot boot`) | **CLOSED** |
 | **D** | Hardware bring-up from RAM: display, touch, buttons, charging, speaker audible, pulse on the wrist, GNSS fix outdoors | **CLOSED 2026-12-10** |
-| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v42` (owner approval, 2026-12-11) |
+| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v51` (owner approval, 2026-12-11) |
 | **Suspend** | Release the boot clock votes, s2idle deep idle, timed and data wakes, verified off the cradle | **CLOSED 2026-12-11** |
 
 No safety gate is open. The work left is function and battery life, listed under "Open Work" below. Every new `boot_b` image is RAM-tested with `fastboot boot` first and flashed only with the owner's approval.
@@ -34,8 +34,9 @@ No safety gate is open. The work left is function and battery life, listed under
 
 ## Open Work (2026-12-11)
 
-1. **v48 on the wrist** (RAM boot, 30–60 min): short wakes for hub data, the heart-rate window closed and reported on time. Then flash v48 to `boot_b` (owner approved, after a good test).
+1. **v51 is on `boot_b`** (2026-12-11 late night; v48's 33 min on the wrist: windows reported on time, hub wakes 0.7 s; wrist-raise wake and the 5 s screen timeout added). Drain over a longer run is still to be estimated.
 2. **Battery life:** find what holds the oscillator (`vlow` stays 0; the suspended watch seems to draw about 9 mA), then a multi-hour run off the cradle to estimate the autonomy (no wrist needed: the watch can lie on a desk, the log is kept on `userdata`).
 3. **Cheaper pulse policy:** no window when the PPG says the watch is off the wrist, a longer interval while moving.
-4. **Wake sources:** crown wake in s2idle (button, touch, RTC, hub, gauge and Bluetooth are seen), `poll` instead of the 15 ms read loop on `/dev/nanohub`.
-5. **Functions:** native playback over AGM and Bluetooth audio (M7), the stock MCU `HeartRate` output (M8), satellite counts from `QMI_LOC` (M10).
+4. **Wrist-raise wake (owner priority):** v50/v51 subscribe to the hub's `TiltToWake` and `GazeSensor`; on the wrist it woke on deliberate raises and not on tapping or plain gesturing. Still to read: false wakes over a day of wear, and whether the gaze stage filters anything the tilt stage lets through.
+5. **Wake sources:** crown wake in s2idle (button, touch, RTC, hub, gauge and Bluetooth are seen), `poll` instead of the 15 ms read loop on `/dev/nanohub`.
+6. **Functions:** native playback over AGM and Bluetooth audio (M7), the stock MCU `HeartRate` output (M8), satellite counts from `QMI_LOC` (M10).

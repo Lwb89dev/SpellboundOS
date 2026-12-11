@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStateStorePersistenceAndFallback(t *testing.T) {
@@ -90,5 +91,22 @@ func TestConfigCLILiveAppliesToPowerManager(t *testing.T) {
 	}
 	if rt.store.Config().RelayURL != "" || rt.power.Snapshot().BrightnessPct != 80 {
 		t.Fatalf("expected reset to defaults, got cfg=%+v bright=%d", rt.store.Config(), rt.power.Snapshot().BrightnessPct)
+	}
+}
+
+// The screen goes off 5 s after the last touch or wrist raise (owner's choice,
+// 2026-12-11); the SoC suspends 15 s after that.
+func TestDefaultScreenTimeouts(t *testing.T) {
+	for name, cfg := range map[string]PowerConfig{
+		"stored default": defaultOSConfig().toPowerConfig(),
+		"power default":  defaultPowerConfig(),
+	} {
+		if cfg.DimTimeout != 3*time.Second || cfg.ScreenOffTimeout != 5*time.Second || cfg.SuspendTimeout != 20*time.Second {
+			t.Errorf("%s: dim=%s off=%s suspend=%s, want 3s/5s/20s", name, cfg.DimTimeout, cfg.ScreenOffTimeout, cfg.SuspendTimeout)
+		}
+	}
+	spec, err := getPowerProfileSpec(ProfileNormal)
+	if err != nil || spec.DimTimeoutSec != 3 || spec.ScreenOffSec != 5 {
+		t.Errorf("normal profile = %+v, %v; want dim 3 and off 5", spec, err)
 	}
 }

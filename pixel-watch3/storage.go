@@ -48,9 +48,9 @@ func defaultOSConfig() OSConfig {
 	return OSConfig{
 		ActiveBrightness:     80,
 		DimBrightness:        15,
-		DimTimeoutSec:        10,
-		ScreenOffTimeoutSec:  20,
-		SuspendTimeoutSec:    35,
+		DimTimeoutSec:        3, // the screen is off 5 s after the last touch or raise
+		ScreenOffTimeoutSec:  5,
+		SuspendTimeoutSec:    20,
 		AutoSuspend:          true, // wake sources verified off the cradle on 2026-12-11
 		SuspendWhileCharging: false,
 	}
