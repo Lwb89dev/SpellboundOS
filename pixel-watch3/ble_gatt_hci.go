@@ -42,6 +42,7 @@ const (
 	hciOpLESetScanResp             = 0x2009
 	hciOpLESetAdvEnable            = 0x200A
 	hciOpLERemoteConnParamReqReply = 0x2020
+	hciOpDisconnect                = 0x0406
 
 	l2capCIDATT = 0x0004
 
@@ -78,6 +79,20 @@ const (
 	gattHandleServiceEnd   = 0x0015
 
 	bleServerMaxMTU = 247
+
+	// An L2CAP PDU for ATT is never larger than the negotiated MTU plus its
+	// header; anything bigger is a peer trying to make the watch buffer it.
+	maxL2CAPPDU = bleServerMaxMTU + 4
+
+	// A peer that connects but never completes the pairing handshake holds the
+	// only link slot, so the phone could not connect. It is dropped after this.
+	bleAuthTimeout     = 30 * time.Second
+	bleAuthCheckPeriod = 5 * time.Second
+	// Failed secure-link packets tolerated from a peer that is not yet
+	// authenticated before the connection is dropped.
+	bleMaxAuthFailures = 5
+
+	hciReasonRemoteUserTerminated = 0x13
 )
 
 // Little-endian 128-bit UUID bytes matching BleWatchClient.java:
@@ -115,6 +130,10 @@ type HCIGATTServer struct {
 	l2capBuf      []byte
 	l2capWant     int
 	l2capCID      uint16
+	l2capSkip     bool // discarding the rest of an oversized or malformed PDU
+	unauthSince   time.Time
+	authFailures  int
+	runCtx        context.Context
 
 	cmdMu     sync.Mutex
 	cmdWaitCh chan hciCmdResp
@@ -279,8 +298,103 @@ func (s *HCIGATTServer) startAdvertising(ctx context.Context) error {
 	return nil
 }
 
+// guarded runs one step of the HCI loop so that a bug a malformed packet can
+// reach costs that packet, not the watch its operating system. Handlers that
+// hold stateMu around broad code protect that call themselves (safeReply).
+func (s *HCIGATTServer) guarded(what string, step func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.logf("err", "BLE %s handler panicked: %v", what, panicError(r))
+		}
+	}()
+	step()
+}
+
+// safeReply runs the secure-link dispatcher, which reaches the whole watch
+// bridge, turning a panic into an ordinary rejected packet. The caller holds
+// stateMu, so the panic must not unwind past it.
+func (s *HCIGATTServer) safeReply(packet []byte) (reply []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			reply, err = nil, panicError(r)
+		}
+	}()
+	return s.link.reply(s.psk, packet, s.device)
+}
+
+// resetLinkLocked forgets the secure link of the current connection; the peer
+// must pair again. The pairing deadline restarts only when the link had been
+// authenticated: a peer that is still unauthenticated cannot postpone it by
+// provoking resets. The caller holds stateMu.
+func (s *HCIGATTServer) resetLinkLocked(now time.Time) {
+	wasAuthenticated := s.link.authenticated
+	s.link = watchLink{fipsOnly: s.fipsOnly}
+	s.pending = nil
+	if wasAuthenticated || s.unauthSince.IsZero() {
+		s.unauthSince = now
+	}
+}
+
+// noteAuthFailureLocked counts a rejected packet from a peer that is not yet
+// authenticated and reports whether it has used up its attempts. The caller
+// holds stateMu.
+func (s *HCIGATTServer) noteAuthFailureLocked() bool {
+	s.authFailures++
+	if s.authFailures < bleMaxAuthFailures {
+		return false
+	}
+	s.authFailures = 0
+	return true
+}
+
+// staleUnauthenticated reports the handle of a connected peer that has stayed
+// unauthenticated for longer than bleAuthTimeout.
+func (s *HCIGATTServer) staleUnauthenticated(now time.Time) (uint16, bool) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if !s.connected || s.link.authenticated || s.unauthSince.IsZero() {
+		return 0, false
+	}
+	if now.Sub(s.unauthSince) < bleAuthTimeout {
+		return 0, false
+	}
+	return s.connHandle, true
+}
+
+// watchUnauthenticated drops a peer that holds the link without ever
+// completing the pairing handshake, so it cannot keep the real phone out.
+func (s *HCIGATTServer) watchUnauthenticated(ctx context.Context) {
+	ticker := time.NewTicker(bleAuthCheckPeriod)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if handle, stale := s.staleUnauthenticated(now); stale {
+				s.logf("warn", "BLE peer 0x%04x did not authenticate within %s; disconnecting", handle, bleAuthTimeout)
+				s.dropConnection(ctx, handle)
+			}
+		}
+	}
+}
+
+// dropConnection asks the controller to terminate a connection.
+func (s *HCIGATTServer) dropConnection(ctx context.Context, handle uint16) {
+	params := binary.LittleEndian.AppendUint16(nil, handle)
+	params = append(params, hciReasonRemoteUserTerminated)
+	cmdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if _, err := s.sendCommand(cmdCtx, hciOpDisconnect, params); err != nil {
+		s.logf("warn", "BLE disconnect of 0x%04x failed: %v", handle, err)
+	}
+}
+
 // Run starts the H4 reader loop, configures BLE advertising, and serves GATT requests until ctx closes.
 func (s *HCIGATTServer) Run(ctx context.Context) error {
+	s.stateMu.Lock()
+	s.runCtx = ctx
+	s.stateMu.Unlock()
 	readErr := make(chan error, 1)
 	go func() {
 		readErr <- s.readLoop(ctx)
@@ -289,6 +403,7 @@ func (s *HCIGATTServer) Run(ctx context.Context) error {
 	if err := s.startAdvertising(ctx); err != nil {
 		return err
 	}
+	go s.watchUnauthenticated(ctx)
 
 	select {
 	case <-ctx.Done():
@@ -319,7 +434,7 @@ func (s *HCIGATTServer) readLoop(ctx context.Context) error {
 			if _, err := io.ReadFull(r, payload); err != nil {
 				return err
 			}
-			s.handleHCIEvent(ctx, evCode, payload)
+			s.guarded("hci event", func() { s.handleHCIEvent(ctx, evCode, payload) })
 		case h4ACLData:
 			var hdr [4]byte
 			if _, err := io.ReadFull(r, hdr[:]); err != nil {
@@ -331,7 +446,7 @@ func (s *HCIGATTServer) readLoop(ctx context.Context) error {
 			if _, err := io.ReadFull(r, payload); err != nil {
 				return err
 			}
-			s.handleACLData(handleFlags, payload)
+			s.guarded("acl data", func() { s.handleACLData(handleFlags, payload) })
 		default:
 			// Ignore SCO/ISO or noise bytes.
 		}
@@ -372,14 +487,27 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 		if (sub == hciLESubConnComplete || sub == hciLESubEnhConnComp || sub == hciLESubEnhConnCompV2) && payload[1] == 0x00 {
 			handle := binary.LittleEndian.Uint16(payload[2:4]) & 0x0FFF
 			s.stateMu.Lock()
+			if s.connected && s.connHandle != handle {
+				// A second central must not displace the session already in
+				// use: it would reset the link state of the phone that is
+				// paired, and it could be an attacker. An incumbent that never
+				// authenticates is dropped by watchUnauthenticated.
+				current := s.connHandle
+				s.stateMu.Unlock()
+				s.logf("warn", "BLE second connection 0x%04x refused while 0x%04x is connected", handle, current)
+				go s.dropConnection(ctx, handle)
+				return
+			}
 			s.connHandle = handle
 			s.connected = true
 			s.attMTU = 23
 			s.notifying = false
-			s.link = watchLink{fipsOnly: s.fipsOnly}
-			s.pending = nil
+			s.resetLinkLocked(time.Now())
+			s.unauthSince = time.Now()
+			s.authFailures = 0
 			s.l2capBuf = nil
 			s.l2capWant = 0
+			s.l2capSkip = false
 			s.stateMu.Unlock()
 			s.logf("info", "BLE peer connected (sub=0x%02x handle=0x%04x)", sub, handle)
 		} else if sub == hciLESubRemoteConnParamRq && len(payload) >= 11 {
@@ -409,10 +537,12 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 		if s.connected && s.connHandle == handle {
 			s.connected = false
 			s.notifying = false
-			s.link = watchLink{fipsOnly: s.fipsOnly}
-			s.pending = nil
+			s.resetLinkLocked(time.Time{})
+			s.unauthSince = time.Time{}
+			s.authFailures = 0
 			s.l2capBuf = nil
 			s.l2capWant = 0
+			s.l2capSkip = false
 		}
 		s.stateMu.Unlock()
 		s.logf("info", "BLE peer disconnected (handle=0x%04x reason=0x%02x); restarting advertising", handle, reason)
@@ -440,10 +570,30 @@ func (s *HCIGATTServer) handleACLData(handleFlags uint16, data []byte) {
 			s.stateMu.Unlock()
 			return
 		}
-		s.l2capWant = int(binary.LittleEndian.Uint16(data[0:2]))
+		want := int(binary.LittleEndian.Uint16(data[0:2]))
 		s.l2capCID = binary.LittleEndian.Uint16(data[2:4])
-		s.l2capBuf = append(s.l2capBuf[:0], data[4:]...)
+		s.l2capBuf = s.l2capBuf[:0]
+		s.l2capSkip = false
+		if want > maxL2CAPPDU || len(data)-4 > want {
+			// Oversized, or more data than the header announces: refuse it
+			// instead of buffering whatever the peer sends.
+			s.l2capWant = 0
+			s.l2capBuf = nil
+			s.l2capSkip = want > maxL2CAPPDU
+			s.stateMu.Unlock()
+			return
+		}
+		s.l2capWant = want
+		s.l2capBuf = append(s.l2capBuf, data[4:]...)
 	} else if pbFlag == 0x01 { // Continuation fragment
+		// Without a PDU in progress, or past its announced length, a
+		// continuation is junk and must not grow the buffer.
+		if s.l2capWant == 0 || s.l2capSkip || len(s.l2capBuf)+len(data) > s.l2capWant {
+			s.l2capWant = 0
+			s.l2capBuf = nil
+			s.stateMu.Unlock()
+			return
+		}
 		s.l2capBuf = append(s.l2capBuf, data...)
 	}
 	if s.l2capWant == 0 || len(s.l2capBuf) < s.l2capWant {
@@ -659,8 +809,7 @@ func (s *HCIGATTServer) handleATTPDU(handle uint16, pdu []byte) {
 			enabled := len(val) >= 2 && (binary.LittleEndian.Uint16(val[0:2])&0x0001) != 0
 			s.stateMu.Lock()
 			s.notifying = enabled
-			s.link = watchLink{fipsOnly: s.fipsOnly}
-			s.pending = nil
+			s.resetLinkLocked(time.Now())
 			s.stateMu.Unlock()
 			s.logf("info", "ATT CCCD notifications=%v", enabled)
 			if op == attWriteReq {
@@ -697,10 +846,16 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 	for len(s.pending) >= 2 {
 		length := int(binary.LittleEndian.Uint16(s.pending[:2]))
 		if length < 1 || length > maxPacket {
-			s.link = watchLink{fipsOnly: s.fipsOnly}
-			s.pending = nil
+			wasAuth := s.link.authenticated
+			s.resetLinkLocked(time.Now())
+			drop := !wasAuth && s.noteAuthFailureLocked()
+			current, ctx := s.connHandle, s.runCtx
 			s.stateMu.Unlock()
 			s.logf("warn", "rejected invalid BLE record length=%d", length)
+			if drop && ctx != nil {
+				s.logf("warn", "BLE peer 0x%04x sent too many invalid packets; disconnecting", current)
+				go s.dropConnection(ctx, current)
+			}
 			return
 		}
 		if len(s.pending) < length+2 {
@@ -709,15 +864,21 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 		packet := append([]byte(nil), s.pending[2:length+2]...)
 		s.pending = s.pending[length+2:]
 		wasAuth := s.link.authenticated
-		reply, err := s.link.reply(s.psk, packet, s.device)
+		reply, err := s.safeReply(packet)
 		if err != nil {
-			s.link = watchLink{fipsOnly: s.fipsOnly}
-			s.pending = nil
+			s.resetLinkLocked(time.Now())
+			drop := !wasAuth && s.noteAuthFailureLocked()
+			current, ctx := s.connHandle, s.runCtx
 			s.stateMu.Unlock()
 			s.logf("warn", "secure link rejected packet: %v", err)
+			if drop && ctx != nil {
+				s.logf("warn", "BLE peer 0x%04x failed pairing too many times; disconnecting", current)
+				go s.dropConnection(ctx, current)
+			}
 			return
 		}
 		if !wasAuth && s.link.authenticated {
+			s.authFailures = 0
 			s.logf("info", "BLE companion session AUTHENTICATED (%s, go_fips140: %s)", protocolSuiteName(s.link.version), fipsModuleSummary())
 		}
 		replies = append(replies, reply)
