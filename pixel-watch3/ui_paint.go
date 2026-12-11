@@ -1,0 +1,312 @@
+//go:build linux
+
+package main
+
+import (
+	"math"
+	"sync"
+)
+
+// Painter draws antialiased shapes, masks and text onto a Canvas inside a clip
+// rectangle and the visible circle of the panel. It does not allocate per call.
+type Painter struct {
+	c     *Canvas
+	clip  Rect
+	spans []int32 // per row: lo<<16 | hi, the visible circle; nil = no circle clip
+}
+
+var (
+	spanMu    sync.Mutex
+	spanCache = map[[2]int][]int32{}
+)
+
+// circleSpans returns, for every row of a w×h canvas, the [lo, hi) columns that
+// lie inside the inscribed circle. It is computed once per size.
+func circleSpans(w, h int) []int32 {
+	spanMu.Lock()
+	defer spanMu.Unlock()
+	key := [2]int{w, h}
+	if s, ok := spanCache[key]; ok {
+		return s
+	}
+	cx, cy := float64(w)/2, float64(h)/2
+	r := math.Min(cx, cy)
+	s := make([]int32, h)
+	for y := 0; y < h; y++ {
+		dy := float64(y) + 0.5 - cy
+		d := r*r - dy*dy
+		if d <= 0 {
+			s[y] = 0
+			continue
+		}
+		half := math.Sqrt(d)
+		lo := int(math.Ceil(cx - half - 0.5))
+		hi := int(math.Floor(cx+half-0.5)) + 1
+		lo, hi = max(lo, 0), min(hi, w)
+		if hi < lo {
+			hi = lo
+		}
+		s[y] = int32(lo)<<16 | int32(hi)
+	}
+	spanCache[key] = s
+	return s
+}
+
+// newPainter paints on c, clipped to the whole canvas and its inscribed circle.
+func newPainter(c *Canvas) *Painter {
+	return &Painter{c: c, clip: Rect{0, 0, c.Width, c.Height}, spans: circleSpans(c.Width, c.Height)}
+}
+
+// Clipped returns a painter restricted to r (intersected with the current clip).
+func (p *Painter) Clipped(r Rect) *Painter {
+	q := *p
+	q.clip = p.clip.Intersect(r)
+	return &q
+}
+
+// Square returns a painter that ignores the circle and clips to the canvas
+// rectangle only (used for full-screen overlays that bleed to the edge).
+func (p *Painter) Square() *Painter {
+	q := *p
+	q.spans = nil
+	return &q
+}
+
+func (p *Painter) Canvas() *Canvas { return p.c }
+
+// span intersects [x0, x1) of row y with the clip; ok is false when empty.
+func (p *Painter) span(y, x0, x1 int) (int, int, bool) {
+	if y < p.clip.Y || y >= p.clip.Y+p.clip.H {
+		return 0, 0, false
+	}
+	x0, x1 = max(x0, p.clip.X), min(x1, p.clip.X+p.clip.W)
+	if p.spans != nil {
+		s := p.spans[y]
+		x0, x1 = max(x0, int(s>>16)), min(x1, int(s&0xFFFF))
+	}
+	return x0, x1, x1 > x0
+}
+
+// blend composites col over the pixel with coverage a (0..255).
+func (p *Painter) blend(x, y int, col RGB, a uint8) {
+	if a == 0 {
+		return
+	}
+	x0, x1, ok := p.span(y, x, x+1)
+	if !ok || x0 != x || x1 != x+1 {
+		return
+	}
+	pix := p.c.Pixels
+	o := (y*p.c.Width + x) * 3
+	if a == 255 {
+		pix[o], pix[o+1], pix[o+2] = col.R, col.G, col.B
+		return
+	}
+	ia := 255 - uint32(a)
+	ua := uint32(a)
+	pix[o] = uint8((uint32(pix[o])*ia + uint32(col.R)*ua + 127) / 255)
+	pix[o+1] = uint8((uint32(pix[o+1])*ia + uint32(col.G)*ua + 127) / 255)
+	pix[o+2] = uint8((uint32(pix[o+2])*ia + uint32(col.B)*ua + 127) / 255)
+}
+
+// hspan fills [x0, x1) of row y with col at coverage a.
+func (p *Painter) hspan(y, x0, x1 int, col RGB, a uint8) {
+	x0, x1, ok := p.span(y, x0, x1)
+	if !ok || a == 0 {
+		return
+	}
+	pix := p.c.Pixels
+	o := (y*p.c.Width + x0) * 3
+	if a == 255 {
+		for x := x0; x < x1; x++ {
+			pix[o], pix[o+1], pix[o+2] = col.R, col.G, col.B
+			o += 3
+		}
+		return
+	}
+	ia, ua := 255-uint32(a), uint32(a)
+	r, g, b := uint32(col.R)*ua+127, uint32(col.G)*ua+127, uint32(col.B)*ua+127
+	for x := x0; x < x1; x++ {
+		pix[o] = uint8((uint32(pix[o])*ia + r) / 255)
+		pix[o+1] = uint8((uint32(pix[o+1])*ia + g) / 255)
+		pix[o+2] = uint8((uint32(pix[o+2])*ia + b) / 255)
+		o += 3
+	}
+}
+
+func covToAlpha(cov float64, alpha uint8) uint8 {
+	if cov <= 0 {
+		return 0
+	}
+	if cov >= 1 {
+		return alpha
+	}
+	return uint8(cov*float64(alpha) + 0.5)
+}
+
+// FillRect fills r with col.
+func (p *Painter) FillRect(r Rect, col RGB) {
+	for y := r.Y; y < r.Bottom(); y++ {
+		p.hspan(y, r.X, r.Right(), col, 255)
+	}
+}
+
+// FillRoundRect fills r with corner radius rad; alpha is the overall opacity.
+// Edges are antialiased, and the straight middle band is filled span by span.
+func (p *Painter) FillRoundRect(r Rect, rad int, col RGB, alpha uint8) {
+	if r.Empty() || alpha == 0 {
+		return
+	}
+	rad = min(rad, min(r.W, r.H)/2)
+	if rad <= 0 {
+		for y := r.Y; y < r.Bottom(); y++ {
+			p.hspan(y, r.X, r.Right(), col, alpha)
+		}
+		return
+	}
+	fr := float64(rad)
+	for y := r.Y; y < r.Bottom(); y++ {
+		dyTop, dyBot := y-r.Y, r.Bottom()-1-y
+		if dyTop >= rad && dyBot >= rad {
+			p.hspan(y, r.X, r.Right(), col, alpha)
+			continue
+		}
+		// Corner band: the middle is solid, the two rad-wide ends follow the arc.
+		p.hspan(y, r.X+rad, r.Right()-rad, col, alpha)
+		ccy := float64(r.Y) + fr
+		if dyTop >= rad {
+			ccy = float64(r.Bottom()) - fr
+		}
+		dy := float64(y) + 0.5 - ccy
+		for i := 0; i < rad; i++ {
+			for _, cx := range [2]float64{float64(r.X) + fr, float64(r.Right()) - fr} {
+				x := r.X + i
+				if cx > float64(r.CX()) {
+					x = r.Right() - 1 - i
+				}
+				dx := float64(x) + 0.5 - cx
+				d := math.Sqrt(dx*dx+dy*dy) - fr
+				if d <= 0.5 {
+					p.blend(x, y, col, covToAlpha(0.5-d, alpha))
+				}
+			}
+		}
+	}
+}
+
+// FillCircle fills an antialiased disc centred on (cx, cy).
+func (p *Painter) FillCircle(cx, cy, r float64, col RGB, alpha uint8) {
+	y0, y1 := int(math.Floor(cy-r-1)), int(math.Ceil(cy+r+1))
+	for y := y0; y <= y1; y++ {
+		dy := float64(y) + 0.5 - cy
+		for x := int(math.Floor(cx - r - 1)); x <= int(math.Ceil(cx+r+1)); x++ {
+			dx := float64(x) + 0.5 - cx
+			d := math.Sqrt(dx*dx+dy*dy) - r
+			if d > 0.5 {
+				continue
+			}
+			p.blend(x, y, col, covToAlpha(0.5-d, alpha))
+		}
+	}
+}
+
+// StrokeRing draws an antialiased annulus centred on (cx, cy) whose outer
+// radius is outerR and whose width is thick. from and to are fractions of a
+// turn clockwise from 12 o'clock; [0,1] is the whole ring. round adds round
+// caps, so a short arc still looks like a pill.
+func (p *Painter) StrokeRing(cx, cy, outerR, thick float64, from, to float64, col RGB, alpha uint8, round bool) {
+	if to <= from || thick <= 0 {
+		return
+	}
+	rc := outerR - thick/2
+	full := from <= 0 && to >= 1
+	a0, a1 := from*2*math.Pi, to*2*math.Pi
+	for y := int(math.Floor(cy - outerR - 1)); y <= int(math.Ceil(cy+outerR+1)); y++ {
+		dy := float64(y) + 0.5 - cy
+		for x := int(math.Floor(cx - outerR - 1)); x <= int(math.Ceil(cx+outerR+1)); x++ {
+			dx := float64(x) + 0.5 - cx
+			dist := math.Sqrt(dx*dx + dy*dy)
+			radial := thick/2 - math.Abs(dist-rc) + 0.5
+			if radial <= 0 {
+				continue
+			}
+			cov := math.Min(1, radial)
+			if !full {
+				ang := math.Atan2(dx, -dy)
+				if ang < 0 {
+					ang += 2 * math.Pi
+				}
+				// Distance in pixels (along the centre line) to each end of the arc.
+				e0 := (ang - a0) * rc
+				e1 := (a1 - ang) * rc
+				cov *= math.Min(1, math.Max(0, e0+0.5)) * math.Min(1, math.Max(0, e1+0.5))
+			}
+			if cov > 0 {
+				p.blend(x, y, col, covToAlpha(cov, alpha))
+			}
+		}
+	}
+	if round && !full {
+		for _, a := range []float64{a0, a1} {
+			p.FillCircle(cx+rc*math.Sin(a), cy-rc*math.Cos(a), thick/2, col, alpha)
+		}
+	}
+}
+
+// Line draws an antialiased segment of the given width with round caps.
+func (p *Painter) Line(x0, y0, x1, y1, width float64, col RGB, alpha uint8) {
+	hw := width / 2
+	minX, maxX := math.Min(x0, x1)-hw-1, math.Max(x0, x1)+hw+1
+	minY, maxY := math.Min(y0, y1)-hw-1, math.Max(y0, y1)+hw+1
+	vx, vy := x1-x0, y1-y0
+	l2 := vx*vx + vy*vy
+	for y := int(math.Floor(minY)); y <= int(math.Ceil(maxY)); y++ {
+		for x := int(math.Floor(minX)); x <= int(math.Ceil(maxX)); x++ {
+			px, py := float64(x)+0.5-x0, float64(y)+0.5-y0
+			t := 0.0
+			if l2 > 0 {
+				t = math.Max(0, math.Min(1, (px*vx+py*vy)/l2))
+			}
+			dx, dy := px-t*vx, py-t*vy
+			d := math.Sqrt(dx*dx+dy*dy) - hw
+			if d > 0.5 {
+				continue
+			}
+			p.blend(x, y, col, covToAlpha(0.5-d, alpha))
+		}
+	}
+}
+
+// BlendMask composites a w×h coverage mask at (x, y) in col, scaled by alpha.
+func (p *Painter) BlendMask(x, y, w, h int, mask []uint8, col RGB, alpha uint8) {
+	if alpha == 0 {
+		return
+	}
+	for j := 0; j < h; j++ {
+		yy := y + j
+		x0, x1, ok := p.span(yy, x, x+w)
+		if !ok {
+			continue
+		}
+		row := mask[j*w : (j+1)*w]
+		pix := p.c.Pixels
+		o := (yy*p.c.Width + x0) * 3
+		for xx := x0; xx < x1; xx++ {
+			cov := uint32(row[xx-x])
+			if alpha != 255 {
+				cov = (cov*uint32(alpha) + 127) / 255
+			}
+			if cov != 0 {
+				if cov >= 255 {
+					pix[o], pix[o+1], pix[o+2] = col.R, col.G, col.B
+				} else {
+					ic := 255 - cov
+					pix[o] = uint8((uint32(pix[o])*ic + uint32(col.R)*cov + 127) / 255)
+					pix[o+1] = uint8((uint32(pix[o+1])*ic + uint32(col.G)*cov + 127) / 255)
+					pix[o+2] = uint8((uint32(pix[o+2])*ic + uint32(col.B)*cov + 127) / 255)
+				}
+			}
+			o += 3
+		}
+	}
+}
