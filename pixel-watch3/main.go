@@ -137,6 +137,9 @@ func (rt *osRuntime) wireSubsystems() {
 	}
 	if rt.input != nil && rt.bus != nil {
 		rt.input.OnEvent(func(ev WatchInputEvent) {
+			if ev.Kind.isPointer() {
+				return // continuous touch goes straight to the UI, not the bus
+			}
 			rt.bus.Publish(OSEvent{
 				Topic:  "input",
 				Type:   string(ev.Kind),
