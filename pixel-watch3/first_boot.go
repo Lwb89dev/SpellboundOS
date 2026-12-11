@@ -301,8 +301,10 @@ func writeTrialKmsg(msg string) {
 	}
 }
 
-// serveUSBSerialConsole exposes the interactive SpellboundOS shell over /dev/ttyGS0
-// during RAM-only diagnostic bring-up (never enabled in production profile).
+// serveUSBSerialConsole exposes the interactive SpellboundOS shell over /dev/ttyGS0.
+// It starts whenever the kernel command line carries spellbound.m2=, which the
+// flashed image does too, so it is a root shell for anyone who can reach the
+// watch's USB port. `console pin set` locks it behind a passphrase.
 func serveUSBSerialConsole(ctx context.Context, rt *osRuntime) {
 	for {
 		if ctx.Err() != nil {
@@ -326,14 +328,26 @@ func serveUSBSerialConsole(ctx context.Context, rt *osRuntime) {
 		}
 		writeTrialKmsg("SPELLBOUND_M2: USB serial console ready on /dev/ttyGS0")
 		_, _ = fmt.Fprintln(f, "\r\nSpellboundOS / Linux ARM64 (USB diagnostic console)")
+		if rt.console.configured() {
+			_, _ = fmt.Fprintln(f, "Console locked: unlock <passphrase>")
+		}
 		_, _ = fmt.Fprint(f, "spellbound> ")
 		scanner := bufio.NewScanner(f)
+		// A new connection always starts locked when a passphrase is set.
+		session := rt.console.newSession()
 		for scanner.Scan() {
 			if ctx.Err() != nil {
 				break
 			}
 			line := strings.TrimSpace(scanner.Text())
 			args := strings.Fields(line)
+			if allow, reply := session.gate(args); !allow {
+				if reply != "" {
+					_, _ = fmt.Fprintln(f, reply)
+				}
+				_, _ = fmt.Fprint(f, "spellbound> ")
+				continue
+			}
 			if len(args) == 1 && args[0] == "poweroff" {
 				_, _ = fmt.Fprintln(f, "Initiating poweroff...")
 				_ = rt.watchdog.Disarm()
