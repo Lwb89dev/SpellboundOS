@@ -314,3 +314,17 @@ func TestMetricsCircleGeometry(t *testing.T) {
 		}
 	}
 }
+
+// A rounded rectangle whose width equals its diameter is a disc: both halves
+// must be drawn (the right half once went missing).
+func TestFillRoundRectFullCircleIsSymmetric(t *testing.T) {
+	c := newCanvas(200, 200)
+	p := newPainter(c)
+	p.FillRoundRect(Rect{60, 60, 48, 48}, 24, RGB{255, 255, 255}, 255)
+	for dy := -20; dy <= 20; dy += 5 {
+		l, r := c.PixelAt(84-18, 84+dy), c.PixelAt(84+17, 84+dy)
+		if dy*dy+18*18 < 22*22 && (l.R < 200 || r.R < 200) {
+			t.Fatalf("disc asymmetric at dy=%d: left=%v right=%v", dy, l, r)
+		}
+	}
+}

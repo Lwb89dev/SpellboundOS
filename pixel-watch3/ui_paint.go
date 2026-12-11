@@ -179,10 +179,12 @@ func (p *Painter) FillRoundRect(r Rect, rad int, col RGB, alpha uint8) {
 		}
 		dy := float64(y) + 0.5 - ccy
 		for i := 0; i < rad; i++ {
-			for _, cx := range [2]float64{float64(r.X) + fr, float64(r.Right()) - fr} {
-				x := r.X + i
-				if cx > float64(r.CX()) {
-					x = r.Right() - 1 - i
+			// Left and right corner; a full circle (W == 2*rad) has both centres in
+			// the same place, so the side is chosen by index, never by position.
+			for side := 0; side < 2; side++ {
+				cx, x := float64(r.X)+fr, r.X+i
+				if side == 1 {
+					cx, x = float64(r.Right())-fr, r.Right()-1-i
 				}
 				dx := float64(x) + 0.5 - cx
 				d := math.Sqrt(dx*dx+dy*dy) - fr

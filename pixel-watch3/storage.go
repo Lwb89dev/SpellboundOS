@@ -382,6 +382,10 @@ func (s *StateStore) AppendAlert(alert CachedAlert) error {
 	if len(s.alerts) > maxCachedAlerts {
 		s.alerts = s.alerts[len(s.alerts)-maxCachedAlerts:]
 	}
+	return s.persistAlertsLocked()
+}
+
+func (s *StateStore) persistAlertsLocked() error {
 	dir, err := s.activeDirLocked()
 	if err != nil {
 		return err
@@ -391,6 +395,31 @@ func (s *StateStore) AppendAlert(alert CachedAlert) error {
 		return err
 	}
 	return atomicWriteFile(filepath.Join(dir, alertsFileName), append(raw, '\n'), 0o600)
+}
+
+// RemoveAlert deletes the cached alert with exactly this timestamp and reports
+// whether it was there (swipe-to-dismiss on the notification centre).
+func (s *StateStore) RemoveAlert(ts time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, a := range s.alerts {
+		if a.Timestamp.Equal(ts) {
+			s.alerts = append(s.alerts[:i:i], s.alerts[i+1:]...)
+			return true, s.persistAlertsLocked()
+		}
+	}
+	return false, nil
+}
+
+// ClearAlerts deletes every cached alert.
+func (s *StateStore) ClearAlerts() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.alerts) == 0 {
+		return nil
+	}
+	s.alerts = nil
+	return s.persistAlertsLocked()
 }
 
 func (s *StateStore) Alerts() []CachedAlert {

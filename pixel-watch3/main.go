@@ -3,6 +3,7 @@
 package main
 
 import (
+	"sync/atomic"
 	"bufio"
 	"context"
 	_ "embed"
@@ -55,6 +56,30 @@ type osRuntime struct {
 	sync    *NostrSyncService
 	ipc     *IPCServer
 	console *consoleGuard
+
+	// powerCtl restarts or powers off the watch for the power menu. It is only
+	// set by the real boot path; tests and host tools leave it nil.
+	powerCtl func(off bool) error
+
+	// linkSeenNS is the monotonic time (ns, monoNow) of the last frame received
+	// from the companion; 0 = none yet. The UI reads it to say "phone connected".
+	linkSeenNS atomic.Int64
+}
+
+// touchLink records inbound companion traffic.
+func (rt *osRuntime) touchLink() {
+	if rt != nil {
+		rt.linkSeenNS.Store(int64(monoNow()) + 1)
+	}
+}
+
+// companionLinked reports whether the companion sent anything within window.
+func (rt *osRuntime) companionLinked(window time.Duration) bool {
+	if rt == nil {
+		return false
+	}
+	seen := rt.linkSeenNS.Load()
+	return seen != 0 && monoNow()-time.Duration(seen-1) <= window
 }
 
 func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
@@ -135,6 +160,15 @@ func (rt *osRuntime) wireSubsystems() {
 			}
 		})
 	}
+	if rt.haptics != nil && rt.store != nil {
+		store := rt.store
+		rt.haptics.SetNotificationGate(func() bool { return store.Config().DoNotDisturb })
+	}
+	if rt.input != nil && rt.ui != nil {
+		// The shell takes hardware input straight from the input manager: touch
+		// points arrive at 100+ Hz and must not go through the bus.
+		rt.input.OnEvent(rt.ui.OnInput)
+	}
 	if rt.input != nil && rt.bus != nil {
 		rt.input.OnEvent(func(ev WatchInputEvent) {
 			if ev.Kind.isPointer() {
@@ -165,7 +199,10 @@ func (rt *osRuntime) wireSubsystems() {
 			if rt.store != nil {
 				_ = rt.store.AppendAlert(alert)
 			}
-			if rt.power != nil {
+			// Do Not Disturb keeps the alert (it is in the notification centre) but
+			// neither wakes the screen nor buzzes.
+			dnd := rt.store != nil && rt.store.Config().DoNotDisturb
+			if rt.power != nil && !dnd {
 				rt.power.NotifyActivity("notification:" + alert.Category)
 			}
 			if rt.ui == nil && rt.display != nil {
@@ -353,6 +390,15 @@ func runInit() {
 			_ = gracefulShutdown(rt.sup, rt.logs, syscall.LINUX_REBOOT_CMD_POWER_OFF)
 		}
 	}()
+
+	rt.powerCtl = func(off bool) error {
+		cmd := syscall.LINUX_REBOOT_CMD_RESTART
+		if off {
+			cmd = syscall.LINUX_REBOOT_CMD_POWER_OFF
+		}
+		_ = rt.watchdog.Disarm()
+		return gracefulShutdown(rt.sup, rt.logs, cmd)
+	}
 
 	fmt.Println("SpellboundOS / Linux ARM64")
 	_ = runWithRuntime(os.Stdout, nil, rt)

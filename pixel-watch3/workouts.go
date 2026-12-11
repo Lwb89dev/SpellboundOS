@@ -555,7 +555,13 @@ func (w *WorkoutManager) activeSummary() *WorkoutSession {
 		return nil
 	}
 	w.updateDurationsLocked(w.now())
-	return &WorkoutSession{Profile: w.active.Profile, State: w.active.State, MovingSec: w.active.MovingSec}
+	a := w.active
+	return &WorkoutSession{
+		UUID: a.UUID, Profile: a.Profile, State: a.State, StartedAt: a.StartedAt,
+		ElapsedSec: a.ElapsedSec, MovingSec: a.MovingSec, AutoPaused: a.AutoPaused,
+		DistanceM: a.DistanceM, ElevationGainM: a.ElevationGainM, TotalSteps: a.TotalSteps,
+		AvgHR: a.AvgHR, MaxHR: a.MaxHR,
+	}
 }
 
 func (w *WorkoutManager) List() []WorkoutSession {
