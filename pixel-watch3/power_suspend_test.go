@@ -50,4 +50,36 @@ func TestAppendRotatingLog(t *testing.T) {
 	}
 }
 
+func TestReadBatteryLogAll(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "power", "battery.log")
+	if _, err := readBatteryLog(path, true); err == nil {
+		t.Fatal("no log at all must be an error")
+	}
+	appendRotatingLog(path, 10, "first line")
+	appendRotatingLog(path, 10, "second")
+	cur, err := readBatteryLog(path, false)
+	if err != nil || string(cur) != "second\n" {
+		t.Fatalf("current only: %q, %v", cur, err)
+	}
+	all, err := readBatteryLog(path, true)
+	if err != nil || string(all) != "first line\nsecond\n" {
+		t.Fatalf("all: %q, %v", all, err)
+	}
+	// Only the older generation left (the current file was just rotated away).
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if all, err = readBatteryLog(path, true); err != nil || string(all) != "first line\n" {
+		t.Fatalf("old only: %q, %v", all, err)
+	}
+}
+
+func TestWakeLogLine(t *testing.T) {
+	got := wakeLogLine(1500*time.Millisecond, 3987*time.Millisecond, "17 mpm\n146 autobahn-irq")
+	want := "woke after 1s (awake 3.98s before): 17 mpm\n146 autobahn-irq"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func mkfifo(path string) error { return syscall.Mkfifo(path, 0o600) }

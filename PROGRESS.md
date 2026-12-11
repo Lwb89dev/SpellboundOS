@@ -5492,3 +5492,16 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Bench** (v42, RAM boot, on the cradle with USB off in software): wakes by RTC alarm (2 of 2), battery gauge and Bluetooth. The `apss` sleep counter now climbs by thousands in a few minutes.
 - **Flashed to `boot_b`** with the owner's approval. On-device SHA-256 `dcf655ee…` equals the image followed by the stock tail. Booted from flash: autostart complete, Bluetooth authenticated, deep idle on.
 - **Not verified yet:** `vlow` (only possible off the cradle), wake by button, crown and touch in s2idle, and battery drain. The owner tests this on the wrist next.
+
+## 2026-12-11 (evening) — Wrist test of v42 read from the battery log; v43 adds `power log all`
+
+- **Test:** v42 from `boot_b`, unplugged 14:32–18:46 (4 h 14 min), worn, screen mostly off, heart-rate windows on, phone connected. Read over the USB console (`/dev/ttyACM0`, one persistent open, `help` first).
+- **Suspend holds up:** 225 suspends, no failure after the cable came off, asleep 63% of the time (157 of 250 min). Wakes seen in s2idle: side button (4), touch (`NVT-ts`, 1), RTC alarm (34), sensor hub `autobahn-irq` (143), gauge `qbg-sdam` (6), and 36 with no resolved source (only `17 mpm`; most likely Bluetooth, not confirmed). **Crown wake not seen** (not necessarily tried).
+- **Drain:** about 16 mA on average (estimate: the voltage fell from 4327 to 4142 mV; the same fall took 62 min at the constant 58 mA of last night's run without suspend, `battery.log`, boot at 22:40). The gauge still counts no charge, so this is not a measurement. At that rate the battery would last roughly 20 h.
+- **Where the awake time goes** (254 min, from the time between wakes minus the sleep): heart-rate windows 32 min (RTC wakes, 34 × 54 s; 45 s PPG window every 5 min with the AP awake streaming the samples under a wake lock), side-button wakes 23 min (the owner using the watch), unresolved wakes 20 min (about 35 s each when the screen came on, 4 s otherwise), sensor-hub wakes 15 min (143 × about 4 s). So the sensor-hub bursts that looked costly are minor; the PPG window is the largest single item.
+- **Deep sleep still not reached:** `vlow=0/0s` after 4 h off the cradle with `soc:psci` released and s2idle. All suspend time counts as `vmin` (equal to the `asleep` time). Something still holds the oscillator.
+- **v43** (RAM boot, `boot_b` stays on v42): `power log all` also prints `battery.log.1` (`power log` showed only the file after the last rotation, here from 17:40), and each wake line now says how long the SoC was awake before it (`woke after 1s (awake 3.98s before): …`).
+- **Next:**
+  1. Heart-rate window without the AP awake: let the hub batch the PPG samples and wake the AP once at the end. Needs the USF batching parameters and the hub FIFO size.
+  2. Cheaper policy: no window when the PPG says the watch is off the wrist (the 18:37 window found nothing and still cost 45 s), longer interval when the wrist is moving (the 148 and 151 bpm readings have q below 0.5).
+  3. Find what holds the oscillator (`vlow`), then the 36 unresolved wakes.

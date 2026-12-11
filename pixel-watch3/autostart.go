@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"runtime"
 	"strings"
 	"time"
@@ -71,8 +70,12 @@ func runAutostart(rt *osRuntime) {
 		ctx = context.Background()
 	}
 	if rt.power != nil {
+		lastResume := clockNS(clockBoottime)
 		rt.power.SetSleepHooks(func() { scheduleRTCWake(rt) }, func(slept time.Duration, reason string) {
-			appendBatteryLog(rt, fmt.Sprintf("woke after %s: %s", slept.Truncate(time.Second), reason))
+			now := clockNS(clockBoottime)
+			awake := time.Duration(now-lastResume) - slept
+			lastResume = now
+			appendBatteryLog(rt, wakeLogLine(slept, awake, reason))
 		})
 	}
 	go runFitnessService(ctx, rt)

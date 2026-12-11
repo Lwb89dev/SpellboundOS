@@ -846,7 +846,10 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		if batteryLogPath == "" {
 			return errors.New("battery log needs userdata")
 		}
-		raw, err := os.ReadFile(batteryLogPath)
+		if len(args) > 2 || (len(args) == 2 && args[1] != "all") {
+			return errors.New("usage: power log [all]")
+		}
+		raw, err := readBatteryLog(batteryLogPath, len(args) == 2)
 		if err != nil {
 			return err
 		}
