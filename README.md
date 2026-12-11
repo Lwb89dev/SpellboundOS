@@ -7,10 +7,17 @@ Unix IPC bus, power/backlight/suspend manager, `evdev` input router, circular
 OLED watch UI shell on DRM/KMS or `/dev/fb0`, Nostr/Roadstr background sync,
 Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
-client, offline action outbox and encrypted BLE companion bridge. First-boot
-RAM trial images (Linux 6.12.69 and 5.15.164), stock `CP3A.260905.002`
-recovery packages and Day-1 preflight checks are prepared for testing when the
-watch arrives. [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
+client, offline action outbox and encrypted BLE companion bridge.
+
+**Status (2026-12-11):** SpellboundOS boots from flash on a real Pixel Watch 3,
+on a Linux 6.6 kernel with the stock Qualcomm vendor modules. Display, touch,
+buttons, charging, steps, heart rate and phone notifications over BLE work on
+the device. The watch suspends and notifications wake it. Battery life is still
+being optimized and has not been measured over a full day.
+
+[First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
+[Install and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·
+[Hardware support](docs/HARDWARE_SUPPORT_MATRIX.md) ·
 [Android companion](android/SpellboundFit/README.md) · [Project goals](GOAL.md) ·
 [Work log](PROGRESS.md)
 

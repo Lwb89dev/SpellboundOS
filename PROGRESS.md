@@ -5483,3 +5483,12 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Awake current** off the cradle read 34 and 25 mA, against 53–65 mA in the morning. Only two samples; the drain over a long run is not measured yet.
 - **Not reached yet: SoC deep sleep** (`vlow` count 0). The RPM is told it may stop the oscillator only when the CPU cluster power domain turns off (`rpm_smd_power_cb` in `rpm-smd.c`), which needs `soc:psci` released. Likely reason for the instant wake: that happens before `system_state` is `SYSTEM_SUSPEND`, so `msm_mpm_timer_write` programs the next timer tick as the wake time. Not verified. Next experiment: `soc:psci` released and `freeze` (s2idle) instead of `mem`.
 - **Not re-tested** with the boot votes released: speaker and GNSS.
+
+## 2026-12-11 (later) — Deep idle the way stock does it (s2idle); v42 on boot_b
+
+- **Stock suspends with s2idle:** its post-boot script in `vendor.img` writes `s2idle` to `/sys/power/mem_sleep`. We were using the kernel default, `deep`.
+- **`deep_idle.go`:** the autostart step `power deep-idle boot` selects s2idle and only then releases `soc:psci`, the CPU cluster power domain. The instant wake seen with `deep` does not happen.
+- **Safety net:** a marker file on userdata exists during every suspend (the kernel syncs disks before suspending). If a boot finds it, and the battery was not flat (≥ 3450 mV), deep idle stays off until `power deep-idle on`. So a forced reboot during sleep also turns it off. `power deep-idle off` disables it by hand.
+- **Bench** (v42, RAM boot, on the cradle with USB off in software): wakes by RTC alarm (2 of 2), battery gauge and Bluetooth. The `apss` sleep counter now climbs by thousands in a few minutes.
+- **Flashed to `boot_b`** with the owner's approval. On-device SHA-256 `dcf655ee…` equals the image followed by the stock tail. Booted from flash: autostart complete, Bluetooth authenticated, deep idle on.
+- **Not verified yet:** `vlow` (only possible off the cradle), wake by button, crown and touch in s2idle, and battery drain. The owner tests this on the wrist next.

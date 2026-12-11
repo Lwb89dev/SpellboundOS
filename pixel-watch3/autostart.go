@@ -40,6 +40,8 @@ var autostartSteps = [][]string{
 	// Every driver we use is loaded now: drop the bootloader's clock and bus
 	// votes, without which the SoC never sleeps (see sync_state.go).
 	{"power", "sync-state", "apply", "all"},
+	// Sleep the way stock Wear OS does, so the oscillator can stop too.
+	{"power", "deep-idle", "boot"},
 	// SoC sleep counters for the battery log, to check that it does sleep.
 	{"diag", "debugfs"},
 	{"diag", "insmod-vendor", "qcom_stats.ko"},
