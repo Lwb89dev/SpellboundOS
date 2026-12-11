@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -114,4 +115,44 @@ func TestSupervisorRejectsDuplicatesAndInvalidSpecs(t *testing.T) {
 	if err := sup.Register(spec); err == nil {
 		t.Fatal("expected duplicate registration error")
 	}
+}
+
+func TestSupervisorTurnsAServicePanicIntoARestart(t *testing.T) {
+	sup := newSupervisor(context.Background(), nil)
+	var runs atomic.Int32
+	ready := make(chan struct{})
+	if err := sup.Register(ServiceSpec{
+		Name:           "buggy",
+		Restart:        RestartAlways,
+		InitialBackoff: 10 * time.Millisecond,
+		MaxBackoff:     40 * time.Millisecond,
+		StableWindow:   time.Second,
+		Run: func(ctx context.Context) error {
+			if runs.Add(1) == 1 {
+				var m map[string]int
+				m["boom"] = 1 // nil map write: a real runtime panic
+			}
+			close(ready)
+			<-ctx.Done()
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sup.Start("buggy"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the service was not restarted after its panic")
+	}
+	_ = sup.Stop("buggy", time.Second)
+	if err := executeServiceForTest(); err == nil || !strings.Contains(err.Error(), "panic") {
+		t.Fatalf("a panic must surface as an error, got %v", err)
+	}
+}
+
+func executeServiceForTest() error {
+	return executeService(context.Background(), ServiceSpec{Run: func(context.Context) error { panic("kaboom") }})
 }
