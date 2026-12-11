@@ -4,11 +4,40 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+// canvasToImage copies a Canvas into an image.RGBA so it can be written as PNG.
+func canvasToImage(c *Canvas) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, c.Width, c.Height))
+	for i, o := 0, 0; i < len(c.Pixels); i, o = i+3, o+4 {
+		img.Pix[o] = c.Pixels[i]
+		img.Pix[o+1] = c.Pixels[i+1]
+		img.Pix[o+2] = c.Pixels[i+2]
+		img.Pix[o+3] = 0xFF
+	}
+	return img
+}
+
+func writePNG(path string, c *Canvas) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := png.Encode(f, canvasToImage(c)); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
 
 // TestUIGallery renders the named screenshot set with the real renderer. It
 // only runs when SPELLBOUND_UI_GALLERY names an output directory:

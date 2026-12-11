@@ -42,6 +42,18 @@ type uiScene struct {
 	opaque    bool                          // fill the circle with the background colour first
 	indicator bool
 	keepGoing bool // something on this scene animates every frame (spinner, seconds)
+
+	// Scroll position as of the layout pass. Painting runs outside the UI lock,
+	// so it reads this copy and never the live scroller.
+	scOff, scMax, scFrac float64
+}
+
+// freeze copies the live scroll position into the scene. Call under the UI lock.
+func (sc *uiScene) freeze() {
+	if sc.sc == nil {
+		return
+	}
+	sc.scOff, sc.scMax, sc.scFrac = sc.sc.off, sc.sc.max, sc.sc.frac()
 }
 
 // sceneCtx bundles what scene builders need.
@@ -137,16 +149,16 @@ func drawScene(dc *drawCtx, sc *uiScene, ox, oy int, showIndicator uint8) {
 		for _, it := range scrolling {
 			drawItem(&inner, it)
 		}
-		if !sc.vp.Empty() && sc.sc != nil && sc.sc.max > 0 {
+		if !sc.vp.Empty() && sc.sc != nil && sc.scMax > 0 {
 			drawEdgeFades(dc, sc)
 		}
 	}
 	for _, it := range fixed {
 		drawItem(dc, it)
 	}
-	if sc.indicator && sc.sc != nil && sc.sc.max > 0 && showIndicator > 0 {
+	if sc.indicator && sc.sc != nil && sc.scMax > 0 && showIndicator > 0 {
 		view := float64(sc.vp.H) / float64(max(sc.contentH, 1))
-		drawScrollIndicator(dc, sc.sc.frac(), view, showIndicator)
+		drawScrollIndicator(dc, sc.scFrac, view, showIndicator)
 	}
 }
 
@@ -156,13 +168,13 @@ func drawEdgeFades(dc *drawCtx, sc *uiScene) {
 	h := dc.m.dp(26)
 	bg := dc.th.Background
 	p := dc.p.Clipped(sc.vp)
-	if sc.sc.off > 1 {
+	if sc.scOff > 1 {
 		for i := 0; i < h; i++ {
 			a := uint8(255 * (h - i) / h * 3 / 4)
 			p.hspan(sc.vp.Y+i, 0, dc.m.W, bg, a)
 		}
 	}
-	if sc.sc.off < sc.sc.max-1 {
+	if sc.scOff < sc.scMax-1 {
 		for i := 0; i < h; i++ {
 			a := uint8(255 * (h - i) / h * 3 / 4)
 			p.hspan(sc.vp.Bottom()-1-i, 0, dc.m.W, bg, a)

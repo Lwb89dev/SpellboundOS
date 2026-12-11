@@ -51,7 +51,30 @@ func BenchmarkRenderHome456(b *testing.B) {
 
 func BenchmarkRenderSettings456(b *testing.B) {
 	rt := benchRuntime(b, 456)
-	_ = rt.ui.SetScreen(ScreenSettings)
+	_ = rt.ui.SetNavigation("settings")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rt.ui.Render()
+	}
+}
+
+func BenchmarkRenderQuickSettings456(b *testing.B) {
+	rt := benchRuntime(b, 456)
+	_ = rt.ui.SetNavigation("quick")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rt.ui.Render()
+	}
+}
+
+func BenchmarkRenderNotifications456(b *testing.B) {
+	rt := benchRuntime(b, 456)
+	for i := 0; i < 8; i++ {
+		_ = rt.store.AppendAlert(CachedAlert{Category: "zap", Author: "Outkast", Sats: 21000, Source: "nostr", Summary: "Perché è così? Un messaggio un po' più lungo"})
+	}
+	_ = rt.ui.SetNavigation("alerts")
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
