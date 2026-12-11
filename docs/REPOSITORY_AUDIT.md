@@ -13,7 +13,7 @@ License: MIT (`LICENSE`, Copyright (c) 2026 Lwb89dev). All Go dependencies in `p
 - **Local ignored directories present:** `build/` (contains `pixel-watch3/`, `qemu-virt/`, `android/`, `fx/`, `host/`, `sim-screenshots/`), `firmware/` (legacy Bip 6 OTA archive), `HANDOFF_CLAUDE.md`.
 - **Host workstation & toolchain versions verified:**
   - OS: Linux `7.3.6-11-omarchy` (x86_64)
-  - Go: `1.27.4` (installed via `mise` at `go@1.27.4`; note no default global `go` shim set)
+  - Go: `1.27.5` (installed via `mise` at `go@1.27.5`; note no default global `go` shim set)
   - Python: `3.14.10`
   - Clang: `23.1.5` (host), Android NDK/Kleaf LLVM `19.0.1` used to build existing trial kernels
   - Node.js: `v26.13.1`
@@ -26,7 +26,7 @@ License: MIT (`LICENSE`, Copyright (c) 2026 Lwb89dev). All Go dependencies in `p
 
 | Suite | Command | Result |
 |---|---|---|
-| Go unit tests + race detector + vet | `cd pixel-watch3 && mise x go@1.27.4 -- go test -race -mod=readonly ./... && go vet -mod=readonly ./...` | **PASS** (0 data races, 14.1s) |
+| Go unit tests + race detector + vet | `cd pixel-watch3 && mise x go@1.27.5 -- go test -race -mod=readonly ./... && go vet -mod=readonly ./...` | **PASS** (0 data races, 14.1s) |
 | Pixel Watch 3 Python tools | `python3 -m unittest pixel-watch3/test_python_tools.py -v` | **PASS** (3/3) |
 | Full Python + Android APK + C interop suite | `python3 -m unittest discover -s tests` | **PASS** (2,462/2,462 in 290.5s) |
 | SpellboundFx engine + font parity | `make fx-test` | **PASS** (36/36 + `font5x7.js` matches `kernel/fb.c`) |

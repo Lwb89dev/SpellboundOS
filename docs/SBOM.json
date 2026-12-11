@@ -182,8 +182,8 @@
     {
       "type": "library",
       "name": "golang.org/x/crypto",
-      "version": "v0.44.0",
-      "purl": "pkg:golang/golang.org/x/crypto@v0.44.0",
+      "version": "v0.61.0",
+      "purl": "pkg:golang/golang.org/x/crypto@v0.61.0",
       "scope": "required"
     },
     {
@@ -196,15 +196,15 @@
     {
       "type": "library",
       "name": "golang.org/x/sys",
-      "version": "v0.38.0",
-      "purl": "pkg:golang/golang.org/x/sys@v0.38.0",
+      "version": "v0.51.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.51.0",
       "scope": "optional"
     },
     {
       "type": "library",
       "name": "golang.org/x/term",
-      "version": "v0.37.0",
-      "purl": "pkg:golang/golang.org/x/term@v0.37.0",
+      "version": "v0.49.0",
+      "purl": "pkg:golang/golang.org/x/term@v0.49.0",
       "scope": "required"
     }
   ]
