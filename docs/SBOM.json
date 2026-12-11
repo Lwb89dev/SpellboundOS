@@ -195,6 +195,13 @@
     },
     {
       "type": "library",
+      "name": "golang.org/x/image",
+      "version": "v0.47.0",
+      "purl": "pkg:golang/golang.org/x/image@v0.47.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
       "name": "golang.org/x/sys",
       "version": "v0.51.0",
       "purl": "pkg:golang/golang.org/x/sys@v0.51.0",
@@ -205,6 +212,26 @@
       "name": "golang.org/x/term",
       "version": "v0.49.0",
       "purl": "pkg:golang/golang.org/x/term@v0.49.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
+      "name": "golang.org/x/text",
+      "version": "v0.45.0",
+      "purl": "pkg:golang/golang.org/x/text@v0.45.0",
+      "scope": "optional"
+    },
+    {
+      "type": "data",
+      "name": "Inter (subset: Regular, Medium, SemiBold, Bold)",
+      "version": "4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
       "scope": "required"
     }
   ]
