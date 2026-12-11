@@ -299,6 +299,7 @@ type LinuxDRMBackend struct {
 	fbID        uint32
 	dumbHandle  uint32
 	mode        drmModeModeInfo
+	buf         []byte // reused conversion buffer, guarded by mu
 }
 
 func openLinuxDRM(path string) (*LinuxDRMBackend, error) {
@@ -507,7 +508,8 @@ func (d *LinuxDRMBackend) Info() DisplayInfo {
 func (d *LinuxDRMBackend) Flush(c *Canvas) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	frame := c.ConvertXRGB8888(d.info.LineLength)
+	d.buf = c.ConvertXRGB8888Into(d.buf, d.info.LineLength)
+	frame := d.buf
 	writeAligned32(d.mem, frame)
 	// Mark framebuffer dirty for MIPI DSI command-mode OLED panels (ignore ENOSYS).
 	clip := drmClipRect{
