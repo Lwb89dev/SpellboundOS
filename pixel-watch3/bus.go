@@ -195,8 +195,17 @@ func newIPCServer(socketPath string, rt *osRuntime) *IPCServer {
 	return &IPCServer{socketPath: socketPath, rt: rt}
 }
 
+// maxIPCConns bounds the clients served at once on the local bus socket.
+const maxIPCConns = 16
+
 func (s *IPCServer) Run(ctx context.Context) error {
-	if err := os.MkdirAll(filepath.Dir(s.socketPath), 0o755); err != nil {
+	dir := filepath.Dir(s.socketPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("ipc socket dir: %w", err)
+	}
+	// The socket is created with the process umask and only narrowed to 0600
+	// afterwards; a private directory closes that window.
+	if err := os.Chmod(dir, 0o700); err != nil {
 		return fmt.Errorf("ipc socket dir: %w", err)
 	}
 	_ = os.Remove(s.socketPath)
@@ -220,6 +229,7 @@ func (s *IPCServer) Run(ctx context.Context) error {
 	}()
 
 	var wg sync.WaitGroup
+	slots := make(chan struct{}, maxIPCConns)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -228,9 +238,17 @@ func (s *IPCServer) Run(ctx context.Context) error {
 			}
 			continue
 		}
+		select {
+		case slots <- struct{}{}:
+		default:
+			// Every slot is taken: refuse instead of growing without bound.
+			_ = conn.Close()
+			continue
+		}
 		wg.Add(1)
 		go func(c net.Conn) {
 			defer wg.Done()
+			defer func() { <-slots }()
 			defer c.Close()
 			s.serveConn(ctx, c)
 		}(conn)
