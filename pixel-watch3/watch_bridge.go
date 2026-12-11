@@ -256,6 +256,46 @@ type osWatchBridge struct {
 	faceChunks  *ChunkReassembler
 	faceChunkMu sync.Mutex
 	dedup       *alertDeduplicator
+	limiter     *notificationLimiter
+}
+
+const (
+	notificationBurst  = 60.0
+	notificationPerSec = 2.0
+)
+
+// notificationLimiter is a token bucket on companion notifications. A phone
+// that is compromised or buggy could otherwise keep the watch vibrating, lit
+// and rewriting its alert cache. The allowance is generous enough for a burst
+// of zaps or a catch-up after a reconnect.
+type notificationLimiter struct {
+	mu      sync.Mutex
+	tokens  float64
+	last    time.Time
+	dropped uint64
+}
+
+func newNotificationLimiter() *notificationLimiter {
+	return &notificationLimiter{tokens: notificationBurst}
+}
+
+// allow spends a token. It reports whether the notification may pass and, for
+// a refusal, how many have been refused so far (so logs can stay sparse).
+func (l *notificationLimiter) allow(now time.Time) (ok bool, dropped uint64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.last.IsZero() {
+		if elapsed := now.Sub(l.last).Seconds(); elapsed > 0 {
+			l.tokens = min(notificationBurst, l.tokens+elapsed*notificationPerSec)
+		}
+	}
+	l.last = now
+	if l.tokens >= 1 {
+		l.tokens--
+		return true, l.dropped
+	}
+	l.dropped++
+	return false, l.dropped
 }
 
 func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
@@ -264,9 +304,10 @@ func newOSWatchBridge(rt *osRuntime, allowClockSet bool) *osWatchBridge {
 			powerSupply:   defaultPowerSupplyDir,
 			allowClockSet: allowClockSet,
 		},
-		rt:     rt,
-		chunks: newChunkReassembler(),
-		dedup:  newAlertDeduplicator(120 * time.Second),
+		rt:      rt,
+		chunks:  newChunkReassembler(),
+		dedup:   newAlertDeduplicator(120 * time.Second),
+		limiter: newNotificationLimiter(),
 	}
 }
 
@@ -377,6 +418,14 @@ func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
 func (b *osWatchBridge) postNotification(n CompanionNotification) error {
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
+	}
+	if b.limiter != nil {
+		if ok, dropped := b.limiter.allow(time.Now()); !ok {
+			if b.rt.logs != nil && (dropped == 1 || dropped%100 == 0) {
+				b.rt.logs.Log("warn", "watch-bridge", "notification flood: %d dropped so far", dropped)
+			}
+			return nil
+		}
 	}
 	amountMsat := uint64(n.AmountSats) * 1000
 	evTime := time.Now()

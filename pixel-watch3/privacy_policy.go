@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
+	"strings"
 	"sync"
 )
 
@@ -110,4 +113,23 @@ func runPrivacyCommand(out io.Writer, args []string, rt *osRuntime) error {
 	fmt.Fprintf(out, "Disabled radios: %v\n", st.DisabledRadios)
 	fmt.Fprintf(out, "Allowed local links: %v\n", st.AllowedLocalLinks)
 	return nil
+}
+
+// requireRelayAllowed is the check made at the point a relay socket is
+// opened. Callers already ask the PrivacyPolicy first; this keeps a new or
+// forgotten call path from reaching the Internet under the production
+// profile. Loopback stays reachable so a relay on the phone link can be used.
+func requireRelayAllowed(rawURL string) error {
+	if buildAllowsDirectNetwork() {
+		return nil
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("relay URL: %w", ErrProductionOfflineMode)
+	}
+	host := u.Hostname()
+	if ip := net.ParseIP(host); (ip != nil && ip.IsLoopback()) || strings.EqualFold(host, "localhost") {
+		return nil
+	}
+	return fmt.Errorf("relay (%s): %w", host, ErrProductionOfflineMode)
 }
