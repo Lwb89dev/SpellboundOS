@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -187,5 +188,48 @@ func TestReadBatteryInfoSeesCradleUSB(t *testing.T) {
 	write("usb", "online", "0")
 	if readBatteryInfo(dir).ChargerOnline {
 		t.Fatal("charger reported without USB power")
+	}
+}
+
+// usfSilentHub returns a USF transport whose peer never answers.
+func usfSilentHub(t *testing.T) *nanohubUSF {
+	t.Helper()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM|syscall.SOCK_NONBLOCK, 0)
+	if err != nil {
+		t.Skipf("socketpair: %v", err)
+	}
+	t.Cleanup(func() { syscall.Close(fds[0]); syscall.Close(fds[1]) })
+	return &nanohubUSF{fd: fds[0]}
+}
+
+func TestRequestWithinGivesUpAfterTheWait(t *testing.T) {
+	u := usfSilentHub(t)
+	began := time.Now()
+	_, err := u.requestWithin(usfStopSampling, 7, nil, 60*time.Millisecond)
+	took := time.Since(began)
+	if !errors.Is(err, syscall.ETIMEDOUT) {
+		t.Fatalf("err = %v, want a timeout", err)
+	}
+	if took < 60*time.Millisecond || took > time.Second {
+		t.Fatalf("took %s, want about 60ms", took)
+	}
+}
+
+// The hub ends a sampling without answering the stop request: stop must
+// not hold the processor awake for the whole request timeout.
+func TestFitnessStopDoesNotWaitForTheHub(t *testing.T) {
+	s := &fitnessSession{u: usfSilentHub(t), active: map[uint32]usfFitnessSensor{9: {handle: 3, name: "ppg sensor"}}}
+	took, err := s.stop(9)
+	if err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if took > usfStopReplyWait+time.Second {
+		t.Fatalf("stop took %s, want about %s", took, usfStopReplyWait)
+	}
+	if len(s.active) != 0 {
+		t.Fatalf("sampling still active after stop: %v", s.active)
+	}
+	if took, err := s.stop(9); took != 0 || err != nil {
+		t.Fatalf("second stop = %s, %v; want nothing to do", took, err)
 	}
 }

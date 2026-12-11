@@ -102,7 +102,9 @@ smartwatch:
   tiene sveglio il SoC: l'hub accumula i campioni (slot 2 della richiesta USF
   `StartSampling`, latenza massima di report; la FIFO tiene 95 campioni, quindi
   una raffica ogni ~3,8 s) e sveglia l'orologio con `autobahn-irq`; la RTC lo
-  sveglia a fine finestra. Prove: `sensors hr-window [secondi [force]]` avvia una
+  sveglia a fine finestra (anche se la finestra è già scaduta ma ancora aperta,
+  così non resta in sospeso). Lo `StopSampling` non riceve risposta dall'hub: si
+  aspettano solo 150 ms per sensore. Prove: `sensors hr-window [secondi [force]]` avvia una
   finestra anche sul cradle, `diag usf-batch <slot> <secondi> <durata>` mostra
   quando arrivano i frame. `power log` mostra il log batteria corrente (5 min per riga,
   più una riga per ogni risveglio con il tempo da sveglio); `log all` include
