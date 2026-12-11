@@ -47,6 +47,9 @@ func publishRelayEvent(ctx context.Context, relay string, ev nostr.Event) error 
 	if err != nil {
 		return err
 	}
+	if err := requireRelayAllowed(parsed.String()); err != nil {
+		return err
+	}
 	client := &http.Client{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}},
 		CheckRedirect: func(*http.Request, []*http.Request) error {

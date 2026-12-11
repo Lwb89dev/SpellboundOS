@@ -41,6 +41,9 @@ func queryRelay(ctx context.Context, address string, filters ...nostr.Filter) ([
 	if budget <= 0 || budget > 512 {
 		budget = 512
 	}
+	if err := requireRelayAllowed(relay.String()); err != nil {
+		return nil, err
+	}
 	client := &http.Client{
 		// Enforce authenticated, modern TLS for every remote (wss) relay so the
 		// Nostr read path cannot silently fall back to a weak or stripped link.

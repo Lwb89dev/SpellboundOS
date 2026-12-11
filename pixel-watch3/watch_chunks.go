@@ -16,6 +16,9 @@ const (
 	chunkHeaderLen   = 11 // transferID(u16) + kind(u8) + index(u16) + total(u16) + crc32(u32)
 	maxChunkDataLen  = maxPayload - chunkHeaderLen
 	maxTransferBytes = 256 * 1024
+	// A transfer is announced by its first chunk, so without a cap a peer could
+	// open 65536 of them and have the watch hold 256 KiB for each.
+	maxActiveTransfers = 4
 )
 
 // ChunkTransfer holds a completed reassembled multi-chunk payload (watch face, GPX, map, etc.).
@@ -32,12 +35,14 @@ type chunkAssembly struct {
 	expected   uint16
 	wantCRC32  uint32
 	buf        []byte
+	order      uint64 // when the transfer was opened, to evict the oldest
 }
 
 // ChunkReassembler reassembles ordered/resumable MSG_CHUNK frames with CRC32 verification.
 type ChunkReassembler struct {
-	mu     sync.Mutex
-	active map[uint16]*chunkAssembly
+	mu      sync.Mutex
+	active  map[uint16]*chunkAssembly
+	counter uint64
 }
 
 func newChunkReassembler() *ChunkReassembler {
@@ -66,11 +71,16 @@ func (r *ChunkReassembler) FeedChunk(payload []byte) (uint16, *ChunkTransfer, er
 		if index != 0 {
 			return 0, nil, errors.New("missing initial chunk 0")
 		}
+		for len(r.active) >= maxActiveTransfers {
+			r.evictOldestLocked()
+		}
+		r.counter++
 		asm = &chunkAssembly{
 			transferID: transferID,
 			kind:       kind,
 			total:      total,
 			wantCRC32:  wantCRC,
+			order:      r.counter,
 		}
 		r.active[transferID] = asm
 	}
@@ -104,6 +114,21 @@ func (r *ChunkReassembler) FeedChunk(payload []byte) (uint16, *ChunkTransfer, er
 		}, nil
 	}
 	return asm.expected, nil, nil
+}
+
+// evictOldestLocked drops the transfer that was opened first.
+func (r *ChunkReassembler) evictOldestLocked() {
+	var oldestID uint16
+	var oldest uint64
+	found := false
+	for id, asm := range r.active {
+		if !found || asm.order < oldest {
+			oldestID, oldest, found = id, asm.order, true
+		}
+	}
+	if found {
+		delete(r.active, oldestID)
+	}
 }
 
 func encodeChunkAck(transferID, nextExpected uint16, complete bool) []byte {

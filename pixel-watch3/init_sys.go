@@ -111,7 +111,7 @@ var runtimeDirectories = []struct {
 	path string
 	perm os.FileMode
 }{
-	{"/run/spellbound", 0o755},
+	{"/run/spellbound", 0o700},
 	{"/var/lib/spellbound", 0o700},
 	{"/etc/spellbound", 0o755},
 }

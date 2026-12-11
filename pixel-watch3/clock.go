@@ -358,8 +358,8 @@ func (c *ClockManager) ApplyExternalTime(t time.Time, source string) error {
 }
 
 func (c *ClockManager) applyExternalTime(t time.Time, source string, setTZ bool, tzOffsetMin int16) error {
-	if t.Year() < 2025 {
-		return errors.New("refusing implausible timestamp before 2025")
+	if t.Year() < 2025 || t.Year() > 2100 {
+		return errors.New("refusing implausible timestamp outside 2025-2100")
 	}
 	offset := time.Until(t)
 	c.mu.Lock()
