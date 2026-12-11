@@ -31,6 +31,12 @@ type AccentPreset struct {
 	Hex  string
 }
 
+// RGB is the colour of the preset (presets are validated by tests).
+func (p AccentPreset) RGB() RGB {
+	c, _ := parseHexColor(p.Hex)
+	return c
+}
+
 // accentPresets is the swatch grid of Settings → Appearance → Accent colour.
 var accentPresets = []AccentPreset{
 	{"Outkast Orange", "#FF7A18"},

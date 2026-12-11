@@ -324,6 +324,8 @@ type HapticsManager struct {
 	lastPattern HapticPattern
 	sleep       func(time.Duration)
 	logs        *RingLog
+
+	notificationMuted func() bool // Do Not Disturb
 }
 
 func probeHapticsBackend(vibDir, inputDir, sysInputDir string) HapticsBackend {
@@ -405,9 +407,23 @@ func (h *HapticsManager) Play(pattern HapticPattern, sats uint64) error {
 	return nil
 }
 
+// SetNotificationGate lets a policy (Do Not Disturb) silence the buzz of incoming
+// notifications. Calls, alarms, timers and navigation are never gated.
+func (h *HapticsManager) SetNotificationGate(muted func() bool) {
+	h.mu.Lock()
+	h.notificationMuted = muted
+	h.mu.Unlock()
+}
+
 func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 	switch ev.Topic {
 	case "notification":
+		h.mu.Lock()
+		gate := h.notificationMuted
+		h.mu.Unlock()
+		if gate != nil && gate() {
+			return
+		}
 		switch ev.Type {
 		case "dismiss":
 			return

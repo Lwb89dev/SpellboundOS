@@ -353,6 +353,7 @@ func (b *osWatchBridge) setTime(seconds int64) error {
 }
 
 func (b *osWatchBridge) setTimeWithTZ(seconds int64, tzOffsetMin int16) error {
+	b.rt.touchLink()
 	if b.rt != nil && b.rt.clock != nil {
 		return b.rt.clock.ApplyCompanionTime(time.Unix(seconds, 0).UTC(), tzOffsetMin)
 	}
@@ -360,6 +361,7 @@ func (b *osWatchBridge) setTimeWithTZ(seconds int64, tzOffsetMin int16) error {
 }
 
 func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
+	b.rt.touchLink()
 	if b.chunks == nil {
 		b.chunks = newChunkReassembler()
 	}
@@ -416,6 +418,7 @@ func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
 }
 
 func (b *osWatchBridge) postNotification(n CompanionNotification) error {
+	b.rt.touchLink()
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
 	}
@@ -478,6 +481,7 @@ func (b *osWatchBridge) dismissNotification(id uint32) error {
 }
 
 func (b *osWatchBridge) updateNav(nav NavBanner) error {
+	b.rt.touchLink()
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
 	}
@@ -526,6 +530,7 @@ func (b *osWatchBridge) updateCall(call CallBanner) error {
 }
 
 func (b *osWatchBridge) updateMedia(st RemoteMediaState) error {
+	b.rt.touchLink()
 	if b.rt != nil && b.rt.media != nil {
 		b.rt.media.UpdateRemoteState(st)
 	}

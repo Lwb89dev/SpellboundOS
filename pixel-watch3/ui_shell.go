@@ -114,21 +114,42 @@ type UIShellSnapshot struct {
 	RoadCount     int    `json:"road_count"`
 	CallState     string `json:"call_state,omitempty"`
 	ConsoleSetup  bool   `json:"console_setup,omitempty"`
+
+	Route        string `json:"route,omitempty"` // top of the route stack ("" = Home)
+	Sheet        string `json:"sheet,omitempty"` // qs | notif | ""
+	Page         int    `json:"page"`            // Home pager page (0 = watch face)
+	Pages        int    `json:"pages"`
+	ScrollOffset int    `json:"scroll_offset"` // px, of the foremost scrollable screen
+	Modal        bool   `json:"modal,omitempty"`
+	TouchLocked  bool   `json:"touch_locked,omitempty"`
+	Accent       string `json:"accent,omitempty"`
+	Animating    bool   `json:"animating,omitempty"`
 }
 
-// WatchUIShell drives the circular OLED compositor from EventBus inputs, Nostr alerts, and Roadstr state.
+// WatchUIShell is the watch's user interface: it owns navigation, gestures,
+// Quick Settings, the notification centre and the screens, and paints them on
+// the circular display. Hardware input arrives through OnInput; everything else
+// the shell shows is read from the services each frame.
+//
+// Locking: mu guards all UI state. Layout runs under mu and only reads memory.
+// Painting runs outside mu (under the display lock) on immutable data. Code
+// that talks to hardware or storage (tap handlers, toggles) runs after mu is
+// released.
 type WatchUIShell struct {
-	mu             sync.Mutex
-	rt             *osRuntime
-	now            func() time.Time
-	screen         WatchScreen
-	alertScroll    int
-	roadScroll     int
+	mu     sync.Mutex
+	rt     *osRuntime
+	now    func() time.Time // wall clock (time-zone adjusted by localNow)
+	clock  func() uiTime    // monotonic UI clock; tests replace it
+	async  bool             // Run is active: frames are coalesced and animated by it
+	manual bool             // tests: animations only move on stepFrame
+
+	// Legacy-compatible state.
 	workoutProfile int
 	overlay        uiOverlay
 	overlayTTL     time.Duration
 	toastText      string
 	toastUntil     time.Time
+	toastDanger    bool
 	nav            NavBanner
 	roadReports    []RoadSummary
 	call           CallBanner
@@ -140,36 +161,130 @@ type WatchUIShell struct {
 	fxSurface      *fxSurface
 	fxWakeCh       chan struct{}
 	setup          consoleSetup
+
+	// Design system and navigation.
+	theme         Theme
+	themeSig      themeSig
+	themeOK       bool
+	data          *frameData
+	layers        []uiLayer
+	navS          navState
+	anim          animator
+	arena         *gestureArena
+	modal         *modalSpec
+	qs            qsState
+	mixes         map[string]*mixState
+	recent        []string
+	touchLocked   bool
+	pressedID     string
+	post          []func() // work to run after mu is released
+	gx            gestureState
+	crown         crownNorm
+	previewAccent string // accent shown while the hue slider is dragged
+	previewUntil  uiTime
+	special       specialTouch
+	lastStep      uiTime
+	scrollSeen    uiTime // last time a list moved (scroll indicator fade)
+	pageHint      uiTime // page dots stay visible until then
+	lastScreen    PowerState
+
+	// Rendering.
+	renderMu   sync.Mutex
+	renderCh   chan struct{}
+	scratch    *Canvas
+	powerCache PowerSnapshot
+	powerAt    uiTime
+	powerOK    bool
+	lastMinute string
 }
 
 func newWatchUIShell(rt *osRuntime) *WatchUIShell {
-	return &WatchUIShell{
+	u := &WatchUIShell{
 		rt:         rt,
 		now:        time.Now,
-		screen:     ScreenHome,
+		clock:      monoNow,
 		overlayTTL: 5 * time.Second,
 		call:       CallBanner{State: "idle"},
 		dirty:      true,
 		face:       loadWatchFace(rt.store),
 		fxWakeCh:   make(chan struct{}, 1),
+		renderCh:   make(chan struct{}, 1),
+		mixes:      map[string]*mixState{},
+	}
+	u.arena = newGestureArena(&uiSink{u}, 10)
+	u.data = u.collect(nil, true)
+	u.theme = u.themeFor(u.data.cfg)
+	u.anim.reduced = u.theme.ReducedMotion
+	return u
+}
+
+func (u *WatchUIShell) clk() uiTime { return u.clock() }
+
+// with runs fn under the lock and schedules a repaint. Tap handlers use it to
+// change UI state after they did their hardware work.
+func (u *WatchUIShell) with(fn func()) {
+	u.mu.Lock()
+	fn()
+	u.dirty = true
+	u.mu.Unlock()
+	u.requestRender()
+}
+
+// queueLocked defers fn until the lock is released (hardware work found while
+// the lock is held, e.g. in a drag callback).
+func (u *WatchUIShell) queueLocked(fn func()) { u.post = append(u.post, fn) }
+
+func (u *WatchUIShell) takePostLocked() []func() {
+	p := u.post
+	u.post = nil
+	return p
+}
+
+// requestRender asks for a frame: coalesced onto the frame loop when it is
+// running, rendered at once otherwise (CLI, tests).
+func (u *WatchUIShell) requestRender() {
+	u.mu.Lock()
+	async := u.async
+	u.mu.Unlock()
+	if !async {
+		_ = u.Render()
+		return
+	}
+	select {
+	case u.renderCh <- struct{}{}:
+	default:
 	}
 }
 
 func (u *WatchUIShell) SetScreen(screen WatchScreen) error {
 	u.mu.Lock()
-	u.screen = screen
 	u.overlay.active = false
 	u.fxAnim = nil
-	u.dirty = true
+	u.openNamedLocked(screen.String(), false)
+	u.settleLocked()
 	u.mu.Unlock()
+	return u.Render()
+}
+
+// SetNavigation opens a screen by any name `ui screen` accepts.
+func (u *WatchUIShell) SetNavigation(name string) error {
+	u.mu.Lock()
+	ok := u.openNamedLocked(name, false)
+	u.settleLocked()
+	u.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("unknown screen %q", name)
+	}
 	return u.Render()
 }
 
 func (u *WatchUIShell) SetNav(nav NavBanner) {
 	u.mu.Lock()
+	was := u.nav.Active
 	u.nav = nav
-	if nav.Active {
-		u.screen = ScreenRoad
+	if nav.Active && !was && u.topRouteLocked() != routeApps+"road" {
+		u.openNamedLocked("road", false)
+		u.settleLocked()
 	}
 	u.dirty = true
 	u.mu.Unlock()
@@ -179,9 +294,6 @@ func (u *WatchUIShell) SetNav(nav NavBanner) {
 func (u *WatchUIShell) SetRoadReports(reports []RoadSummary) {
 	u.mu.Lock()
 	u.roadReports = append([]RoadSummary(nil), reports...)
-	if u.roadScroll >= len(u.roadReports) && len(u.roadReports) > 0 {
-		u.roadScroll = len(u.roadReports) - 1
-	}
 	u.dirty = true
 	u.mu.Unlock()
 	_ = u.Render()
@@ -211,6 +323,9 @@ func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
 	cfg := defaultOSConfig()
 	if u.rt != nil && u.rt.store != nil {
 		cfg = u.rt.store.Config()
+	}
+	if cfg.DoNotDisturb {
+		return // stored by the router, shown in the notification centre, never popped up
 	}
 	lowBat := false
 	if u.rt != nil && u.rt.power != nil {
@@ -246,11 +361,11 @@ func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
 				VerificationStatus: alert.VerificationStatus,
 				Width:              w,
 				Height:             h,
-				ReducedMotion:      cfg.FxReducedMotion,
+				ReducedMotion:      cfg.FxReducedMotion || cfg.UIReducedMotion,
 				NoFlash:            cfg.FxNoFlash,
 				DisableSatsScaling: cfg.FxDisableSatsScaling,
 				HideZapAmount:      cfg.FxHideZapAmount,
-				LowBattery:         lowBat,
+				LowBattery:         lowBat || cfg.BatterySaver,
 			})
 			fxDur = fx.Duration()
 		}
@@ -286,28 +401,26 @@ func (u *WatchUIShell) localNow() time.Time {
 	return now
 }
 
+// HandleBusEvent reacts to OS events. Input does not come through here any
+// more: OnInput is subscribed to the input manager directly.
 func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 	switch ev.Topic {
 	case "input":
-		u.handleInput(ev)
+		return
 	case "clock":
 		if ev.Type == "synced" {
-			u.mu.Lock()
-			u.dirty = true
-			u.mu.Unlock()
-			_ = u.Render()
+			u.requestDirty()
 		}
 	case "media":
 		if ev.Type == "state" {
-			u.mu.Lock()
-			u.dirty = true
-			u.mu.Unlock()
+			u.requestDirty()
 		}
 	case "notification":
 		if ev.Type == "dismiss" {
 			return
 		}
 		u.ShowNotificationOverlay(alertFromNotificationEvent(ev))
+		u.requestDirty()
 	case "nav":
 		if ev.Type == "clear" {
 			u.SetNav(NavBanner{Active: false})
@@ -338,138 +451,16 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 	}
 }
 
-func (u *WatchUIShell) handleInput(ev OSEvent) {
+func (u *WatchUIShell) requestDirty() {
 	u.mu.Lock()
-	// Dismiss any non-call overlay or active SpellboundFx animation on tap or side button first.
-	if (u.overlay.active && u.overlay.kind != "call" || u.fxAnim != nil) &&
-		(ev.Type == string(InputTap) || ev.Type == string(InputButton)) {
-		u.overlay.active = false
-		u.fxAnim = nil
-		u.dirty = true
-		u.mu.Unlock()
-		_ = u.Render()
-		return
-	}
-
-	// While the first-boot question is up it owns the touch screen; nothing else
-	// (swipes, the side button) may navigate away from it by accident.
-	if u.setup.stage != setupNone && u.rt != nil && u.rt.console != nil {
-		var setupAction func()
-		switch ev.Type {
-		case string(InputTap):
-			x := int(int32FromAny(ev.Payload["x"]))
-			y := int(int32FromAny(ev.Payload["y"]))
-			setupAction = u.planSetupTapLocked(x, y, u.now())
-			u.dirty = true
-		case string(InputButton):
-			// A hardware button is the way out of the question for now; it is asked
-			// again at the next boot. A passphrase on screen is not discarded by it
-			// (the side button also wakes the screen).
-			if u.setup.stage == setupOffer {
-				u.setup = consoleSetup{}
-				u.dirty = true
-			}
-		}
-		u.mu.Unlock()
-		if setupAction != nil {
-			setupAction()
-		}
-		_ = u.Render()
-		return
-	}
-
-	var adjustBright int
-	var tapAction func()
-	// Crown rotation is ignored here: it is far too sensitive to navigate
-	// with (half a turn took 70% off the brightness). Swipes do it instead.
-	switch ev.Type {
-	case string(InputTap):
-		x := int(int32FromAny(ev.Payload["x"]))
-		y := int(int32FromAny(ev.Payload["y"]))
-		tapAction = u.planTapActionLocked(x, y)
-		u.dirty = true
-	case string(InputSwipe):
-		dir, _ := ev.Payload["direction"].(string)
-		switch dir {
-		case "left":
-			u.screen = (u.screen + 1) % screenCount
-		case "right":
-			u.screen = (u.screen + screenCount - 1) % screenCount
-		case "up":
-			if u.screen == ScreenSettings {
-				adjustBright = brightnessSwipeStep
-			}
-			u.scrollLocked(1)
-		case "down":
-			if u.screen == ScreenSettings {
-				adjustBright = -brightnessSwipeStep
-			}
-			u.scrollLocked(-1)
-		}
-		u.dirty = true
-	case string(InputButton):
-		btn, _ := ev.Payload["button"].(string)
-		switch btn {
-		case "side", "crown":
-			u.screen = ScreenHome
-			u.dirty = true
-		}
-	}
+	u.dirty = true
 	u.mu.Unlock()
-
-	if tapAction != nil {
-		tapAction()
-	}
-	if adjustBright != 0 && u.rt != nil && u.rt.power != nil {
-		cur := u.rt.power.Snapshot().ActiveBrightPct
-		next := clampInt(cur+adjustBright, 5, 100)
-		_ = u.rt.power.SetActiveBrightness(next)
-		if u.rt.store != nil {
-			_, _ = u.rt.store.UpdateConfig(func(c *OSConfig) error {
-				c.ActiveBrightness = next
-				return nil
-			})
-		}
-	}
-	_ = u.Render()
-}
-
-// brightnessSwipeStep is how much one swipe up or down on the settings
-// screen changes the brightness, in percent.
-const brightnessSwipeStep = 10
-
-func (u *WatchUIShell) scrollLocked(delta int) {
-	switch u.screen {
-	case ScreenAlerts:
-		maxIdx := 0
-		if u.rt != nil && u.rt.store != nil {
-			if n := len(u.rt.store.Alerts()); n > 0 {
-				maxIdx = n - 1
-			}
-		}
-		u.alertScroll = clampInt(u.alertScroll+delta, 0, maxIdx)
-	case ScreenRoad:
-		maxIdx := 0
-		if len(u.roadReports) > 0 {
-			maxIdx = len(u.roadReports) - 1
-		}
-		u.roadScroll = clampInt(u.roadScroll+delta, 0, maxIdx)
-	case ScreenWorkout:
-		u.workoutProfile = clampInt(u.workoutProfile+delta, 0, len(watchWorkoutProfiles)-1)
-	}
+	u.requestRender()
 }
 
 func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	scroll := 0
-	if u.screen == ScreenAlerts {
-		scroll = u.alertScroll
-	} else if u.screen == ScreenRoad {
-		scroll = u.roadScroll
-	} else if u.screen == ScreenWorkout {
-		scroll = u.workoutProfile
-	}
 	toast := ""
 	if u.toastText != "" && u.now().Before(u.toastUntil) {
 		toast = u.toastText
@@ -478,9 +469,23 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 	if u.fxAnim != nil {
 		fxKind = string(u.fxAnim.opts.Kind)
 	}
+	scrollOff := 0
+	for _, l := range u.layers {
+		if l.sc != nil && l.sc.sc != nil {
+			scrollOff = int(l.sc.sc.off)
+		}
+	}
+	index := 0
+	if u.topRouteLocked() == routeApps+"workout" {
+		index = u.workoutProfile
+	}
+	pages := 1
+	if u.data != nil {
+		pages = u.pageCountLocked()
+	}
 	return UIShellSnapshot{
-		Screen:        u.screen.String(),
-		ScrollIndex:   scroll,
+		Screen:        u.screenNameLocked(),
+		ScrollIndex:   index,
 		OverlayActive: u.overlay.active,
 		OverlayKind:   u.overlay.kind,
 		FxActive:      u.fxAnim != nil,
@@ -490,142 +495,175 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 		RoadCount:     len(u.roadReports),
 		CallState:     u.call.State,
 		ConsoleSetup:  u.setup.stage != setupNone,
+		Route:         u.topRouteLocked(),
+		Sheet:         u.navS.sheet,
+		Page:          u.navS.page,
+		Pages:         pages,
+		ScrollOffset:  scrollOff,
+		Modal:         u.modal != nil,
+		TouchLocked:   u.touchLocked,
+		Accent:        u.theme.AccentHex,
+		Animating:     u.anim.active(),
 	}
 }
 
 func (u *WatchUIShell) setToast(text string) {
 	u.mu.Lock()
-	u.toastText = text
-	u.toastUntil = u.now().Add(3 * time.Second)
-	u.dirty = true
+	u.toastLocked(text, false)
 	u.mu.Unlock()
 }
 
-func (u *WatchUIShell) planTapActionLocked(x, y int) func() {
-	if u.rt == nil {
-		return nil
+// ---- data ------------------------------------------------------------------
+
+const powerCacheTTL = time.Second
+
+// collect gathers everything a frame reads. With full set it also reads the
+// battery from sysfs (cached for a second while frames run back to back); the
+// cheap form reuses the last power reading, so it is safe under the UI lock.
+func (u *WatchUIShell) collect(prev *frameData, full bool) *frameData {
+	fd := &frameData{}
+	if prev != nil {
+		*fd = *prev
 	}
-	w, h := defaultWatchSize, defaultWatchSize
-	if u.rt.display != nil {
-		info := u.rt.display.Info()
-		if info.Width > 0 && info.Height > 0 {
-			w, h = info.Width, info.Height
+	fd.cfg = defaultOSConfig()
+	fd.now = u.localNow()
+	rt := u.rt
+	if rt == nil {
+		return fd
+	}
+	if rt.store != nil {
+		fd.cfg = rt.store.Config()
+		fd.alerts = rt.store.Alerts()
+	}
+	if rt.sensors != nil {
+		fd.sensors = rt.sensors.Snapshot()
+	}
+	if rt.media != nil {
+		fd.media = rt.media.Status()
+	}
+	fd.workout = nil
+	if rt.workouts != nil {
+		fd.workout = rt.workouts.activeSummary()
+	}
+	if rt.outbox != nil {
+		fd.queued = len(rt.outbox.List())
+	}
+	fd.linked = rt.companionLinked(2 * time.Minute)
+	if rt.power != nil {
+		now := u.clk()
+		if full && (!u.powerOK || now-u.powerAt >= powerCacheTTL || !u.async) {
+			u.powerCache, u.powerAt, u.powerOK = rt.power.Snapshot(), now, true
+		}
+		fd.power = u.powerCache
+		fd.power.State = rt.power.State()
+		fd.aod = fd.power.State == PowerDim
+	}
+	return fd
+}
+
+// refreshDataLocked renews the in-memory parts of the frame data.
+func (u *WatchUIShell) refreshDataLocked() {
+	u.data = u.collect(u.data, false)
+	u.data.nav = u.nav
+	u.data.roads = u.roadReports
+	u.data.hasFace = u.face != nil
+	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
+}
+
+func effectiveLanguage(l string) string {
+	if validLanguage(l) {
+		return l
+	}
+	return defaultLanguage
+}
+
+// ---- frame loop -------------------------------------------------------------
+
+// stepFrame advances animations, scrolling and the long-press timer to now and
+// reports whether anything is still moving. Run calls it every frame; tests
+// drive it by hand.
+func (u *WatchUIShell) stepFrameLocked(now uiTime) (moving bool) {
+	dt := 0.0
+	if u.lastStep != 0 && now > u.lastStep {
+		dt = (now - u.lastStep).Seconds()
+	}
+	dt = min(dt, 0.05)
+	u.lastStep = now
+	if u.anim.step(now) {
+		moving = true
+	}
+	for _, s := range u.navS.scrolls {
+		if s.step(dt) || s.moving() {
+			moving = true
+			u.scrollSeen = now
 		}
 	}
-	switch u.screen {
-	case ScreenWorkout:
-		return u.planWorkoutTap(x-w/2, y-h/2, watchWorkoutProfiles[u.workoutProfile])
-	case ScreenMedia:
-		return u.planMediaTap(x-w/2, y-h/2)
-	case ScreenAlerts:
-		scroll := u.alertScroll
-		return func() {
-			if u.rt.store == nil || u.rt.outbox == nil {
-				return
-			}
-			alerts := u.rt.store.Alerts()
-			if len(alerts) == 0 {
-				return
-			}
-			idx := len(alerts) - 1 - clampInt(scroll, 0, len(alerts)-1)
-			item := alerts[idx]
-			if item.EventID == "" || item.AuthorHex == "" {
-				u.setToast("NO TARGET ID")
-				return
-			}
-			if _, err := u.rt.outbox.Enqueue(PendingAction{
-				Kind:            "reaction",
-				TargetEventID:   item.EventID,
-				TargetAuthorHex: item.AuthorHex,
-				Content:         "+",
-			}); err != nil {
-				if u.rt.logs != nil {
-					u.rt.logs.Log("warn", "ui-shell", "queue reaction failed: %v", err)
-				}
-				u.setToast("QUEUE FAILED")
-				return
-			}
-			if u.rt.haptics != nil {
-				_ = u.rt.haptics.Play(HapticTick, 0)
-			}
-			u.setToast("LIKED / QUEUED")
+	if u.arena != nil {
+		u.arena.tick(now)
+		if u.arena.active() {
+			moving = true
 		}
-	case ScreenRoad:
-		if u.nav.Active || len(u.roadReports) == 0 {
-			return nil
-		}
-		rep := u.roadReports[clampInt(u.roadScroll, 0, len(u.roadReports)-1)]
-		stillThere := x < w/2
-		return func() {
-			if u.rt.outbox == nil || rep.ReportID == "" {
-				u.setToast("NO REPORT ID")
-				return
-			}
-			if _, err := u.rt.outbox.Enqueue(PendingAction{
-				Kind:          "road_vote",
-				TargetEventID: rep.ReportID,
-				StillThere:    stillThere,
-			}); err != nil {
-				u.setToast("VOTE FAILED")
-				return
-			}
-			if u.rt.haptics != nil {
-				_ = u.rt.haptics.Play(HapticTick, 0)
-			}
-			if stillThere {
-				u.setToast("VOTED STILL")
-			} else {
-				u.setToast("VOTED GONE")
-			}
-		}
-	case ScreenSettings:
-		if u.face != nil && y >= h/2+74 && y <= h/2+108 && x >= w/2-85 && x <= w/2+85 {
-			return func() {
-				if u.resetWatchFace() == nil {
-					u.setToast("FACE RESET")
-				}
-			}
-		}
-		toggleHaptics := y < h/2
-		return func() {
-			if u.rt.store == nil {
-				return
-			}
-			if toggleHaptics {
-				cfg, err := u.rt.store.UpdateConfig(func(c *OSConfig) error {
-					c.HapticsMuted = !c.HapticsMuted
-					return nil
-				})
-				if err == nil {
-					if u.rt.haptics != nil {
-						u.rt.haptics.SetEnabled(!cfg.HapticsMuted)
-					}
-					if cfg.HapticsMuted {
-						u.setToast("HAPTICS MUTED")
-					} else {
-						u.setToast("HAPTICS ON")
-					}
-				}
-				return
-			}
-			cfg, err := u.rt.store.UpdateConfig(func(c *OSConfig) error {
-				c.AutoSuspend = !c.AutoSuspend
-				return nil
-			})
-			if err == nil {
-				if u.rt.power != nil {
-					u.rt.power.ApplyConfig(cfg.toPowerConfig())
-				}
-				if cfg.AutoSuspend {
-					u.setToast("AUTO SLEEP ON")
-				} else {
-					u.setToast("AUTO SLEEP OFF")
-				}
-			}
-		}
-	default:
-		return nil
 	}
+	if u.fxAnim != nil {
+		moving = true
+	}
+	return moving
+}
+
+// settleLocked jumps every movement to its end: used outside the frame loop so
+// that a navigation call leaves the UI in its final state.
+func (u *WatchUIShell) settleLocked() {
+	if u.async || u.manual {
+		return
+	}
+	u.anim.finishAll()
+	for _, s := range u.navS.scrolls {
+		s.vel, s.gliding = 0, false
+		if !s.dragging {
+			s.off = clampF(s.off, 0, s.max)
+		}
+	}
+	u.navS.transFrom = ""
+	u.navS.pageOff = 0
+	if u.navS.sheet != sheetNone && !u.navS.sheetOpen {
+		u.navS.sheet, u.navS.sheetP, u.navS.sheetRoute = sheetNone, 0, ""
+	} else if u.navS.sheet != sheetNone {
+		u.navS.sheetP = 1
+	}
+}
+
+// screenIsOff says whether the panel is dark (nothing should be drawn).
+func (u *WatchUIShell) screenIsOff() bool {
+	if u.rt == nil || u.rt.power == nil {
+		return false
+	}
+	st := u.rt.power.State()
+	return st == PowerOff || st == PowerSuspended
+}
+
+// screenWentOffLocked reconciles transient UI state when the display goes
+// dark: a finger in flight is cancelled, animations end where they were going,
+// a confirmation or the touch lock does not outlive the screen.
+func (u *WatchUIShell) screenWentOffLocked() {
+	if u.arena != nil {
+		u.arena.cancel()
+	}
+	u.gx = gestureState{}
+	u.special = specialTouch{}
+	u.anim.finishAll()
+	for _, s := range u.navS.scrolls {
+		s.dragging, s.gliding, s.vel = false, false, 0
+		s.off = clampF(s.off, 0, s.max)
+	}
+	u.navS.pageOff = 0
+	u.navS.transFrom = ""
+	u.modal = nil
+	u.touchLocked = false
+	u.qs.brightDrag = false
+	if u.navS.sheet != sheetNone {
+		u.navS.sheet, u.navS.sheetP, u.navS.sheetOpen, u.navS.sheetRoute = sheetNone, 0, false, ""
+	}
+	u.dirty = true
 }
 
 func (u *WatchUIShell) Run(ctx context.Context) error {
@@ -633,98 +671,123 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
 	}
 	u.initConsoleSetup()
+	u.mu.Lock()
+	u.async = true
+	u.mu.Unlock()
+	defer func() {
+		u.mu.Lock()
+		u.async = false
+		u.mu.Unlock()
+	}()
 	_ = u.Render()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
-	lastClockKey := ""
 	lastFitness := ""
+	wasOff := false
+	reset := func(d time.Duration) {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(d)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-u.fxWakeCh:
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
-			timer.Reset(16 * time.Millisecond)
+			reset(16 * time.Millisecond)
+		case <-u.renderCh:
+			reset(0)
 		case <-timer.C:
-			screenOff := false
-			if u.rt != nil && u.rt.power != nil {
-				st := u.rt.power.Snapshot().State
-				screenOff = (st == PowerOff || st == PowerSuspended)
-			}
-			if screenOff {
+			if u.screenIsOff() {
+				// Dark panel: no rendering, no animation timers, one cheap poll per second.
+				if !wasOff {
+					wasOff = true
+					u.mu.Lock()
+					u.screenWentOffLocked()
+					u.mu.Unlock()
+				}
 				timer.Reset(time.Second)
 				continue
 			}
-			now := u.now()
+			if wasOff {
+				wasOff = false
+				u.mu.Lock()
+				u.dirty = true
+				u.lastStep = 0
+				u.mu.Unlock()
+			}
+			wall := u.now()
 			localNow := u.localNow()
-			clockKey := localNow.Format("2006-01-02 15:04")
+			minuteKey := localNow.Format("2006-01-02 15:04")
 			fitness := ""
 			if u.rt != nil && u.rt.sensors != nil {
 				fitness = watchFitnessLabel(u.rt.sensors.Snapshot())
 			}
 			u.mu.Lock()
-			keepLit := u.setupTickLocked(now)
-			expired := u.overlay.active && !u.overlay.expiresAt.IsZero() && !now.Before(u.overlay.expiresAt)
-			if expired {
+			keepLit := u.setupTickLocked(wall)
+			if u.overlay.active && !u.overlay.expiresAt.IsZero() && !wall.Before(u.overlay.expiresAt) {
 				u.overlay.active = false
 				u.fxAnim = nil
 				u.dirty = true
 			}
-			fxPlaying := u.fxAnim != nil
-			if fxPlaying && now.Sub(u.fxStarted) >= u.fxDuration {
+			if u.fxAnim != nil && wall.Sub(u.fxStarted) >= u.fxDuration {
 				u.fxAnim = nil
-				fxPlaying = false
 				u.dirty = true
 			}
-			clockChanged := clockKey != lastClockKey
-			fitnessChanged := u.screen == ScreenHome && fitness != lastFitness
-			needRender := u.dirty || clockChanged || fxPlaying || fitnessChanged || u.screen == ScreenWorkout
+			moving := u.stepFrameLocked(u.clk())
+			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
+			clockChanged := minuteKey != u.lastMinute
+			fitnessChanged := onFace && fitness != lastFitness
+			workoutLive := u.topRouteLocked() == routeApps+"workout"
+			hinted := u.pageHint > u.clk()
+			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted
+			work := u.takePostLocked() // long presses and finished animations queue hardware work
 			u.mu.Unlock()
-			if keepLit && u.rt != nil && u.rt.power != nil {
-				// A passphrase has to stay readable while it is copied down.
-				u.rt.power.NotifyActivity("setup")
+			for _, fn := range work {
+				fn()
 			}
-			if needRender {
-				lastClockKey = clockKey
+			if keepLit && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("setup") // a passphrase must stay readable while it is copied down
+			}
+			if render {
+				u.lastMinute = minuteKey
 				lastFitness = fitness
 				_ = u.Render()
 			}
-			if fxPlaying {
-				timer.Reset(16 * time.Millisecond) // ~60 FPS while SpellboundFx is active
-			} else {
+			switch {
+			case moving || hinted:
+				timer.Reset(16 * time.Millisecond) // ~60 FPS only while something moves
+			default:
 				timer.Reset(time.Second)
 			}
 		}
 	}
 }
 
+// ---- rendering --------------------------------------------------------------
+
 func (u *WatchUIShell) Render() error {
 	if u.rt == nil || u.rt.display == nil {
 		return nil
 	}
-	var powerSnap PowerSnapshot
-	if u.rt.power != nil {
-		powerSnap = u.rt.power.Snapshot()
-	}
-	var alerts []CachedAlert
-	if u.rt.store != nil {
-		alerts = u.rt.store.Alerts()
-	}
-	var sensors SensorSnapshot
-	if u.rt.sensors != nil {
-		sensors = u.rt.sensors.Snapshot()
-	}
+	u.renderMu.Lock()
+	defer u.renderMu.Unlock()
 
+	fresh := u.collect(nil, true) // sysfs and services, outside the UI lock
 	u.mu.Lock()
+	u.data = fresh
+	u.data.nav = u.nav
+	u.data.roads = u.roadReports
+	u.data.hasFace = u.face != nil
+	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
 	now := u.now()
-	displayNow := u.localNow()
-	screen := u.screen
-	face := u.face
+	if !u.manual && !u.async {
+		u.settleLocked()
+	}
 	overlay := u.overlay
 	fxAnim := u.fxAnim
 	fxElapsed := now.Sub(u.fxStarted).Seconds()
@@ -732,35 +795,54 @@ func (u *WatchUIShell) Render() error {
 		u.fxAnim = nil
 		fxAnim = nil
 	}
-	toast := ""
-	if u.toastText != "" && now.Before(u.toastUntil) {
-		toast = u.toastText
-	}
-	nav := u.nav
-	road := append([]RoadSummary(nil), u.roadReports...)
-	alertScroll := u.alertScroll
-	roadScroll := u.roadScroll
-	profile := watchWorkoutProfiles[u.workoutProfile]
 	setup := u.setup
+	toast, toastDanger, toastAlpha := "", false, uint8(0)
+	if u.toastText != "" && now.Before(u.toastUntil) {
+		toast, toastDanger = u.toastText, u.toastDanger
+		toastAlpha = 255
+		if left := u.toastUntil.Sub(now); left < 200*time.Millisecond {
+			toastAlpha = uint8(255 * left / (200 * time.Millisecond))
+		}
+	}
+	lang := u.data.cfg.Language
+	if setup.stage == setupNone && !overlay.active && fxAnim == nil {
+		u.layoutLocked()
+	}
+	rs := &renderState{
+		layers: u.layers, th: &u.theme, lang: lang, pressed: u.pressedID, now: u.clk(),
+		toast: toast, toastDang: toastDanger, toastA: toastAlpha,
+		pages: u.pageCountLocked(), page: u.navS.page,
+	}
+	w, h := u.displaySizeLocked()
+	rs.m = newMetrics(w, h, u.theme.TextScale)
+	rs.showPages = u.topRouteLocked() == "" && u.navS.sheet == sheetNone && !u.data.aod &&
+		(u.navS.pageOff != 0 || u.pageHint > u.clk())
+	if t := u.scrollSeen; t != 0 && u.clk()-t < 900*time.Millisecond {
+		rs.indicator = 190
+		if left := 900*time.Millisecond - (u.clk() - t); left < 300*time.Millisecond {
+			rs.indicator = uint8(190 * left / (300 * time.Millisecond))
+		}
+	}
+	for _, s := range u.navS.scrolls {
+		if s.dragging || s.moving() {
+			rs.indicator = 190
+		}
+	}
+	data := u.data
+	th := u.theme
 	u.dirty = false
 	u.mu.Unlock()
 
-	queuedCount := 0
-	if u.rt.outbox != nil {
-		queuedCount = len(u.rt.outbox.List())
-	}
-
+	queued := data.queued
+	_ = queued
 	dm := u.rt.display
 	dm.mu.Lock()
 	defer dm.mu.Unlock()
 	c := dm.canvas
 	c.Clear(colorBlack)
-	cx, cy := c.Width/2, c.Height/2
-	outerR := min(cx, cy) - 6
-
 	battery := -1
-	if powerSnap.Battery.Present {
-		battery = powerSnap.Battery.Capacity
+	if data.power.Battery.Present {
+		battery = data.power.Battery.Capacity
 	}
 	if renderActiveFieldTest(c, battery) {
 		return dm.backend.Flush(c)
@@ -770,207 +852,51 @@ func (u *WatchUIShell) Render() error {
 		return dm.backend.Flush(c)
 	}
 	if overlay.active {
-		renderOverlay(c, cx, cy, outerR, overlay)
+		m := rs.m
+		dc := &drawCtx{p: newPainter(c), m: m, th: &th, lang: lang}
+		drawOverlay(dc, overlay)
 		return dm.backend.Flush(c)
 	}
 	if setup.stage != setupNone {
-		renderConsoleSetup(c, cx, cy, setup, now)
+		renderConsoleSetup(c, c.Width/2, c.Height/2, setup, now)
 		if toast != "" {
-			c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
+			c.FillRect(c.Width/2-90, c.Height-70, 180, 24, colorSurface)
 			c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
 		}
 		return dm.backend.Flush(c)
 	}
-
-	switch screen {
-	case ScreenHome:
-		aod := powerSnap.State == PowerDim
-		if face == nil {
-			if aod {
-				renderHomeScreenAOD(c, cx, cy, displayNow, powerSnap)
-			} else {
-				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, sensors, alerts, nav, queuedCount)
-			}
-		} else {
-			data := faceData{now: displayNow, battery: -1, steps: -1, heart: -1, alerts: len(alerts)}
-			if powerSnap.Battery.Present {
-				data.battery = powerSnap.Battery.Capacity
-			}
-			if sensors.HasSteps {
-				data.steps = int(sensors.Steps)
-			}
-			if sensors.HasHeartRate {
-				data.heart = int(sensors.HeartRateBPM)
-			}
-			if err := renderWatchFaceSafe(c, face, data, aod); err != nil {
-				if u.rt.logs != nil {
-					u.rt.logs.Log("error", "ui-shell", "watch face failed (%v); rolling back to safe fallback", err)
-				}
-				go func() { _ = u.rollbackWatchFace() }()
-				renderHomeScreen(c, cx, cy, outerR, displayNow, powerSnap, sensors, alerts, nav, queuedCount)
-			}
-		}
-	case ScreenAlerts:
-		renderAlertsScreen(c, cx, cy, outerR, alerts, alertScroll)
-	case ScreenWorkout:
-		renderWorkoutScreen(c, cx, cy, outerR, profile, u.rt.workouts.activeSummary(), sensors)
-	case ScreenMedia:
-		var status MediaStatus
-		if u.rt.media != nil {
-			status = u.rt.media.Status()
-		}
-		renderMediaScreen(c, cx, cy, outerR, status)
-	case ScreenRoad:
-		renderRoadScreen(c, cx, cy, outerR, nav, road, roadScroll)
-	case ScreenSettings:
-		cfg := defaultOSConfig()
-		if u.rt.store != nil {
-			cfg = u.rt.store.Config()
-		}
-		renderSettingsScreen(c, cx, cy, outerR, powerSnap, cfg)
-		if face != nil {
-			c.DrawTextCentered(cy+87, "TAP HERE: RESET FACE", 1, colorOrange)
-		}
-	}
-	if toast != "" {
-		c.FillRect(cx-90, c.Height-70, 180, 24, colorSurface)
-		c.DrawTextCentered(c.Height-64, truncateASCII(toast, 16), 2, colorOrange)
-	}
-	if (screen != ScreenHome || face == nil) && powerSnap.State != PowerDim {
-		drawPageDots(c, cx, c.Height-28, int(screen), int(screenCount))
-	}
+	paintLayers(c, &u.scratch, rs)
 	return dm.backend.Flush(c)
 }
 
-func renderOverlay(c *Canvas, cx, cy, outerR int, ov uiOverlay) {
-	accent := colorOrange
+// drawOverlay is the pop-up for an incoming alert or call (when SpellboundFx
+// is off or has finished): an accent ring, an icon, the headline and the sender.
+func drawOverlay(dc *drawCtx, ov uiOverlay) {
+	m, th, p := dc.m, dc.th, dc.p
+	accent := th.Accent
+	icon := IconNotifications
 	switch ov.kind {
-	case "like":
-		accent = colorRose
-	case "comment":
-		accent = colorWhite
-	case "call":
-		accent = colorGreen
-	}
-	c.DrawArc(cx, cy, outerR, 14, 1.0, accent)
-	c.DrawArc(cx, cy, outerR-20, 4, 1.0, colorSurface)
-	c.DrawTextCentered(cy-88, strings.ToUpper(ov.kind), 2, accent)
-	c.DrawTextCentered(cy-26, truncateASCII(ov.title, 14), 3, colorWhite)
-	if ov.subtitle != "" {
-		c.DrawTextCentered(cy+34, truncateASCII(ov.subtitle, 18), 2, colorMuted)
-	}
-	c.DrawTextCentered(cy+92, "TAP TO DISMISS", 1, colorMuted)
-}
-
-func renderHomeScreen(c *Canvas, cx, cy, outerR int, now time.Time, power PowerSnapshot, sensors SensorSnapshot, alerts []CachedAlert, nav NavBanner, queued int) {
-	c.DrawArc(cx, cy, outerR, 10, 1.0, colorSurface)
-	batFrac := 1.0
-	batCol := colorOrange
-	batText := "BAT --"
-	if power.Battery.Present && power.Battery.Capacity >= 0 {
-		batFrac = float64(power.Battery.Capacity) / 100.0
-		batText = fmt.Sprintf("BAT %d%%", power.Battery.Capacity)
-		if power.Battery.Charging {
-			batCol = colorGreen
-		} else if power.Battery.Critical() {
-			batCol = colorRed
-		}
-	}
-	c.DrawArc(cx, cy, outerR, 10, batFrac, batCol)
-
-	c.DrawTextCentered(cy-116, "SPELLBOUND OS", 2, colorOrange)
-	c.DrawTextCentered(cy-82, strings.ToUpper(now.Format("MON 02 JAN")), 2, colorMuted)
-	c.DrawTextCentered(cy-40, now.Format("15:04"), 6, colorWhite)
-	c.DrawTextCentered(cy+30, batText, 2, colorMuted)
-
-	if nav.Active {
-		c.DrawTextCentered(cy+66, fmt.Sprintf("NAV %s %dM", strings.ToUpper(nav.Maneuver), nav.DistanceM), 2, colorGreen)
-	} else if queued > 0 {
-		c.DrawTextCentered(cy+66, fmt.Sprintf("%d OUTBOX QUEUED", queued), 2, colorOrange)
-	} else if len(alerts) > 0 {
-		latest := alerts[len(alerts)-1]
-		c.DrawTextCentered(cy+66, fmt.Sprintf("%d ALERTS: %s", len(alerts), truncateASCII(latest.BadgeText(), 12)), 2, colorRose)
-	} else {
-		c.DrawTextCentered(cy+66, "NOSTR READY", 2, colorMuted)
-	}
-	c.DrawTextCentered(cy+100, watchFitnessLabel(sensors), 2, colorWhite)
-}
-
-func renderAlertsScreen(c *Canvas, cx, cy, outerR int, alerts []CachedAlert, scroll int) {
-	c.DrawArc(cx, cy, outerR, 6, 1.0, colorRose)
-	c.DrawTextCentered(cy-120, "NOSTR ALERTS", 2, colorRose)
-	if len(alerts) == 0 {
-		c.DrawTextCentered(cy-12, "NO VERIFIED ALERTS", 2, colorMuted)
-		return
-	}
-	// Newest first
-	idx := len(alerts) - 1 - clampInt(scroll, 0, len(alerts)-1)
-	item := alerts[idx]
-	accent := colorWhite
-	switch item.Category {
 	case "zap":
-		accent = colorOrange
+		icon = IconZap
 	case "like":
-		accent = colorRose
+		accent, icon = colorRose, IconHeart
+	case "comment", "mention":
+		accent, icon = th.TextPrimary, IconComment
+	case "call":
+		accent, icon = th.Success, IconCall
 	}
-	c.DrawTextCentered(cy-68, fmt.Sprintf("%d / %d", scroll+1, len(alerts)), 2, colorMuted)
-	c.DrawTextCentered(cy-26, truncateASCII(item.BadgeText(), 15), 3, accent)
-	c.DrawTextCentered(cy+28, truncateASCII(nonEmpty(item.Author, item.Source), 18), 2, colorWhite)
-	if item.Summary != "" {
-		c.DrawTextCentered(cy+64, truncateASCII(item.Summary, 20), 2, colorMuted)
+	p.StrokeRing(m.CX, m.CY, m.R-float64(m.dp(4)), float64(m.dp(8)), 0, 1, accent, 255, false)
+	isz := m.dp(60)
+	p.Icon(icon, Rect{m.W/2 - isz/2, m.dp(92), isz, isz}, accent, 255, false)
+	r := m.FitRect(m.dp(168), m.dp(46), m.dp(34))
+	p.TextAligned(m, r, m.Ellipsize(tsTitle, ov.title, r.W), tsTitle, th.TextPrimary, AlignCenter)
+	if ov.subtitle != "" {
+		r = m.FitRect(m.dp(220), m.dp(32), m.dp(34))
+		p.TextAligned(m, r, m.Ellipsize(tsBody, ov.subtitle, r.W), tsBody, th.TextSecondary, AlignCenter)
 	}
-}
-
-func renderRoadScreen(c *Canvas, cx, cy, outerR int, nav NavBanner, reports []RoadSummary, scroll int) {
-	c.DrawArc(cx, cy, outerR, 6, 1.0, colorGreen)
-	c.DrawTextCentered(cy-120, "ROADSTR", 2, colorGreen)
-	if nav.Active {
-		c.DrawTextCentered(cy-68, strings.ToUpper(nonEmpty(nav.Maneuver, "STRAIGHT")), 3, colorWhite)
-		c.DrawTextCentered(cy-18, fmt.Sprintf("%dM  ETA %dM", nav.DistanceM, nav.ETAMin), 2, colorOrange)
-		if nav.Street != "" {
-			c.DrawTextCentered(cy+24, truncateASCII(nav.Street, 18), 2, colorWhite)
-		}
-		if nav.NextStreet != "" {
-			c.DrawTextCentered(cy+58, "NEXT "+truncateASCII(nav.NextStreet, 14), 2, colorMuted)
-		}
-		return
-	}
-	if len(reports) == 0 {
-		c.DrawTextCentered(cy-12, "NO ROAD REPORTS", 2, colorMuted)
-		return
-	}
-	idx := clampInt(scroll, 0, len(reports)-1)
-	r := reports[idx]
-	c.DrawTextCentered(cy-64, fmt.Sprintf("%d / %d  %s", idx+1, len(reports), strings.ToUpper(r.Geohash)), 2, colorMuted)
-	c.DrawTextCentered(cy-20, truncateASCII(strings.ToUpper(r.Category), 15), 3, colorOrange)
-	c.DrawTextCentered(cy+28, fmt.Sprintf("SCORE %+d  %s", r.Score, strings.ToUpper(r.Remaining)), 2, colorWhite)
-	if r.Detail != "" {
-		c.DrawTextCentered(cy+64, truncateASCII(r.Detail, 20), 2, colorMuted)
-	}
-}
-
-func renderSettingsScreen(c *Canvas, cx, cy, outerR int, power PowerSnapshot, cfg OSConfig) {
-	c.DrawArc(cx, cy, outerR, 6, float64(power.ActiveBrightPct)/100.0, colorOrange)
-	c.DrawTextCentered(cy-132, "SETTINGS", 2, colorOrange)
-	c.DrawTextCentered(cy-106, fmt.Sprintf("SWIPE: BRIGHTNESS %d%%", power.ActiveBrightPct), 2, colorWhite)
-	drawWatchButton(c, cx, cy-56, 240, "HAPTICS "+watchToggleLabel(!cfg.HapticsMuted), true)
-	drawWatchButton(c, cx, cy+45, 240, "AUTO SLEEP "+watchToggleLabel(cfg.AutoSuspend), true)
-}
-
-func drawPageDots(c *Canvas, cx, y, active, total int) {
-	if total <= 1 {
-		return
-	}
-	spacing := 16
-	startX := cx - (total-1)*spacing/2
-	for i := 0; i < total; i++ {
-		col := colorSurface
-		r := 3
-		if i == active {
-			col = colorOrange
-			r = 4
-		}
-		c.FillCircle(startX+i*spacing, y, r, col)
+	if ov.kind != "call" {
+		r = m.FitRect(m.H-m.dp(112), m.dp(28), m.dp(40))
+		p.TextAligned(m, r, tr(dc.lang, "overlay.dismiss"), tsSmall, th.TextDisabled, AlignCenter)
 	}
 }
 
@@ -1031,23 +957,19 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
 		snap := rt.ui.Snapshot()
-		fmt.Fprintf(out, "UI: screen=%s scroll=%d overlay=%v(%s) nav=%v road=%d call=%s\n",
-			snap.Screen, snap.ScrollIndex, snap.OverlayActive, snap.OverlayKind, snap.NavActive, snap.RoadCount, snap.CallState)
+		fmt.Fprintf(out, "UI: screen=%s route=%q sheet=%q page=%d/%d scroll=%d overlay=%v(%s) modal=%v lock=%v accent=%s nav=%v road=%d call=%s\n",
+			snap.Screen, snap.Route, snap.Sheet, snap.Page, snap.Pages, snap.ScrollOffset, snap.OverlayActive, snap.OverlayKind, snap.Modal, snap.TouchLocked, snap.Accent, snap.NavActive, snap.RoadCount, snap.CallState)
 		return nil
 	}
 	switch args[0] {
 	case "screen":
 		if len(args) != 2 {
-			return errors.New("usage: ui screen <home|alerts|workout|media|road|settings>")
+			return errors.New("usage: ui screen <home|alerts|quick|launcher|settings[/page]|workout|media|road|clock|health|faces|power|tileN>")
 		}
-		scr, err := parseWatchScreen(args[1])
-		if err != nil {
+		if err := rt.ui.SetNavigation(args[1]); err != nil {
 			return err
 		}
-		if err := rt.ui.SetScreen(scr); err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "UI screen=%s\n", scr)
+		fmt.Fprintf(out, "UI screen=%s\n", rt.ui.Snapshot().Screen)
 		return nil
 	case "render":
 		if len(args) != 2 {
@@ -1062,6 +984,6 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Rendered UI (%s) to %s\n", rt.ui.Snapshot().Screen, args[1])
 		return nil
 	default:
-		return errors.New("usage: ui status | ui screen <home|alerts|workout|media|road|settings> | ui render <output.ppm>")
+		return errors.New("usage: ui status | ui screen <name> | ui render <output.ppm>")
 	}
 }
