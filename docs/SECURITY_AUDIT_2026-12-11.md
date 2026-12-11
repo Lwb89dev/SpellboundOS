@@ -1,0 +1,63 @@
+# Security, Privacy and Robustness Audit — 2026-12-11
+
+Scope: `pixel-watch3/` (the SpellboundOS init and all services), as built into
+`gate-e-v51`. Method: reading of the radio, companion, console, storage and
+network paths; `go vet`; the full test suite under the race detector;
+`govulncheck` (standard library and modules); a one-minute fuzz run of the new
+BLE input target. Nothing was flashed. Every change below is covered by a test
+in `ble_hardening_test.go`, `console_lock_test.go`, `hardening_test.go` or
+`supervisor_test.go`.
+
+Severity is about the watch as worn: *remote* means a stranger within Bluetooth
+range, *physical* means someone who can plug the watch into a USB host.
+
+## Fixed in this change
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | High, physical | The USB diagnostic console is a root shell with no authentication and the flashed image enables it (`spellbound.m2=h1` is in the built-in kernel command line). It can print the BLE pairing key (`companion pairing-key`), change settings and reboot. The source comment claimed it was never enabled in production. | Optional passphrase lock (`console pin set`), stored as Argon2id, shared lockout across connections (3 free tries, then 2 s doubling up to 10 min), relock on disconnect and after 10 min idle, fail-closed on a damaged record. **Not enabled by default** so the development loop is unchanged; see "Open" below. |
+| 2 | Medium, remote | A connected BLE peer could make the watch buffer without limit: L2CAP continuation fragments were appended with no length check, and a start fragment could announce up to 64 KiB. | Reassembly refuses PDUs over MTU+4, ignores continuations with no PDU in progress or past the announced length, and refuses a first fragment longer than it announces. |
+| 3 | Medium, remote | One unauthenticated device could connect and stay connected forever. The watch has a single link slot, so the real phone could not connect (denial of service by squatting). | A peer that does not authenticate within 30 s is disconnected; re-writing the CCCD to restart the clock does not postpone it. Five rejected packets from an unauthenticated peer also disconnect it. An authenticated phone is never dropped by either rule. |
+| 4 | Medium, remote | A second central connecting while the phone was paired overwrote the connection state and reset the secure link. | The second connection is refused with an HCI Disconnect. |
+| 5 | High (if reachable), remote | No panic isolation anywhere: a panic in any service goroutine ends the process, which is PID 1, so the watch reboots. A malformed packet that reached a bug would be a remote reboot. | `executeService` recovers panics and the restart policy handles them; the BLE read loop guards each packet; the secure-link dispatcher (called with `stateMu` held) cannot unwind past the lock. A one-minute fuzz of the BLE handlers (1.1 M executions) found nothing. |
+| 6 | Medium | Go 1.27.4 had 4 reachable standard-library vulnerabilities (`net/http`, `net/http/internal/http2`, `encoding/json`; GO-2026-7038/7049/7051/7052), fixed in 1.27.5. `encoding/json` is used by `decodeWatchFace`. | Toolchain moved to Go 1.27.5; `govulncheck` reports none. |
+| 7 | Low | 20 advisories in `golang.org/x/crypto` v0.44.0 and `x/sys` (none in code the watch calls). | `x/crypto` v0.61.0, `x/sys` v0.51.0, `x/term` v0.49.0; `go` directive 1.26.0. `govulncheck` reports none, reachable or not. SBOM updated. |
+| 8 | Medium | The chunked-transfer reassembler held one buffer of up to 256 KiB per transfer id, and ids are 16 bits, so an authenticated peer could pin 16 GiB. | At most 4 transfers at once; the oldest is evicted. |
+| 9 | Low | Companion notifications had no rate limit: a compromised or buggy phone could keep the watch vibrating and lit, and the alert deduplicator scans its map on every call. | Token bucket (burst 60, 2 per second) at the bridge; excess is dropped and counted in the log. |
+| 10 | Low | The local IPC socket was created with the process umask and narrowed to 0600 afterwards, in a 0755 directory; unlimited concurrent clients. | The directory is 0700; at most 16 clients at once. |
+| 11 | Low | Companion time could be set to any year after 2024 (for example 2200). | Accepted range is 2025–2100. |
+| 12 | Low | The offline policy was checked by callers only; `queryRelay` and `publishRelayEvent` would dial any host if a future call path forgot the check. | Both refuse any non-loopback relay under the production profile, at the point of dialing. |
+
+## Open — needs a decision or a coordinated change
+
+| # | Severity | Finding | Why it is not changed here |
+|---|---|---|---|
+| A | **High for privacy**, remote | **The watch has the same Bluetooth address on every unit** (`02:53:42:57:03:01`, hard-coded in `ble_bcm_uart.go`) and advertises it with a fixed 128-bit service UUID and the name "SB Watch". Anyone with a BLE scanner can recognise a SpellboundOS watch and follow its wearer, and two watches would collide. | The Android companion reconnects with `getRemoteDevice(savedAddress)`; changing or rotating the address from the watch alone would drop the paired phone until it is paired again. The fix is a coordinated change: (1) companion reconnects by scanning for the service UUID, (2) per-device random address stored in the state directory, (3) rotate a non-resolvable address every ~15 min while no phone is connected, (4) shorten or drop the name. Needs hardware testing. |
+| B | High, physical | The console lock of fix 1 is opt-in. Until a passphrase is set the console is open to any USB host. | Making it mandatory changes the development workflow and needs a first-run path. Recommended next step: set a passphrase now with `console pin set <passphrase>` and keep it on the host. |
+| C | Accepted, physical | The bootloader is unlocked and userdata is plain ext4. Anyone holding the watch can `fastboot boot` their own image and read everything: the BLE pairing key (`ble/psk`), the NIP-46 client secret (`nip46.json`), cached notifications (`notifications.json`, 64 entries) and health data. The console lock does not change this. | Inherent to running a custom OS on this hardware (see `THREAT_MODEL.md` §1). Mitigation would be an encrypted userdata keyed from a user secret; a larger project. The console lock still protects against the more likely case of an untrusted USB host or charger. |
+| D | Medium | The pairing key is a bearer secret: it is printed by `companion pairing-key` and lives unencrypted in `ble/psk`. Rotating it (`companion pairing-key --rotate`) needs a reboot and re-pairing. | Operational; rotate if the watch is lost. |
+| E | Low | `UART` console on `/dev/console` (PID 1 stdin) is not behind the lock. | Needs hardware access to the debug pads, same class as C. |
+| F | Low | The stale item `storage.go` "allows non-loopback `ws://` via `config set relay`" from the technical-debt register is still open; the new dial-time check blocks it in production. | Left in the register. |
+
+## Not found
+
+- No command injection: the only `exec` is the supervisor's, which takes a
+  fixed argv from the service table.
+- Watch-face and chunk decoders are bounded and strict; the face installer
+  renders a dry run before activating.
+- The Ed25519 update path refuses everything while no release key is
+  configured (`newUpdateManager(..., nil)`), so no update can be applied today.
+- Media installs reject absolute paths and `..`; files are written 0600.
+- Log lines do not contain notification text, keys or addresses; autostart
+  command output is discarded, so the pairing key does not reach `sys log` or
+  kmsg.
+
+## How to repeat
+
+```sh
+cd pixel-watch3
+mise x go@1.27.5 -- go vet ./...
+mise x go@1.27.5 -- go test -race -count=1 ./...
+mise x go@1.27.5 -- go test -run '^$' -fuzz FuzzBLEServerInput -fuzztime 60s .
+GOOS=linux GOARCH=arm64 govulncheck ./...   # go install golang.org/x/vuln/cmd/govulncheck@latest
+```
