@@ -65,12 +65,21 @@ def main() -> int:
                 ],
             }
         },
-        "components": parse_go_mod(go_mod),
+        "components": parse_go_mod(go_mod) + [
+            {
+                # Embedded with go:embed (pixel-watch3/fonts/); subset to the glyphs the UI uses.
+                "type": "data",
+                "name": "Inter (subset: Regular, Medium, SemiBold, Bold)",
+                "version": "4.0",
+                "licenses": [{"license": {"id": "OFL-1.1"}}],
+                "scope": "required",
+            }
+        ],
     }
 
     out = repo / "docs" / "SBOM.json"
     out.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {out} ({len(sbom['components'])} pinned Go modules, zero Play Services)")
+    print(f"Wrote {out} ({len(sbom['components']) - 1} pinned Go modules plus the embedded Inter font, zero Play Services)")
     return 0
 
 
