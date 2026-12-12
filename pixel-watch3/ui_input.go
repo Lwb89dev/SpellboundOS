@@ -268,8 +268,8 @@ func (u *WatchUIShell) virtualSwipeLocked(ev WatchInputEvent) {
 // Hardware buttons:
 //
 //	side / power  back one level; held: go Home
-//	crown         Home (from anywhere else) or the exercise menu (from the face);
-//	              held: the launcher
+//	crown         Home (from anywhere else) or the app launcher (from the face);
+//	              held: the exercise menu
 //
 // While the touch lock is on, only a held button unlocks. A press that merely
 // woke the screen does nothing else. The side/power/volume recovery combos of
@@ -307,12 +307,12 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 			u.modal = nil
 		case ev.LongPress:
 			u.goHomeLocked()
-			u.pushLocked(routeLauncher, true) // held: all the apps
+			u.pushLocked(routeApps+"workout", true) // held: the exercise menu
+			u.touchRecent("workout")
 		case u.topRouteLocked() != "" || u.navS.sheet != sheetNone || u.navS.page != 0:
 			u.goHomeLocked()
 		default:
-			u.pushLocked(routeApps+"workout", true) // pressed on the face: the exercise menu
-			u.touchRecent("workout")
+			u.pushLocked(routeLauncher, true) // pressed on the face: all the apps (owner, 2026-12-12)
 		}
 	case "side", "power":
 		if ev.LongPress {

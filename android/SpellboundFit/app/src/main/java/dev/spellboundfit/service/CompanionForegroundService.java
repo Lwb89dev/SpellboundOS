@@ -54,6 +54,9 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private static final int NOTIFICATION_ID = 101;
     private static final long[] BACKOFF_MS = {2000L, 4000L, 8000L, 15000L, 30000L};
     private static final long LINK_REFRESH_INTERVAL_MS = 3000L;
+    // With the app closed nobody reads the status: only the media state is
+    // refreshed, and less often, so the phone is not woken every 3 s all day.
+    private static final long LINK_REFRESH_BACKGROUND_MS = 15000L;
 
     public interface Observer {
         void onServiceStateChanged(BleWatchClient.State state, int protocolVersion);
@@ -161,7 +164,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
             if (observer != null) client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
             publishMediaState();
         }
-        handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
+        handler.postDelayed(linkRefreshTask,
+                observer != null ? LINK_REFRESH_INTERVAL_MS : LINK_REFRESH_BACKGROUND_MS);
     }
 
     private void publishMediaState() {
@@ -176,6 +180,12 @@ public final class CompanionForegroundService extends Service implements BleWatc
 
     public static void setObserver(Observer obs) {
         observer = obs;
+        CompanionForegroundService svc = instance;
+        if (obs != null && svc != null && latestState == BleWatchClient.State.READY) {
+            // Back from the background: refresh now rather than up to 15 s later.
+            svc.handler.removeCallbacks(svc.linkRefreshTask);
+            svc.handler.post(svc.linkRefreshTask);
+        }
         if (obs != null) {
             obs.onServiceStateChanged(latestState, latestProtoVersion);
             if (latestCapabilities != null) {

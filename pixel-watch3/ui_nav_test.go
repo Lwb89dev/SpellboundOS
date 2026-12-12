@@ -71,16 +71,16 @@ func TestNavigationPagerShadeAndSheets(t *testing.T) {
 func TestButtonsBackHomeAndLauncher(t *testing.T) {
 	fx := newUIFixture(t, 408)
 	fx.button("crown", false)
-	if s := fx.snap(); s.Route != routeApps+"workout" {
-		t.Fatalf("crown on the face should open the exercise menu, got %+v", s)
+	if s := fx.snap(); s.Route != routeLauncher {
+		t.Fatalf("crown on the face should open the launcher, got %+v", s)
 	}
 	fx.button("crown", false)
 	if s := fx.snap(); s.Route != "" {
 		t.Fatalf("crown elsewhere should go home, got %+v", s)
 	}
 	fx.button("crown", true)
-	if s := fx.snap(); s.Route != routeLauncher {
-		t.Fatalf("a held crown should open the launcher, got %+v", s)
+	if s := fx.snap(); s.Route != routeApps+"workout" {
+		t.Fatalf("a held crown should open the exercise menu, got %+v", s)
 	}
 	fx.button("crown", false)
 	if s := fx.snap(); s.Route != "" {
@@ -485,7 +485,7 @@ func TestSettingsPagesChangeRealState(t *testing.T) {
 
 func TestLauncherOrdersRecentFirstAndOpensApps(t *testing.T) {
 	fx := newUIFixture(t, 408)
-	fx.button("crown", true)
+	fx.button("crown", false)
 	fx.scrollToItem("app-settings")
 	fx.tapItem("app-settings")
 	if s := fx.snap(); s.Screen != "settings" {
@@ -496,7 +496,7 @@ func TestLauncherOrdersRecentFirstAndOpensApps(t *testing.T) {
 	if s := fx.snap(); s.Route != "" {
 		t.Fatalf("two backs should reach home, got %+v", s)
 	}
-	fx.button("crown", true)
+	fx.button("crown", false)
 	_, y1, ok1 := fx.find("app-settings")
 	_, y2, ok2 := fx.find("app-clock")
 	if !ok1 || !ok2 || y1 >= y2 {

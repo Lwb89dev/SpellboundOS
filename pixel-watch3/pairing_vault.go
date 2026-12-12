@@ -134,6 +134,17 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		fmt.Fprintf(out, "Companion BLE: protocol=v1+v2(X25519) service=%s\n", serviceUUID)
 		fmt.Fprintf(out, "  BlueZ D-Bus socket: %v  HCI adapters: %v  UART: %v\n",
 			dbusErr == nil, hci, listMatchingNames("/dev", "ttyHS"))
+		if rt != nil {
+			if srv := rt.ble.Load(); srv != nil {
+				fmt.Fprintf(out, "  link: authenticated=%v", srv.Authenticated())
+			} else {
+				fmt.Fprint(out, "  link: GATT server not started")
+			}
+			if seen := rt.linkSeenNS.Load(); seen != 0 {
+				fmt.Fprintf(out, " last_frame=%s ago", (monoNow() - time.Duration(seen-1)).Truncate(time.Second))
+			}
+			fmt.Fprintln(out)
+		}
 		return nil
 	}
 	if len(args) == 2 && args[0] == "pairing-key" && args[1] == "--rotate" {
@@ -244,6 +255,9 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 			rt.media.mu.Lock()
 			rt.media.onRemoteCmd = srv.sendMediaCommand
 			rt.media.mu.Unlock()
+		}
+		if rt != nil {
+			rt.ble.Store(srv)
 		}
 		go func() {
 			defer uartFile.Close()
