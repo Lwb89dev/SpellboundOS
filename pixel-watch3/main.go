@@ -130,6 +130,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
+	rt.ui.boost = newCPUBooster(cpufreqDir)
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
 	rt.console = newConsoleGuard(defaultStateDir)

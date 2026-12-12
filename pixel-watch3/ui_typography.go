@@ -93,6 +93,14 @@ type textFace struct {
 	glyphs   map[glyphKey]*glyph
 	adv      map[rune]fixed.Int26_6
 	has      map[rune]bool
+
+	// Measuring is the hot path of every layout (wrapping asks for the width of
+	// each candidate line), and each face lookup is a font table walk: the
+	// Latin range lives in arrays, kerning pairs in a map.
+	advLat   [256]fixed.Int26_6
+	advKnown [256]bool
+	hasLat   [256]uint8 // 0 not asked yet, 1 the font has it, 2 it does not
+	kern     map[[2]rune]fixed.Int26_6
 }
 
 type faceKey struct {
@@ -151,6 +159,7 @@ func (e *textEngine) faceFor(w FontWeight, px int) *textFace {
 		glyphs:  map[glyphKey]*glyph{},
 		adv:     map[rune]fixed.Int26_6{},
 		has:     map[rune]bool{},
+		kern:    map[[2]rune]fixed.Int26_6{},
 	}
 	for d := '0'; d <= '9'; d++ {
 		if a, ok := face.GlyphAdvance(d); ok && a > tf.digitAdv {
@@ -170,6 +179,14 @@ func (tf *textFace) resolve(r rune) rune {
 	if r < ' ' || r == 0x7F || unicode.Is(unicode.Mn, r) || r == '​' || r == '️' {
 		return -1
 	}
+	if r < 256 {
+		switch tf.hasLat[r] {
+		case 1:
+			return r
+		case 2:
+			return missingGlyph
+		}
+	}
 	if ok, seen := tf.has[r]; seen {
 		if ok {
 			return r
@@ -178,21 +195,44 @@ func (tf *textFace) resolve(r rune) rune {
 	}
 	_, ok := tf.face.GlyphAdvance(r)
 	tf.has[r] = ok
+	if r < 256 {
+		tf.hasLat[r] = 2
+		if ok {
+			tf.hasLat[r] = 1
+		}
+	}
 	if ok {
 		return r
 	}
 	return missingGlyph
 }
 
+// kernOf is the kerning between two runes, remembered per face.
+func (tf *textFace) kernOf(a, b rune) fixed.Int26_6 {
+	k := [2]rune{a, b}
+	if v, ok := tf.kern[k]; ok {
+		return v
+	}
+	v := tf.face.Kern(a, b)
+	tf.kern[k] = v
+	return v
+}
+
 func (tf *textFace) advance(r rune, tabular bool) fixed.Int26_6 {
 	if tabular && r >= '0' && r <= '9' {
 		return tf.digitAdv
+	}
+	if r >= 0 && r < 256 && tf.advKnown[r] {
+		return tf.advLat[r]
 	}
 	if a, ok := tf.adv[r]; ok {
 		return a
 	}
 	a, _ := tf.face.GlyphAdvance(r)
 	tf.adv[r] = a
+	if r >= 0 && r < 256 {
+		tf.advLat[r], tf.advKnown[r] = a, true
+	}
 	return a
 }
 
@@ -259,7 +299,7 @@ func (e *textEngine) measureLocked(tf *textFace, tabular bool, s string) fixed.I
 			continue
 		}
 		if prev >= 0 {
-			w += tf.face.Kern(prev, r)
+			w += tf.kernOf(prev, r)
 		}
 		w += tf.advance(r, tabular)
 		prev = r
@@ -346,7 +386,7 @@ func (p *Painter) textAt(m Metrics, x float64, baseline int, s string, ts TextSt
 			continue
 		}
 		if prev >= 0 {
-			pen += tf.face.Kern(prev, r)
+			pen += tf.kernOf(prev, r)
 		}
 		adv := tf.advance(r, ts.Tabular)
 		gx := pen
@@ -388,12 +428,19 @@ func (p *Painter) bitmapText(x, y int, s string, scale int, col RGB, alpha uint8
 	}
 }
 
-// Ellipsize shortens s so it fits in maxW, ending with an ellipsis.
+// Ellipsize shortens s so it fits in maxW, ending with an ellipsis. It
+// measures the text once, prefix by prefix, so a long message costs a single
+// pass however much has to be cut.
 func (m Metrics) Ellipsize(ts TextStyle, s string, maxW int) string {
 	if m.TextWidth(ts, s) <= maxW {
 		return s
 	}
 	runes := []rune(strings.TrimRight(s, " "))
+	if e := textEngineInstance(); e.ok {
+		if out, ok := m.ellipsizeFast(e, ts, runes, maxW); ok {
+			return out
+		}
+	}
 	for len(runes) > 0 {
 		runes = runes[:len(runes)-1]
 		cand := strings.TrimRight(string(runes), " ") + string(ellipsisRune)
@@ -404,11 +451,89 @@ func (m Metrics) Ellipsize(ts TextStyle, s string, maxW int) string {
 	return string(ellipsisRune)
 }
 
+// ellipsizeFast finds the longest prefix whose width plus the ellipsis fits.
+// Runes the font cannot place are skipped exactly as measureLocked skips them.
+func (m Metrics) ellipsizeFast(e *textEngine, ts TextStyle, runes []rune, maxW int) (string, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	tf := e.faceFor(ts.Weight, m.pxSize(ts))
+	if tf == nil {
+		return "", false
+	}
+	ell := tf.resolve(ellipsisRune)
+	if ell < 0 {
+		return "", false
+	}
+	ellAdv := tf.advance(ell, ts.Tabular)
+	// widths[i] is the width of runes[:i] and lastRune[i] the last rune it placed.
+	widths := make([]fixed.Int26_6, len(runes)+1)
+	last := make([]rune, len(runes)+1)
+	var w fixed.Int26_6
+	prev := rune(-1)
+	for i, r := range runes {
+		if rr := tf.resolve(r); rr >= 0 {
+			if prev >= 0 {
+				w += tf.kernOf(prev, rr)
+			}
+			w += tf.advance(rr, ts.Tabular)
+			prev = rr
+		}
+		widths[i+1], last[i+1] = w, prev
+	}
+	for i := len(runes) - 1; i >= 0; i-- {
+		total := widths[i]
+		if last[i] >= 0 {
+			total += tf.kernOf(last[i], ell)
+		}
+		if (total + ellAdv).Ceil() <= maxW {
+			return strings.TrimRight(string(runes[:i]), " ") + string(ellipsisRune), true
+		}
+	}
+	return string(ellipsisRune), true
+}
+
 // Wrap breaks s into lines no wider than maxW. Explicit newlines are kept;
 // words longer than a line are split by character. When maxLines > 0 and text
 // is left over, the last line ends with an ellipsis. The text is never altered
 // otherwise: nothing is dropped from what the sender wrote.
 func (m Metrics) Wrap(ts TextStyle, s string, maxW, maxLines int) []string {
+	k := wrapKey{ts.Weight, m.pxSize(ts), ts.Tabular, maxW, maxLines, s}
+	wrapMemo.Lock()
+	lines, ok := wrapMemo.m[k]
+	wrapMemo.Unlock()
+	if ok {
+		return lines
+	}
+	lines = m.wrapLines(ts, s, maxW, maxLines)
+	lines = lines[:len(lines):len(lines)] // a caller that appends gets a copy, not the cached array
+	wrapMemo.Lock()
+	if wrapMemo.m == nil || len(wrapMemo.m) >= wrapMemoLimit {
+		wrapMemo.m = map[wrapKey][]string{}
+	}
+	wrapMemo.m[k] = lines
+	wrapMemo.Unlock()
+	return lines
+}
+
+// wrapKey is everything a wrap depends on; the result is shared and never
+// modified.
+type wrapKey struct {
+	w        FontWeight
+	px       int
+	tabular  bool
+	maxW     int
+	maxLines int
+	s        string
+}
+
+const wrapMemoLimit = 512
+
+var wrapMemo struct {
+	sync.Mutex
+	m map[wrapKey][]string
+}
+
+func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string {
 	var lines []string
 	for _, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
 		words := strings.Fields(para)

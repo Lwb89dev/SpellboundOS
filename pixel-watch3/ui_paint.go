@@ -223,35 +223,79 @@ func (p *Painter) StrokeRing(cx, cy, outerR, thick float64, from, to float64, co
 	rc := outerR - thick/2
 	full := from <= 0 && to >= 1
 	a0, a1 := from*2*math.Pi, to*2*math.Pi
-	for y := int(math.Floor(cy - outerR - 1)); y <= int(math.Ceil(cy+outerR+1)); y++ {
+	// Only a band around the centre line is ever touched: a pixel farther than
+	// reach from it has no coverage. Each row visits just the two stretches of
+	// that band, not the whole square around the ring.
+	reach := thick/2 + 0.5
+	outer := rc + reach
+	inner := math.Max(0, rc-reach)
+	// An arc touches only the box around its own points, grown by the reach.
+	bx0, bx1, by0, by1 := cx-outerR-1, cx+outerR+1, cy-outerR-1, cy+outerR+1
+	if !full {
+		bx0, bx1, by0, by1 = math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+		at := func(a float64) {
+			px, py := cx+rc*math.Sin(a), cy-rc*math.Cos(a)
+			bx0, bx1, by0, by1 = math.Min(bx0, px), math.Max(bx1, px), math.Min(by0, py), math.Max(by1, py)
+		}
+		at(a0)
+		at(a1)
+		for k := math.Ceil(a0 / (math.Pi / 2)); k*math.Pi/2 < a1; k++ {
+			at(k * math.Pi / 2) // the arc passes a compass point: the box reaches it
+		}
+		g := reach + 1.5
+		bx0, bx1, by0, by1 = bx0-g, bx1+g, by0-g, by1+g
+	}
+	for y := int(math.Floor(math.Max(cy-outerR-1, by0))); y <= int(math.Ceil(math.Min(cy+outerR+1, by1))); y++ {
 		dy := float64(y) + 0.5 - cy
-		for x := int(math.Floor(cx - outerR - 1)); x <= int(math.Ceil(cx+outerR+1)); x++ {
-			dx := float64(x) + 0.5 - cx
-			dist := math.Sqrt(dx*dx + dy*dy)
-			radial := thick/2 - math.Abs(dist-rc) + 0.5
-			if radial <= 0 {
-				continue
+		if math.Abs(dy) > outer+1 {
+			continue
+		}
+		xo := math.Sqrt(math.Max(0, outer*outer-dy*dy)) + 1
+		xi := 0.0
+		if math.Abs(dy) < inner {
+			xi = math.Sqrt(inner*inner-dy*dy) - 1
+		}
+		stretch := func(lo, hi float64) { // dx from lo to hi, as pixel columns
+			for x := int(math.Floor(math.Max(cx+lo-0.5, bx0))); x <= int(math.Ceil(math.Min(cx+hi-0.5, bx1))); x++ {
+				p.ringPixel(x, y, cx, cy, dy, rc, thick, a0, a1, full, col, alpha)
 			}
-			cov := math.Min(1, radial)
-			if !full {
-				ang := math.Atan2(dx, -dy)
-				if ang < 0 {
-					ang += 2 * math.Pi
-				}
-				// Distance in pixels (along the centre line) to each end of the arc.
-				e0 := (ang - a0) * rc
-				e1 := (a1 - ang) * rc
-				cov *= math.Min(1, math.Max(0, e0+0.5)) * math.Min(1, math.Max(0, e1+0.5))
-			}
-			if cov > 0 {
-				p.blend(x, y, col, covToAlpha(cov, alpha))
-			}
+		}
+		if xi <= 0 {
+			stretch(-xo, xo)
+		} else {
+			stretch(-xo, -xi)
+			stretch(xi, xo)
 		}
 	}
 	if round && !full {
 		for _, a := range []float64{a0, a1} {
 			p.FillCircle(cx+rc*math.Sin(a), cy-rc*math.Cos(a), thick/2, col, alpha)
 		}
+	}
+}
+
+// ringPixel blends one pixel of an arc: radial coverage times the coverage of
+// the two ends of the arc.
+func (p *Painter) ringPixel(x, y int, cx, cy, dy, rc, thick, a0, a1 float64, full bool, col RGB, alpha uint8) {
+	dx := float64(x) + 0.5 - cx
+	dist := math.Sqrt(dx*dx + dy*dy)
+	radial := thick/2 - math.Abs(dist-rc) + 0.5
+	if radial <= 0 {
+		return
+	}
+	cov := math.Min(1, radial)
+	if !full {
+		ang := math.Atan2(dx, -dy)
+		if ang < 0 {
+			ang += 2 * math.Pi
+		}
+		// Distance in pixels (along the centre line) to each end of the arc.
+		e0 := (ang - a0) * rc
+		e1 := (a1 - ang) * rc
+		cov *= math.Min(1, math.Max(0, e0+0.5)) * math.Min(1, math.Max(0, e1+0.5))
+	}
+	if cov > 0 {
+		p.blend(x, y, col, covToAlpha(cov, alpha))
 	}
 }
 

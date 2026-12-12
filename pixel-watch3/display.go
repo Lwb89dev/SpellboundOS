@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -305,6 +306,66 @@ func (c *Canvas) ConvertXRGB8888Into(dst []byte, strideBytes int) []byte {
 		}
 	}
 	return dst
+}
+
+// presentXRGB8888 writes the canvas into dst, the scan-out buffer, as
+// XRGB8888 in one pass. A row that equals the same row of the previous frame
+// (kept in prev, RGB, the size of c.Pixels) is not touched, so a frame in which
+// little moves costs little. It returns how many rows were written. prev is
+// updated; pass nil to write every row. The stores into dst are 64-bit and
+// naturally aligned, as a write-combined buffer needs; with an odd layout it
+// falls back to 32-bit stores.
+func (c *Canvas) presentXRGB8888(dst []byte, stride int, prev []byte) int {
+	w, h := c.Width, c.Height
+	if stride < w*4 || len(dst) < stride*(h-1)+w*4 || len(c.Pixels) < w*h*3 {
+		return 0
+	}
+	wide := w%2 == 0 && stride%8 == 0 && uintptr(unsafe.Pointer(&dst[0]))%8 == 0
+	rows := 0
+	for y := 0; y < h; y++ {
+		src := c.Pixels[y*w*3 : (y+1)*w*3]
+		if prev != nil {
+			old := prev[y*w*3 : (y+1)*w*3]
+			if bytes.Equal(src, old) {
+				continue
+			}
+			copy(old, src)
+		}
+		row := dst[y*stride : y*stride+w*4]
+		if wide {
+			xrgbRow64(row, src, w)
+		} else {
+			for x, s := 0, 0; x+3 < len(row); x, s = x+4, s+3 {
+				binary.LittleEndian.PutUint32(row[x:], uint32(src[s+2])|uint32(src[s+1])<<8|uint32(src[s])<<16|0xFF000000)
+			}
+		}
+		rows++
+	}
+	return rows
+}
+
+// xrgbRow64 converts one row of RGB triplets to XRGB8888, two pixels per 64-bit
+// store. Black, most of an OLED screen, is stored without any arithmetic.
+func xrgbRow64(dst, src []byte, w int) {
+	pairs := w / 2
+	out := unsafe.Slice((*uint64)(unsafe.Pointer(&dst[0])), pairs)
+	src = src[:w*3]
+	const blackPair = 0xFF000000FF000000
+	s := 0
+	for i := 0; i < pairs-1; i++ {
+		v := binary.LittleEndian.Uint64(src[s : s+8]) // 2 pixels and 2 bytes of the next
+		s += 6
+		if v&0xFFFFFFFFFFFF == 0 {
+			out[i] = blackPair
+			continue
+		}
+		out[i] = (v>>16&0xFF | v>>8&0xFF<<8 | v&0xFF<<16 | 0xFF<<24) |
+			(v>>40&0xFF|v>>32&0xFF<<8|v>>24&0xFF<<16|0xFF<<24)<<32
+	}
+	if pairs > 0 { // the last pair, without reading past the row
+		r0, g0, b0, r1, g1, b1 := uint64(src[s]), uint64(src[s+1]), uint64(src[s+2]), uint64(src[s+3]), uint64(src[s+4]), uint64(src[s+5])
+		out[pairs-1] = (b0 | g0<<8 | r0<<16 | 0xFF<<24) | (b1|g1<<8|r1<<16|0xFF<<24)<<32
+	}
 }
 
 // DisplayInfo describes the active display hardware or fallback surface.

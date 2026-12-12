@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -290,16 +291,22 @@ func drmIoctl(fd uintptr, req uintptr, arg unsafe.Pointer) error {
 
 // LinuxDRMBackend renders directly to a Linux DRM/KMS dumb buffer (/dev/dri/card0).
 type LinuxDRMBackend struct {
-	mu          sync.Mutex
-	file        *os.File
-	mem         []byte
-	info        DisplayInfo
-	connID      uint32
-	crtcID      uint32
-	fbID        uint32
-	dumbHandle  uint32
-	mode        drmModeModeInfo
-	buf         []byte // reused conversion buffer, guarded by mu
+	mu         sync.Mutex
+	file       *os.File
+	mem        []byte
+	info       DisplayInfo
+	connID     uint32
+	crtcID     uint32
+	fbID       uint32
+	dumbHandle uint32
+	mode       drmModeModeInfo
+	buf        []byte // reused conversion buffer, guarded by mu
+	prev       []byte // the last frame as RGB, to skip rows that did not change
+	prevOK     bool   // prev holds what the panel shows
+
+	convertTook time.Duration // the last flush, for ui perf
+	copyTook    time.Duration
+	flipTook    time.Duration
 }
 
 func openLinuxDRM(path string) (*LinuxDRMBackend, error) {
@@ -508,10 +515,36 @@ func (d *LinuxDRMBackend) Info() DisplayInfo {
 func (d *LinuxDRMBackend) Flush(c *Canvas) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.buf = c.ConvertXRGB8888Into(d.buf, d.info.LineLength)
-	frame := d.buf
-	writeAligned32(d.mem, frame)
+	t0 := time.Now()
+	stride := d.info.LineLength
+	rows := c.Height
+	if len(d.mem) >= stride*(c.Height-1)+c.Width*4 {
+		// One pass from the canvas into the scan-out buffer; rows identical to
+		// the last frame are left alone. The first frame, and the first after
+		// the panel was blanked, writes everything.
+		if len(d.prev) != len(c.Pixels) {
+			d.prev, d.prevOK = make([]byte, len(c.Pixels)), false
+		}
+		if d.prevOK {
+			rows = c.presentXRGB8888(d.mem, stride, d.prev)
+		} else {
+			rows = c.presentXRGB8888(d.mem, stride, nil)
+			copy(d.prev, c.Pixels)
+			d.prevOK = true
+		}
+	} else {
+		d.buf = c.ConvertXRGB8888Into(d.buf, stride)
+		writeAligned32(d.mem, d.buf)
+	}
+	t1 := time.Now()
+	d.info.FramesDrawn++
+	if rows == 0 {
+		// Nothing changed: the panel already shows this frame.
+		d.convertTook, d.copyTook, d.flipTook = t1.Sub(t0), 0, 0
+		return nil
+	}
 	// Mark framebuffer dirty for MIPI DSI command-mode OLED panels (ignore ENOSYS).
+	// The whole frame goes to the panel: a partial update has not been tried on it.
 	clip := drmClipRect{
 		X1: 0,
 		Y1: 0,
@@ -525,13 +558,22 @@ func (d *LinuxDRMBackend) Flush(c *Canvas) error {
 	}
 	_ = drmIoctl(d.file.Fd(), drmIoctlModeDirtyFB, unsafe.Pointer(&dirty))
 	runtime.KeepAlive(&clip)
-	d.info.FramesDrawn++
+	d.convertTook, d.copyTook, d.flipTook = t1.Sub(t0), 0, time.Since(t1)
 	return nil
+}
+
+// lastFlush is how long the last flush spent converting the canvas and then
+// writing it to the scan-out buffer and telling the panel (for `ui perf`).
+func (d *LinuxDRMBackend) lastFlush() (convert, copied, flip time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.convertTook, d.copyTook, d.flipTook
 }
 
 func (d *LinuxDRMBackend) SetBlank(blank bool) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.prevOK = false // whatever the panel shows after a blank must be written again
 	err := d.applyCRTC(blank)
 	d.info.Blanked = blank
 	return err

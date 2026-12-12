@@ -5,6 +5,7 @@ package main
 import (
 	"math"
 	"strings"
+	"time"
 )
 
 // Components. A screen is built as a list of uiItems whose rectangles come from
@@ -216,6 +217,9 @@ func (dc *drawCtx) fill(base, pressed RGB, isPressed bool) RGB {
 }
 
 func drawItem(dc *drawCtx, it *uiItem) {
+	if it.kind < 16 {
+		defer since(phItem0+paintPhase(it.kind), time.Now())
+	}
 	pressed := dc.pressed != "" && dc.pressed == it.id
 	switch it.kind {
 	case kText:
