@@ -264,10 +264,16 @@ type renderState struct {
 func paintLayers(c *Canvas, scratch **Canvas, rs *renderState) {
 	p := newPainter(c)
 	dc := &drawCtx{p: p, m: rs.m, th: rs.th, pressed: rs.pressed, now: rs.now, lang: rs.lang}
-	for i := range rs.layers {
+	first := 0
+	if cullHiddenLayers {
+		first = firstVisibleLayer(rs.layers)
+	}
+	for i := first; i < len(rs.layers); i++ {
 		l := &rs.layers[i]
-		if l.scrim > 0 {
+		if l.scrim > 0 && i != first {
+			t := time.Now()
 			dimCanvas(p, rs.m, l.scrim)
+			since(phScrim, t)
 		}
 		if l.ox == 0 && l.oy == 0 {
 			drawScene(dc, l.sc, 0, 0, rs.indicator)
@@ -277,11 +283,15 @@ func paintLayers(c *Canvas, scratch **Canvas, rs *renderState) {
 			*scratch = newCanvas(c.Width, c.Height)
 		}
 		s := *scratch
+		t := time.Now()
 		s.Clear(rs.th.Background)
+		since(phScratch, t)
 		sdc := *dc
 		sdc.p = newPainter(s)
 		drawScene(&sdc, l.sc, 0, 0, rs.indicator)
+		t = time.Now()
 		blit(c, s, l.ox, l.oy)
+		since(phScratch, t)
 	}
 	if rs.showPages {
 		drawPagination(dc, rs.m.W/2, rs.m.H-rs.m.dp(26), rs.page, rs.pages)
@@ -289,6 +299,23 @@ func paintLayers(c *Canvas, scratch **Canvas, rs *renderState) {
 	if rs.toast != "" {
 		drawToast(dc, rs.toast, rs.toastDang, rs.toastA)
 	}
+}
+
+// cullHiddenLayers is switched off by tests that compare against painting
+// everything.
+var cullHiddenLayers = true
+
+// firstVisibleLayer is the lowest layer that has to be painted: a layer that
+// sits at rest on the origin and fills its rectangle with the background hides
+// everything beneath it, scrim included, so nothing under it is drawn. This
+// is what keeps a sheet at rest from repainting the watch face below it.
+func firstVisibleLayer(layers []uiLayer) int {
+	for i := len(layers) - 1; i > 0; i-- {
+		if l := &layers[i]; l.ox == 0 && l.oy == 0 && l.sc != nil && l.sc.opaque {
+			return i
+		}
+	}
+	return 0
 }
 
 // dimCanvas darkens the whole disc.

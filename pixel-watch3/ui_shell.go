@@ -194,6 +194,8 @@ type WatchUIShell struct {
 
 	// Rendering.
 	renderMu   sync.Mutex
+	perf       uiPerf
+	boost      *cpuBooster
 	renderCh   chan struct{}
 	scratch    *Canvas
 	powerMu    sync.Mutex // guards the three fields below; collect runs outside mu
@@ -215,6 +217,7 @@ func newWatchUIShell(rt *osRuntime) *WatchUIShell {
 		fxWakeCh:   make(chan struct{}, 1),
 		renderCh:   make(chan struct{}, 1),
 		mixes:      map[string]*mixState{},
+		boost:      newCPUBooster(""), // the OS wires the real cpufreq directory in
 	}
 	u.arena = newGestureArena(&uiSink{u}, 10)
 	u.data = u.collect(nil, true)
@@ -700,6 +703,9 @@ func (u *WatchUIShell) screenWentOffLocked() {
 	u.dirty = true
 }
 
+// uiFramePeriod is one frame of a 60 Hz panel.
+const uiFramePeriod = 16667 * time.Microsecond
+
 func (u *WatchUIShell) Run(ctx context.Context) error {
 	if u.rt != nil && u.rt.logs != nil {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
@@ -730,8 +736,10 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 		case <-u.renderCh:
 			reset(0)
 		case <-timer.C:
+			frameStart := time.Now()
 			if u.screenIsOff() {
 				// Dark panel: no rendering, no animation timers, one cheap poll per second.
+				u.boost.release()
 				if !wasOff {
 					wasOff = true
 					u.mu.Lock()
@@ -797,9 +805,17 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				lastFitness = fitness
 				_ = u.Render()
 			}
+			u.mu.Lock()
+			saver := u.data.cfg.BatterySaver
+			u.mu.Unlock()
+			u.boost.poke(time.Now(), (moving || hinted) && !saver)
 			switch {
 			case moving || hinted:
-				timer.Reset(16 * time.Millisecond) // ~60 FPS only while something moves
+				// 60 FPS only while something moves. The next frame starts one
+				// period after this one started, not after it ended: a frame that
+				// took 12 ms waits 4 ms, and one that took 17 ms does not wait.
+				wait := uiFramePeriod - time.Since(frameStart)
+				timer.Reset(max(wait, 0))
 			default:
 				timer.Reset(time.Second)
 			}
@@ -816,7 +832,9 @@ func (u *WatchUIShell) Render() error {
 	u.renderMu.Lock()
 	defer u.renderMu.Unlock()
 
+	t0 := time.Now()
 	fresh := u.collect(nil, true) // sysfs and services, outside the UI lock
+	t1 := time.Now()
 	u.mu.Lock()
 	u.data = fresh
 	u.data.nav = u.nav
@@ -877,6 +895,7 @@ func (u *WatchUIShell) Render() error {
 	dm := u.rt.display
 	dm.mu.Lock()
 	defer dm.mu.Unlock()
+	t2 := time.Now()
 	c := dm.canvas
 	c.Clear(colorBlack)
 	battery := -1
@@ -905,7 +924,17 @@ func (u *WatchUIShell) Render() error {
 		return dm.backend.Flush(c)
 	}
 	paintLayers(c, &u.scratch, rs)
-	return dm.backend.Flush(c)
+	t3 := time.Now()
+	err := dm.backend.Flush(c)
+	t4 := time.Now()
+	f := perfFrame{at: t4, data: t1.Sub(t0), layout: t2.Sub(t1), paint: t3.Sub(t2), convert: t4.Sub(t3)}
+	if ft, ok := dm.backend.(interface {
+		lastFlush() (convert, copied, flip time.Duration)
+	}); ok {
+		f.convert, f.copy, f.flip = ft.lastFlush()
+	}
+	u.perf.add(f)
+	return err
 }
 
 // drawOverlay is the pop-up for an incoming alert or call (when SpellboundFx
@@ -1010,6 +1039,17 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		fmt.Fprintf(out, "UI screen=%s\n", rt.ui.Snapshot().Screen)
 		return nil
+	case "perf":
+		if len(args) == 2 && args[1] == "reset" {
+			rt.ui.perf.reset()
+			fmt.Fprintln(out, "ui perf: reset")
+			return nil
+		}
+		if len(args) != 1 {
+			return errors.New("usage: ui perf [reset]")
+		}
+		_, err := io.WriteString(out, rt.ui.perf.report())
+		return err
 	case "render":
 		if len(args) != 2 {
 			return errors.New("usage: ui render <output.ppm>")
@@ -1023,6 +1063,6 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Rendered UI (%s) to %s\n", rt.ui.Snapshot().Screen, args[1])
 		return nil
 	default:
-		return errors.New("usage: ui status | ui screen <name> | ui render <output.ppm>")
+		return errors.New("usage: ui status | ui screen <name> | ui perf [reset] | ui render <output.ppm>")
 	}
 }
