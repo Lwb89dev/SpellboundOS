@@ -39,7 +39,8 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
   bottom of Home. They follow the finger (interactive) and settle open or
   closed on release by position and velocity.
 * **Routes** are strings: `launcher`, `settings`, `settings/<page>`,
-  `settings/accent`, `app/<name>`, `power`. The stack survives screen-off and
+  `settings/accent`, `settings/pair` (Pair phone: it also comes up by itself
+  when a phone shows a number to compare), `app/<name>`, `power`. The stack survives screen-off and
   app switches; apps keep running when you leave them (workout, media, nav).
 
 ## Back and Home
