@@ -776,7 +776,8 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			moving := u.stepFrameLocked(u.clk())
 			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
 			clockChanged := minuteKey != u.lastMinute
-			fitnessChanged := onFace && fitness != lastFitness
+			// The always-on face shows no complications: a heart-rate tick must not wake the GPU.
+			fitnessChanged := onFace && !u.data.aod && fitness != lastFitness
 			workoutLive := u.topRouteLocked() == routeApps+"workout"
 			hinted := u.pageHint > u.clk()
 			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted
