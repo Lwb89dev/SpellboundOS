@@ -146,23 +146,22 @@ type WatchUIShell struct {
 	manual bool             // tests: animations only move on stepFrame
 
 	// Legacy-compatible state.
-	workoutProfile int
-	overlay        uiOverlay
-	overlayTTL     time.Duration
-	toastText      string
-	toastUntil     time.Time
-	toastDanger    bool
-	nav            NavBanner
-	roadReports    []RoadSummary
-	call           CallBanner
-	dirty          bool
-	face           *WatchFace
-	fxAnim         *FxEffect
-	fxStarted      time.Time
-	fxDuration     time.Duration
-	fxSurface      *fxSurface
-	fxWakeCh       chan struct{}
-	setup          consoleSetup
+	overlay     uiOverlay
+	overlayTTL  time.Duration
+	toastText   string
+	toastUntil  time.Time
+	toastDanger bool
+	nav         NavBanner
+	roadReports []RoadSummary
+	call        CallBanner
+	dirty       bool
+	face        *WatchFace
+	fxAnim      *FxEffect
+	fxStarted   time.Time
+	fxDuration  time.Duration
+	fxSurface   *fxSurface
+	fxWakeCh    chan struct{}
+	setup       consoleSetup
 
 	// Design system and navigation.
 	theme         Theme
@@ -499,17 +498,13 @@ func (u *WatchUIShell) Snapshot() UIShellSnapshot {
 			scrollOff = int(l.sc.sc.off)
 		}
 	}
-	index := 0
-	if u.topRouteLocked() == routeApps+"workout" {
-		index = u.workoutProfile
-	}
 	pages := 1
 	if u.data != nil {
 		pages = u.pageCountLocked()
 	}
 	return UIShellSnapshot{
 		Screen:        u.screenNameLocked(),
-		ScrollIndex:   index,
+		ScrollIndex:   scrollOff,
 		OverlayActive: u.overlay.active,
 		OverlayKind:   u.overlay.kind,
 		FxActive:      u.fxAnim != nil,
