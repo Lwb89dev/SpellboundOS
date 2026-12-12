@@ -9,24 +9,34 @@ Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
 client, offline action outbox and encrypted BLE companion bridge.
 
-**Status (2026-12-11):** SpellboundOS boots from flash on a real Pixel Watch 3
+**Status (2026-12-12):** SpellboundOS runs from flash on a real Pixel Watch 3
 (`boot_b` and `userdata` only; the stock Wear OS image can be restored, see the
-install manifest), on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
-Display, touch, buttons, charging, steps, heart rate and phone notifications over
-BLE work on the device; the speaker is audible and GNSS gets a fix outdoors. The
-watch suspends in s2idle deep idle and wakes for notifications, alarms, the
-button, touch and the sensor hub. The heart-rate window (45 s every 5 min) lets
-the SoC sleep while the hub batches the PPG samples; it stops after 5 s when no
-wrist is found and stays off until a motion sensor fires. All safety gates (A–E) are
-closed. Battery life is still being optimized: a 4 h wrist test of the flashed
-image estimated about 16 mA on average (not a measurement, the gauge counts no
-charge), and the oscillator is not yet switched off in sleep. Not done yet:
-native media playback and Bluetooth audio, the stock MCU heart-rate output, and
-satellite counts. See the [roadmap](docs/IMPLEMENTATION_ROADMAP.md).
+install manifest) on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
+Image v64 is on the watch. Display, touch, the crown and side button, charging,
+steps, heart rate and phone notifications over BLE work on the device; the
+speaker is audible and GNSS gets a fix outdoors. The phone pairs by comparing a
+six-digit number on both screens (no key to copy). The watch suspends in s2idle
+deep idle and wakes for notifications, alarms, the buttons, touch and the sensor
+hub; the heart-rate window (45 s every 5 min) lets the SoC sleep while the hub
+batches the samples. All safety gates (A–E) are closed. Not done yet: a full day
+of battery measured on the wrist (the first day was lost to auto sleep being
+off), native media playback and Bluetooth audio, the stock MCU heart-rate
+output, and satellite counts. See the [roadmap](docs/IMPLEMENTATION_ROADMAP.md).
+
+**Security in one paragraph.** The bootloader is unlocked and stays unlocked:
+relocking with SpellboundOS on the watch is not possible today and could brick
+it ([why](docs/BOOTLOADER_LOCK.md)). Wi-Fi passphrases and the NIP-46 client key
+are sealed on disk with a key derived from the watch's own hardware identifiers,
+so a copy of `userdata` is useless elsewhere (it does not stop someone holding
+the watch itself). The Nostr `nsec` never reaches the watch. The Bluetooth
+address is random and different on every watch, fixed once chosen. The USB
+console is a root shell unless a passphrase is set. Details:
+[threat model](docs/THREAT_MODEL.md) · [audit](docs/SECURITY_AUDIT_2026-12-11.md).
 
 [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
 [Install and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·
 [Hardware support](docs/HARDWARE_SUPPORT_MATRIX.md) ·
+[Bootloader lock](docs/BOOTLOADER_LOCK.md) · [Pairing](docs/PAIRING.md) ·
 [Android companion](android/SpellboundFit/README.md) · [Project goals](GOAL.md) ·
 [Work log](PROGRESS.md)
 
@@ -36,6 +46,17 @@ build/pixel-watch3/spellbound demo
 python3 -m unittest pixel-watch3/test_python_tools.py -v
 python3 pixel-watch3/preflight.py
 ```
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `pixel-watch3/` | SpellboundOS for the Pixel Watch 3: the Go PID 1 userspace, kernel configs and the build and flash scripts |
+| `android/SpellboundFit/` | The Android companion (pairing, notifications, Roadstr, watch-face Studio) |
+| `docs/` | Roadmap, install and recovery, security (threat model, audit, bootloader lock), protocol and UI documents |
+| `build/` | Generated images and logs (not in Git) |
+| `analysis/`, `kernel/`, `firmware/`, `companion/` | The Amazfit Bip 6 work (on hold) |
+| `PROGRESS.md` | The dated work log, newest at the bottom |
 
 ## Amazfit Bip 6 investigation on hold
 

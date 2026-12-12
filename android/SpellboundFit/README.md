@@ -64,6 +64,8 @@ Il modo normale non richiede di copiare nulla: sul watch *Impostazioni → Assoc
 
 Il modo manuale resta per un watch associato da console: *Associa orologio → Chiave manuale* chiede l'indirizzo e la chiave esadecimale di 64 caratteri (`companion pairing-key`).
 
+L'indirizzo Bluetooth del watch è casuale, diverso per ogni watch e fisso una volta scelto; l'app non lo dà per scontato e cerca il watch per UUID di servizio (`WatchLocator`), aggiornando l'indirizzo salvato se serve. Se non lo trova, il watch dev'essere acceso, con Bluetooth attivo e a portata.
+
 Per avviare il servizio lato watch servono un adattatore BLE funzionante,
 D-Bus di sistema e `bluetoothd`. Su una console del watch, con un volume
 persistente disponibile, genera e sblocca l'archivio.
@@ -128,6 +130,14 @@ La suite Android compila l'app, verifica firma APK e interoperabilità con il
 peer C preesistente. La suite Linux prova l'autenticazione e i comandi
 Java ↔ Go, il rifiuto del replay, l'archivio cifrato e registrazione e
 frammentazione GATT su un D-Bus di prova.
+
+## Permessi
+
+- **Accesso alle notifiche** (`WatchNotificationListener`): senza, il telefono può essere collegato al watch ma nessuna notifica arriva. L'app lo segnala con una scheda d'avviso in cima e apre la schermata di sistema. Non va revocato dalle impostazioni di sistema mentre il servizio gira.
+- **Notifiche dell'app** (Android 13+): l'app chiede `POST_NOTIFICATIONS` per la notifica fissa del servizio in primo piano che tiene vivo il collegamento.
+- **Bluetooth** (vicino): per cercare il watch e collegarsi.
+
+Il servizio in primo piano riprova il collegamento ogni 15 s mentre l'app è in background.
 
 ## Notifiche Nostr ed effetti
 
