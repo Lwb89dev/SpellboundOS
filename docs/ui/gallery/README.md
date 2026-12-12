@@ -21,7 +21,7 @@ The older bitmap UI is in [../baseline](../baseline) for comparison.
 | `launcher` | App launcher |
 | `settings`, `settings-display`, `appearance`, `accent-picker`, `battery-settings`, `notifications-settings` | Settings home and pages |
 | `tile-activity`, `tile-battery`, `tile-heart`, `tile-media`, `tile-workout` | Home tiles |
-| `workout-idle`, `workout-active` | Workout app |
+| `workout-menu`, `workout-menu-more`, `workout-active` | Workouts: exercise menu (crown press) and a live session |
 | `media` | Music |
 | `roadstr-navigation`, `roadstr-reports` | Roadstr |
 | `health`, `clock-app` | Health and Clock apps |
