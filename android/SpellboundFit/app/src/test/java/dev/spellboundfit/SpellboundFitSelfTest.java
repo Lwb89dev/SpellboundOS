@@ -1,5 +1,6 @@
 package dev.spellboundfit;
 
+import dev.spellboundfit.ble.WatchLocator;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.nostr.NostrClientRegistry;
 import dev.spellboundfit.nostr.NostrEventModel;
@@ -14,7 +15,10 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Standalone JVM self-test and live Java <-> C kernel encrypted wire interop runner.
@@ -32,7 +36,33 @@ public final class SpellboundFitSelfTest {
         return out;
     }
 
+    private static void runLocatorChecks() {
+        check(!WatchLocator.shouldSearch(0) && !WatchLocator.shouldSearch(1), "a watch that answers is not searched for");
+        check(WatchLocator.shouldSearch(WatchLocator.DIRECT_TRIES), "two failed connections start a search");
+        check("2E:11:22:33:44:55".equals(WatchLocator.normalize(" 2e:11:22:33:44:55 ")), "address normalised");
+        check(WatchLocator.normalize("2E:7E:49:0D:0C") == null && WatchLocator.normalize("zz:7E:49:0D:0C:6D") == null
+                && WatchLocator.normalize(null) == null && WatchLocator.normalize("") == null, "malformed addresses refused");
+        Set<String> tried = new HashSet<>();
+        Set<String> heard = new LinkedHashSet<>(Arrays.asList("11:22:33:44:55:66", "2E:11:22:33:44:55"));
+        check("2E:11:22:33:44:55".equals(WatchLocator.nextCandidate("2e:11:22:33:44:55", heard, tried)),
+                "the saved address wins when the watch is back in range");
+        check("11:22:33:44:55:66".equals(WatchLocator.nextCandidate("02:53:42:57:03:01", heard, tried)),
+                "a different address is tried when the saved one is silent");
+        tried.add("11:22:33:44:55:66");
+        check("2E:11:22:33:44:55".equals(WatchLocator.nextCandidate("02:53:42:57:03:01", heard, tried)), "already tried is skipped");
+        tried.add("2E:11:22:33:44:55");
+        check(WatchLocator.nextCandidate("02:53:42:57:03:01", heard, tried) == null, "nothing left to try");
+        Set<String> crowd = new LinkedHashSet<>(Arrays.asList("AA:00:00:00:00:01", "AA:00:00:00:00:02",
+                "AA:00:00:00:00:03", "AA:00:00:00:00:04"));
+        Set<String> spent = new HashSet<>(Arrays.asList("AA:00:00:00:00:01", "AA:00:00:00:00:02", "AA:00:00:00:00:03"));
+        check(WatchLocator.nextCandidate("02:53:42:57:03:01", crowd, spent) == null,
+                "a search gives up after " + WatchLocator.MAX_CANDIDATES + " strangers");
+        check(WatchLocator.nextCandidate("AA:00:00:00:00:04", crowd, spent).equals("AA:00:00:00:00:04"),
+                "but the saved address is always allowed");
+    }
+
     private static void runUnitChecks() {
+        runLocatorChecks();
         // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)
         byte[] alicePriv = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
         byte[] alicePub = X25519.publicFromPrivate(alicePriv);

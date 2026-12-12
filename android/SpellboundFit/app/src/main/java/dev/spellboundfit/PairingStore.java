@@ -94,6 +94,23 @@ public final class PairingStore {
                 .remove(LEGACY_KEY));
     }
 
+    /**
+     * The watch answered at a new address and proved it holds the key: bind the
+     * stored key to that address. The sealed record authenticates the address,
+     * so it is unsealed and sealed again rather than the address edited.
+     */
+    public void rebind(String newAddress) throws GeneralSecurityException, IOException {
+        String normal = dev.spellboundfit.ble.WatchLocator.normalize(newAddress);
+        if (normal == null) throw new IllegalArgumentException("Not a Bluetooth address");
+        byte[] key = load();
+        if (key == null) throw new GeneralSecurityException("No pairing to move");
+        try {
+            save(normal, key);
+        } finally {
+            Arrays.fill(key, (byte) 0);
+        }
+    }
+
     public byte[] load() throws GeneralSecurityException, IOException {
         String encoded = preferences.getString(SEALED_KEY, null);
         if (encoded == null) return null;
