@@ -60,6 +60,10 @@ integrato. I valori mostrati nell’editor sono dimostrativi.
 
 ## Associazione BLE
 
+Il modo normale non richiede di copiare nulla: sul watch *Impostazioni → Associa telefono → Avvia associazione* (finestra di 2 minuti), nell'app *Associa orologio* e tocca il tuo watch nell'elenco. Su entrambi compare lo stesso numero di sei cifre: se coincide tocca *Corrisponde* sul telefono e *Uguale* sul watch, se no *Diverso*. La chiave da 32 byte si crea insieme (ECDH P-256 con commit-and-reveal) e il watch la salva solo dopo il tuo tocco; una chiave precedente smette di valere. Protocollo e minacce: [PAIRING.md](../../docs/PAIRING.md).
+
+Il modo manuale resta per un watch associato da console: *Associa orologio → Chiave manuale* chiede l'indirizzo e la chiave esadecimale di 64 caratteri (`companion pairing-key`).
+
 Per avviare il servizio lato watch servono un adattatore BLE funzionante,
 D-Bus di sistema e `bluetoothd`. Su una console del watch, con un volume
 persistente disponibile, genera e sblocca l'archivio.

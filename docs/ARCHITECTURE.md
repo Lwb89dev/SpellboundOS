@@ -72,11 +72,12 @@ The current `pixel-watch3/` codebase includes direct watch-side networking (`clo
 
 ## 5. Companion Protocol Summary
 
-- **Current wire protocol (`v1`):**
+- **Link versions:** the watch and the phone speak protocol `v3` (P-256 ECDH mixed with the pairing key, HKDF-SHA-256, AES-256-GCM, key-confirmation proofs; `watch_link.go`, `SecureLink.java`). `v2` (X25519, ChaCha20-Poly1305) and `v1` are still understood unless the watch runs `fipsOnly`. The pairing key is made by the watch and the phone together, see [PAIRING.md](PAIRING.md).
+- **Wire protocol `v1` (the base the later versions build on):**
   - BLE GATT Service `8d53a401-52c0-4b71-9e2f-aee7cfde4800` with 2-byte LE record framing.
   - Handshake: `0x01 || phone_nonce[16]` → `0x02 || watch_nonce[16] || HMAC-SHA256(k_w2p, "WATCH-OK" || salt)` → encrypted `PING`/`PONG`.
   - AEAD: RFC 8439 ChaCha20-Poly1305 with directional HKDF-SHA-256 keys and strict monotonic 64-bit replay counters.
   - Frame format: `"SB" | ver=1 | type | seq u16 | len u16 (<=256) | payload | CRC32`.
-- **Planned `v2` protocol upgrade (M4):**
+- **`v2` protocol upgrade (M4, done; superseded by `v3`):**
   - Ephemeral X25519 key exchange bound to the authenticated pairing identity for forward secrecy.
   - Capability & version negotiation, chunked bulk transfer with resume/cancel/checksums, and structured channels (`DEVICE_STATUS`, `TIME_SYNC`, `DEVICE_CONFIG`, `NOTIFICATIONS`, `NOTIFICATION_ACTIONS`, `CALL_STATE`, `MEDIA_STATE`, `MEDIA_COMMAND`, `NOSTR_EVENT`, `NOSTR_ACTION`, `WORKOUT_SYNC`, `HEALTH_SYNC`, `NAVIGATION`, `MAP_TRANSFER`, `FILE_TRANSFER`, `WATCHFACE_TRANSFER`, `UPDATE_TRANSFER`).

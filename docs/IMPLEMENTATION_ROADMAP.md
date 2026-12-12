@@ -9,7 +9,7 @@ Execution strictly follows the Anti-Brick Approval Gates (Gates A–E) and hardw
 | **A/B** | Repository, host and read-only device audit | **CLOSED** |
 | **C** | Owner-approved bootloader unlock and RAM boot (`fastboot boot`) | **CLOSED** |
 | **D** | Hardware bring-up from RAM: display, touch, buttons, charging, speaker audible, pulse on the wrist, GNSS fix outdoors | **CLOSED 2026-12-10** |
-| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v51` (owner approval, 2026-12-11) |
+| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v63` (owner approval, 2026-12-12; see `PERSISTENT_INSTALL_MANIFEST.md`) |
 | **Suspend** | Release the boot clock votes, s2idle deep idle, timed and data wakes, verified off the cradle | **CLOSED 2026-12-11** |
 
 No safety gate is open. The work left is function and battery life, listed under "Open Work" below. Every new `boot_b` image is RAM-tested with `fastboot boot` first and flashed only with the owner's approval.
