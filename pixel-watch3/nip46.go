@@ -80,10 +80,24 @@ func (m *NIP46Manager) load() {
 		if err != nil {
 			continue
 		}
-		var cfg nip46StoredConfig
-		if json.Unmarshal(raw, &cfg) != nil {
+		plain, upgrade, err := openSecret(dir, nip46FileName, raw)
+		if err != nil {
+			m.store.logSecretError(nip46FileName, err)
 			continue
 		}
+		var cfg nip46StoredConfig
+		if json.Unmarshal(plain, &cfg) != nil {
+			continue
+		}
+		defer func() {
+			if upgrade {
+				// Plain JSON from before the secrets were sealed, or the weaker
+				// salt-only key: seal it again now.
+				if err := m.saveLocked(); err != nil {
+					m.store.logSecretError(nip46FileName, err)
+				}
+			}
+		}()
 		if sk, err := nostr.SecretKeyFromHex(cfg.ClientSecretHex); err == nil {
 			m.clientSK = sk
 			m.clientPK = sk.Public()
@@ -132,7 +146,7 @@ func (m *NIP46Manager) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(dir, nip46FileName), append(raw, '\n'), 0o600)
+	return writeSecretFile(dir, nip46FileName, append(raw, '\n'))
 }
 
 func (m *NIP46Manager) Pair(uri string) (SignerStatus, error) {

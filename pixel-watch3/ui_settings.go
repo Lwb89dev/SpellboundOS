@@ -172,13 +172,30 @@ func (c *sceneCtx) pageDisplay(b *listBuilder) {
 				}
 			})
 	})
-	c.switchRow(b, "set-autosleep", IconSleep, c.t("qs.autosleep"), c.t("set.autosleep.sub"), d.cfg.AutoSuspend,
-		func(cf *OSConfig, on bool) { cf.AutoSuspend = on },
-		func(cfg OSConfig) {
-			if u.rt != nil && u.rt.power != nil {
-				u.rt.power.ApplyConfig(cfg.toPowerConfig())
-			}
-		})
+	applyAutoSleep := func(cfg OSConfig) {
+		if u.rt != nil && u.rt.power != nil {
+			u.rt.power.ApplyConfig(cfg.toPowerConfig())
+		}
+	}
+	b.row(c.dp(76), func(r Rect) *uiItem {
+		on := d.cfg.AutoSuspend
+		return &uiItem{id: "set-autosleep", kind: kRow, r: r, enabled: true, icon: IconSleep, label: c.t("qs.autosleep"),
+			sub: c.t("set.autosleep.sub"), trail: trSwitch, on: on, mix: u.mixFor("set-autosleep", boolF(on)),
+			tap: func() {
+				if m := autoSleepOffDialog(c, !on); m != nil {
+					// Turning it off is asked first (and only lasts an hour).
+					m.onConfirm = func() {
+						u.setConfig(func(cf *OSConfig) { cf.AutoSuspend = false }, applyAutoSleep)
+					}
+					u.mu.Lock()
+					u.showModalLocked(m)
+					u.mu.Unlock()
+					return
+				}
+				u.setConfig(func(cf *OSConfig) { cf.AutoSuspend = true }, applyAutoSleep)
+			}}
+	})
+	b.gap(8)
 	c.note(b, c.t("set.display.note"))
 }
 

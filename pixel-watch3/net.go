@@ -332,11 +332,23 @@ func (n *NetworkManager) loadProfiles() {
 		if err != nil {
 			continue
 		}
+		plain, upgrade, err := openSecret(dir, wifiProfilesFileName, raw)
+		if err != nil {
+			n.rt.store.logSecretError(wifiProfilesFileName, err)
+			continue
+		}
 		var list []SavedWiFiProfile
-		if json.Unmarshal(raw, &list) == nil {
+		if json.Unmarshal(plain, &list) == nil {
 			for _, p := range list {
 				if p.SSID != "" {
 					n.profiles[p.SSID] = p
+				}
+			}
+			if upgrade {
+				// Plain JSON from before the secrets were sealed, or the weaker
+				// salt-only key: seal it again now.
+				if err := n.saveProfilesLocked(); err != nil {
+					n.rt.store.logSecretError(wifiProfilesFileName, err)
 				}
 			}
 			return
@@ -361,7 +373,7 @@ func (n *NetworkManager) saveProfilesLocked() error {
 	if err != nil {
 		return err
 	}
-	return atomicWriteFile(filepath.Join(dir, wifiProfilesFileName), append(raw, '\n'), 0o600)
+	return writeSecretFile(dir, wifiProfilesFileName, append(raw, '\n'))
 }
 
 func (n *NetworkManager) SaveProfile(ssid, psk string) error {

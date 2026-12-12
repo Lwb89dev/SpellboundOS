@@ -154,6 +154,7 @@ func qsDefs() []qsDef {
 			id: "autosleep", labelKey: "qs.autosleep", icon: IconSleep,
 			visible: func(c *sceneCtx) bool { return c.u.rt != nil && c.u.rt.store != nil && c.u.rt.power != nil },
 			on:      func(c *sceneCtx) bool { return c.d.cfg.AutoSuspend },
+			confirm: autoSleepOffDialog,
 			apply: func(u *WatchUIShell, want bool) error {
 				cfg, err := u.updateConfig(func(c *OSConfig) { c.AutoSuspend = want })
 				if err == nil {
@@ -476,4 +477,20 @@ func (c *sceneCtx) tileItem(def *qsDef, r Rect) *uiItem {
 		it.long = func() { def.long(c.u) }
 	}
 	return it
+}
+
+// autoSleepOffDialog asks before auto sleep is turned off: it is what lets the
+// watch last a day, and a stray tap in the shade must not cost the battery.
+// Turning it on needs no question. The same dialog guards the Settings row.
+func autoSleepOffDialog(c *sceneCtx, want bool) *modalSpec {
+	if want {
+		return nil
+	}
+	return &modalSpec{
+		title:   c.t("qs.autosleep.off.title"),
+		body:    c.t("qs.autosleep.off.body"),
+		confirm: c.t("qs.autosleep.off.confirm"),
+		cancel:  c.t("common.cancel"),
+		danger:  true,
+	}
 }

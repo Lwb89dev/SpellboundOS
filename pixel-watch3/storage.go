@@ -370,6 +370,14 @@ func (s *StateStore) UpdateConfig(fn func(*OSConfig) error) (OSConfig, error) {
 	return next, nil
 }
 
+// logSecretError records that a sealed secrets file could not be read or
+// written. The file is left alone: a wrong key must never destroy the data.
+func (s *StateStore) logSecretError(name string, err error) {
+	if s != nil && s.logs != nil {
+		s.logs.Log("warn", "storage", "secrets file %s: %v", name, err)
+	}
+}
+
 // CrownMode returns the stored crown mode without copying the whole config.
 func (s *StateStore) CrownMode() string {
 	s.mu.Lock()
