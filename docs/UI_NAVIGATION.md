@@ -49,7 +49,7 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
 | --- | --- |
 | Side/power button, short | Back: closes the modal, else the sheet, else pops one route, else returns to page 0 |
 | Side/power button, long | Home (clears modal and sheets) |
-| Crown press | Home; from Home opens the exercise menu (Workouts) |
+| Crown press | Home; from Home opens the app launcher (held: the exercise menu). The PMIC reports it as KEY_POWER on `qpnp_pon`; the side button is KEY_VOLUMEDOWN (pon_resin), measured 2026-12-12 |
 | Crown held | The launcher, from anywhere |
 | Swipe right on any screen above Home | Interactive back: the screen follows the finger and commits past a third of the width or a fast flick; inside a notification detail it returns to the list |
 | Back pill (bottom) | Back |

@@ -65,9 +65,9 @@ func TestWorkoutMenuStartsTheTappedExercise(t *testing.T) {
 	for _, id := range []WorkoutProfile{WorkoutRunning, "yoga", "swimming_pool", "tennis", "skiing", WorkoutCustom} {
 		t.Run(string(id), func(t *testing.T) {
 			fx := newUIFixture(t, 456)
-			fx.button("crown", false)
+			fx.button("crown", true)
 			if s := fx.snap(); s.Route != routeApps+"workout" || s.Screen != "workout" {
-				t.Fatalf("crown should open the exercise menu, got %+v", s)
+				t.Fatalf("a held crown should open the exercise menu, got %+v", s)
 			}
 			fx.tapItem("wk-" + string(id))
 			act := fx.rt.workouts.Active()

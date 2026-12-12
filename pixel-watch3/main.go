@@ -30,16 +30,16 @@ type osRuntime struct {
 	rootCtx  context.Context
 	logs     *RingLog
 	privacy  *PrivacyPolicy
-	sup     *Supervisor
-	store   *StateStore
-	bus     *EventBus
+	sup      *Supervisor
+	store    *StateStore
+	bus      *EventBus
 	clock    *ClockManager
 	alarms   *AlarmManager
 	watchdog *WatchdogManager
 	power    *PowerManager
-	input   *InputManager
-	display *DisplayManager
-	haptics *HapticsManager
+	input    *InputManager
+	display  *DisplayManager
+	haptics  *HapticsManager
 	net      *NetworkManager
 	usb      *USBGadgetManager
 	sensors  *SensorManager
@@ -50,21 +50,24 @@ type osRuntime struct {
 	updater  *UpdateManager
 	quota    *StorageQuotaManager
 	ui       *WatchUIShell
-	signer  *NIP46Manager
-	relays  *RelayPool
-	outbox  *ActionOutbox
-	sync    *NostrSyncService
-	ipc     *IPCServer
-	console *consoleGuard
-	pairing *pairingHub // the owner's pairing window for a phone
+	signer   *NIP46Manager
+	relays   *RelayPool
+	outbox   *ActionOutbox
+	sync     *NostrSyncService
+	ipc      *IPCServer
+	console  *consoleGuard
+	pairing  *pairingHub // the owner's pairing window for a phone
 
 	// powerCtl restarts or powers off the watch for the power menu. It is only
 	// set by the real boot path; tests and host tools leave it nil.
 	powerCtl func(off bool) error
 
 	// linkSeenNS is the monotonic time (ns, monoNow) of the last frame received
-	// from the companion; 0 = none yet. The UI reads it to say "phone connected".
+	// from the companion; 0 = none yet.
 	linkSeenNS atomic.Int64
+	// ble is the running GATT server, nil until the companion link starts. Its
+	// authenticated session is what the UI shows as "phone connected".
+	ble atomic.Pointer[HCIGATTServer]
 }
 
 // touchLink records inbound companion traffic.
@@ -74,10 +77,16 @@ func (rt *osRuntime) touchLink() {
 	}
 }
 
-// companionLinked reports whether the companion sent anything within window.
+// companionLinked reports whether the phone holds an authenticated session, or
+// (no server, e.g. tests) sent anything within window. The app is silent while
+// it is in the background, so traffic alone said "not connected" on 2026-12-12
+// while the link had been up for hours.
 func (rt *osRuntime) companionLinked(window time.Duration) bool {
 	if rt == nil {
 		return false
+	}
+	if srv := rt.ble.Load(); srv != nil && srv.Authenticated() {
+		return true
 	}
 	seen := rt.linkSeenNS.Load()
 	return seen != 0 && monoNow()-time.Duration(seen-1) <= window
@@ -101,6 +110,10 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	clock.SetEventBus(bus)
 	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
+	input.crownOn = func() bool {
+		mode := store.CrownMode()
+		return mode != "" && mode != crownOff
+	}
 	display := newDisplayManager(defaultFBDevice, logs)
 	haptics := newHapticsManager(defaultVibratorDir, defaultInputDir, defaultSysInputDir, !cfg.HapticsMuted, logs)
 	rt := &osRuntime{

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -136,6 +137,9 @@ type HCIGATTServer struct {
 	unauthSince   time.Time
 	authFailures  int
 	runCtx        context.Context
+	// sessionUp mirrors connected && link.authenticated without stateMu: the
+	// UI asks for it while a companion frame it is handling still holds stateMu.
+	sessionUp atomic.Bool
 
 	cmdMu     sync.Mutex
 	cmdWaitCh chan hciCmdResp
@@ -387,6 +391,7 @@ func (s *HCIGATTServer) notifyPlain(packet []byte) error {
 func (s *HCIGATTServer) resetLinkLocked(now time.Time) {
 	wasAuthenticated := s.link.authenticated
 	s.link = watchLink{fipsOnly: s.fipsOnly, hub: s.hub}
+	s.sessionUp.Store(false)
 	s.pending = nil
 	if wasAuthenticated || s.unauthSince.IsZero() {
 		s.unauthSince = now
@@ -403,6 +408,15 @@ func (s *HCIGATTServer) noteAuthFailureLocked() bool {
 	}
 	s.authFailures = 0
 	return true
+}
+
+// Authenticated reports whether a phone is connected and has completed the
+// encrypted handshake. The companion only sends when it has something to say,
+// so this, not recent traffic, is what "phone connected" means. It takes no
+// lock: frames from the phone reach the UI while stateMu is held, and the UI
+// asks this while drawing.
+func (s *HCIGATTServer) Authenticated() bool {
+	return s.sessionUp.Load()
 }
 
 // staleUnauthenticated reports the handle of a connected peer that has stayed
@@ -942,6 +956,7 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 			return
 		}
 		if !wasAuth && s.link.authenticated {
+			s.sessionUp.Store(s.connected)
 			s.authFailures = 0
 			s.logf("info", "BLE companion session AUTHENTICATED (%s, go_fips140: %s)", protocolSuiteName(s.link.version), fipsModuleSummary())
 		}

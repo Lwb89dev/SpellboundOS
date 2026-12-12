@@ -3,6 +3,7 @@ package dev.spellboundfit;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
@@ -10,6 +11,7 @@ import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -58,6 +60,7 @@ import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
 import dev.spellboundfit.service.NotificationFilterStore;
+import dev.spellboundfit.service.WatchNotificationListener;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -70,6 +73,7 @@ import java.util.TimeZone;
 
 public final class MainActivity extends Activity implements CompanionForegroundService.Observer {
     private static final int REQUEST_BLE = 1001;
+    private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int HOME = 0;
     private static final int SENSORS = 1;
     private static final int EFFECTS = 2;
@@ -215,6 +219,47 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         super.onResume();
         CompanionForegroundService.setObserver(this);
         if (effectsWeb != null) effectsWeb.onResume();
+        // The user may come back from the notification-access screen.
+        boolean listening = notificationAccess();
+        if (listening != lastNotificationAccess) {
+            lastNotificationAccess = listening;
+            render();
+        }
+        askPostNotificationsOnce();
+    }
+
+    private boolean lastNotificationAccess = true;
+    private boolean askedPostNotifications;
+
+    /** Android drops notification access when the app is reinstalled: without it nothing reaches the watch. */
+    private boolean notificationAccess() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        return nm != null && nm.isNotificationListenerAccessGranted(
+                new ComponentName(this, WatchNotificationListener.class));
+    }
+
+    private void openNotificationAccess() {
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= 30) {
+            intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+            intent.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    new ComponentName(this, WatchNotificationListener.class).flattenToString());
+        } else {
+            intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        }
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException error) {
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        }
+    }
+
+    /** The link status lives in a notification; Android 13+ hides it until the user allows notifications. */
+    private void askPostNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < 33 || askedPostNotifications || !pairing.hasPairing()) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        askedPostNotifications = true;
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_POST_NOTIFICATIONS);
     }
 
     @Override
@@ -382,6 +427,17 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         });
         add(connection, primary, 13);
         add(body, connection, 17);
+
+        lastNotificationAccess = notificationAccess();
+        if (pairing.hasPairing() && !lastNotificationAccess) {
+            LinearLayout access = card(0xFF2A1714, 22);
+            access.addView(text("Notifiche e Roadstr non arrivano all’orologio", 16, Color.WHITE, true));
+            add(access, text("Android ha tolto a SpellboundFit l’accesso alle notifiche (succede dopo ogni "
+                    + "reinstallazione). Riattivalo per inoltrare notifiche, indicazioni Roadstr e controlli musicali.",
+                    13, 0xFFE8C9C2, false), 6);
+            add(access, primary("Consenti accesso alle notifiche", this::openNotificationAccess), 11);
+            add(body, access, 12);
+        }
 
         section("Stato");
         LinearLayout stats = new LinearLayout(this);

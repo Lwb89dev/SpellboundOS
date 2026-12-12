@@ -336,3 +336,30 @@ func TestHCIGATTServerEndToEndV2X25519(t *testing.T) {
 	}
 	cancel()
 }
+
+// The UI asks Authenticated while drawing, and companion frames reach the UI
+// while the server holds stateMu: the check must never wait for that lock
+// (a v64 candidate deadlocked on the watch on 2026-12-12).
+func TestAuthenticatedDoesNotTakeStateLock(t *testing.T) {
+	srv := newHCIGATTServer(nil, make([]byte, 32), nil, "", nil)
+	srv.stateMu.Lock()
+	srv.connected = true
+	srv.link.authenticated = true
+	srv.sessionUp.Store(true)
+	done := make(chan bool, 1)
+	go func() { done <- srv.Authenticated() }()
+	select {
+	case up := <-done:
+		if !up {
+			t.Fatal("an authenticated session should report true")
+		}
+	case <-time.After(2 * time.Second):
+		srv.stateMu.Unlock()
+		t.Fatal("Authenticated blocked on stateMu")
+	}
+	srv.resetLinkLocked(time.Now())
+	srv.stateMu.Unlock()
+	if srv.Authenticated() {
+		t.Fatal("a reset link must not count as authenticated")
+	}
+}

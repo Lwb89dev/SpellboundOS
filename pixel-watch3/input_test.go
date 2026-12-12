@@ -78,6 +78,27 @@ func TestInputDecoderCrownAndLongPressButton(t *testing.T) {
 	}
 }
 
+// The Pixel Watch 3 PMIC reports the crown press as KEY_POWER and the side
+// button as KEY_VOLUMEDOWN (measured on the watch, 2026-12-12).
+func TestPixelWatch3ButtonCodes(t *testing.T) {
+	dec := newInputDecoder(pw3ButtonDevice)
+	press := func(code uint16, sec int64) []WatchInputEvent {
+		_ = dec.Feed(RawInputEvent{Sec: sec, Type: evKey, Code: code, Value: 1})
+		return dec.Feed(RawInputEvent{Sec: sec, Usec: 100000, Type: evKey, Code: code, Value: 0})
+	}
+	if evs := press(keyPower, 1); len(evs) != 1 || evs[0].Button != "crown" {
+		t.Fatalf("KEY_POWER on qpnp_pon should be the crown, got %+v", evs)
+	}
+	if evs := press(keyVolumeDown, 2); len(evs) != 1 || evs[0].Button != "side" {
+		t.Fatalf("KEY_VOLUMEDOWN on qpnp_pon should be the side button, got %+v", evs)
+	}
+	other := newInputDecoder("gpio-keys")
+	_ = other.Feed(RawInputEvent{Sec: 3, Type: evKey, Code: keyVolumeDown, Value: 1})
+	if evs := other.Feed(RawInputEvent{Sec: 3, Usec: 100000, Type: evKey, Code: keyVolumeDown, Value: 0}); len(evs) != 0 {
+		t.Fatalf("volume keys elsewhere stay unmapped, got %+v", evs)
+	}
+}
+
 func TestInputManagerStreamWakesPowerAndCLI(t *testing.T) {
 	psDir, blDir := makeFakeSysfsPower(t, "80", "Discharging", "0")
 	pm := newPowerManager(defaultPowerConfig(), psDir, blDir, &fakeSuspendBackend{}, nil)
@@ -102,8 +123,21 @@ func TestInputManagerStreamWakesPowerAndCLI(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != InputCrown || got[0].Delta != -1 {
 		t.Fatalf("unexpected decoded stream events: %+v", got)
 	}
+	// Crown rotation never wakes a dark screen (the optical crown reports skin
+	// and sleeve movement all day); a button press does.
+	if pm.Snapshot().State != PowerOff {
+		t.Fatalf("crown rotation must not wake the screen, got %s", pm.Snapshot().State)
+	}
+	stream.Reset()
+	for _, v := range []int32{1, 0} {
+		b := encodeRawInputEvent(RawInputEvent{Sec: 51, Type: evKey, Code: keyBack, Value: v})
+		stream.Write(b[:])
+	}
+	if err := im.ReadStream(context.Background(), "keys", &stream); err != nil {
+		t.Fatal(err)
+	}
 	if pm.Snapshot().State != PowerActive {
-		t.Fatalf("expected input to wake power manager to PowerActive, got %s", pm.Snapshot().State)
+		t.Fatalf("expected a button to wake power manager to PowerActive, got %s", pm.Snapshot().State)
 	}
 
 	// Verify device discovery with fake dev/sys directories.

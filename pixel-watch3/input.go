@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +39,8 @@ const (
 	keyEsc        uint16 = 1
 	keyEnter      uint16 = 28
 	keyHome       uint16 = 102
+	keyVolumeDown uint16 = 114
+	keyVolumeUp   uint16 = 115
 	keyPower      uint16 = 116
 	keyBack       uint16 = 158
 	btnTouch      uint16 = 330
@@ -270,7 +273,7 @@ func (d *InputDecoder) Feed(raw RawInputEvent) []WatchInputEvent {
 			d.touchDown = raw.Value != 0
 			return nil
 		}
-		btn := mapButtonCode(raw.Code)
+		btn := mapButtonCode(d.deviceName, raw.Code)
 		if btn == "" {
 			return nil
 		}
@@ -397,7 +400,22 @@ func (d *InputDecoder) finishTouch(ts time.Time) WatchInputEvent {
 	}
 }
 
-func mapButtonCode(code uint16) string {
+// pw3ButtonDevice is the PMIC power-on block of the Pixel Watch 3. Measured on
+// the watch on 2026-12-12 (interrupt counters while each key was pressed): the
+// crown press is the PMIC power key (pon_kpdpwr, KEY_POWER) and the side button
+// is the PMIC reset input (pon_resin, KEY_VOLUMEDOWN). gpio-keys (KEY_VOLUMEUP)
+// never fired.
+const pw3ButtonDevice = "qpnp_pon"
+
+func mapButtonCode(device string, code uint16) string {
+	if device == pw3ButtonDevice {
+		switch code {
+		case keyPower:
+			return "crown"
+		case keyVolumeDown:
+			return "side"
+		}
+	}
 	switch code {
 	case keyPower:
 		return "power"
@@ -420,6 +438,12 @@ type InputManager struct {
 	handlers    []func(WatchInputEvent)
 	recent      []WatchInputEvent
 	recentLimit int
+
+	// crownOn reports whether crown rotation does anything (Settings → Buttons &
+	// crown). Set once before Run; nil means on (host tools and tests).
+	crownOn func() bool
+	// crownIgnored counts rotation reports dropped while the crown is off.
+	crownIgnored atomic.Uint64
 }
 
 func newInputManager(devDir, sysDir string, power *PowerManager, logs *RingLog) *InputManager {
@@ -489,6 +513,10 @@ func (m *InputManager) Emit(ev WatchInputEvent) {
 	if ev.Mono == 0 {
 		ev.Mono = monoNow()
 	}
+	if ev.Kind == InputCrown && ev.Device != "virtual" {
+		m.emitCrown(ev)
+		return
+	}
 	if m.power != nil {
 		// A touch, tap or button that finds the screen off or dimmed is what wakes
 		// it; mark it so the UI does not also act on it.
@@ -525,6 +553,35 @@ func (m *InputManager) Emit(ev WatchInputEvent) {
 		m.logs.Log("info", "input", "%s dev=%s dir=%s delta=%d btn=%s long=%v pos=(%d,%d)",
 			ev.Kind, ev.Device, ev.Direction, ev.Delta, ev.Button, ev.LongPress, ev.X, ev.Y)
 	}
+	for _, fn := range handlers {
+		fn(ev)
+	}
+}
+
+// emitCrown handles a rotation report of the optical crown. Worn on the wrist
+// it reports a steady stream of small rotations from skin and sleeve (196 in
+// six minutes on 2026-12-12), and each one used to wake the screen, reset the
+// idle timer (so the watch never suspended while it was moving) and fill the
+// RAM log. Now: while the crown is off it is dropped and only counted; while
+// it is on it reaches the UI and keeps an already lit screen on, but it never
+// wakes a dark or dimmed one and is not logged one by one.
+func (m *InputManager) emitCrown(ev WatchInputEvent) {
+	if m.crownOn != nil && !m.crownOn() {
+		m.crownIgnored.Add(1)
+		return
+	}
+	if m.power != nil && m.power.State() == PowerActive {
+		m.power.NotifyActivity("input:" + string(ev.Kind))
+	}
+	m.mu.Lock()
+	if len(m.recent) >= m.recentLimit {
+		copy(m.recent, m.recent[1:])
+		m.recent[len(m.recent)-1] = ev
+	} else {
+		m.recent = append(m.recent, ev)
+	}
+	handlers := append([]func(WatchInputEvent){}, m.handlers...)
+	m.mu.Unlock()
 	for _, fn := range handlers {
 		fn(ev)
 	}
@@ -621,6 +678,7 @@ func runInputCommand(out io.Writer, args []string, rt *osRuntime) error {
 		for _, d := range devs {
 			fmt.Fprintf(out, "%s  %s\n", d.Path, d.Name)
 		}
+		fmt.Fprintf(out, "crown rotation reports ignored while the crown is off: %d\n", rt.input.crownIgnored.Load())
 		return nil
 	}
 	switch args[0] {

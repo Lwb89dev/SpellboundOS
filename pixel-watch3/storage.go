@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	defaultStateDir    = "/var/lib/spellbound"
-	fallbackStateDir   = "/run/spellbound/state"
-	configFileName     = "config.json"
-	alertsFileName     = "notifications.json"
-	maxCachedAlerts    = 64
+	defaultStateDir  = "/var/lib/spellbound"
+	fallbackStateDir = "/run/spellbound/state"
+	configFileName   = "config.json"
+	alertsFileName   = "notifications.json"
+	maxCachedAlerts  = 64
 )
 
 // OSConfig holds persistent user and system settings for SpellboundOS.
@@ -361,8 +361,20 @@ func (s *StateStore) UpdateConfig(fn func(*OSConfig) error) (OSConfig, error) {
 	if err := atomicWriteFile(filepath.Join(dir, configFileName), append(raw, '\n'), 0o600); err != nil {
 		return s.cfg, err
 	}
+	if s.cfg.AutoSuspend != next.AutoSuspend && s.logs != nil {
+		// Auto sleep off keeps the watch out of kernel suspend all day (about
+		// +50 % drain on 2026-12-12); leave a trace of when it changed.
+		s.logs.Log("notice", "config", "auto_suspend %v -> %v", s.cfg.AutoSuspend, next.AutoSuspend)
+	}
 	s.cfg = next
 	return next, nil
+}
+
+// CrownMode returns the stored crown mode without copying the whole config.
+func (s *StateStore) CrownMode() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg.CrownMode
 }
 
 func (s *StateStore) ResetConfig() (OSConfig, error) {

@@ -18,7 +18,7 @@ import (
 
 const (
 	defaultHostname = "spellbound"
-	defaultLogCap   = 256
+	defaultLogCap   = 1024 // 256 lines covered only ~6 min of a worn day (2026-12-12)
 	kmsgPath        = "/dev/kmsg"
 )
 
