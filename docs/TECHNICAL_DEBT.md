@@ -46,6 +46,8 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
     - `nostr_sync.go` ignores `RelayPool` (`cfg.RelayURLs`) and `relay_pool.go` computes `BackoffUntil` without checking it before dialing.
     - `input.go:428,454-457` lacks evdev hotplug watching and can leak goroutines on device disconnect.
     - `companion/protocol.py` lacks `0x60`/`0x61`/`0x62` device status frames.
+    - `companion/` (Python) speaks only link v1 and has no BLE client or pairing; the pairing by number exists only in the watch and the Android app (2026-12-12).
+    - Pairing by number: one phone at a time (a new pairing replaces the key); while the app pairs it stops its own service connection, but anything else that restarts that service in the same minutes would take the watch's single BLE connection (not seen, not guarded); the app's dialog has no test of its own beyond the Java protocol peer.
     - `build/pixel-watch3/first-boot/artifacts.sha256` is stale (records 18:29 hashes before the 23:22 rebuild of `trial-boot*.img`).
 
 ## 3. Documentation Discrepancies Found
