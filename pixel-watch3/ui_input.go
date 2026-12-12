@@ -537,10 +537,11 @@ func (s *uiSink) dragMove(g *gesture) {
 			u.navS.backDrag = clampF(float64(g.dx())/float64(w), 0, 1)
 		case u.gx.layer == "notif":
 		default:
+			// The pages form a ring: past the last one comes the first, so the
+			// finger is never held back. Only a lone page has nothing to go to.
 			off := u.gx.pageStart + float64(g.dx())
-			n := u.pageCountLocked()
-			if (u.navS.page == 0 && off > 0) || (u.navS.page == n-1 && off < 0) {
-				off *= 0.3 // nothing beyond the first and last page
+			if u.pageCountLocked() < 2 {
+				off *= 0.3
 			}
 			u.navS.pageOff = clampF(off, -float64(w), float64(w))
 		}
@@ -646,29 +647,43 @@ func (u *WatchUIShell) sliderSetLocked(it *uiItem, x int, final bool) {
 	it.change(f, final)
 }
 
-// finishPageLocked settles the pager after a horizontal drag.
+// finishPageLocked settles the pager after a horizontal drag. The pages form a
+// ring, so a swipe forward from the last page lands on the first and a swipe
+// back from the first lands on the last.
 func (u *WatchUIShell) finishPageLocked(g *gesture, w int) {
-	page := u.navS.page
 	off := u.navS.pageOff
+	dir := 0
 	switch {
-	case (off < -float64(w)/4 || g.vx < -650) && page < u.pageCountLocked()-1:
-		page++
-	case (off > float64(w)/4 || g.vx > 650) && page > 0:
-		page--
+	case off < -float64(w)/4 || g.vx < -650:
+		dir = 1
+	case off > float64(w)/4 || g.vx > 650:
+		dir = -1
 	}
 	u.pageHint = u.clk() + 1500*time.Millisecond
-	u.movePageLocked(page, true)
+	u.movePageLocked(dir, true)
 }
 
-// movePageLocked changes the page keeping what is on screen where it is, then
-// glides the remaining offset to zero.
-func (u *WatchUIShell) movePageLocked(page int, animate bool) {
+// ringPage is the page dir steps from page on the ring of n pages (a single
+// page stays where it is).
+func ringPage(page, dir, n int) int {
+	if n < 2 {
+		return 0
+	}
+	return ((page+dir)%n + n) % n
+}
+
+// movePageLocked steps the pager by dir (+1 forward, -1 back, 0 stays) keeping
+// what is on screen where it is, then glides the remaining offset to zero:
+// the page that was showing keeps its place, the next one slides in behind it.
+func (u *WatchUIShell) movePageLocked(dir int, animate bool) {
 	w, _ := u.displaySizeLocked()
-	page = clampInt(page, 0, u.pageCountLocked()-1)
-	old := u.navS.page
-	u.navS.pageOff += float64(old-page) * float64(w)
-	u.navS.page = page
-	if !animate || abs(old-page) > 1 {
+	n := u.pageCountLocked()
+	if n < 2 {
+		dir = 0
+	}
+	u.navS.page = ringPage(u.navS.page, dir, n)
+	u.navS.pageOff += float64(dir) * float64(w)
+	if !animate {
 		u.navS.pageOff = 0
 		u.anim.cancel("page")
 		return

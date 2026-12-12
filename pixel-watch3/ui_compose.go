@@ -173,11 +173,13 @@ func (u *WatchUIShell) pagerLayersLocked(c *sceneCtx) []uiLayer {
 	u.navS.page = page
 	off := int(u.navS.pageOff)
 	layers := []uiLayer{{sc: u.pageScene(c, page), ox: off, name: "page"}}
-	switch {
-	case off > 0 && page > 0:
-		layers = append(layers, uiLayer{sc: u.pageScene(c, page-1), ox: off - c.m.W, name: "page-prev"})
-	case off < 0 && page < n-1:
-		layers = append(layers, uiLayer{sc: u.pageScene(c, page+1), ox: off + c.m.W, name: "page-next"})
+	if n > 1 { // the pages form a ring: the neighbour of the last page is the first
+		switch {
+		case off > 0:
+			layers = append(layers, uiLayer{sc: u.pageScene(c, ringPage(page, -1, n)), ox: off - c.m.W, name: "page-prev"})
+		case off < 0:
+			layers = append(layers, uiLayer{sc: u.pageScene(c, ringPage(page, 1, n)), ox: off + c.m.W, name: "page-next"})
+		}
 	}
 	return layers
 }
