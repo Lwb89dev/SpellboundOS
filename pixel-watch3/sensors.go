@@ -657,7 +657,7 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	if len(args) >= 1 && args[0] == "hr-window" {
-		const usage = "usage: sensors hr-window [delay seconds 0-600 [force]]  (force also runs on the charger)"
+		const usage = "usage: sensors hr-window [delay seconds 0-600 [force|probe]]  (force and probe also run on the charger; probe looks for a wrist and stops after 5 s without one)"
 		var delay time.Duration
 		if len(args) >= 2 {
 			sec, err := strconv.Atoi(args[1])
@@ -666,12 +666,22 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 			}
 			delay = time.Duration(sec) * time.Second
 		}
-		force := len(args) == 3 && args[2] == "force"
-		if len(args) > 3 || (len(args) == 3 && !force) {
+		bench := hrBenchNone
+		if len(args) == 3 {
+			switch args[2] {
+			case "force":
+				bench = hrBenchForce
+			case "probe":
+				bench = hrBenchProbe
+			default:
+				return errors.New(usage)
+			}
+		}
+		if len(args) > 3 {
 			return errors.New(usage)
 		}
-		requestHRWindow(delay, force)
-		fmt.Fprintf(out, "heart-rate window in %s (force=%v); result in: sensors hr-log\n", delay, force)
+		requestHRWindow(delay, bench)
+		fmt.Fprintf(out, "heart-rate window in %s (bench=%s); result in: sensors hr-log\n", delay, [...]string{"none", "force", "probe"}[bench])
 		return nil
 	}
 	if len(args) == 1 && args[0] == "hr-log" {

@@ -16,7 +16,8 @@ Display, touch, buttons, charging, steps, heart rate and phone notifications ove
 BLE work on the device; the speaker is audible and GNSS gets a fix outdoors. The
 watch suspends in s2idle deep idle and wakes for notifications, alarms, the
 button, touch and the sensor hub. The heart-rate window (45 s every 5 min) lets
-the SoC sleep while the hub batches the PPG samples. All safety gates (A–E) are
+the SoC sleep while the hub batches the PPG samples; it stops after 5 s when no
+wrist is found and stays off until a motion sensor fires. All safety gates (A–E) are
 closed. Battery life is still being optimized: a 4 h wrist test of the flashed
 image estimated about 16 mA on average (not a measurement, the gauge counts no
 charge), and the oscillator is not yet switched off in sleep. Not done yet:

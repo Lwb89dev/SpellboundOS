@@ -3,6 +3,8 @@
 package main
 
 import (
+	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,12 +128,194 @@ func TestHRWindowRequestIsTakenOnce(t *testing.T) {
 	if _, _, ok := takeHRRequest(); ok {
 		t.Fatal("request without asking")
 	}
-	requestHRWindow(40*time.Second, true)
-	delay, force, ok := takeHRRequest()
-	if !ok || delay != 40*time.Second || !force {
-		t.Fatalf("got %v %v %v", delay, force, ok)
+	requestHRWindow(40*time.Second, hrBenchProbe)
+	delay, bench, ok := takeHRRequest()
+	if !ok || delay != 40*time.Second || bench != hrBenchProbe {
+		t.Fatalf("got %v %v %v", delay, bench, ok)
 	}
 	if _, _, ok := takeHRRequest(); ok {
 		t.Fatal("request taken twice")
+	}
+}
+
+// ppgFrames builds 12-channel PPG samples like the hub's: six pairs, the
+// first and fifth of them following the room light, the others the LEDs. The
+// desk levels and the noise (about 45 counts on every channel) are those read
+// from a night of windows with the watch lying on a table.
+func ppgFrames(n int, seed int64, led func(i int, ch int) float64, ambient func(i int) float64) [][]float32 {
+	rng := rand.New(rand.NewSource(seed))
+	levels := []float64{1950, 2900, 1.08e5, 1.14e5, 1480, 2380, 2.7e5, 2.87e5, 2050, 2990, 850, 810}
+	out := make([][]float32, n)
+	for i := range out {
+		row := make([]float32, len(levels))
+		for c, lvl := range levels {
+			v := lvl + 45*rng.NormFloat64()
+			switch c {
+			case 0, 4:
+				v += ambient(i)
+			case 2, 3, 6, 7:
+				v += led(i, c)
+			}
+			row[c] = float32(v)
+		}
+		out[i] = row
+	}
+	return out
+}
+
+func feedBurst(w *hrWindowState, frames [][]float32) {
+	base := time.Now()
+	for i, f := range frames {
+		w.addStamped(base, 5_000_000_000+uint64(i)*40_000_000, f)
+	}
+}
+
+func TestWristVerdictFromTheFirstBurst(t *testing.T) {
+	none := func(int, int) float64 { return 0 }
+	still := func(int) float64 { return 0 }
+
+	// A desk: noise only on every channel, as in the night log.
+	desk := &hrWindowState{}
+	feedBurst(desk, ppgFrames(95, 1, none, still))
+	if found, enough, detail := desk.wristVerdict(); found || !enough {
+		t.Fatalf("desk: found=%v enough=%v (%s)", found, enough, detail)
+	}
+
+	// A desk in a flickering room: the ambient channels swing by thousands of
+	// counts, smoothly, and must not pass for skin.
+	flicker := &hrWindowState{}
+	feedBurst(flicker, ppgFrames(95, 2, none, func(i int) float64 { return 2500 * math.Sin(float64(i)/4) }))
+	if found, _, detail := flicker.wristVerdict(); found {
+		t.Fatalf("ambient flicker taken for a wrist (%s)", detail)
+	}
+
+	// A wrist: a 72 bpm pulse, 300 counts on the LED channels.
+	pulse := func(i int, ch int) float64 { return 300 * math.Sin(2*math.Pi*1.2*float64(i)/25) }
+	wrist := &hrWindowState{}
+	feedBurst(wrist, ppgFrames(95, 3, pulse, still))
+	if found, enough, detail := wrist.wristVerdict(); !found || !enough {
+		t.Fatalf("wrist: found=%v enough=%v (%s)", found, enough, detail)
+	}
+
+	// Too little data for a verdict, whatever it looks like.
+	short := &hrWindowState{}
+	feedBurst(short, ppgFrames(hrProbeMinSamples-1, 4, pulse, still))
+	if found, enough, _ := short.wristVerdict(); found || enough {
+		t.Fatalf("short: found=%v enough=%v", found, enough)
+	}
+
+	// A dead (constant) channel is not skin.
+	flat := make([][]float64, 12)
+	for c := range flat {
+		flat[c] = make([]float64, 95)
+		for i := range flat[c] {
+			flat[c][i] = 1000
+		}
+	}
+	if found, _, _, _ := ppgWristEvidence(flat); found {
+		t.Fatal("a constant signal was taken for a wrist")
+	}
+}
+
+func TestWristVerdictTakesTheHubsOffBodyReading(t *testing.T) {
+	w := &hrWindowState{}
+	feedBurst(w, ppgFrames(95, 5, func(int, int) float64 { return 0 }, func(int) float64 { return 0 }))
+	w.setOffBody(0)
+	if found, _, detail := w.wristVerdict(); found || !strings.Contains(detail, "offbody=0") {
+		t.Fatalf("off body: found=%v (%s)", found, detail)
+	}
+	w.setOffBody(1)
+	if found, enough, detail := w.wristVerdict(); !found || !enough || !strings.Contains(detail, "offbody=1") {
+		t.Fatalf("on body: found=%v enough=%v (%s)", found, enough, detail)
+	}
+}
+
+func resetHRRest() {
+	hrRestFound()
+	hrRest.Lock()
+	hrRest.holdUntil = time.Time{}
+	hrRest.Unlock()
+}
+
+func TestHRRestWaitsForMotionAfterTheHold(t *testing.T) {
+	resetHRRest()
+	defer resetHRRest()
+	boot := time.Unix(1000, 0)
+
+	hrMotion() // not resting: motion is not remembered
+	if hrRestDue(boot) {
+		t.Fatal("a sensor that is not resting was woken")
+	}
+
+	until := hrRestMiss(boot)
+	if !hrIsResting() || until.Sub(boot) != hrMotionHold {
+		t.Fatalf("resting=%v hold=%s", hrIsResting(), until.Sub(boot))
+	}
+	if hrRestDue(boot.Add(time.Hour)) {
+		t.Fatal("rest ended with no motion, only because time passed")
+	}
+	hrMotion()
+	if hrRestDue(boot.Add(hrMotionHold - time.Second)) {
+		t.Fatal("motion started a search inside the hold")
+	}
+	if !hrRestDue(boot.Add(hrMotionHold)) || hrIsResting() {
+		t.Fatal("motion after the hold did not end the rest")
+	}
+	if hrRestDue(boot.Add(2 * hrMotionHold)) {
+		t.Fatal("one motion started two searches")
+	}
+}
+
+func TestHRRestHoldDoublesWithEveryMissAndResetsOnAWrist(t *testing.T) {
+	resetHRRest()
+	defer resetHRRest()
+	boot := time.Unix(2000, 0)
+	var holds []time.Duration
+	for i := 0; i < 6; i++ {
+		holds = append(holds, hrRestMiss(boot).Sub(boot))
+	}
+	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute, time.Minute}
+	for i := range want {
+		if holds[i] != want[i] {
+			t.Fatalf("hold after miss %d = %s, want %s (all: %v)", i+1, holds[i], want[i], holds)
+		}
+	}
+	hrRestFound()
+	if hrIsResting() {
+		t.Fatal("still resting after a wrist was found")
+	}
+	if got := hrRestMiss(boot).Sub(boot); got != hrMotionHold {
+		t.Fatalf("hold after a wrist = %s, want %s", got, hrMotionHold)
+	}
+}
+
+func TestHRRestParkOnChargerAndBenchRequest(t *testing.T) {
+	resetHRRest()
+	defer resetHRRest()
+	boot := time.Unix(3000, 0)
+	hrRestPark(boot)
+	hrMotion()
+	if !hrRestDue(boot.Add(hrMotionHold)) {
+		t.Fatal("motion did not end the rest on the charger")
+	}
+	hrRestPark(boot)
+	hrRestStop()
+	hrMotion()
+	if hrRestDue(boot.Add(time.Hour)) || hrIsResting() {
+		t.Fatal("a bench request did not take the sensor out of rest")
+	}
+}
+
+func TestHRStatusSaysWhenTheSensorRests(t *testing.T) {
+	resetHRRest()
+	defer resetHRRest()
+	if strings.Contains(formatHRStatus(), "waits for motion") {
+		t.Fatal(formatHRStatus())
+	}
+	hrRestMiss(time.Unix(4000, 0))
+	finishHRProbe(nil, "samples=95 smooth=0.01 ch=3 offbody=none", true)
+	got := formatHRStatus()
+	if !strings.Contains(got, "waits for motion") || !strings.Contains(got, "no_wrist=") {
+		t.Fatal(got)
 	}
 }
