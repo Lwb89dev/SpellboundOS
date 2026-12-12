@@ -127,12 +127,15 @@ func (sc *uiScene) shift(dx, dy int) {
 // drawScene paints a scene: background, chrome, then scrolling items clipped to
 // the viewport, fixed items, edge fades and the scroll indicator.
 func drawScene(dc *drawCtx, sc *uiScene, ox, oy int, showIndicator uint8) {
+	t := time.Now()
 	if sc.opaque {
 		dc.p.Clipped(Rect{ox, oy, dc.m.W, dc.m.H}).FillRect(Rect{ox, oy, dc.m.W, dc.m.H}, dc.th.Background)
 	}
+	t = since(phBackground, t)
 	if sc.chrome != nil {
 		sc.chrome(dc, ox, oy)
 	}
+	t = since(phChrome, t)
 	scrolling, fixed := make([]*uiItem, 0, len(sc.items)), make([]*uiItem, 0, 4)
 	for _, it := range sc.items {
 		if it.fixed {
@@ -149,17 +152,21 @@ func drawScene(dc *drawCtx, sc *uiScene, ox, oy int, showIndicator uint8) {
 		for _, it := range scrolling {
 			drawItem(&inner, it)
 		}
+		t = time.Now()
 		if !sc.vp.Empty() && sc.sc != nil && sc.scMax > 0 {
 			drawEdgeFades(dc, sc)
 		}
+		t = since(phFades, t)
 	}
 	for _, it := range fixed {
 		drawItem(dc, it)
 	}
+	t = since(phFixed, t)
 	if sc.indicator && sc.sc != nil && sc.scMax > 0 && showIndicator > 0 {
 		view := float64(sc.vp.H) / float64(max(sc.contentH, 1))
 		drawScrollIndicator(dc, sc.scFrac, view, showIndicator)
 	}
+	since(phIndicator, t)
 }
 
 // drawEdgeFades softens rows leaving the viewport: a short black ramp over the
