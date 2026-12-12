@@ -238,3 +238,20 @@ func TestCrownScrollsOnlyWhenEnabledAndNeverNavigates(t *testing.T) {
 		t.Fatalf("crown changed brightness to %d", got)
 	}
 }
+
+func TestRunLoopIsQuietInTheAlwaysOnState(t *testing.T) {
+	fx := newUIFixture(t, 408)
+	fx.rt.power.mu.Lock()
+	fx.rt.power.state = PowerDim
+	fx.rt.power.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = fx.ui.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	time.Sleep(1300 * time.Millisecond) // first frame and the first idle poll
+	frames := fx.rt.display.Info().FramesDrawn
+	time.Sleep(3 * time.Second)
+	if got := fx.rt.display.Info().FramesDrawn - frames; got > 0 {
+		t.Fatalf("the always-on face redrew %d times in 3 s with nothing changing", got)
+	}
+}

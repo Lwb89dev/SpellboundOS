@@ -64,7 +64,8 @@ func (c *sceneCtx) defaultFace(dc *drawCtx, aod bool) {
 	if aod { // dim, no accent, shifted a few pixels so no pixel stays lit for hours
 		dx, dy := aodBurnInShift(d.now)
 		ox, oy = dx, dy
-		ink, dim = RGB{150, 150, 155}, RGB{85, 85, 90}
+		// Same policy as every other always-on face: at most 35 % luminance.
+		ink, dim = dimColorForAOD(th.TextPrimary), dimColorForAOD(th.TextSecondary)
 	}
 	timeText := formatClock(d.now, d.cfg.Clock12h)
 	tw := m.TextWidth(tsClock, timeText)
