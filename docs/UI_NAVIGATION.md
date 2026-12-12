@@ -22,9 +22,9 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
    the bottom ──▶  │  cards, detail, clear  │
                    └────────────────────────┘
 
- Crown press from Home → Workouts: every exercise type, one tap to start.
- Crown held (or the first row of that menu) → Launcher → Clock, Workouts,
- Health, Music, Roadstr, Watch faces, Flashlight, Settings, Power
+ Crown press from Home → Launcher → Clock, Workouts, Health, Music,
+ Roadstr, Watch faces, Flashlight, Settings, Power
+ Crown held → Workouts: every exercise type, one tap to start.
 ```
 
 * **Home** is page 0 of the pager: the active watch face (the existing
@@ -50,7 +50,7 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
 | Side/power button, short | Back: closes the modal, else the sheet, else pops one route, else returns to page 0 |
 | Side/power button, long | Home (clears modal and sheets) |
 | Crown press | Home; from Home opens the app launcher (held: the exercise menu). The PMIC reports it as KEY_POWER on `qpnp_pon`; the side button is KEY_VOLUMEDOWN (pon_resin), measured 2026-12-12 |
-| Crown held | The launcher, from anywhere |
+| Crown held | The exercise menu (Workouts), from anywhere |
 | Swipe right on any screen above Home | Interactive back: the screen follows the finger and commits past a third of the width or a fast flick; inside a notification detail it returns to the list |
 | Back pill (bottom) | Back |
 | Screen turns off | Gesture cancelled, animations finished, modal/lock/sheets cleared, flashlight off |
@@ -62,7 +62,10 @@ Back **never** leaves a half state: `TestBackClosesModalBeforeScreen`,
 
 Power off and reboot (Power screen and Quick Settings tile) always go through a
 modal with the action in danger colour and a Cancel. Back dismisses the modal
-first. Clearing all notifications also asks.
+first. Clearing all notifications also asks. **Turning auto sleep off asks too**
+(tile and Settings switch: "Keep the watch awake?"): a day without it halved the
+battery. Turning it on does not ask, and it switches itself back on after an
+hour and at boot (`power.go`, `ensureAutoSleepAtBoot`).
 
 ## CLI
 

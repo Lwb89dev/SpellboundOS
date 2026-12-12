@@ -1,11 +1,11 @@
 # SpellboundOS su Pixel Watch 3
 
-Il primo traguardo è un avvio Linux ARM64 con un userspace in RAM. I
-candidati per il Pixel Watch 3 integrano l'initramfs nel kernel Google e
-programmano un riavvio dopo 45 secondi da PID 1. Il prototipo console in
-QEMU mostra una demo Nostr firmata e l'applicazione su Linux può
-interrogare un relay. L'avvio sul Pixel Watch e l'installazione
-persistente restano da verificare.
+SpellboundOS parte da flash sul Pixel Watch 3 (`boot_b` e `userdata`; Wear OS si
+può ripristinare, vedi il [manifest di installazione](../docs/PERSISTENT_INSTALL_MANIFEST.md))
+con un userspace Go che gira come PID 1 su un kernel Linux 6.6 e i moduli vendor
+Qualcomm. Questa pagina raccoglie la prima prova sul watch, la costruzione delle
+immagini e i comandi del sistema; stato e lavoro aperto stanno nella
+[roadmap](../docs/IMPLEMENTATION_ROADMAP.md) e nel [registro di lavoro](../PROGRESS.md).
 
 ## Prima prova sul watch
 
@@ -62,12 +62,23 @@ La companion e il servizio Linux sono documentati nella [guida SpellboundFit](..
 
 ## Associazione del telefono
 
-Niente chiave da copiare: sul watch *Impostazioni → Associa telefono*, nell'app *Associa orologio*, poi si confronta il numero di sei cifre che compare su entrambi e si conferma su entrambi. La chiave si crea insieme (ECDH P-256 con commit-and-reveal) e il watch la salva solo dopo il tuo tocco. Dettagli e protocollo in [`docs/PAIRING.md`](../docs/PAIRING.md). La vecchia chiave esadecimale (`companion pairing-key`) funziona ancora come *Chiave manuale*.
+Niente chiave da copiare: sul watch *Impostazioni → Associa telefono*, nell'app *Associa orologio*, poi si confronta il numero di sei cifre che compare su entrambi e si conferma su entrambi. La chiave si crea insieme (ECDH P-256 con commit-and-reveal) e il watch la salva solo dopo il tuo tocco. Dettagli e protocollo in [`docs/PAIRING.md`](../docs/PAIRING.md). La chiave esadecimale da 64 caratteri resta solo come via manuale (*Chiave manuale* nell'app, `companion pairing-key` da console).
 
-## Indirizzo Bluetooth e blocco della console USB
+## Indirizzo Bluetooth
 
-- **Indirizzo Bluetooth.** Ogni watch sceglie a caso il proprio indirizzo la prima volta e lo conserva in `ble/addr` su userdata, accanto alla chiave di pairing (`companion ble-address` lo mostra, `--rotate` lo cambia). Prima era uguale su tutti i watch SpellboundOS e permetteva di riconoscerli. Dopo l'immagine che introduce questa modifica il telefono va associato di nuovo, una volta: *Associa orologio* → *Cerca via Bluetooth* → scegli il watch → incolla la chiave (`companion pairing-key` dalla console) → *Salva*.
+Ogni watch sceglie a caso il proprio indirizzo la prima volta (casuale, unicast, con il bit «localmente amministrato») e lo conserva in `ble/addr` su userdata, accanto alla chiave di pairing: due watch SpellboundOS non condividono più l'indirizzo e nessuno lo riconosce da un valore fisso (`companion ble-address` lo mostra, `--rotate` ne sceglie un altro). **Non cambia da solo nel tempo**: resta lo stesso finché non lo ruoti o non cancelli userdata, quindi un osservatore vicino può ancora seguire *quel* watch; la rotazione periodica non c'è. Poiché il valore non è prevedibile, la companion non lo dà per scontato: cerca il watch per UUID di servizio e aggiorna l'indirizzo salvato (`WatchLocator`). Vedi la [classe 23 del modello di minaccia](../docs/THREAT_MODEL.md).
+
+## Credenziali e dati sul watch
+
+- **Wi-Fi e signer NIP-46.** Le password Wi-Fi (`wifi.json`) e la chiave client NIP-46 (`nip46.json`) sono cifrate su disco con AES-256-GCM (`secret_store.go`). La chiave deriva con Argon2id dagli identificatori del watch (seriale del SoC e CID dell'eMMC, che non stanno su userdata) e da un salt casuale in `secrets/salt`. Una copia di userdata, un backup o un `diag save` non si apre su un'altra macchina. **Limite**: chi ha il watch in mano può avviare un'immagine propria con il bootloader sbloccato e ricavare la stessa chiave. I file in chiaro delle versioni precedenti si convertono da soli al primo avvio.
+- **Chiave di pairing** (`ble/psk`): per ora un file `0600` non cifrato (vedi il [debito tecnico](../docs/TECHNICAL_DEBT.md)).
+- **`nsec`**: non arriva mai sul watch, la firma resta sul telefono (NIP-46 o NIP-55).
 - **Console USB.** La console sulla porta USB è una shell root. Al primo avvio di un'immagine con userdata montato il watch chiede sullo schermo se proteggerla: **PROTECT** crea una passphrase casuale di 12 caratteri (per esempio `K7QH-3MXD-W9PA`), la mostra una sola volta e ne salva solo l'hash Argon2id dopo due tocchi su *I WROTE IT DOWN*; **SKIP** lascia la console aperta; il tasto laterale rimanda la scelta. Con la passphrase impostata, ogni connessione parte bloccata: `unlock <passphrase>`; si blocca di nuovo dopo 10 minuti di inattività. `console status`, `console setup` (richiede di nuovo la scelta), `console pin set <passphrase>` e `console pin clear` completano i comandi. Se la passphrase va persa si recupera montando userdata dall'host e cancellando `console/pin`.
+- **Bootloader.** Resta sbloccato e **non va ribloccato** con SpellboundOS sopra: un bootloader bloccato rifiuta l'immagine non firmata da Google, cancella userdata e potrebbe non lasciarsi più sbloccare. Perché e cosa servirebbe: [`docs/BOOTLOADER_LOCK.md`](../docs/BOOTLOADER_LOCK.md).
+
+## Batteria: la sospensione automatica
+
+Una giornata con `auto_suspend` spento è costata circa metà batteria (2026-12-12), perciò è protetta in tre modi: spegnerla (dal riquadro *Sospensione auto* o da *Impostazioni*) chiede conferma, si riaccende da sola dopo un'ora (orologio monotono, che un'ora di rete non sposta) e un valore «spento» rimasto salvato non sopravvive al riavvio. Accenderla non chiede nulla. `config set auto_suspend false` da console resta possibile per le prove e segue le stesse regole.
 
 ## Eseguire il prototipo
 
@@ -134,8 +145,10 @@ smartwatch:
   (`config set dim_sec|off_sec|suspend_sec`).
 - **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
   touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici
-  collegati al wake del power manager (la UI ignora la rotazione della corona,
-  troppo sensibile: risveglia solo lo schermo); framebuffer `/dev/fb0` (RGB565/XRGB8888)
+  collegati al wake del power manager (la rotazione della corona scorre le
+  liste solo se la si attiva nelle impostazioni: di default è spenta perché
+  troppo sensibile; la pressione della corona è `KEY_POWER` su `qpnp_pon`, il
+  tasto laterale `KEY_VOLUMEDOWN`); framebuffer `/dev/fb0` (RGB565/XRGB8888)
   con fallback offscreen `408×408` e rendering della status card OLED. Comandi:
   `input devices | recent | inject ...`, `display info | blank on|off |
   test-card [ppm]`.
@@ -147,10 +160,11 @@ smartwatch:
   <k> <v> | reset`, `bus history [n] | alerts | publish <topic> <type> [k=v...]`.
 
 - **Watch UI Shell OLED e Bridge Companion** (`ui_shell.go`, `watch_bridge.go`):
-  compositor circolare con 4 schermate (`home`, `alerts`, `road`, `settings`),
-  overlay per zap/like/commenti/chiamate, navigazione a swipe (orizzontale tra
-  le schermate, verticale per le liste e, nelle impostazioni, per la
-  luminosità; corona o tasto laterale premuti tornano alla home) e bridge
+  compositor circolare nativo con pagine in anello (quadrante, notifiche,
+  riquadri rapidi, impostazioni), overlay per zap/like/commenti/chiamate,
+  navigazione a swipe e tasti (corona: Home, dal quadrante il launcher, tenuta
+  premuta il menu degli esercizi; tasto laterale: indietro, tenuto premuto
+  Home; mappa completa in [`docs/UI_NAVIGATION.md`](../docs/UI_NAVIGATION.md)) e bridge
   completo dei frame cifrati BLE (`PROTO_NOTIFY_POST` con trailer Nostr
   categoria+sat, `PROTO_NAV_UPDATE`/`CLEAR`, `PROTO_CALL_STATE`). Comandi: `ui
   status | screen <home|alerts|road|settings> | render <ppm>`.
@@ -168,7 +182,7 @@ smartwatch:
   differenziati per zap (scalati sui sat), like, commenti, chiamate, svolte e
   corona (su `/sys/class/leds/vibrator` QTI, `evdev` `ff-memless` o backend
   software) con mute DND; monitor di connettività `net-mgr` e client nativo
-  `wpa_supplicant` su socket Unix datagram con profili Wi-Fi privati `0600`.
+  `wpa_supplicant` su socket Unix datagram con profili Wi-Fi cifrati su disco (vedi *Credenziali e dati sul watch*).
   Comandi: `haptics status | mute | unmute | play <pattern> [sats]`, `net
   status | net wifi save|forget|scan|connect|disconnect ...`.
 - **Display DRM/KMS, Clock SNTP/RTC, Outbox NIP-46 e Sensori IIO**
@@ -184,7 +198,7 @@ smartwatch:
   pulito (`'V'`) allo shutdown, contatore `boot-state.json` con safe-mode dopo
   3 boot non sani e archiviazione automatica dei crash da `/sys/fs/pstore`;
   configurazione ConfigFS USB gadget (`acm` seriale, `ecm` Ethernet USB o
-  `composite`). `auto_suspend` è attivo di default, ma viene inibito su
+  `composite`). `auto_suspend` è attivo di default (spegnerlo è temporaneo: vedi *Batteria*), ma viene inibito su
   alimentazione esterna o se manca la telemetria batteria/charger. Comandi: `boot status | mark-healthy |
   arm | pet | crashes`, `usb status | setup [acm|ecm|composite] | teardown`.
 - **Multi-relay Nostr pool, Thermal Guard e `watchctl.py`** (`relay_pool.go`,

@@ -9,7 +9,7 @@ Execution strictly follows the Anti-Brick Approval Gates (Gates A–E) and hardw
 | **A/B** | Repository, host and read-only device audit | **CLOSED** |
 | **C** | Owner-approved bootloader unlock and RAM boot (`fastboot boot`) | **CLOSED** |
 | **D** | Hardware bring-up from RAM: display, touch, buttons, charging, speaker audible, pulse on the wrist, GNSS fix outdoors | **CLOSED 2026-12-10** |
-| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v63` (owner approval, 2026-12-12; see `PERSISTENT_INSTALL_MANIFEST.md`) |
+| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v64` (owner approval, 2026-12-12 evening; v63 before it; see `PERSISTENT_INSTALL_MANIFEST.md`) |
 | **Suspend** | Release the boot clock votes, s2idle deep idle, timed and data wakes, verified off the cradle | **CLOSED 2026-12-11** |
 
 No safety gate is open. The work left is function and battery life, listed under "Open Work" below. Every new `boot_b` image is RAM-tested with `fastboot boot` first and flashed only with the owner's approval.
@@ -32,7 +32,14 @@ No safety gate is open. The work left is function and battery life, listed under
 | **M11 — Persistent Installation & Offline Updates (Gate E)** | Declarative reviewable Gate-E manifest (`docs/PERSISTENT_INSTALL_MANIFEST.md`, `PERSISTENT_FLASH_AUTHORIZED: NO`, preserving stock boot chain/recovery/firmware/modem); pure-Go Ed25519 signed offline update staging engine (`pixel-watch3/updater.go`, `updater_test.go`) with SHA-256, board/bootloader/anti-rollback/battery checks & failure-injection suite. | Offline signed update engine & failure-injection suite verified live status (`persistent_flash_authorized=false`); the persistent writes of Gate E (`boot_b`, `userdata`) were done from the host with `fastboot` on the owner's approval, see `docs/PERSISTENT_INSTALL_MANIFEST.md`; the on-device updater has never written a partition. Any other partition needs a new approval. | **`HARDWARE_TESTED` (Offline Updater DONE; Gate E DONE for `boot_b` and `userdata`)** |
 | **M12 — Optimization, Security Audit & Release** | 6 non-overclocked power profiles (`ultra-low-power`..`development` preserving clock/alarms/thermal guard), `StorageQuotaManager` with per-category budgets & reserved free space, monotonic wakelock/workout/supervisor clock-jump safety, Go native fuzzing, rendering/routing benchmarks, 18-class `docs/THREAT_MODEL.md`, and CycloneDX 1.5 `docs/SBOM.json`. | Passing race/fuzz/benchmark/Android/JS/Python suites + verified live 11/11 services, thermal (`27–29.5°C`), storage quotas, and post-`TIME_SYNC` re-anchored wakelocks on physical `sol`. **Battery:** s2idle deep idle with timed RTC wakes, `power log` battery log with the wake reason and awake time of every wake. Wrist test of v42 (4 h): asleep 63%, about 16 mA average by voltage-curve estimate (the gauge counts no charge), so not a measurement. `vlow` (oscillator off) is still 0. | **`PARTIAL` (audit and live profiling DONE; battery life still being optimized)** |
 
-## Open Work (2026-12-11)
+## Open Work (2026-12-12 evening)
+
+0. **Next, after about 24 h of wear on v64 (planned for the evening of 2026-12-13):** read `power log all` (suspends above 0, time asleep, drain per hour) and `sensors hr` / `hr-log`; check that the crown and side button, the link indicator and the notifications held up; only then decide the next image. **The source on `fix/day-test-2026-12-12` is ahead of the flashed v64 and nothing of it has been built or booted:** sealed Wi-Fi and NIP-46 credentials (`secret_store.go`) and the auto-sleep guard (confirmation, one-hour expiry, boot reset). They go into the next image, not into v64.
+0a. **Bootloader relock:** not available with SpellboundOS on the watch; the open question is whether the watch supports a custom AVB key (`BOOTLOADER_LOCK.md`).
+0b. **Still plain on `userdata`:** the pairing key `ble/psk`, the notification cache and health data (`TECHNICAL_DEBT.md`).
+
+The list below is from 2026-12-11 and is kept for the battery and sensor items.
+
 
 1. **v51 is on `boot_b`** (2026-12-11 late night; v48's 33 min on the wrist: windows reported on time, hub wakes 0.7 s; wrist-raise wake and the 5 s screen timeout added). Drain over a longer run is still to be estimated.
 2. **Battery life:** find what holds the oscillator (`vlow` stays 0; the suspended watch seems to draw about 9 mA), then a multi-hour run off the cradle to estimate the autonomy (no wrist needed: the watch can lie on a desk, the log is kept on `userdata`).

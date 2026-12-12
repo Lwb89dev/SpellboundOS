@@ -37,6 +37,7 @@ go test -run xxx -bench 'Clear|Convert|Render' .
 | Display | `TestConversionsMatchTheReferenceAndReuseTheBuffer`, `TestClearFillsEveryPixelForAnySize` |
 | i18n | `TestUIStringsComplete` (every English key has Italian and vice versa) |
 | First-boot setup | the `TestSetup…` set in `ui_setup_test.go` (unchanged behaviour, restyle pending) |
+| Auto sleep guard | `autosleep_guard_test.go`: the tile and the Settings switch ask before turning it off (cancel keeps it on, confirm turns it off, turning it on is immediate), it switches itself back on after an hour of the monotonic clock and the hour restarts, a stored "off" is reset at boot |
 | Regression | face, SpellboundFx, AOD, Roadstr, notification, haptics and storage tests outside `ui_*` pass without changes. Two tests of the retired bitmap UI (`ui_shell_test.go`) were removed with it, and the baseline capture test was dropped after the baseline PNGs were committed |
 
 ## Screenshot gallery

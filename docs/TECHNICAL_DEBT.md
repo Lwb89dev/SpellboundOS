@@ -50,6 +50,12 @@ All items below were verified directly in source files on 2026-12-08 (commit `e9
     - Pairing by number: one phone at a time (a new pairing replaces the key); while the app pairs it stops its own service connection, but anything else that restarts that service in the same minutes would take the watch's single BLE connection (not seen, not guarded); the app's dialog has no test of its own beyond the Java protocol peer.
     - `build/pixel-watch3/first-boot/artifacts.sha256` is stale (records 18:29 hashes before the 23:22 rebuild of `trial-boot*.img`).
 
+    - **Pairing key in plain text (2026-12-12):** `ble/psk`, the notification cache (`notifications.json`) and health data are plain files; only `nip46.json` and `wifi.json` are sealed (`secret_store.go`). The same `openSecret` / `writeSecretFile` could seal `ble/psk`, but it is read very early and by `companion pairing-key`, so it needs its own change and test.
+    - **Sealing is device-bound, not user-bound (2026-12-12):** the key comes from hardware identifiers, so someone with the watch and an unlocked bootloader can derive it. A key tied to something the owner enters (the console passphrase, or a PIN on the glass) would close that, at the price of unlocking after every boot.
+    - **Bluetooth address never rotates (2026-12-12):** the companion now finds the watch by UUID, so rotating `ble/addr` on a schedule would no longer break the link; it is not implemented, and the UUID and name remain advertised.
+    - **Bootloader stays unlocked (2026-12-12):** see `BOOTLOADER_LOCK.md` (custom AVB key support on the watch is unknown).
+    - **`power log` after the one-hour auto-sleep expiry:** the switch-back is logged as a `notice` in the ring log, not yet in the battery log; the day-test review should read both.
+
 ## 3. Documentation Discrepancies Found
 
 - `android/SpellboundFit/README.md:45-46` claims Linux UI notification/nav rendering is not wired yet (actually wired via `watch_bridge.go` + `ui_shell.go`).
