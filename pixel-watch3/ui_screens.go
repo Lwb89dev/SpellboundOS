@@ -647,45 +647,53 @@ func (u *WatchUIShell) touchRecent(id string) {
 
 // ---- apps ------------------------------------------------------------------
 
-func workoutName(lang string, p WorkoutProfile) string {
-	return tr(lang, "workout."+string(p))
+func workoutName(lang string, p WorkoutProfile) string { return workoutDisplayName(lang, p) }
+
+// workoutMenuScene is the exercise menu: every type the watch can record, in
+// sections, one tap to start. A line at the top leads to the other apps.
+func (c *sceneCtx) workoutMenuScene() *uiScene {
+	u := c.u
+	return c.listScene("workout-menu", c.t("app.workouts"), true, func(b *listBuilder) {
+		b.row(c.dp(64), func(r Rect) *uiItem {
+			return &uiItem{id: "wk-apps", kind: kRow, r: r, enabled: true, label: c.t("workout.all_apps"), trail: trChevron,
+				tap: func() { u.with(func() { u.pushLocked(routeLauncher, true) }) }}
+		})
+		b.gap(6)
+		for _, g := range workoutGroups {
+			b.header(workoutGroupTitle(c.lang, g))
+			for _, k := range workoutExerciseGroup(g) {
+				k := k
+				b.row(c.dp(66), func(r Rect) *uiItem {
+					return &uiItem{id: "wk-" + string(k.Profile), kind: kRow, r: r, enabled: true, icon: k.Icon, label: workoutDisplayName(c.lang, k.Profile),
+						tap: func() { u.startWorkout(k.Profile) }}
+				})
+				b.gap(6)
+			}
+		}
+	})
+}
+
+// startWorkout begins recording a workout of the given type.
+func (u *WatchUIShell) startWorkout(p WorkoutProfile) {
+	if u.rt == nil || u.rt.workouts == nil {
+		u.with(func() { u.toastLocked(tr(u.langLocked(), "workout.error"), true) })
+		return
+	}
+	if _, err := u.rt.workouts.Start(p, ""); err != nil {
+		u.with(func() { u.toastLocked(tr(u.langLocked(), "workout.error"), true) })
+		return
+	}
+	u.with(func() { u.dirty = true })
 }
 
 func (c *sceneCtx) workoutScene() *uiScene {
 	u, m, d, th := c.u, c.m, c.d, c.th
-	sc := &uiScene{id: "app/workout", opaque: true}
-	prof := watchWorkoutProfiles[clampInt(u.workoutProfile, 0, len(watchWorkoutProfiles)-1)]
 	w := d.workout
-	cx := m.W / 2
 	if w == nil {
-		sc.chrome = func(dc *drawCtx, ox, oy int) {
-			dc.p.TextAligned(dc.m, m.FitRect(c.dp(36), c.dp(44), c.dp(24)), c.t("app.workouts"), tsTitle, th.TextPrimary, AlignCenter)
-		}
-		// Profile chooser: previous / current / next, then Start.
-		sc.items = append(sc.items,
-			&uiItem{id: "wk-prev", kind: kIconBtn, enabled: u.workoutProfile > 0, icon: IconChevronLeft, r: Rect{cx - c.dp(150), c.dp(150), c.dp(56), c.dp(56)},
-				tap: func() {
-					u.with(func() { u.workoutProfile = clampInt(u.workoutProfile-1, 0, len(watchWorkoutProfiles)-1) })
-				}},
-			&uiItem{id: "wk-next", kind: kIconBtn, enabled: u.workoutProfile < len(watchWorkoutProfiles)-1, icon: IconChevronRight, r: Rect{cx + c.dp(94), c.dp(150), c.dp(56), c.dp(56)},
-				tap: func() {
-					u.with(func() { u.workoutProfile = clampInt(u.workoutProfile+1, 0, len(watchWorkoutProfiles)-1) })
-				}},
-			&uiItem{id: "wk-start", kind: kButton, primary: true, enabled: u.rt != nil && u.rt.workouts != nil, icon: IconPlay, label: c.t("workout.start"),
-				r: m.FitRect(c.dp(236), c.dp(74), c.dp(34)),
-				tap: func() {
-					if _, err := u.rt.workouts.Start(prof, ""); err != nil {
-						u.with(func() { u.toastLocked(tr(u.langLocked(), "workout.error"), true) })
-					}
-				}},
-		)
-		sc.chrome = func(dc *drawCtx, ox, oy int) {
-			dc.p.TextAligned(dc.m, m.FitRect(c.dp(36), c.dp(44), c.dp(24)), c.t("app.workouts"), tsTitle, th.TextPrimary, AlignCenter)
-			dc.p.TextAligned(dc.m, Rect{cx - c.dp(88), c.dp(150), c.dp(176), c.dp(56)}, workoutName(c.lang, prof), tsLabel, th.TextPrimary, AlignCenter)
-		}
-		sc.items = append(sc.items, c.backPill(func() { u.backAction() }))
-		return sc
+		return c.workoutMenuScene()
 	}
+	sc := &uiScene{id: "app/workout", opaque: true}
+	cx := m.W / 2
 	paused := w.State == "paused"
 	sc.chrome = func(dc *drawCtx, ox, oy int) {
 		state := workoutName(c.lang, w.Profile)

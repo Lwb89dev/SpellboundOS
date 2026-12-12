@@ -52,13 +52,13 @@ type RunstrExportBundle struct {
 
 func runstrExerciseType(profile WorkoutProfile) string {
 	switch profile {
-	case WorkoutRunning, WorkoutIndoorRunning:
+	case WorkoutRunning, WorkoutIndoorRunning, "trail_running":
 		return "running"
-	case WorkoutWalking:
+	case WorkoutWalking, "nordic_walking":
 		return "walking"
 	case WorkoutHiking:
 		return "hiking"
-	case WorkoutCycling, WorkoutIndoorCycling:
+	case WorkoutCycling, WorkoutIndoorCycling, "mountain_biking":
 		return "cycling"
 	case WorkoutStrength:
 		return "strength"

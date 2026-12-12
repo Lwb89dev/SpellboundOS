@@ -142,10 +142,14 @@ var gallerySteps = []gallerySetup{
 	{"accent-picker", func(fx *uiFix) { fx.open("settings/accent") }},
 	{"notifications-settings", func(fx *uiFix) { fx.open("settings/notifications") }},
 	{"battery-settings", func(fx *uiFix) { fx.open("settings/battery") }},
-	{"workout-idle", func(fx *uiFix) { fx.open("workout") }},
+	{"workout-menu", func(fx *uiFix) { fx.open("workout") }},
+	{"workout-menu-more", func(fx *uiFix) {
+		fx.open("workout")
+		fx.scrollToItem("wk-yoga")
+	}},
 	{"workout-active", func(fx *uiFix) {
 		fx.open("workout")
-		fx.tapItem("wk-start")
+		fx.tapItem("wk-running")
 	}},
 	{"media", func(fx *uiFix) { fx.open("media") }},
 	{"roadstr-navigation", func(fx *uiFix) {
