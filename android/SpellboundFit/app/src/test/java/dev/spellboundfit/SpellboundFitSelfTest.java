@@ -4,6 +4,7 @@ import dev.spellboundfit.ble.WatchLocator;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.nostr.NostrClientRegistry;
 import dev.spellboundfit.nostr.NostrEventModel;
+import dev.spellboundfit.protocol.PairingHandshake;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
@@ -417,10 +418,46 @@ public final class SpellboundFitSelfTest {
             runWatchV2Mode();
         } else if (args.length > 0 && "--watch-v3-fips".equals(args[0])) {
             runWatchV3FipsMode();
+        } else if (args.length > 0 && "--pair-watch".equals(args[0])) {
+            runPairWatchMode();
         } else {
             runUnitChecks();
             System.out.println("PASS: Android SpellboundFit Java Protocol, SecureLink and RoadstrParser");
         }
+    }
+
+    /**
+     * The phone's side of pairing by number, against the real Go watch. Packets 0xFF… go to the test
+     * (the number, or "X" when the watch's nonce failed the commitment), packet 0xFE comes back once
+     * the owner has agreed on the watch. The key that comes out then opens a v3 link on the watch.
+     */
+    private static void runPairWatchMode() throws Exception {
+        DataInputStream in = new DataInputStream(System.in);
+        DataOutputStream out = new DataOutputStream(System.out);
+        PairingHandshake pairing = new PairingHandshake();
+        sendPkt(out, pairing.request());
+        sendPkt(out, pairing.onCommit(recvPkt(in)));
+        try {
+            pairing.onReveal(recvPkt(in));
+        } catch (SecurityException expected) {
+            sendPkt(out, new byte[]{(byte) 0xFF, 'X'});
+            return;
+        }
+        byte[] report = new byte[7];
+        report[0] = (byte) 0xFF;
+        System.arraycopy(pairing.code().getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, report, 1, 6);
+        sendPkt(out, report);
+        check(recvPkt(in)[0] == (byte) 0xFE, "the owner agreed on the watch");
+        sendPkt(out, pairing.confirm());
+        byte[] psk = pairing.onDone(recvPkt(in));
+        check(psk.length == 32, "pairing produced a 32-byte key");
+
+        SecureLink link = new SecureLink(psk);
+        sendPkt(out, link.buildHelloV3(null));
+        link.finishHandshake(recvPkt(in));
+        check(link.isEstablished() && link.getProtocolVersion() == 3, "v3 link opens with the paired key");
+        check(exchange(in, out, link, Protocol.encodePing(1)).type == Protocol.MSG_PONG, "PING->PONG with the paired key");
+        pairing.wipe();
     }
 
     private static void runWatchV3FipsMode() throws Exception {

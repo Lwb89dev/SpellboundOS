@@ -103,6 +103,7 @@ func (f *uiFix) resetForShot() {
 	f.ui.modal, f.ui.touchLocked = nil, false
 	f.ui.overlay.active, f.ui.fxAnim = false, nil
 	f.ui.mu.Unlock()
+	f.rt.pairing.Cancel()
 	f.open("home")
 }
 
@@ -168,6 +169,34 @@ var gallerySteps = []gallerySetup{
 		fx.tapItem("power-off")
 	}},
 	{"flashlight", func(fx *uiFix) { fx.open("flashlight") }},
+	{"pair-start", func(fx *uiFix) { fx.open("settings/pair") }},
+	{"pair-waiting", func(fx *uiFix) {
+		fx.open("settings/pair")
+		fx.tapItem("pair-start")
+	}},
+	{"pair-compare", func(fx *uiFix) {
+		fx.open("settings/pair")
+		fx.tapItem("pair-start")
+		fx.rt.pairing.mu.Lock()
+		fx.rt.pairing.phase, fx.rt.pairing.code = pairComparing, "482917"
+		fx.rt.pairing.sess = &pairSession{}
+		fx.rt.pairing.mu.Unlock()
+		fx.ui.with(func() {})
+	}},
+	{"pair-done", func(fx *uiFix) {
+		fx.open("settings/pair")
+		fx.rt.pairing.mu.Lock()
+		fx.rt.pairing.phase = pairSucceeded
+		fx.rt.pairing.mu.Unlock()
+		fx.ui.with(func() {})
+	}},
+	{"pair-failed", func(fx *uiFix) {
+		fx.open("settings/pair")
+		fx.rt.pairing.mu.Lock()
+		fx.rt.pairing.phase, fx.rt.pairing.reason = pairFailed, "rejected"
+		fx.rt.pairing.mu.Unlock()
+		fx.ui.with(func() {})
+	}},
 	{"touch-lock", func(fx *uiFix) {
 		fx.open("quick")
 		fx.tapItem("qs-touchlock")

@@ -27,6 +27,7 @@ const (
 	routeSettings = "settings"
 	routeApps     = "app/" // app/workout, app/media, app/road, app/clock, app/health, app/faces, app/flashlight
 	routePower    = "power"
+	routePair     = "settings/pair"
 	routeNotifFmt = "detail:%d" // sheet-internal route for one notification
 
 	sheetNone  = ""

@@ -52,6 +52,7 @@ func TestAndroidWatchControl(t *testing.T) {
 		"protocol/SecureLink.java",
 		"protocol/X25519.java",
 		"protocol/Records.java",
+		"protocol/PairingHandshake.java",
 		"ble/WatchLocator.java",
 		"roadstr/RoadstrParser.java",
 		"runstr/RunstrImportBridge.java",
@@ -166,6 +167,7 @@ func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
 		"protocol/SecureLink.java",
 		"protocol/X25519.java",
 		"protocol/Records.java",
+		"protocol/PairingHandshake.java",
 		"ble/WatchLocator.java",
 		"roadstr/RoadstrParser.java",
 		"runstr/RunstrImportBridge.java",
@@ -287,6 +289,7 @@ func TestAndroidWatchProtocolV3FIPSP256AESGCM(t *testing.T) {
 		"protocol/SecureLink.java",
 		"protocol/X25519.java",
 		"protocol/Records.java",
+		"protocol/PairingHandshake.java",
 		"ble/WatchLocator.java",
 		"roadstr/RoadstrParser.java",
 		"runstr/RunstrImportBridge.java",
@@ -360,5 +363,155 @@ func TestAndroidWatchProtocolV3FIPSP256AESGCM(t *testing.T) {
 	}
 	if session.version != 3 || !session.authenticated {
 		t.Fatalf("expected authenticated v3 FIPS session, got ver=%d auth=%v", session.version, session.authenticated)
+	}
+}
+
+// runPairingPeer starts the phone's pairing peer (Java) and returns streams to it.
+func runPairingPeer(t *testing.T) (toPhone io.WriteCloser, fromPhone io.Reader, wait func() error, stderr *bytes.Buffer) {
+	t.Helper()
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("JDK unavailable")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("JVM unavailable")
+	}
+	classes := t.TempDir()
+	main := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
+	test := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
+	sources := []string{"-d", classes, test}
+	for _, source := range []string{
+		"protocol/Protocol.java",
+		"protocol/SecureLink.java",
+		"protocol/X25519.java",
+		"protocol/Records.java",
+		"protocol/PairingHandshake.java",
+		"ble/WatchLocator.java",
+		"roadstr/RoadstrParser.java",
+		"runstr/RunstrImportBridge.java",
+		"media/MediaSessionSelector.java",
+		"nostr/NostrEventModel.java",
+		"nostr/NostrClientRegistry.java",
+		"service/NostrNotificationClassifier.java",
+	} {
+		sources = append(sources, filepath.Join(main, source))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
+		t.Fatalf("compile phone peer: %v\n%s", err, output)
+	}
+	phone := exec.CommandContext(ctx, java, "-cp", classes, "dev.spellboundfit.SpellboundFitSelfTest", "--pair-watch")
+	stderr = &bytes.Buffer{}
+	phone.Stderr = stderr
+	toPhone, err = phone.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromPhone, err = phone.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := phone.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return toPhone, fromPhone, phone.Wait, stderr
+}
+
+func readPeerPacket(t *testing.T, r io.Reader) []byte {
+	t.Helper()
+	var length uint16
+	if err := binary.Read(r, binary.LittleEndian, &length); err != nil {
+		t.Fatalf("read packet: %v", err)
+	}
+	packet := make([]byte, length)
+	if _, err := io.ReadFull(r, packet); err != nil {
+		t.Fatal(err)
+	}
+	return packet
+}
+
+func writePeerPacket(t *testing.T, w io.Writer, packet []byte) {
+	t.Helper()
+	wire := binary.LittleEndian.AppendUint16(nil, uint16(len(packet)))
+	if _, err := w.Write(append(wire, packet...)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The Java phone pairs with the Go watch, both agree on the number, and the key
+// they made opens a v3 link on the watch.
+func TestAndroidPairsByComparingNumbers(t *testing.T) {
+	toPhone, fromPhone, wait, stderr := runPairingPeer(t)
+	dir := t.TempDir()
+	oldKey := bytes.Repeat([]byte{0x33}, 32)
+	srv := newHCIGATTServer(nil, oldKey, &testWatch{}, "SB Watch", nil)
+	hub := newPairingHub()
+	srv.attachPairing(hub, func(key []byte) error { return storeBLEPSK(dir, key) })
+	srv.link = watchLink{fipsOnly: true, hub: hub}
+	hub.Open(0)
+
+	answer := func(packet []byte) {
+		t.Helper()
+		reply, err := srv.link.reply(srv.currentPSK(), packet, srv.device)
+		if err != nil {
+			t.Fatalf("watch rejected %x: %v", packet[:1], err)
+		}
+		writePeerPacket(t, toPhone, reply)
+	}
+	answer(readPeerPacket(t, fromPhone)) // REQ → COMMIT
+	answer(readPeerPacket(t, fromPhone)) // NONCE → REVEAL
+	report := readPeerPacket(t, fromPhone)
+	if len(report) != 7 || report[0] != 0xFF {
+		t.Fatalf("the phone did not report a number: %x", report)
+	}
+	shown := hub.Status()
+	if shown.Phase != pairComparing || string(report[1:]) != shown.Code {
+		t.Fatalf("the phone shows %q, the watch shows %+v", report[1:], shown)
+	}
+	hub.Accept()
+	writePeerPacket(t, toPhone, []byte{0xFE})
+	answer(readPeerPacket(t, fromPhone)) // CONFIRM → DONE
+
+	// The phone now opens a v3 link with the key it made; the watch must take it.
+	answer(readPeerPacket(t, fromPhone)) // HELLO v3 → proof
+	answer(readPeerPacket(t, fromPhone)) // PING → PONG
+	if !srv.link.authenticated {
+		t.Fatal("the link did not authenticate with the paired key")
+	}
+	stored, _, err := loadOrCreateBLEPSK(dir)
+	if err != nil || !bytes.Equal(stored, srv.currentPSK()) || bytes.Equal(stored, oldKey) {
+		t.Fatalf("the key file and the running key disagree: %x %v", stored, err)
+	}
+	toPhone.Close()
+	if err := wait(); err != nil {
+		t.Fatalf("phone peer: %v\n%s", err, stderr.String())
+	}
+}
+
+// A watch that reveals another nonce than it committed to is caught by the phone.
+func TestAndroidPairingRejectsABrokenCommitment(t *testing.T) {
+	toPhone, fromPhone, wait, stderr := runPairingPeer(t)
+	hub := newPairingHub()
+	hub.Open(0)
+	link := watchLink{fipsOnly: true, hub: hub}
+	reply, err := link.reply(nil, readPeerPacket(t, fromPhone), &testWatch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePeerPacket(t, toPhone, reply)
+	reply, err = link.reply(nil, readPeerPacket(t, fromPhone), &testWatch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply[3] ^= 0x40
+	writePeerPacket(t, toPhone, reply)
+	if report := readPeerPacket(t, fromPhone); !bytes.Equal(report, []byte{0xFF, 'X'}) {
+		t.Fatalf("the phone did not refuse the nonce: %x", report)
+	}
+	toPhone.Close()
+	if err := wait(); err != nil {
+		t.Fatalf("phone peer: %v\n%s", err, stderr.String())
 	}
 }
