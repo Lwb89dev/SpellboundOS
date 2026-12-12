@@ -5,24 +5,38 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import dev.spellboundfit.MainActivity;
 import dev.spellboundfit.PairingStore;
 import dev.spellboundfit.ble.BleWatchClient;
+import dev.spellboundfit.ble.WatchLocator;
 import dev.spellboundfit.media.MediaSessionBridge;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.List;
 import java.util.function.Consumer;
@@ -60,6 +74,13 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private BleWatchClient client;
     private boolean wantConnected;
     private int reconnectAttempt;
+    // The saved address stopped answering: look for the watch by its service.
+    private int directFailures;
+    private String adoptAddress;                 // a different address being tried, saved once it authenticates
+    private final Set<String> triedAddresses = new HashSet<>();
+    private final Set<String> heardAddresses = new LinkedHashSet<>();
+    private ScanCallback searchCallback;
+    private final Runnable searchTimeout = this::finishSearch;
     private FaceTransfer face;
     private int faceId;
     private byte[] lastMediaState;
@@ -222,6 +243,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
         }
         wantConnected = true;
         reconnectAttempt = 0;
+        directFailures = 0;
+        triedAddresses.clear();
         promoteForeground("Connessione a SpellboundOS…");
         openLink();
         return START_STICKY;
@@ -231,6 +254,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     public void onDestroy() {
         wantConnected = false;
         handler.removeCallbacks(reconnectTask);
+        stopSearch();
         closeLink();
         if (instance == this) instance = null;
         super.onDestroy();
@@ -244,11 +268,10 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private void openLink() {
         if (!wantConnected) return;
         handler.removeCallbacks(reconnectTask);
+        stopSearch();
         closeLink();
-        byte[] key = null;
         try {
-            key = pairing.load();
-            if (key == null || !pairing.hasPairing()) {
+            if (!pairing.hasPairing()) {
                 wantConnected = false;
                 stopSelf();
                 return;
@@ -259,13 +282,135 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 scheduleReconnect();
                 return;
             }
+            if (WatchLocator.shouldSearch(directFailures) && canScan() && startSearch(adapter)) {
+                updateNotification("Ricerca dell’orologio…");
+                return;
+            }
+            connectTo(adapter, pairing.address(), null);
+        } catch (IllegalArgumentException error) {
+            scheduleReconnect();
+        }
+    }
+
+    /** Opens the encrypted link to address; adopt is the address to remember once it authenticates. */
+    private void connectTo(BluetoothAdapter adapter, String address, String adopt) {
+        byte[] key = null;
+        try {
+            key = pairing.load();
+            if (key == null) {
+                scheduleReconnect();
+                return;
+            }
+            adoptAddress = adopt;
             client = new BleWatchClient(key);
             client.setListener(this);
-            client.connect(this, adapter.getRemoteDevice(pairing.address()));
+            client.connect(this, adapter.getRemoteDevice(address));
         } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
             scheduleReconnect();
         } finally {
             if (key != null) Arrays.fill(key, (byte) 0);
+        }
+    }
+
+    private boolean canScan() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Listens for watches advertising the Spellbound service; false when scanning is not possible. */
+    private boolean startSearch(BluetoothAdapter adapter) {
+        BluetoothLeScanner scanner = adapter.getBluetoothLeScanner();
+        if (scanner == null) return false;
+        stopSearch();
+        heardAddresses.clear();
+        searchCallback = new ScanCallback() {
+            @Override
+            public void onScanResult(int callbackType, ScanResult result) {
+                BluetoothDevice device = result.getDevice();
+                if (device == null) return;
+                handler.post(() -> {
+                    if (searchCallback == null) return; // the search already ended
+                    heardAddresses.add(device.getAddress());
+                    String next = WatchLocator.nextCandidate(pairing.address(), heardAddresses, triedAddresses);
+                    if (next != null) {
+                        stopSearch();
+                        tryCandidate(next);
+                    }
+                });
+            }
+
+            @Override
+            public void onScanFailed(int errorCode) {
+                handler.post(() -> {
+                    if (searchCallback == null) return;
+                    stopSearch();
+                    directFailures = 0; // fall back to the saved address
+                    scheduleReconnect();
+                });
+            }
+        };
+        try {
+            ScanFilter filter = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleWatchClient.SERVICE_UUID)).build();
+            ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            scanner.startScan(Collections.singletonList(filter), settings, searchCallback);
+        } catch (SecurityException | IllegalStateException error) {
+            searchCallback = null;
+            return false;
+        }
+        handler.postDelayed(searchTimeout, WatchLocator.SEARCH_MS);
+        return true;
+    }
+
+    private void stopSearch() {
+        handler.removeCallbacks(searchTimeout);
+        ScanCallback callback = searchCallback;
+        searchCallback = null;
+        if (callback == null) return;
+        try {
+            BluetoothManager mgr = getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = mgr == null ? null : mgr.getAdapter();
+            BluetoothLeScanner scanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+            if (scanner != null) scanner.stopScan(callback);
+        } catch (SecurityException | IllegalStateException ignored) {
+            // Bluetooth was switched off or the permission revoked: nothing left to stop.
+        }
+    }
+
+    /** The search heard nothing worth a connection: try the saved address again before searching again. */
+    private void finishSearch() {
+        if (searchCallback == null) return;
+        stopSearch();
+        directFailures = 0;
+        triedAddresses.clear();
+        scheduleReconnect();
+    }
+
+    private void tryCandidate(String address) {
+        triedAddresses.add(address);
+        BluetoothManager mgr = getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = mgr == null ? null : mgr.getAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            scheduleReconnect();
+            return;
+        }
+        boolean saved = address.equals(WatchLocator.normalize(pairing.address()));
+        updateNotification(saved ? "Connessione a SpellboundOS…" : "Orologio trovato, verifica della chiave…");
+        connectTo(adapter, address, saved ? null : address);
+    }
+
+    /** The link authenticated: remember where the watch is now. */
+    private void adoptIfMoved() {
+        String address = adoptAddress;
+        adoptAddress = null;
+        directFailures = 0;
+        triedAddresses.clear();
+        if (address == null || address.equals(WatchLocator.normalize(pairing.address()))) return;
+        try {
+            pairing.rebind(address);
+        } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
+            updateNotification("Orologio trovato ma non salvato: associa di nuovo");
         }
     }
 
@@ -299,6 +444,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
             lastMediaState = null;
             if (state == BleWatchClient.State.READY && client != null) {
                 reconnectAttempt = 0;
+                adoptIfMoved();
                 WatchNotificationListener.attachClient(client);
                 String protoTag = latestProtoVersion >= 3 ? "v3 FIPS 140-3"
                         : latestProtoVersion == 2 ? "v2 X25519" : "v1";
@@ -316,7 +462,20 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 latestTelemetry = null;
                 latestCapabilities = null;
                 if (state == BleWatchClient.State.FAILED && wantConnected) {
-                    scheduleReconnect();
+                    if (adoptAddress == null) {
+                        directFailures++;
+                        scheduleReconnect();
+                    } else {
+                        // Not our watch (or not reachable): hear the next one out, else wait.
+                        adoptAddress = null;
+                        String next = WatchLocator.nextCandidate(pairing.address(), heardAddresses, triedAddresses);
+                        if (next != null) tryCandidate(next);
+                        else {
+                            directFailures = 0;
+                            triedAddresses.clear();
+                            scheduleReconnect();
+                        }
+                    }
                 } else if (state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING) {
                     updateNotification("Connessione cifrata a SpellboundOS…");
                 }
