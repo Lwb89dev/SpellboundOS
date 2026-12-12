@@ -45,14 +45,11 @@ const (
 )
 
 func parseWorkoutProfile(s string) (WorkoutProfile, error) {
-	switch WorkoutProfile(strings.ToLower(strings.TrimSpace(s))) {
-	case WorkoutRunning, WorkoutWalking, WorkoutHiking, WorkoutCycling,
-		WorkoutIndoorRunning, WorkoutIndoorCycling, WorkoutStrength,
-		WorkoutGeneral, WorkoutCustom:
-		return WorkoutProfile(strings.ToLower(strings.TrimSpace(s))), nil
-	default:
-		return "", fmt.Errorf("unknown workout profile %q", s)
+	p := WorkoutProfile(strings.ToLower(strings.TrimSpace(s)))
+	if _, ok := workoutKindOf(p); ok {
+		return p, nil
 	}
+	return "", fmt.Errorf("unknown workout profile %q", s)
 }
 
 // WorkoutPoint captures one timestamped sensor/GNSS observation during a workout.
@@ -763,9 +760,9 @@ func ExportWorkout(s WorkoutSession, format string) ([]byte, error) {
 	case "tcx":
 		sport := "Other"
 		switch s.Profile {
-		case WorkoutRunning, WorkoutIndoorRunning:
+		case WorkoutRunning, WorkoutIndoorRunning, "trail_running":
 			sport = "Running"
-		case WorkoutCycling, WorkoutIndoorCycling:
+		case WorkoutCycling, WorkoutIndoorCycling, "mountain_biking":
 			sport = "Biking"
 		}
 		var buf bytes.Buffer
