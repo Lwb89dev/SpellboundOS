@@ -56,6 +56,7 @@ type osRuntime struct {
 	sync    *NostrSyncService
 	ipc     *IPCServer
 	console *consoleGuard
+	pairing *pairingHub // the owner's pairing window for a phone
 
 	// powerCtl restarts or powers off the watch for the power menu. It is only
 	// set by the real boot path; tests and host tools leave it nil.
@@ -116,6 +117,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 		haptics: haptics,
 		signer:  newNIP46Manager(store),
 		relays:  newRelayPool(),
+		pairing: newPairingHub(),
 	}
 	rt.alarms = newAlarmManager(rt)
 	rt.net = newNetworkManager(rt, defaultSysNetDir, defaultResolvConf)

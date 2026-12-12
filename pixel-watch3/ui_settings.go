@@ -52,6 +52,7 @@ func init() {
 		{"settings/location", "set.location", IconGPS, (*sceneCtx).pageSensors, func(c *sceneCtx) bool { return c.d.sensors.SupportedMask != 0 }},
 		{"settings/storage", "set.storage", IconStorage, (*sceneCtx).pageStorage, nil},
 		{"settings/privacy", "set.privacy", IconPrivacy, (*sceneCtx).pagePrivacy, nil},
+		{"settings/pair", "set.pair", IconBluetooth, nil, nil},
 		{"settings/about", "set.about", IconDeviceInfo, (*sceneCtx).pageAbout, nil},
 	}
 }
@@ -73,6 +74,9 @@ func (c *sceneCtx) settingsScene(route string) *uiScene {
 	}
 	if route == "settings/accent" {
 		return c.accentScene()
+	}
+	if route == routePair {
+		return c.pairScene()
 	}
 	for _, pg := range settingsPages {
 		if pg.route == route {

@@ -110,7 +110,9 @@ var (
 // into SpellboundOS's Protocol v1/v2 X25519 watchLink and osWatchBridge.
 type HCIGATTServer struct {
 	transport io.ReadWriteCloser
+	pskMu     sync.RWMutex // the key changes when a phone is paired
 	psk       []byte
+	hub       *pairingHub
 	device    watchDevice
 	localName string
 	logs      *RingLog
@@ -319,7 +321,63 @@ func (s *HCIGATTServer) safeReply(packet []byte) (reply []byte, err error) {
 			reply, err = nil, panicError(r)
 		}
 	}()
-	return s.link.reply(s.psk, packet, s.device)
+	return s.link.reply(s.currentPSK(), packet, s.device)
+}
+
+func (s *HCIGATTServer) currentPSK() []byte {
+	s.pskMu.RLock()
+	defer s.pskMu.RUnlock()
+	return append([]byte(nil), s.psk...)
+}
+
+// setPSK replaces the pairing key a new handshake is checked against. It only
+// takes the key lock, so it may be called from inside a request.
+func (s *HCIGATTServer) setPSK(psk []byte) {
+	s.pskMu.Lock()
+	defer s.pskMu.Unlock()
+	clear(s.psk)
+	s.psk = append([]byte(nil), psk...)
+}
+
+// attachPairing lets the owner pair a phone: the hub's packets are answered
+// on the link, its key is kept as the pairing key, and its own messages go out
+// as notifications.
+func (s *HCIGATTServer) attachPairing(hub *pairingHub, keep func(psk []byte) error) {
+	s.hub = hub
+	s.link.hub = hub
+	hub.commit = func(psk []byte) error {
+		if keep != nil {
+			if err := keep(psk); err != nil {
+				return err
+			}
+		}
+		s.setPSK(psk)
+		s.logf("notice", "a phone was paired: the pairing key was replaced")
+		return nil
+	}
+	// A tap on the watch must not wait for the radio, so the message goes out on its own goroutine.
+	hub.push = func(msg []byte) error {
+		go func() {
+			if err := s.notifyPlain(msg); err != nil {
+				s.logf("warn", "pairing message not delivered: %v", err)
+			}
+		}()
+		return nil
+	}
+}
+
+// notifyPlain sends one unencrypted pairing packet to the connected phone.
+func (s *HCIGATTServer) notifyPlain(packet []byte) error {
+	s.notifyMu.Lock()
+	defer s.notifyMu.Unlock()
+	s.stateMu.Lock()
+	if !s.connected || !s.notifying {
+		s.stateMu.Unlock()
+		return errors.New("no phone is listening")
+	}
+	handle, chunkSize := s.connHandle, max(20, s.attMTU-3)
+	s.stateMu.Unlock()
+	return s.notifyRecord(handle, chunkSize, packet)
 }
 
 // resetLinkLocked forgets the secure link of the current connection; the peer
@@ -328,7 +386,7 @@ func (s *HCIGATTServer) safeReply(packet []byte) (reply []byte, err error) {
 // provoking resets. The caller holds stateMu.
 func (s *HCIGATTServer) resetLinkLocked(now time.Time) {
 	wasAuthenticated := s.link.authenticated
-	s.link = watchLink{fipsOnly: s.fipsOnly}
+	s.link = watchLink{fipsOnly: s.fipsOnly, hub: s.hub}
 	s.pending = nil
 	if wasAuthenticated || s.unauthSince.IsZero() {
 		s.unauthSince = now
@@ -357,6 +415,9 @@ func (s *HCIGATTServer) staleUnauthenticated(now time.Time) (uint16, bool) {
 	}
 	if now.Sub(s.unauthSince) < bleAuthTimeout {
 		return 0, false
+	}
+	if s.hub != nil && s.hub.Active() {
+		return 0, false // the owner is pairing: the hub has its own deadline
 	}
 	return s.connHandle, true
 }
@@ -537,6 +598,9 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 		if s.connected && s.connHandle == handle {
 			s.connected = false
 			s.notifying = false
+			if s.hub != nil {
+				go s.hub.LinkClosed()
+			}
 			s.resetLinkLocked(time.Time{})
 			s.unauthSince = time.Time{}
 			s.authFailures = 0
@@ -881,7 +945,9 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 			s.authFailures = 0
 			s.logf("info", "BLE companion session AUTHENTICATED (%s, go_fips140: %s)", protocolSuiteName(s.link.version), fipsModuleSummary())
 		}
-		replies = append(replies, reply)
+		if len(reply) > 0 {
+			replies = append(replies, reply)
+		}
 	}
 	chunkSize := max(20, s.attMTU-3)
 	s.stateMu.Unlock()

@@ -12,6 +12,7 @@ import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import dev.spellboundfit.protocol.PairingHandshake;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.protocol.Records;
 import dev.spellboundfit.protocol.SecureLink;
@@ -46,12 +47,31 @@ public final class BleWatchClient {
         default void onMediaCommand(Protocol.MediaCommandEvent event) {}
     }
 
+    /** What the pairing screen needs to hear. Callbacks arrive on a Bluetooth or main-looper thread. */
+    public interface PairingListener {
+        /** Both screens must now show this number; call confirmPairing() or rejectPairing(). */
+        void onPairingCode(String code);
+
+        /** The watch and the phone made this 32-byte key together. The caller owns the array. */
+        void onPaired(byte[] psk);
+
+        /** The attempt ended without a key: one of PairingHandshake.ABORT_* or FAILED_LINK. */
+        void onPairingFailed(int reason);
+    }
+
+    /** The Bluetooth link dropped, or the watch could not be reached, during pairing. */
+    public static final int FAILED_LINK = 100;
+    private static final long PAIRING_TIMEOUT_MS = 135_000L;
+
     private final SecureLink secureLink;
     private final Records records = new Records();
     private final Handler timer = new Handler(Looper.getMainLooper());
     private final Deque<byte[]> writes = new ArrayDeque<>();
     private final AtomicInteger seqCounter = new AtomicInteger();
     private Listener listener;
+    private PairingListener pairingListener;
+    private PairingHandshake handshake;
+    private boolean pairing;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic output;
     private UUID input;
@@ -63,9 +83,83 @@ public final class BleWatchClient {
 
     private final Runnable connectionTimeout = this::fail;
     private final Runnable writeTimeout = this::fail;
+    private final Runnable pairingTimeout = () -> endPairing(PairingHandshake.ABORT_TIMEOUT, true);
 
     public BleWatchClient(byte[] psk) {
         secureLink = new SecureLink(psk);
+    }
+
+    /**
+     * A client that does not talk to a paired watch but pairs with one: the watch shows a six-digit
+     * number, the phone shows the same, and the owner confirms. No key is needed beforehand.
+     */
+    public static BleWatchClient forPairing(PairingListener listener) {
+        BleWatchClient client = new BleWatchClient(new byte[32]);
+        client.pairing = true;
+        client.pairingListener = listener;
+        client.handshake = new PairingHandshake();
+        return client;
+    }
+
+    /** The owner says the number on the watch is the same: the phone proves it and waits for the watch. */
+    public synchronized boolean confirmPairing() {
+        if (!pairing || handshake == null) return false;
+        try {
+            return enqueue(handshake.confirm());
+        } catch (IllegalStateException error) {
+            endPairing(PairingHandshake.ABORT_INVALID, true);
+            return false;
+        }
+    }
+
+    /** The owner says the numbers differ, or gives up. */
+    public synchronized void rejectPairing() {
+        endPairing(PairingHandshake.ABORT_REJECTED, true);
+    }
+
+    private void endPairing(int reason, boolean tellWatch) {
+        synchronized (this) {
+            if (!pairing || handshake == null) return;
+            PairingListener to = pairingListener;
+            if (tellWatch) enqueue(PairingHandshake.abort(reason == FAILED_LINK ? PairingHandshake.ABORT_TIMEOUT : reason));
+            handshake.wipe();
+            handshake = null;
+            timer.removeCallbacks(pairingTimeout);
+            if (to != null) to.onPairingFailed(reason);
+        }
+    }
+
+    private void onPairingPacket(byte[] packet) {
+        timer.removeCallbacks(connectionTimeout); // the watch answered: the link is alive, the pairing timer takes over
+        int abort = PairingHandshake.abortReason(packet);
+        if (abort != 0) {
+            endPairing(abort, false);
+            return;
+        }
+        if (handshake == null) return;
+        try {
+            switch (packet[0]) {
+                case PairingHandshake.MSG_COMMIT:
+                    if (!enqueue(handshake.onCommit(packet))) endPairing(FAILED_LINK, false);
+                    break;
+                case PairingHandshake.MSG_REVEAL:
+                    handshake.onReveal(packet);
+                    if (pairingListener != null) pairingListener.onPairingCode(handshake.code());
+                    break;
+                case PairingHandshake.MSG_DONE: {
+                    byte[] psk = handshake.onDone(packet);
+                    handshake.wipe();
+                    handshake = null;
+                    timer.removeCallbacks(pairingTimeout);
+                    if (pairingListener != null) pairingListener.onPaired(psk);
+                    break;
+                }
+                default:
+                    endPairing(PairingHandshake.ABORT_INVALID, true);
+            }
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException error) {
+            endPairing(PairingHandshake.ABORT_INVALID, true);
+        }
     }
 
     public synchronized void setListener(Listener listener) {
@@ -90,6 +184,7 @@ public final class BleWatchClient {
                 fail();
             } else {
                 timer.postDelayed(connectionTimeout, 20000);
+                if (pairing) timer.postDelayed(pairingTimeout, PAIRING_TIMEOUT_MS);
             }
         } catch (IllegalArgumentException | SecurityException error) {
             fail();
@@ -97,6 +192,11 @@ public final class BleWatchClient {
     }
 
     public synchronized void disconnect() {
+        if (pairing && handshake != null) {
+            handshake.wipe();
+            handshake = null;
+        }
+        timer.removeCallbacks(pairingTimeout);
         clear();
         setState(State.IDLE);
     }
@@ -111,6 +211,7 @@ public final class BleWatchClient {
     private synchronized void fail() {
         clear();
         setState(State.FAILED);
+        if (pairing && handshake != null) endPairing(FAILED_LINK, false);
     }
 
     private void clear() {
@@ -181,6 +282,10 @@ public final class BleWatchClient {
         if (gatt != source || !characteristic.equals(input) || bytes == null || bytes.length == 0) return;
         try {
             for (byte[] packet : legacy ? Collections.singletonList(bytes) : records.feed(bytes)) {
+                if (pairing) {
+                    onPairingPacket(packet);
+                    continue;
+                }
                 if (!secureLink.isEstablished()) {
                     secureLink.finishHandshake(packet);
                     handshakePing = nextSeq();
@@ -303,6 +408,12 @@ public final class BleWatchClient {
         public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
             synchronized (BleWatchClient.this) {
                 if (gatt != source || !CCCD.equals(descriptor.getUuid())) return;
+                if (pairing) {
+                    // The pairing messages only exist on the Spellbound service, not on the legacy UART.
+                    if (legacy || status != BluetoothGatt.GATT_SUCCESS || handshake == null
+                            || !enqueue(handshake.request())) fail();
+                    return;
+                }
                 byte[] hello = legacy ? secureLink.buildHello(null) : secureLink.buildHelloV3(null);
                 if (status != BluetoothGatt.GATT_SUCCESS || !enqueue(hello)) fail();
             }

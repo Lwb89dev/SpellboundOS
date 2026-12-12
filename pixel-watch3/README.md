@@ -60,6 +60,10 @@ persistente restano da verificare.
 
 La companion e il servizio Linux sono documentati nella [guida SpellboundFit](../android/SpellboundFit/README.md). Il servizio richiede D-Bus, BlueZ e un adattatore Bluetooth operativo. Le immagini del primo avvio conservano il profilo diagnostico.
 
+## Associazione del telefono
+
+Niente chiave da copiare: sul watch *Impostazioni → Associa telefono*, nell'app *Associa orologio*, poi si confronta il numero di sei cifre che compare su entrambi e si conferma su entrambi. La chiave si crea insieme (ECDH P-256 con commit-and-reveal) e il watch la salva solo dopo il tuo tocco. Dettagli e protocollo in [`docs/PAIRING.md`](../docs/PAIRING.md). La vecchia chiave esadecimale (`companion pairing-key`) funziona ancora come *Chiave manuale*.
+
 ## Indirizzo Bluetooth e blocco della console USB
 
 - **Indirizzo Bluetooth.** Ogni watch sceglie a caso il proprio indirizzo la prima volta e lo conserva in `ble/addr` su userdata, accanto alla chiave di pairing (`companion ble-address` lo mostra, `--rotate` lo cambia). Prima era uguale su tutti i watch SpellboundOS e permetteva di riconoscerli. Dopo l'immagine che introduce questa modifica il telefono va associato di nuovo, una volta: *Associa orologio* → *Cerca via Bluetooth* → scegli il watch → incolla la chiave (`companion pairing-key` dalla console) → *Salva*.

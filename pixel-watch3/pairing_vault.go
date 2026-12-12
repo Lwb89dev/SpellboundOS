@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"golang.org/x/crypto/scrypt"
 	"golang.org/x/term"
@@ -145,6 +146,9 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		fmt.Fprintln(out, "pairing key rotated; reboot, then read it with: companion pairing-key")
 		return nil
 	}
+	if len(args) >= 1 && args[0] == "pair" {
+		return runPairCommand(rt, args[1:], out)
+	}
 	if len(args) == 1 && (args[0] == "ble-autostart" || args[0] == "pairing-key") {
 		// The pairing key lives in the state directory (userdata when it is
 		// mounted), so the phone reconnects after every reboot.
@@ -232,6 +236,10 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		srv := newHCIGATTServer(uartFile, psk, device, "SB Watch", logs)
 		srv.fipsOnly = true
 		srv.link = watchLink{fipsOnly: true}
+		if rt != nil && rt.pairing != nil {
+			srv.attachPairing(rt.pairing, func(key []byte) error { return storeBLEPSK(defaultStateDir, key) })
+			rt.pairing.changed = rt.pairingChanged
+		}
 		if rt != nil && rt.media != nil {
 			rt.media.mu.Lock()
 			rt.media.onRemoteCmd = srv.sendMediaCommand
@@ -250,7 +258,7 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 	if len(args) < 2 || len(args) > 3 ||
 		(args[0] != "provision" && args[0] != "serve") ||
 		(len(args) == 3 && (args[0] != "serve" || args[2] != "--allow-clock-set")) {
-		return errors.New("usage: companion status | ble-start [--psk <64hex>] [--addr <mac>] | ble-autostart | ble-address [--rotate] | pairing-key [--rotate] | provision <archive> | serve <archive> [--allow-clock-set]")
+		return errors.New("usage: companion status | pair [status|cancel] | ble-start [--psk <64hex>] [--addr <mac>] | ble-autostart | ble-address [--rotate] | pairing-key [--rotate] | provision <archive> | serve <archive> [--allow-clock-set]")
 	}
 	passphrase, err := promptSecret("Watch archive passphrase: ")
 	if err != nil {
@@ -322,5 +330,47 @@ func runBLEAddressCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return err
 	}
 	fmt.Fprintf(out, "BLEADDRESS %s persistent=%v new=%v\n", addr, userdataMounted, created)
+	return nil
+}
+
+// runPairCommand is the console side of "Pair phone": companion pair [status|cancel|accept|reject].
+// The console is the owner's own USB shell, so it may stand in for the touch
+// screen (accept/reject); the number is still compared by the owner.
+func runPairCommand(rt *osRuntime, args []string, out io.Writer) error {
+	if rt == nil || rt.pairing == nil {
+		return errors.New("pairing needs the running watch OS")
+	}
+	hub := rt.pairing
+	action := "open"
+	if len(args) > 0 {
+		action = args[0]
+	}
+	switch action {
+	case "open":
+		hub.Open(0)
+	case "cancel":
+		hub.Cancel()
+	case "accept":
+		hub.Accept()
+	case "reject":
+		hub.Reject()
+	case "status":
+	default:
+		return errors.New("usage: companion pair [open|status|cancel|accept|reject]")
+	}
+	st := hub.Status()
+	names := map[pairPhase]string{pairIdle: "idle", pairWaiting: "waiting", pairComparing: "comparing",
+		pairAccepted: "accepted", pairSucceeded: "paired", pairFailed: "failed"}
+	fmt.Fprintf(out, "pairing: %s", names[st.Phase])
+	if st.Code != "" {
+		fmt.Fprintf(out, " · number %s", pairCodeText(st.Code))
+	}
+	if st.Remaining > 0 {
+		fmt.Fprintf(out, " · %s left", st.Remaining.Round(time.Second))
+	}
+	if st.Reason != "" {
+		fmt.Fprintf(out, " · %s", st.Reason)
+	}
+	fmt.Fprintln(out)
 	return nil
 }

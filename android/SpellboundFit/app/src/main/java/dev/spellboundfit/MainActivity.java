@@ -53,6 +53,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.spellboundfit.ble.BleWatchClient;
+import dev.spellboundfit.protocol.PairingHandshake;
 import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
@@ -827,7 +828,160 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
     }
 
+    private BleWatchClient pairClient;
+
+    /** Pairing by comparing a six-digit number: nothing to type, nothing to copy. */
     private void showPairing() {
+        LinearLayout form = column();
+        form.setPadding(dp(24), dp(6), dp(24), dp(8));
+        TextView intro = text("Sull’orologio apri Impostazioni → Associa telefono. Poi scegli qui il tuo orologio.",
+                14, muted, false);
+        form.addView(intro);
+        TextView scanStatus = text("", 13, muted, false);
+        LinearLayout devices = column();
+        Button find = button("Cerca l’orologio", tint, accent);
+        add(form, find, 12);
+        add(form, scanStatus, 6);
+        form.addView(devices);
+        TextView code = text("", 40, foreground, true);
+        code.setGravity(Gravity.CENTER);
+        code.setVisibility(View.GONE);
+        add(form, code, 12);
+        TextView hint = text("", 14, muted, false);
+        hint.setGravity(Gravity.CENTER);
+        form.addView(hint);
+
+        boolean[] paired = {false};
+        String[] chosen = {null};
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Associa orologio").setView(form)
+                .setNegativeButton("Annulla", null).setNeutralButton("Chiave manuale", null)
+                .setPositiveButton("Corrisponde", null).create();
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+
+        Runnable idle = () -> {
+            code.setVisibility(View.GONE);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setVisibility(View.GONE);
+            devices.removeAllViews();
+        };
+        Runnable closePairClient = () -> {
+            BleWatchClient client = pairClient;
+            pairClient = null;
+            if (client != null) client.disconnect();
+        };
+        BleWatchClient.PairingListener listener = new BleWatchClient.PairingListener() {
+            @Override
+            public void onPairingCode(String digits) {
+                runOnUiThread(() -> {
+                    code.setText(digits.substring(0, 3) + " " + digits.substring(3));
+                    code.setVisibility(View.VISIBLE);
+                    hint.setText("Sull’orologio c’è lo stesso numero? Tocca Corrisponde qui e Uguale sull’orologio.");
+                    scanStatus.setText("");
+                    Button yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    yes.setEnabled(true);
+                    yes.setVisibility(View.VISIBLE);
+                });
+            }
+
+            @Override
+            public void onPaired(byte[] psk) {
+                runOnUiThread(() -> {
+                    try {
+                        pairing.save(chosen[0], psk);
+                        paired[0] = true;
+                    } catch (GeneralSecurityException | IOException error) {
+                        message("Impossibile salvare la chiave cifrata.");
+                    } finally {
+                        Arrays.fill(psk, (byte) 0);
+                    }
+                    closePairClient.run();
+                    dialog.dismiss();
+                    if (paired[0]) {
+                        message("Orologio associato");
+                        connect();
+                    }
+                    render();
+                });
+            }
+
+            @Override
+            public void onPairingFailed(int reason) {
+                runOnUiThread(() -> {
+                    closePairClient.run();
+                    idle.run();
+                    code.setVisibility(View.GONE);
+                    hint.setText(pairingFailure(reason));
+                });
+            }
+        };
+
+        find.setOnClickListener(v -> ensureBluetooth(true, () -> {
+            idle.run();
+            hint.setText("");
+            startScan(mac -> {
+                chosen[0] = mac;
+                stopScan();
+                devices.removeAllViews();
+                scanStatus.setText("Associazione con " + mac + "…");
+                CompanionForegroundService.stopConnection(this); // the watch talks to one phone at a time
+                closePairClient.run();
+                pairClient = BleWatchClient.forPairing(listener);
+                try {
+                    pairClient.connect(this, adapter.getRemoteDevice(mac));
+                } catch (IllegalArgumentException error) {
+                    listener.onPairingFailed(BleWatchClient.FAILED_LINK);
+                }
+            }, devices, scanStatus);
+        }));
+        dialog.setOnDismissListener(ignored -> {
+            stopScan();
+            closePairClient.run();
+            if (!paired[0] && pairing.hasPairing()) connect();
+        });
+        dialog.setOnShowListener(ignored -> {
+            Button yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            yes.setVisibility(View.GONE);
+            yes.setOnClickListener(v -> {
+                BleWatchClient client = pairClient;
+                if (client != null && client.confirmPairing()) {
+                    yes.setEnabled(false);
+                    hint.setText("Ora tocca Uguale sull’orologio.");
+                }
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+                BleWatchClient client = pairClient;
+                if (client != null) client.rejectPairing();
+                dialog.dismiss();
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                dialog.dismiss();
+                showPairingKey();
+            });
+            find.performClick();
+        });
+        dialog.show();
+    }
+
+    private static String pairingFailure(int reason) {
+        switch (reason) {
+            case PairingHandshake.ABORT_CLOSED:
+                return "L’orologio non è in modalità associazione. Apri Impostazioni → Associa telefono e riprova.";
+            case PairingHandshake.ABORT_REJECTED:
+                return "Associazione annullata: i numeri non coincidevano.";
+            case PairingHandshake.ABORT_TIMEOUT:
+                return "Tempo scaduto. Riavvia l’associazione dall’orologio.";
+            case PairingHandshake.ABORT_BUSY:
+                return "L’orologio sta già associando un altro telefono.";
+            case PairingHandshake.ABORT_TRIES:
+                return "Troppi tentativi. Riavvia l’associazione dall’orologio.";
+            case BleWatchClient.FAILED_LINK:
+                return "Collegamento Bluetooth perso. Riprova.";
+            default:
+                return "Scambio non valido. Riprova.";
+        }
+    }
+
+    /** The old way: the watch's 64-character key typed or pasted in. Kept for watches paired from the console. */
+    private void showPairingKey() {
         LinearLayout form = column();
         form.setPadding(dp(24), dp(6), dp(24), dp(8));
         EditText address = field("Indirizzo Bluetooth del watch", InputType.TYPE_CLASS_TEXT);
@@ -836,7 +990,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         TextView scanStatus = text("", 13, muted, false);
         LinearLayout devices = column();
         Button find = button("Cerca via Bluetooth", tint, accent);
-        find.setOnClickListener(v -> ensureBluetooth(true, () -> startScan(address, devices, scanStatus)));
+        find.setOnClickListener(v -> ensureBluetooth(true, () -> startScan(mac -> address.setText(mac), devices, scanStatus)));
         add(form, find, 6);
         add(form, scanStatus, 6);
         form.addView(devices);
@@ -944,7 +1098,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private Runnable scanTimeout;
 
-    private void startScan(EditText address, LinearLayout results, TextView label) {
+    private void startScan(java.util.function.Consumer<String> pick, LinearLayout results, TextView label) {
         stopScan();
         results.removeAllViews();
         scanner = adapter.getBluetoothLeScanner();
@@ -963,10 +1117,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     label.setText("Seleziona un orologio");
                     Button option = button(mac, tint, accent);
                     option.setOnClickListener(v -> {
-                        address.setText(mac);
                         stopScan();
                         results.removeAllViews();
                         label.setText("Dispositivo selezionato");
+                        pick.accept(mac);
                     });
                     results.addView(option);
                 });
