@@ -96,6 +96,25 @@ func newOSRuntime(ctx context.Context, kmsg string) *osRuntime {
 	return newOSRuntimeWithLogs(ctx, newRingLog(defaultLogCap, kmsg))
 }
 
+// ensureAutoSleepAtBoot returns the stored config with auto sleep on. Auto sleep
+// is only ever turned off for a while (see PowerManager), so a stored "off"
+// from before the last boot does not carry over: a day without it cost about
+// half the battery on 2026-12-12.
+func ensureAutoSleepAtBoot(store *StateStore, logs *RingLog) OSConfig {
+	cfg := store.Config()
+	if cfg.AutoSuspend {
+		return cfg
+	}
+	next, err := store.UpdateConfig(func(c *OSConfig) error { c.AutoSuspend = true; return nil })
+	if err != nil {
+		return cfg
+	}
+	if logs != nil {
+		logs.Log("notice", "power", "auto sleep was left off: switched back on at boot to save the battery")
+	}
+	return next
+}
+
 func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	if logs == nil {
 		logs = newRingLog(defaultLogCap, "")
@@ -105,10 +124,15 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	store := newStateStore(defaultStateDir, fallbackStateDir, logs)
 	bus := newEventBus(defaultBusHistoryCap, logs)
 	cfg := store.Config()
+	cfg = ensureAutoSleepAtBoot(store, logs)
 	clock := newClockManager(defaultRTCDevice, defaultNTPServer, os.Getpid() == 1, logs)
 	clock.SetPrivacyPolicy(privacy)
 	clock.SetEventBus(bus)
 	power := newPowerManager(cfg.toPowerConfig(), defaultPowerSupplyDir, defaultBacklightDir, nil, logs)
+	power.SetAutoSleepLapsedHook(func(time.Duration) {
+		// The power manager switched it back on in memory; keep the stored setting in step.
+		_, _ = store.UpdateConfig(func(c *OSConfig) error { c.AutoSuspend = true; return nil })
+	})
 	input := newInputManager(defaultInputDir, defaultSysInputDir, power, logs)
 	input.crownOn = func() bool {
 		mode := store.CrownMode()

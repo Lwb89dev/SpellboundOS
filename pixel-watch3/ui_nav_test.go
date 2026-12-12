@@ -204,6 +204,7 @@ func TestQuickSettingsTogglesAreReal(t *testing.T) {
 
 	cfg := fx.rt.store.Config()
 	fx.tapItem("qs-autosleep")
+	fx.tapItem("modal-confirm") // turning auto sleep off is asked first (autosleep_guard_test.go)
 	if fx.rt.store.Config().AutoSuspend == cfg.AutoSuspend {
 		t.Fatal("auto sleep tile did not toggle")
 	}

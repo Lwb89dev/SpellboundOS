@@ -37,12 +37,12 @@ const (
 // BatteryInfo summarizes sysfs battery and charger telemetry.
 type BatteryInfo struct {
 	Present       bool   `json:"present"`
-	Capacity      int    `json:"capacity"`        // 0..100, or -1 if unknown
-	Status        string `json:"status"`          // Charging, Discharging, Full, Not charging, Unknown
+	Capacity      int    `json:"capacity"` // 0..100, or -1 if unknown
+	Status        string `json:"status"`   // Charging, Discharging, Full, Not charging, Unknown
 	Charging      bool   `json:"charging"`
-	VoltageMV     int    `json:"voltage_mv"`      // millivolts, 0 if unavailable
-	CurrentMA     int    `json:"current_ma"`      // milliamps, 0 if unavailable
-	TempC         int    `json:"temp_c"`          // whole degrees Celsius, math.MinInt if unavailable
+	VoltageMV     int    `json:"voltage_mv"` // millivolts, 0 if unavailable
+	CurrentMA     int    `json:"current_ma"` // milliamps, 0 if unavailable
+	TempC         int    `json:"temp_c"`     // whole degrees Celsius, math.MinInt if unavailable
 	ChargerOnline bool   `json:"charger_online"`
 	SourceName    string `json:"source_name,omitempty"`
 }
@@ -263,17 +263,17 @@ func defaultPowerConfig() PowerConfig {
 
 // PowerSnapshot is a read-only view of the watch power manager state.
 type PowerSnapshot struct {
-	State            PowerState  `json:"state"`
-	Battery          BatteryInfo `json:"battery"`
-	BacklightName    string      `json:"backlight_name,omitempty"`
-	BacklightAvail   bool        `json:"backlight_available"`
-	BrightnessPct    int         `json:"brightness_pct"`
-	ActiveBrightPct  int         `json:"active_brightness_pct"`
+	State            PowerState    `json:"state"`
+	Battery          BatteryInfo   `json:"battery"`
+	BacklightName    string        `json:"backlight_name,omitempty"`
+	BacklightAvail   bool          `json:"backlight_available"`
+	BrightnessPct    int           `json:"brightness_pct"`
+	ActiveBrightPct  int           `json:"active_brightness_pct"`
 	IdleFor          time.Duration `json:"idle_for"`
-	WakeLocks        []WakeLock  `json:"wake_locks,omitempty"`
-	SupportedSleeps  []string    `json:"supported_sleeps,omitempty"`
-	SuspendCount     int         `json:"suspend_count"`
-	LastActivityFrom string      `json:"last_activity_from,omitempty"`
+	WakeLocks        []WakeLock    `json:"wake_locks,omitempty"`
+	SupportedSleeps  []string      `json:"supported_sleeps,omitempty"`
+	SuspendCount     int           `json:"suspend_count"`
+	LastActivityFrom string        `json:"last_activity_from,omitempty"`
 }
 
 // PowerManager coordinates screen brightness, idle dimming/blanking, wake locks, and suspend.
@@ -301,6 +301,29 @@ type PowerManager struct {
 	activitySeq  uint64
 	scheduleWake func()
 	onResume     func(slept time.Duration, reason string)
+
+	// Auto sleep is what lets the watch last a day: a whole day without it
+	// (2026-12-12) cost about half the battery. Turning it off is therefore
+	// only ever temporary: it switches itself back on after autoSleepOffLimit
+	// (measured on the monotonic clock, which a TIME_SYNC cannot move).
+	autoOff           bool
+	autoOffAt         time.Duration
+	autoSleepOffLimit time.Duration
+	mono              func() time.Duration
+	// onAutoSleepLapsed persists the switch-back (the config store lives
+	// outside the power manager); the manager already re-enabled it in memory.
+	onAutoSleepLapsed func(off time.Duration)
+}
+
+// autoSleepOffLimit is how long auto sleep may stay off.
+const defaultAutoSleepOffLimit = time.Hour
+
+// SetAutoSleepLapsedHook installs what persists the automatic switch-back of
+// auto sleep (see autoSleepOffLimit).
+func (p *PowerManager) SetAutoSleepLapsedHook(fn func(off time.Duration)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.onAutoSleepLapsed = fn
 }
 
 // SetSleepHooks installs what runs around kernel sleep. With schedule set,
@@ -364,6 +387,9 @@ func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspe
 		lastActivity:     nowFn(),
 		lastActivityFrom: "boot",
 		wakeLocks:        make(map[string]WakeLock),
+
+		autoSleepOffLimit: defaultAutoSleepOffLimit,
+		mono:              monoNow,
 	}
 	pm.battery = readBatteryInfo(powerSupplyDir)
 	return pm
@@ -510,6 +536,21 @@ func (p *PowerManager) Step() error {
 		p.warnedLow = false
 	}
 
+	// Auto sleep may stay off for autoSleepOffLimit, not for the rest of the day.
+	var lapsedAfter time.Duration
+	var lapsedHook func(time.Duration)
+	if p.cfg.AutoSuspend {
+		p.autoOff = false
+	} else if m := p.mono(); !p.autoOff {
+		p.autoOff, p.autoOffAt = true, m
+	} else if off := m - p.autoOffAt; off >= p.autoSleepOffLimit {
+		p.cfg.AutoSuspend, p.autoOff = true, false
+		lapsedAfter, lapsedHook = off, p.onAutoSleepLapsed
+		if p.logs != nil {
+			p.logs.Log("notice", "power", "auto sleep was off for %s: switched back on to save the battery", off.Truncate(time.Second))
+		}
+	}
+
 	idle := now.Sub(p.lastActivity)
 	if idle < 0 {
 		idle = 0
@@ -545,6 +586,10 @@ func (p *PowerManager) Step() error {
 		p.state = next
 	}
 	p.mu.Unlock()
+
+	if lapsedHook != nil {
+		lapsedHook(lapsedAfter)
+	}
 
 	if targetBright >= 0 {
 		_ = p.backlight.SetPercent(targetBright)
