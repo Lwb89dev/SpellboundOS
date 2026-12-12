@@ -21,27 +21,31 @@ func TestNavigationPagerShadeAndSheets(t *testing.T) {
 			if s := fx.snap(); s.Screen != "home" || s.Page != 0 || s.Sheet != "" || s.Route != "" {
 				t.Fatalf("not at home: %+v", s)
 			}
-			// Swipe left walks the tiles and stops at the last one.
+			// Swipe left walks the tiles and, past the last one, comes back to the face.
 			pages := fx.snap().Pages
 			if pages < 2 {
 				t.Fatalf("expected tiles besides the face, pages=%d", pages)
 			}
-			for i := 0; i < pages+2; i++ {
+			for i := 0; i < pages-1; i++ {
 				fx.swipe("left")
 			}
 			if s := fx.snap(); s.Page != pages-1 || s.Screen != "tiles" {
 				t.Fatalf("pager should rest on the last tile, got %+v", s)
 			}
-			for i := 0; i < pages+2; i++ {
+			fx.swipe("left")
+			if s := fx.snap(); s.Page != 0 || s.Screen != "home" {
+				t.Fatalf("swiping on past the last tile should return to the first page, got %+v", s)
+			}
+			// ...and the same the other way: right of the face is the last tile.
+			fx.swipe("right")
+			if s := fx.snap(); s.Page != pages-1 || s.Screen != "tiles" {
+				t.Fatalf("swiping back from the face should reach the last tile, got %+v", s)
+			}
+			for i := 0; i < pages-1; i++ {
 				fx.swipe("right")
 			}
-			if s := fx.snap(); s.Page != 0 || s.Screen != "home" {
-				t.Fatalf("pager should return to the face, got %+v", s)
-			}
-			// Swiping right on the face goes nowhere.
-			fx.swipe("right")
-			if s := fx.snap(); s.Page != 0 || s.Route != "" || s.Sheet != "" {
-				t.Fatalf("right swipe on the face moved: %+v", s)
+			if s := fx.snap(); s.Page != 0 || s.Screen != "home" || s.Route != "" || s.Sheet != "" {
+				t.Fatalf("pager should be back on the face, got %+v", s)
 			}
 
 			fx.swipe("down")
