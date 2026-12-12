@@ -116,13 +116,30 @@ func writeNewBLEPSK(path string) ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := writeBLEPSK(path, key); err != nil {
 		return nil, err
+	}
+	return key, nil
+}
+
+// storeBLEPSK keeps a key made by pairing a phone, replacing the old one.
+func storeBLEPSK(stateDir string, key []byte) error {
+	if len(key) != vaultKey {
+		return errors.New("pairing key must be 32 bytes")
+	}
+	return writeBLEPSK(filepath.Join(stateDir, blePSKFile), key)
+}
+
+// writeBLEPSK writes key to path atomically: temp file, fsync, rename, fsync of
+// the directory.
+func writeBLEPSK(path string, key []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
 	}
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	_, err = f.WriteString(hex.EncodeToString(key) + "\n")
 	if err == nil {
@@ -135,11 +152,11 @@ func writeNewBLEPSK(path string) ([]byte, error) {
 		err = os.Rename(tmp, path)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if d, err := os.Open(filepath.Dir(path)); err == nil {
 		_ = d.Sync()
 		d.Close()
 	}
-	return key, nil
+	return nil
 }

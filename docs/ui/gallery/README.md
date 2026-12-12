@@ -26,6 +26,7 @@ The older bitmap UI is in [../baseline](../baseline) for comparison.
 | `roadstr-navigation`, `roadstr-reports` | Roadstr |
 | `health`, `clock-app` | Health and Clock apps |
 | `flashlight` | Flashlight |
+| `pair-start`, `pair-waiting`, `pair-compare`, `pair-done`, `pair-failed` | Settings → Pair phone: idle, window open, the six-digit number, done, stopped |
 | `power-menu`, `confirm-dialog` | Power and the confirmation modal |
 | `touch-lock` | Touch-lock cover |
 | `accent-<hex>-{quick-settings,accent-picker,launcher}` | Same screens with other accent colours |

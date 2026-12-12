@@ -43,6 +43,7 @@ type watchLink struct {
 	authenticated bool
 	version       int
 	fipsOnly      bool
+	hub           *pairingHub // answers the pairing messages; nil: the watch never pairs
 }
 
 func protocolSuiteName(version int) string {
@@ -362,6 +363,12 @@ func (frame controlFrame) encode() []byte {
 
 func (session *watchLink) reply(psk, packet []byte, device watchDevice) ([]byte, error) {
 	if session.receive == nil {
+		if len(packet) > 0 && packet[0] >= wirePairReq && packet[0] <= wirePairAbort {
+			if session.hub == nil {
+				return pairAbort(pairAbortClosed), nil
+			}
+			return session.hub.handle(packet)
+		}
 		return session.hello(psk, packet)
 	}
 	plain, err := session.open(packet)
