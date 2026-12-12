@@ -610,6 +610,8 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			switch {
 			case found:
 				// A wrist: the window runs its full length.
+				win.setProbe(detail)
+				logf("info", "heart-rate search: wrist found %s after the start (%s)", boot.Sub(winStart).Truncate(time.Millisecond), detail)
 				probeDone = true
 				hrRestFound()
 				hrEndAt.Store(winStart.Add(hrWindow).UnixNano())

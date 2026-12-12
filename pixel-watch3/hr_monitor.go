@@ -40,12 +40,18 @@ const (
 	// hrProbeLate is the latest the verdict may wait for samples: the hub
 	// hands them over in bursts, the first one about 3.8 s after the start.
 	hrProbeLate = 8 * time.Second
-	// hrProbeMinSamples is the least data (1.6 s at 25 Hz) a verdict rests on.
-	hrProbeMinSamples = 40
-	// hrWristSmooth is the lag-1 autocorrelation a contact channel must reach.
-	// Sensor noise is white (about 0 on the desk), a pulse sampled at 25 Hz is
-	// smooth (0.9 or more with a clean signal), so the bar sits well apart
-	// from both.
+	// hrProbeMinSamples is the least data (2.4 s at 25 Hz) a verdict rests on.
+	hrProbeMinSamples = 60
+	// hrWristHighPass is the width (1 s at 25 Hz) of the moving average that is
+	// taken off the signal first. The first window on the charging cradle read
+	// as a wrist because the LED level drifts for a few seconds after the LEDs
+	// come on, and a drift is as smooth as a pulse.
+	hrWristHighPass = 25
+	// hrWristSmooth is the lag-1 autocorrelation of the high-passed signal a
+	// contact channel must reach. Sensor noise (white) and drifts stay at
+	// about 0 (never above 0.4 in 200 simulated windows of 95 samples with a
+	// 2000-count settling), a pulse of 100 counts over 45 counts of noise
+	// reaches 0.6 to 0.8 and a clean one 0.9, so the bar sits between.
 	hrWristSmooth = 0.5
 	// hrMotionHold is the least time between two searches that found no wrist,
 	// doubled with every miss up to hrMotionHoldMax, so a watch carried in a
@@ -61,38 +67,78 @@ const (
 // they say nothing about skin.
 var ppgAmbientChannels = map[int]bool{0: true, 4: true}
 
+// wristEvidence is what the first seconds of PPG say about a wrist.
+type wristEvidence struct {
+	found, enough bool
+	smooth        float64 // best smoothness of the high-passed signal
+	channel       int     // the channel it came from, -1 if none had enough data
+	raw           float64 // smoothness of the same channel without the high-pass (log only)
+}
+
+// highPass subtracts a centred moving average of the given (odd) width and
+// drops half a width at each end, where the average is not complete.
+func highPass(x []float64, width int) []float64 {
+	half := width / 2
+	if len(x) <= 2*half {
+		return nil
+	}
+	out := make([]float64, 0, len(x)-2*half)
+	var sum float64
+	for i := 0; i < width; i++ {
+		sum += x[i]
+	}
+	for i := half; i+half < len(x); i++ {
+		out = append(out, x[i]-sum/float64(width))
+		if i+half+1 < len(x) {
+			sum += x[i+half+1] - x[i-half]
+		}
+	}
+	return out
+}
+
+// lag1 is the lag-1 autocorrelation of x around its mean, 0 for a constant.
+func lag1(x []float64) float64 {
+	if len(x) < 2 {
+		return 0
+	}
+	var mean float64
+	for _, v := range x {
+		mean += v
+	}
+	mean /= float64(len(x))
+	var num, den float64
+	for i, v := range x {
+		d := v - mean
+		den += d * d
+		if i+1 < len(x) {
+			num += d * (x[i+1] - mean)
+		}
+	}
+	if den == 0 {
+		return 0
+	}
+	return num / den
+}
+
 // ppgWristEvidence looks for a smooth, pulse-like signal on the contact
 // channels of the raw PPG samples taken so far. It is scale free: it needs no
-// reading of the LED level, only that the signal is not white noise. enough
-// is false until some channel holds hrProbeMinSamples samples.
-func ppgWristEvidence(chans [][]float64) (found bool, best float64, channel int, enough bool) {
-	channel = -1
+// reading of the LED level, only that what is left after the slow drift is
+// removed is not white noise. enough is false until some channel holds
+// hrProbeMinSamples samples.
+func ppgWristEvidence(chans [][]float64) wristEvidence {
+	ev := wristEvidence{channel: -1}
 	for c, raw := range chans {
 		if ppgAmbientChannels[c] || len(raw) < hrProbeMinSamples {
 			continue
 		}
-		enough = true
-		var mean float64
-		for _, v := range raw {
-			mean += v
-		}
-		mean /= float64(len(raw))
-		var num, den float64
-		for i, v := range raw {
-			d := v - mean
-			den += d * d
-			if i+1 < len(raw) {
-				num += d * (raw[i+1] - mean)
-			}
-		}
-		if den == 0 {
-			continue // a flat line is a dead channel, not skin
-		}
-		if r := num / den; channel < 0 || r > best {
-			best, channel = r, c
+		ev.enough = true
+		r := lag1(highPass(raw, hrWristHighPass))
+		if ev.channel < 0 || r > ev.smooth {
+			ev.smooth, ev.channel, ev.raw = r, c, lag1(raw)
 		}
 	}
-	return channel >= 0 && best >= hrWristSmooth, best, channel, enough
+	ev.found = ev.channel >= 0 && ev.smooth >= hrWristSmooth
+	return ev
 }
 
 // hrRest is whether the sensor is resting because the last search found no
@@ -242,6 +288,7 @@ type hrWindowState struct {
 	// body" counts as a wrist, "off body" is only logged.
 	obdSeen bool
 	obd     float32
+	probe   string // evidence of the search for a wrist, for the log line
 
 	// Hub timestamps, mapped to the time axis of the first sample.
 	haveBase  bool
@@ -302,16 +349,23 @@ func (w *hrWindowState) setOffBody(v float32) {
 func (w *hrWindowState) wristVerdict() (found, enough bool, detail string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	ok, r, ch, enough := ppgWristEvidence(w.ppg.chans)
+	ev := ppgWristEvidence(w.ppg.chans)
 	obd := "none"
 	if w.obdSeen {
 		obd = fmt.Sprintf("%.0f", w.obd)
 	}
-	detail = fmt.Sprintf("samples=%d smooth=%.2f ch=%d offbody=%s", w.ppg.samples, r, ch, obd)
+	detail = fmt.Sprintf("samples=%d smooth=%.2f ch=%d raw=%.2f offbody=%s", w.ppg.samples, ev.smooth, ev.channel, ev.raw, obd)
 	if w.obdSeen && w.obd >= 0.5 {
 		return true, true, detail
 	}
-	return ok, enough, detail
+	return ev.found, ev.enough, detail
+}
+
+// setProbe keeps the evidence of the search, so the window's log line carries it.
+func (w *hrWindowState) setProbe(detail string) {
+	w.mu.Lock()
+	w.probe = detail
+	w.mu.Unlock()
 }
 
 // ppgChannelStats summarizes each raw PPG channel as mean/std, so wrist
@@ -359,6 +413,7 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	n, q, samples := len(w.estimates), w.quality, w.ppg.samples
 	stats := ppgChannelStats(w.ppg.chans)
 	chans := fmt.Sprint(w.channels)
+	probe := w.probe
 	w.mu.Unlock()
 
 	hrStatus.Lock()
@@ -375,6 +430,9 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 		line = fmt.Sprintf("heart rate %.0f bpm (estimates=%d q=%.2f samples=%d ch=%s) %s", bpm, n, q, samples, chans, stats)
 	} else {
 		line = fmt.Sprintf("no reliable pulse (estimates=%d samples=%d); watch off the wrist? %s", n, samples, stats)
+	}
+	if probe != "" {
+		line += " | wrist search: " + probe
 	}
 	if rt != nil && rt.logs != nil {
 		rt.logs.Log("info", "hr", "%s", line)

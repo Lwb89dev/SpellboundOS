@@ -212,8 +212,58 @@ func TestWristVerdictFromTheFirstBurst(t *testing.T) {
 			flat[c][i] = 1000
 		}
 	}
-	if found, _, _, _ := ppgWristEvidence(flat); found {
+	if ev := ppgWristEvidence(flat); ev.found {
 		t.Fatal("a constant signal was taken for a wrist")
+	}
+}
+
+// The first search on the charging cradle took the LED level settling after
+// switch-on for a pulse: a drift is as smooth as a pulse, so only what is left
+// after the slow part is removed counts.
+func TestWristVerdictIgnoresDriftAndSettling(t *testing.T) {
+	still := func(int) float64 { return 0 }
+	drifts := map[string]func(i int, ch int) float64{
+		"ramp":     func(i, ch int) float64 { return 1500 * float64(i) / 95 },
+		"settling": func(i, ch int) float64 { return 2000 * math.Exp(-float64(i)/25/1.5) },
+		"slow":     func(i, ch int) float64 { return 300 * math.Sin(2*math.Pi*0.2*float64(i)/25) },
+	}
+	for name, led := range drifts {
+		for seed := int64(10); seed < 30; seed++ {
+			w := &hrWindowState{}
+			feedBurst(w, ppgFrames(95, seed, led, still))
+			if found, _, detail := w.wristVerdict(); found {
+				t.Fatalf("%s (seed %d) taken for a wrist: %s", name, seed, detail)
+			}
+		}
+	}
+	// A pulse on top of the same settling is still a wrist.
+	both := func(i, ch int) float64 {
+		return 2000*math.Exp(-float64(i)/25/1.5) + 150*math.Sin(2*math.Pi*1.2*float64(i)/25)
+	}
+	w := &hrWindowState{}
+	feedBurst(w, ppgFrames(95, 40, both, still))
+	if found, _, detail := w.wristVerdict(); !found {
+		t.Fatalf("a pulse on a settling level was missed: %s", detail)
+	}
+	// Weak pulses: 100 counts over 45 counts of noise is found, every time.
+	for seed := int64(50); seed < 70; seed++ {
+		w := &hrWindowState{}
+		feedBurst(w, ppgFrames(95, seed, func(i, ch int) float64 { return 100 * math.Sin(2*math.Pi*1.2*float64(i)/25) }, still))
+		if found, _, detail := w.wristVerdict(); !found {
+			t.Fatalf("a 100-count pulse missed (seed %d): %s", seed, detail)
+		}
+	}
+}
+
+func TestWindowLineCarriesTheWristSearch(t *testing.T) {
+	hrWindowLogPath = filepath.Join(t.TempDir(), "fitness", "hr_windows.log")
+	defer func() { hrWindowLogPath = "" }()
+	w := &hrWindowState{}
+	w.setProbe("samples=95 smooth=0.91 ch=6 raw=0.97 offbody=none")
+	finishHRWindow(nil, w)
+	raw, err := os.ReadFile(hrWindowLogPath)
+	if err != nil || !strings.Contains(string(raw), "| wrist search: samples=95 smooth=0.91 ch=6") {
+		t.Fatalf("log %q err %v", raw, err)
 	}
 }
 
