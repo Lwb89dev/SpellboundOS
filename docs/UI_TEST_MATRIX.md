@@ -30,7 +30,10 @@ go test -run xxx -bench 'Clear|Convert|Render' .
 | Notifications | `TestNotificationCenterActionsAndDismiss`, `TestDoNotDisturbKeepsAlertsButSilencesThem`; NIP-57 validation and de-duplication stay covered by the existing `notifications_test.go` (`TestNIP57Bolt11AndZapVerification` and others), unchanged |
 | Crown | `TestCrownNormaliserDeadZoneDirectionAndRate`, `TestCrownScrollsOnlyWhenEnabledAndNeverNavigates` (off by default; never brightness, never navigation) |
 | Flashlight and power | `TestFlashlightKeepsScreenLitAndRestoresBrightness` (restored on tap, home button and screen off; stored brightness never changed) |
-| Frame loop | `TestRunLoopStaysIdleWhileScreenIsOff` (zero frames), `TestShellConcurrencyUnderLoad` (input + render + config + bus, `-race`) |
+| Frame loop | `TestRunLoopStaysIdleWhileScreenIsOff` (zero frames), `TestRunLoopIsQuietInTheAlwaysOnState` (zero redraws in 3 s), `TestShellConcurrencyUnderLoad` (input + render + config + bus, `-race`) |
+| Always-on face | `TestAlwaysOnDimStateIsDarkAndHidesChrome` (peak channel ≤ ~39 %, under half the active brightness sum, no chrome) |
+| Hostile input | `TestHostileTextNeverPanicsOrDrawsOutsideTheCircle` (control characters, emoji, CJK, RTL override, invalid UTF-8, 400-character words; every text scale, both languages, both sizes; no pixel outside the circle), `TestOutsideCircleDetectorSeesAStrayPixel` |
+| Display | `TestConversionsMatchTheReferenceAndReuseTheBuffer`, `TestClearFillsEveryPixelForAnySize` |
 | i18n | `TestUIStringsComplete` (every English key has Italian and vice versa) |
 | First-boot setup | the `TestSetup…` set in `ui_setup_test.go` (unchanged behaviour, restyle pending) |
 | Regression | face, SpellboundFx, AOD, Roadstr, notification, haptics and storage tests outside `ui_*` pass without changes. Two tests of the retired bitmap UI (`ui_shell_test.go`) were removed with it, and the baseline capture test was dropped after the baseline PNGs were committed |

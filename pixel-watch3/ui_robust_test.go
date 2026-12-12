@@ -163,3 +163,47 @@ func TestClearFillsEveryPixelForAnySize(t *testing.T) {
 		}
 	}
 }
+
+func canvasLuma(c *Canvas) (sum uint64, peak byte) {
+	for _, v := range c.Pixels {
+		sum += uint64(v)
+		peak = max(peak, v)
+	}
+	return
+}
+
+func TestAlwaysOnDimStateIsDarkAndHidesChrome(t *testing.T) {
+	for _, size := range uiTestSizes {
+		fx := newUIFixture(t, size)
+		fx.open("home")
+		_ = fx.ui.Render()
+		activeSum, activePeak := canvasLuma(fx.rt.display.canvas)
+
+		fx.rt.power.mu.Lock()
+		fx.rt.power.state = PowerDim
+		fx.rt.power.mu.Unlock()
+		fx.ui.mu.Lock()
+		fx.ui.powerOK = false // do not reuse the cached active-state snapshot
+		fx.ui.mu.Unlock()
+		if err := fx.ui.Render(); err != nil {
+			t.Fatal(err)
+		}
+		dimSum, dimPeak := canvasLuma(fx.rt.display.canvas)
+		if dimSum == 0 {
+			t.Fatalf("%d: the always-on face is blank", size)
+		}
+		if dimSum*2 > activeSum {
+			t.Errorf("%d: dim face is not clearly darker than the active one (%d vs %d)", size, dimSum, activeSum)
+		}
+		if dimPeak > 100 || activePeak <= dimPeak {
+			t.Errorf("%d: dim peak channel %d (active %d); the always-on face must stay under ~35%% luminance", size, dimPeak, activePeak)
+		}
+		if got := fx.snap(); got.Sheet != "" {
+			t.Errorf("%d: sheet open in the always-on state: %+v", size, got)
+		}
+		// Page dots and other chrome are hidden while dim: nothing at the bottom edge.
+		if outsideCircleDirty(fx.rt.display.canvas) != 0 {
+			t.Errorf("%d: pixels outside the circle in the dim state", size)
+		}
+	}
+}
