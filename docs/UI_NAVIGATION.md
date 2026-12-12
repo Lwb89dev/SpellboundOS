@@ -22,12 +22,16 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
    the bottom ──▶  │  cards, detail, clear  │
                    └────────────────────────┘
 
- Crown press from Home → Launcher → Clock, Workouts, Health, Music, Roadstr,
- Watch faces, Flashlight, Settings, Power
+ Crown press from Home → Workouts: every exercise type, one tap to start.
+ Crown held (or the first row of that menu) → Launcher → Clock, Workouts,
+ Health, Music, Roadstr, Watch faces, Flashlight, Settings, Power
 ```
 
 * **Home** is page 0 of the pager: the active watch face (the existing
   SpellboundFx and AOD faces are unchanged).
+* **The pager is a ring.** Swiping on past the last page lands on the first, and
+  swiping back from the first lands on the last, so the pages never run out
+  under the finger (`TestPagerReleaseKeepsWhatIsOnScreenWhereItIs`).
 * **Tiles** are pages 1…n. Which exist, and in what order, is configurable and
   persisted (`OSConfig.TilesOff` lists the ones switched off). A tile that has no data shows an empty state
   that says what to enable, not a blank screen.
@@ -44,7 +48,8 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
 | --- | --- |
 | Side/power button, short | Back: closes the modal, else the sheet, else pops one route, else returns to page 0 |
 | Side/power button, long | Home (clears modal and sheets) |
-| Crown press | Home; from Home opens the launcher |
+| Crown press | Home; from Home opens the exercise menu (Workouts) |
+| Crown held | The launcher, from anywhere |
 | Swipe right on any screen above Home | Interactive back: the screen follows the finger and commits past a third of the width or a fast flick; inside a notification detail it returns to the list |
 | Back pill (bottom) | Back |
 | Screen turns off | Gesture cancelled, animations finished, modal/lock/sheets cleared, flashlight off |
