@@ -439,8 +439,15 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	var winIDs []uint32
 	// winStart and nextHR are boot time, which keeps running in suspend.
 	var winStart time.Time
-	// hrForce lets one window run on the charger (sensors hr-window force).
-	hrForce := false
+	// hrBenchRun lets one window run on the charger (sensors hr-window force
+	// or probe). A forced window is a bench run for the full length; a probe
+	// run looks for a wrist like a normal window.
+	hrBenchRun := hrBenchNone
+	// probeDone is set once the window has found a wrist (or does not need to).
+	probeDone := true
+	// stepRaw is the last step counter value, to tell a step from a baseline.
+	var stepRaw uint64
+	haveStepRaw := false
 	setNextHR := func(at time.Time) {
 		*nextHR = at
 		hrNextAt.Store(at.UnixNano())
@@ -448,7 +455,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	// The window does not hold a wake lock: the hub batches the PPG samples
 	// and the watch may sleep between the bursts; the RTC wakes it for the
 	// end (hrEndAt).
-	endWindow := func(report bool) {
+	stopWindow := func(what string) {
 		// Closing the window takes the hub a few round trips: do not let
 		// the watch fall asleep halfway (a data wake lasts well under a second).
 		if rt != nil && rt.power != nil {
@@ -461,14 +468,33 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				logf("warn", "heart-rate window: stop of sampling %d took %s (%v)", id, took.Truncate(time.Millisecond), err)
 			}
 		}
-		logf("info", "heart-rate window ended %s after its start; stopping took %s",
+		logf("info", "heart-rate %s ended %s after its start; stopping took %s", what,
 			began.Sub(winStart).Truncate(time.Millisecond), bootTime().Sub(began).Truncate(time.Millisecond))
+	}
+	endWindow := func(report bool) {
+		stopWindow("window")
 		if report {
 			finishHRWindow(rt, win)
 		}
-		win, winIDs, hrForce = nil, nil, false
+		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
 		hrEndAt.Store(0)
 		setNextHR(winStart.Add(hrInterval))
+	}
+	// endSearch stops a window that found no wrist. With a motion sensor
+	// subscribed the heart-rate sensor then rests until motion; without one
+	// the next window stays on its schedule.
+	endSearch := func(detail string) {
+		stopWindow("search")
+		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
+		hrEndAt.Store(0)
+		if stepID != 0 || tiltID != 0 {
+			hrRestMiss(bootTime())
+			setNextHR(bootTime().Add(hrNever))
+			finishHRProbe(rt, detail, true)
+			return
+		}
+		setNextHR(winStart.Add(hrInterval))
+		finishHRProbe(rt, detail, false)
 	}
 	defer func() {
 		if win != nil {
@@ -489,6 +515,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				return true, fmt.Errorf("subscribe step counter: %w", err)
 			}
 			stepID = id
+			haveStepRaw = false
 			steps.resetBaseline()
 			logf("info", "step counter subscribed (sampling=%d)", id)
 		case !stepsOn && stepID != 0:
@@ -520,20 +547,36 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
 		if win == nil {
-			if delay, force, ok := takeHRRequest(); ok {
+			if delay, bench, ok := takeHRRequest(); ok {
 				setNextHR(boot.Add(delay))
-				hrForce = force
+				hrBenchRun = bench
+				hrRestStop()
+			}
+			// Motion ends the rest of a sensor that found no wrist.
+			if hrRestDue(boot) {
+				setNextHR(boot)
 			}
 		}
-		if win == nil && hrOn && !boot.Before(*nextHR) && !hrForce && fitnessOnCharger() {
+		if win == nil && hrOn && !boot.Before(*nextHR) && hrBenchRun == hrBenchNone && fitnessOnCharger() {
 			hrStatus.Lock()
 			hrStatus.chargerSkips++
 			hrStatus.Unlock()
-			setNextHR(boot.Add(hrChargerRecheck))
+			if stepID != 0 || tiltID != 0 {
+				// The cradle covers the sensor: wait for motion, not for the clock.
+				hrRestPark(boot)
+				setNextHR(boot.Add(hrNever))
+			} else {
+				setNextHR(boot.Add(hrChargerRecheck))
+			}
 		}
 		if win == nil && hrOn && !boot.Before(*nextHR) {
 			win, winStart = &hrWindowState{}, boot
-			hrEndAt.Store(boot.Add(hrWindow).UnixNano())
+			probeDone = hrBenchRun == hrBenchForce
+			if probeDone {
+				hrEndAt.Store(boot.Add(hrWindow).UnixNano())
+			} else {
+				hrEndAt.Store(boot.Add(hrProbe).UnixNano())
+			}
 			for _, s := range hrWindowSensors {
 				var id uint32
 				var err error
@@ -553,21 +596,40 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				}
 			}
 			if len(winIDs) == 0 {
-				win, hrForce = nil, false
+				win, hrBenchRun, probeDone = nil, hrBenchNone, true
 				hrEndAt.Store(0)
 				setNextHR(boot.Add(hrInterval))
 			}
 		}
 		if win != nil && (!hrOn || boot.Sub(winStart) >= hrWindow) {
 			// Put on the charger during the window: not on the wrist.
-			endWindow(hrOn && (hrForce || !fitnessOnCharger()))
+			endWindow(hrOn && (hrBenchRun != hrBenchNone || !fitnessOnCharger()))
+		}
+		if win != nil && !probeDone && boot.Sub(winStart) >= hrProbe {
+			found, enough, detail := win.wristVerdict()
+			switch {
+			case found:
+				// A wrist: the window runs its full length.
+				probeDone = true
+				hrRestFound()
+				hrEndAt.Store(winStart.Add(hrWindow).UnixNano())
+			case enough || boot.Sub(winStart) >= hrProbeLate:
+				endSearch(detail)
+			}
 		}
 		steps.tick(now, false)
 
 		deadline := now.Add(time.Second)
 		if win != nil {
-			if left := hrWindow - boot.Sub(winStart); left < time.Second {
-				deadline = now.Add(left)
+			limit := hrWindow
+			if !probeDone {
+				limit = hrProbe
+				if boot.Sub(winStart) >= hrProbe {
+					limit = hrProbeLate
+				}
+			}
+			if left := limit - boot.Sub(winStart); left < time.Second {
+				deadline = now.Add(max(left, 0))
 			}
 		}
 		kind, payload, err := sess.u.receive(deadline)
@@ -590,6 +652,10 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			for _, s := range samples {
 				if c := binary.LittleEndian.Uint64(s.body); c < math.MaxUint32 {
 					steps.observe(c, time.Now())
+					if haveStepRaw && c != stepRaw {
+						hrMotion()
+					}
+					stepRaw, haveStepRaw = c, true
 				}
 			}
 		case (sampling == tiltID && tiltID != 0) || (sampling == gazeID && gazeID != 0):
@@ -597,6 +663,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			if sampling == gazeID {
 				tracker, kind = gazeWatch, "gaze"
 			}
+			hrMotion() // any report of a motion sensor, a raise or a lowering
 			for _, smp := range samples {
 				on, logRaw := tracker.observe(time.Now(), smp.body)
 				wake, hold := false, false
@@ -635,6 +702,12 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 					vals[i] = math.Float32frombits(binary.LittleEndian.Uint32(s.body[i*4:]))
 				}
 				win.addStamped(time.Now(), s.stamp, vals)
+			}
+		case win != nil && known && strings.EqualFold(sensor.name, "low latency off body detect"):
+			for _, s := range samples {
+				if len(s.body) >= 4 {
+					win.setOffBody(math.Float32frombits(binary.LittleEndian.Uint32(s.body)))
+				}
 			}
 		case !known:
 			hrStatus.Lock()
