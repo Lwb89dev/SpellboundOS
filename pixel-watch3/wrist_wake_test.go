@@ -139,7 +139,7 @@ func TestWristGateFallsBackToTheTilt(t *testing.T) {
 }
 
 func TestParseWristPolicy(t *testing.T) {
-	for name, want := range map[string]wristPolicy{"gaze": wristPolicyGaze, "both": wristPolicyGaze, "tilt": wristPolicyTilt} {
+	for name, want := range map[string]wristPolicy{"gaze": wristPolicyGaze, "both": wristPolicyBoth, "tilt": wristPolicyTilt} {
 		if got, ok := parseWristPolicy(name); !ok || got != want {
 			t.Errorf("parseWristPolicy(%q) = %v, %v", name, got, ok)
 		}
@@ -149,5 +149,30 @@ func TestParseWristPolicy(t *testing.T) {
 	}
 	if wristPolicyTilt.String() != "tilt" || wristPolicyGaze.String() != "gaze" {
 		t.Error("policy names")
+	}
+}
+
+func TestWristGateBothNeedsATiltAndAGaze(t *testing.T) {
+	g := &wristGate{}
+	g.setGaze(true)
+	now := time.Unix(1000, 0)
+	if g.gaze(now) {
+		t.Fatal("a gaze alone lit the screen under the both policy")
+	}
+	if wake, _ := g.tilt(now.Add(2 * time.Second)); !wake {
+		t.Fatal("a tilt 2 s after a gaze did not light the screen")
+	}
+	// The pair is used up: a gaze right after needs a new tilt.
+	if g.gaze(now.Add(3 * time.Second)) {
+		t.Fatal("one tilt lit the screen twice")
+	}
+	if g.gaze(now.Add(20*time.Second)) || g.unpairedCount() != 3 {
+		t.Fatalf("unpaired = %d, want 3", g.unpairedCount())
+	}
+	if wake, hold := g.tilt(now.Add(30 * time.Second)); wake || !hold {
+		t.Fatalf("a tilt 10 s after the gaze: wake=%v hold=%v, want a hold", wake, hold)
+	}
+	if !g.gaze(now.Add(33 * time.Second)) {
+		t.Fatal("a gaze 3 s after a tilt did not light the screen")
 	}
 }

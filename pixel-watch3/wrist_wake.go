@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -156,17 +157,26 @@ func startWristSensor(sess *fitnessSession, name string) (id, mode uint32, err e
 type wristPolicy int32
 
 const (
-	// wristPolicyGaze lights the screen when the gaze sensor confirms; a tilt
-	// alone only keeps the SoC awake for wristGazeWait. Without a gaze
-	// subscription it behaves as wristPolicyTilt.
-	wristPolicyGaze wristPolicy = iota
+	// wristPolicyBoth lights the screen when a tilt and a gaze report come
+	// within wristPairWindow of each other, in either order. The default
+	// since 2026-12-13: with gaze alone the screen lit 526 times in a day,
+	// about once a minute while the watch was worn.
+	wristPolicyBoth wristPolicy = iota
+	// wristPolicyGaze lights the screen when the gaze sensor reports, with
+	// or without a tilt (v50-v64).
+	wristPolicyGaze
 	// wristPolicyTilt lights the screen on every tilt event (v49).
 	wristPolicyTilt
 )
 
+// wristPairWindow is how far apart a tilt and a gaze may be to count as one raise.
+const wristPairWindow = 5 * time.Second
+
 func parseWristPolicy(name string) (wristPolicy, bool) {
 	switch name {
-	case "gaze", "both":
+	case "both":
+		return wristPolicyBoth, true
+	case "gaze":
 		return wristPolicyGaze, true
 	case "tilt":
 		return wristPolicyTilt, true
@@ -175,21 +185,30 @@ func parseWristPolicy(name string) (wristPolicy, bool) {
 }
 
 func (p wristPolicy) String() string {
-	if p == wristPolicyTilt {
+	switch p {
+	case wristPolicyTilt:
 		return "tilt"
+	case wristPolicyGaze:
+		return "gaze"
 	}
-	return "gaze"
+	return "both"
 }
 
 // wristGate combines the two sensors.
 type wristGate struct {
-	mu          sync.Mutex
-	policy      wristPolicy
-	gazeOn      bool // a gaze subscription is running
-	tiltPending time.Time
+	mu       sync.Mutex
+	policy   wristPolicy
+	gazeOn   bool // a gaze subscription is running
+	lastTilt time.Time
+	lastGaze time.Time
+	// unpaired counts reports that lit nothing under the both policy.
+	unpaired int
 }
 
 var wristDecider = &wristGate{}
+
+// wristChargerSkips counts raises ignored because the watch was charging.
+var wristChargerSkips atomic.Int64
 
 func (g *wristGate) setGaze(on bool) {
 	g.mu.Lock()
@@ -200,6 +219,7 @@ func (g *wristGate) setGaze(on bool) {
 func (g *wristGate) setPolicy(p wristPolicy) {
 	g.mu.Lock()
 	g.policy = p
+	g.lastTilt, g.lastGaze = time.Time{}, time.Time{}
 	g.mu.Unlock()
 }
 
@@ -207,6 +227,20 @@ func (g *wristGate) current() wristPolicy {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.policy
+}
+
+func (g *wristGate) unpairedCount() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.unpaired
+}
+
+func within(a, b time.Time, d time.Duration) bool {
+	if a.IsZero() || b.IsZero() {
+		return false
+	}
+	diff := a.Sub(b)
+	return diff >= -d && diff <= d
 }
 
 // tilt handles a raise reported by the tilt detector: wake lights the screen
@@ -217,16 +251,32 @@ func (g *wristGate) tilt(now time.Time) (wake, hold bool) {
 	if g.policy == wristPolicyTilt || !g.gazeOn {
 		return true, false
 	}
-	g.tiltPending = now
+	if g.policy == wristPolicyBoth && within(now, g.lastGaze, wristPairWindow) {
+		g.lastTilt, g.lastGaze = time.Time{}, time.Time{}
+		return true, false
+	}
+	g.lastTilt = now
 	return false, true
 }
 
-// gaze handles a gaze-on report. It lights the screen under the gaze policy,
-// whether or not a tilt came first (the gaze sensor can be the one that wakes
-// the SoC).
+// gaze handles a gaze-on report. Under the gaze policy it lights the screen
+// whether or not a tilt came first; under the both policy only after a
+// recent tilt (a later tilt lights it from tilt()).
 func (g *wristGate) gaze(now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.tiltPending = time.Time{}
-	return g.policy == wristPolicyGaze
+	switch g.policy {
+	case wristPolicyGaze:
+		g.lastTilt = time.Time{}
+		return true
+	case wristPolicyBoth:
+		if within(now, g.lastTilt, wristPairWindow) {
+			g.lastTilt, g.lastGaze = time.Time{}, time.Time{}
+			return true
+		}
+		g.lastGaze = now
+		g.unpaired++
+		return false
+	}
+	return false
 }

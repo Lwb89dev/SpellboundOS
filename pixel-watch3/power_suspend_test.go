@@ -76,7 +76,7 @@ func TestReadBatteryLogAll(t *testing.T) {
 
 func TestWakeLogLine(t *testing.T) {
 	got := wakeLogLine(1500*time.Millisecond, 3987*time.Millisecond, "17 mpm\n146 autobahn-irq")
-	want := "woke after 1s (awake 3.98s before): 17 mpm\n146 autobahn-irq"
+	want := "woke after 1s (awake 3.98s before): 17 mpm | 146 autobahn-irq"
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

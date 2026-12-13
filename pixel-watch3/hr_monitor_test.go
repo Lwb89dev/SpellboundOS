@@ -369,3 +369,36 @@ func TestHRStatusSaysWhenTheSensorRests(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func steadyEstimates(n int, bpm float64) []float64 {
+	out := make([]float64, n)
+	for i := range out {
+		out[i] = bpm + float64(i%3) - 1
+	}
+	return out
+}
+
+func TestHRWindowVerdict(t *testing.T) {
+	if bpm, ok, why := hrWindowVerdict(steadyEstimates(35, 72), 0.92, 0); !ok || bpm != 72 || why != "" {
+		t.Fatalf("a window at rest: %v %v %q", bpm, ok, why)
+	}
+	if _, ok, why := hrWindowVerdict(steadyEstimates(35, 72), 0.92, -1); !ok {
+		t.Fatalf("unknown steps rejected the window: %q", why)
+	}
+	if _, ok, why := hrWindowVerdict(steadyEstimates(20, 171), 0.72, 60); ok || why != "moving (60 steps)" {
+		t.Fatalf("walking window: %v %q", ok, why)
+	}
+	if _, ok, why := hrWindowVerdict(steadyEstimates(9, 222), 0.43, 0); ok || why != "too few estimates (9)" {
+		t.Fatalf("few estimates: %v %q", ok, why)
+	}
+	if _, ok, why := hrWindowVerdict(steadyEstimates(20, 80), 0.41, 0); ok || why != "low quality (0.41)" {
+		t.Fatalf("low quality: %v %q", ok, why)
+	}
+	scattered := []float64{44, 50, 61, 75, 88, 95, 110, 120, 133, 140, 150, 160, 170, 180}
+	if _, ok, why := hrWindowVerdict(scattered, 0.8, 0); ok || why == "" {
+		t.Fatalf("scattered estimates accepted (%q)", why)
+	}
+	if _, ok, why := hrWindowVerdict([]float64{70, 71}, 0.9, 0); ok || why != "" {
+		t.Fatalf("a miss: %v %q", ok, why)
+	}
+}

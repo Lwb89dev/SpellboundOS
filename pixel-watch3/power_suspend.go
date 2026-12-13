@@ -29,7 +29,7 @@ const (
 	batteryLogInterval = 5 * time.Minute
 	// Short enough to run within the grace period of a timed wake.
 	batteryLogPoll = 2 * time.Second
-	batteryLogMax  = 64 * 1024
+	batteryLogMax  = 256 * 1024
 )
 
 var suspendStatFiles = []string{
@@ -136,6 +136,9 @@ func readBatteryLog(path string, all bool) ([]byte, error) {
 // wakeLogLine is the battery-log entry for one resume: how long the SoC
 // slept, and how long it stayed awake since the previous resume.
 func wakeLogLine(slept, awake time.Duration, reason string) string {
+	// One line per wake: the kernel lists the parent controller and the
+	// source on separate lines.
+	reason = strings.Join(strings.Fields(strings.ReplaceAll(reason, "\n", " | ")), " ")
 	return fmt.Sprintf("woke after %s (awake %s before): %s",
 		slept.Truncate(time.Second), awake.Truncate(10*time.Millisecond), reason)
 }
@@ -178,8 +181,8 @@ func batteryLogLine(rt *osRuntime) string {
 	}
 	up := time.Duration(clockNS(clockBoottime))
 	asleep := sleptFor(0, 0, int64(up), clockNS(clockMonotonic))
-	return fmt.Sprintf("battery %d%% %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s %s",
-		bat.Capacity, bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
+	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s %s",
+		bat.Capacity, gaugeKernelCapacity(), bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
 		up.Truncate(time.Second), asleep.Truncate(time.Second), usbPortState(),
 		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), sleepStats(sleepStatsDir))
 }

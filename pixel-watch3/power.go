@@ -99,7 +99,7 @@ func readBatteryInfo(powerSupplyDir string) BatteryInfo {
 			}
 		}
 	}
-	return info
+	return applyGaugeFallback(info)
 }
 
 // BacklightController manages a Linux /sys/class/backlight device.
@@ -845,6 +845,8 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return runPowerCPUCommand(out, args[1:], cpufreqDir)
 	case "sync-state":
 		return runPowerSyncStateCommand(out, args[1:], platformDevicesDir)
+	case "gauge":
+		return runPowerGaugeCommand(out, args[1:])
 	case "deep-idle":
 		return runPowerDeepIdleCommand(out, args[1:],
 			deepIdle{memSleep: memSleepPath, devices: platformDevicesDir, stateDir: defaultStateDir}, userdataMounted)

@@ -260,6 +260,7 @@ var hrStatus struct {
 	misses       int
 	strayFrames  int
 	chargerSkips int
+	rejected     int
 	noWrist      int
 	lastNoWrist  time.Time
 }
@@ -277,12 +278,16 @@ func hrWindowResult(estimates []float64) (float64, bool) {
 }
 
 type hrWindowState struct {
-	mu        sync.Mutex
-	ppg       ppgEstimator
-	lastEst   time.Time
-	estimates []float64
-	quality   float64
-	channels  []int // channel of each accepted estimate
+	mu sync.Mutex
+	// stepsAtStart is the day's step total when the window opened, to tell
+	// a window measured while walking (haveSteps false: unknown).
+	stepsAtStart uint32
+	haveSteps    bool
+	ppg          ppgEstimator
+	lastEst      time.Time
+	estimates    []float64
+	quality      float64
+	channels     []int // channel of each accepted estimate
 
 	// The hub's off-body detector reports on change only; a reading of "on
 	// body" counts as a wrist, "off body" is only logged.
@@ -406,10 +411,55 @@ func appendHRWindowLog(line string) {
 	}
 }
 
+// A window is shown only when it is trustworthy. The estimator has no
+// motion compensation: on 2026-12-13, 62 of 71 daytime windows had few
+// estimates or a low quality and gave 222, 207, 171 (the walking cadence),
+// 44 or 39 bpm, while the windows at rest had 20-35 consistent estimates.
+const (
+	hrGoodEstimates = 12   // of about 35 in a 45 s window
+	hrGoodQuality   = 0.55 // quality of the last estimate
+	hrGoodSpread    = 12.0 // bpm between the first and third quartile
+	hrMovingSteps   = 10   // steps counted during the window
+	hrPlausibleLow  = 35.0
+	hrPlausibleHigh = 200.0
+)
+
+// hrWindowVerdict decides whether a window's median is shown; reason says
+// why not. steps is the number counted during the window, or -1.
+func hrWindowVerdict(estimates []float64, quality float64, steps int) (bpm float64, ok bool, reason string) {
+	bpm, ok = hrWindowResult(estimates)
+	if !ok {
+		return 0, false, ""
+	}
+	sorted := append([]float64(nil), estimates...)
+	sort.Float64s(sorted)
+	spread := sorted[len(sorted)*3/4] - sorted[len(sorted)/4]
+	switch {
+	case steps >= hrMovingSteps:
+		return bpm, false, fmt.Sprintf("moving (%d steps)", steps)
+	case len(estimates) < hrGoodEstimates:
+		return bpm, false, fmt.Sprintf("too few estimates (%d)", len(estimates))
+	case quality < hrGoodQuality:
+		return bpm, false, fmt.Sprintf("low quality (%.2f)", quality)
+	case spread > hrGoodSpread:
+		return bpm, false, fmt.Sprintf("estimates disagree (spread %.0f bpm)", spread)
+	case bpm < hrPlausibleLow || bpm > hrPlausibleHigh:
+		return bpm, false, "implausible"
+	}
+	return bpm, true, ""
+}
+
 // finishHRWindow reports one window measured by the fitness service.
 func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	w.mu.Lock()
-	bpm, ok := hrWindowResult(w.estimates)
+	steps := -1
+	if w.haveSteps {
+		if now, ok := currentStepTotal(); ok && now >= w.stepsAtStart {
+			steps = int(now - w.stepsAtStart)
+		}
+	}
+	bpm, ok, reason := hrWindowVerdict(w.estimates, w.quality, steps)
+	measured := ok || reason != ""
 	n, q, samples := len(w.estimates), w.quality, w.ppg.samples
 	stats := ppgChannelStats(w.ppg.chans)
 	chans := fmt.Sprint(w.channels)
@@ -418,16 +468,22 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 
 	hrStatus.Lock()
 	hrStatus.windows++
-	if ok {
+	switch {
+	case ok:
 		hrStatus.lastAt, hrStatus.lastBPM, hrStatus.lastQuality = time.Now(), bpm, q
-	} else {
+	case measured:
+		hrStatus.rejected++
+	default:
 		hrStatus.misses++
 	}
 	hrStatus.Unlock()
 
 	var line string
 	if ok {
-		line = fmt.Sprintf("heart rate %.0f bpm (estimates=%d q=%.2f samples=%d ch=%s) %s", bpm, n, q, samples, chans, stats)
+		line = fmt.Sprintf("heart rate %.0f bpm (estimates=%d q=%.2f samples=%d steps=%d ch=%s) %s", bpm, n, q, samples, steps, chans, stats)
+	} else if measured {
+		line = fmt.Sprintf("heart rate rejected: %s; median %.0f bpm (estimates=%d q=%.2f samples=%d steps=%d ch=%s) %s",
+			reason, bpm, n, q, samples, steps, chans, stats)
 	} else {
 		line = fmt.Sprintf("no reliable pulse (estimates=%d samples=%d); watch off the wrist? %s", n, samples, stats)
 	}
@@ -444,6 +500,9 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	appendHRWindowLog(now.Format(time.RFC3339) + " " + line)
 	if ok && rt != nil && rt.sensors != nil {
 		rt.sensors.ingestPeriodicHeartRate(uint16(bpm+0.5), hrValidFor)
+	}
+	if ok {
+		healthLog.recordHeartRate(time.Now(), uint16(bpm+0.5))
 	}
 }
 
@@ -478,8 +537,8 @@ func formatHRStatus() string {
 		last = fmt.Sprintf("%.0f bpm q=%.2f %s ago", hrStatus.lastBPM, hrStatus.lastQuality,
 			time.Since(hrStatus.lastAt).Truncate(time.Second))
 	}
-	s := fmt.Sprintf("Heart rate monitor: every %s for %s; last %s; windows=%d misses=%d",
-		hrInterval, hrWindow, last, hrStatus.windows, hrStatus.misses)
+	s := fmt.Sprintf("Heart rate monitor: every %s for %s; last %s; windows=%d misses=%d rejected=%d",
+		hrInterval, hrWindow, last, hrStatus.windows, hrStatus.misses, hrStatus.rejected)
 	if hrStatus.noWrist > 0 {
 		s += fmt.Sprintf(" no_wrist=%d", hrStatus.noWrist)
 	}

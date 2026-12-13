@@ -124,6 +124,10 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 				reply.kind = msgAck
 			}
 		}
+	case msgHealthQuery:
+		if out, ok := healthQueryReply(frame.payload); ok {
+			reply.kind, reply.payload = msgHealthRecords, out
+		}
 	case msgChunk:
 		if cs, ok := device.(watchChunkSink); ok {
 			if ackPayload, err := cs.receiveChunk(frame.payload); err == nil {

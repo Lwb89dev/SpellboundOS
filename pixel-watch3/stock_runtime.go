@@ -83,31 +83,13 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 		return errors.New("this RAM image has no stock AGM probe")
 	}
 
-	if _, err := mountStockVendorRO(); err != nil {
+	linker, env, err := prepareStockRuntime()
+	if err != nil {
 		return err
 	}
 	// Provide tmpfs directories expected by audioadsprpcd and ACDB delta lookup (zero eMMC writes).
 	_ = os.MkdirAll("/data/vendor/audio_dsp", 0o755)
 	_ = os.MkdirAll("/data/vendor/audio/acdbdata/delta", 0o755)
-
-	const root = "/run/spellbound/stock-system"
-	const runtimeApex = "/apex/com.android.runtime"
-	if !isMountPoint(root) {
-		if _, err := mountSuperPartitionRO(findSuperDevice(), "system"+activeSlotSuffix(), root); err != nil {
-			return err
-		}
-	}
-	system := filepath.Join(root, "system")
-	if err := mountStoredApexRO(filepath.Join(system, "apex/com.android.runtime.apex"), runtimeApex); err != nil {
-		return err
-	}
-	paths := []string{runtimeApex + "/lib/bionic", "/vendor/lib", system + "/lib"}
-	env := []string{
-		"LD_LIBRARY_PATH=" + strings.Join(paths, ":"),
-		"ANDROID_ROOT=" + system,
-		"ANDROID_DATA=/data",
-		"ADSP_LIBRARY_PATH=/vendor/etc/dsp/adsp;/vendor/dsp/adsp;/vendor/dsp",
-	}
 	if verbose {
 		env = append(env, "SPELLBOUND_LOG_MIN_PRIO=3")
 	}
@@ -128,13 +110,9 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 	}
 	// Without logd the stock libraries drop their diagnostics; preload a
 	// liblog replacement that writes them to the console when present.
-	const logShim = "/stock-log-shim.so"
-	if _, err := os.Stat(logShim); err == nil {
-		env = append(env, "LD_PRELOAD="+logShim)
-	}
+	env = withStockLogShim(env)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	linker := runtimeApex + "/bin/linker"
 	// Stock init runs the audio-domain FastRPC loader to serve DSP libraries.
 	loader := exec.CommandContext(ctx, linker, "/vendor/bin/audioadsprpcd", "audiopd", "adsp")
 	loader.Env = env
@@ -193,6 +171,49 @@ func runDiagStockRuntime(out io.Writer, args []string) error {
 		return fmt.Errorf("stock AGM: %w", err)
 	}
 	return nil
+}
+
+// stockRuntimeMu serialises the read-only mounts of the stock partitions.
+var stockRuntimeMu sync.Mutex
+
+// prepareStockRuntime mounts the stock vendor, system and runtime APEX
+// read-only and returns the Bionic linker and the environment that stock
+// 32-bit vendor programs need. Nothing is written to flash.
+func prepareStockRuntime() (linker string, env []string, err error) {
+	stockRuntimeMu.Lock()
+	defer stockRuntimeMu.Unlock()
+	if _, err := mountStockVendorRO(); err != nil {
+		return "", nil, err
+	}
+	const root = "/run/spellbound/stock-system"
+	const runtimeApex = "/apex/com.android.runtime"
+	if !isMountPoint(root) {
+		if _, err := mountSuperPartitionRO(findSuperDevice(), "system"+activeSlotSuffix(), root); err != nil {
+			return "", nil, err
+		}
+	}
+	system := filepath.Join(root, "system")
+	if err := mountStoredApexRO(filepath.Join(system, "apex/com.android.runtime.apex"), runtimeApex); err != nil {
+		return "", nil, err
+	}
+	paths := []string{runtimeApex + "/lib/bionic", "/vendor/lib", system + "/lib"}
+	env = []string{
+		"LD_LIBRARY_PATH=" + strings.Join(paths, ":"),
+		"ANDROID_ROOT=" + system,
+		"ANDROID_DATA=/data",
+		"ADSP_LIBRARY_PATH=/vendor/etc/dsp/adsp;/vendor/dsp/adsp;/vendor/dsp",
+	}
+	return runtimeApex + "/bin/linker", env, nil
+}
+
+// withStockLogShim preloads the liblog replacement when the image has it:
+// without logd the stock libraries would drop their diagnostics.
+func withStockLogShim(env []string) []string {
+	const logShim = "/stock-log-shim.so"
+	if _, err := os.Stat(logShim); err == nil {
+		env = append(env, "LD_PRELOAD="+logShim)
+	}
+	return env
 }
 
 // prefixWriter tags each line from a helper process, serialising writes.

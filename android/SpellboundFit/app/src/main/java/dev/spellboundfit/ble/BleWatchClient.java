@@ -45,6 +45,7 @@ public final class BleWatchClient {
         void onChunkAck(int seq, Protocol.ChunkAck ack);
         void onNotifyAction(Protocol.NotifyActionEvent event);
         default void onMediaCommand(Protocol.MediaCommandEvent event) {}
+        default void onHealthRecords(int seq, Protocol.HealthBatch batch) {}
     }
 
     /** What the pairing screen needs to hear. Callbacks arrive on a Bluetooth or main-looper thread. */
@@ -332,6 +333,9 @@ public final class BleWatchClient {
                             break;
                         case Protocol.MSG_MEDIA_CMD:
                             listener.onMediaCommand(Protocol.decodeMediaCommand(frame.payload));
+                            break;
+                        case Protocol.MSG_HEALTH_RECORDS:
+                            listener.onHealthRecords(frame.seq, Protocol.decodeHealthRecords(frame.payload));
                             break;
                         default:
                             break;

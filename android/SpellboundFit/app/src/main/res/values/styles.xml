@@ -7,4 +7,44 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <!-- Accent 0 (AppTheme.NAMES[0]), chosen in Settings. -->
+    <style name="SpellboundTheme.A0">
+        <item name="android:colorAccent">#AA3217</item>
+    </style>
+    <!-- Accent 1 (AppTheme.NAMES[1]), chosen in Settings. -->
+    <style name="SpellboundTheme.A1">
+        <item name="android:colorAccent">#8A5A00</item>
+    </style>
+    <!-- Accent 2 (AppTheme.NAMES[2]), chosen in Settings. -->
+    <style name="SpellboundTheme.A2">
+        <item name="android:colorAccent">#4A7A12</item>
+    </style>
+    <!-- Accent 3 (AppTheme.NAMES[3]), chosen in Settings. -->
+    <style name="SpellboundTheme.A3">
+        <item name="android:colorAccent">#157A4A</item>
+    </style>
+    <!-- Accent 4 (AppTheme.NAMES[4]), chosen in Settings. -->
+    <style name="SpellboundTheme.A4">
+        <item name="android:colorAccent">#0D7069</item>
+    </style>
+    <!-- Accent 5 (AppTheme.NAMES[5]), chosen in Settings. -->
+    <style name="SpellboundTheme.A5">
+        <item name="android:colorAccent">#155F9E</item>
+    </style>
+    <!-- Accent 6 (AppTheme.NAMES[6]), chosen in Settings. -->
+    <style name="SpellboundTheme.A6">
+        <item name="android:colorAccent">#4B48C8</item>
+    </style>
+    <!-- Accent 7 (AppTheme.NAMES[7]), chosen in Settings. -->
+    <style name="SpellboundTheme.A7">
+        <item name="android:colorAccent">#7E3AB8</item>
+    </style>
+    <!-- Accent 8 (AppTheme.NAMES[8]), chosen in Settings. -->
+    <style name="SpellboundTheme.A8">
+        <item name="android:colorAccent">#B0245A</item>
+    </style>
+    <!-- Accent 9 (AppTheme.NAMES[9]), chosen in Settings. -->
+    <style name="SpellboundTheme.A9">
+        <item name="android:colorAccent">#4D5867</item>
+    </style>
 </resources>
