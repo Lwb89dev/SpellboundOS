@@ -27,6 +27,7 @@ import dev.spellboundfit.MainActivity;
 import dev.spellboundfit.PairingStore;
 import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.ble.WatchLocator;
+import dev.spellboundfit.health.HealthStore;
 import dev.spellboundfit.media.MediaSessionBridge;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
@@ -155,6 +156,70 @@ public final class CompanionForegroundService extends Service implements BleWatc
         });
     }
 
+    // Health history: fetched on connect and every quarter hour, in batches.
+    private static final long HEALTH_SYNC_EVERY_MS = 15 * 60 * 1000L;
+    private static volatile Runnable healthObserver;
+    private static final java.util.concurrent.ExecutorService healthWriter =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int healthSeq = -1;
+    private boolean healthUnsupported;
+    private long lastHealthSync;
+    private final Runnable healthTimeout = () -> healthSeq = -1;
+
+    /** Called on the main thread after new health records were stored. */
+    public static void setHealthObserver(Runnable observer) {
+        healthObserver = observer;
+    }
+
+    /** Asks the watch for new health records now (the Biostats screen opened). */
+    public static void requestHealthSync() {
+        CompanionForegroundService svc = instance;
+        if (svc != null) svc.handler.post(() -> svc.syncHealth(true));
+    }
+
+    private void syncHealth(boolean now) {
+        if (client == null || latestState != BleWatchClient.State.READY || healthUnsupported
+                || healthSeq >= 0 || face != null) return;
+        long elapsed = android.os.SystemClock.elapsedRealtime() - lastHealthSync;
+        // Asked from the screen: at most once a minute; otherwise every quarter hour.
+        long every = now ? 60_000L : HEALTH_SYNC_EVERY_MS;
+        if (lastHealthSync != 0 && elapsed < every) return;
+        lastHealthSync = android.os.SystemClock.elapsedRealtime();
+        queryHealth(HealthStore.get(this).cursor());
+    }
+
+    private void queryHealth(long next) {
+        int seq = client.nextSeq();
+        if (client.sendFrame(Protocol.encodeHealthQuery(seq, next))) {
+            healthSeq = seq;
+            handler.postDelayed(healthTimeout, 8000);
+        }
+    }
+
+    private void healthDone() {
+        healthSeq = -1;
+        HealthStore store = HealthStore.get(this);
+        healthWriter.execute(() -> {
+            store.save();
+            handler.post(() -> {
+                Runnable obs = healthObserver;
+                if (obs != null) obs.run();
+            });
+        });
+    }
+
+    @Override
+    public void onHealthRecords(int seq, Protocol.HealthBatch batch) {
+        handler.post(() -> {
+            if (seq != healthSeq || client == null) return;
+            handler.removeCallbacks(healthTimeout);
+            long next = HealthStore.get(this).add(batch);
+            if (next < 0) queryHealth(0);
+            else if (batch.more && batch.count() > 0) queryHealth(next);
+            else healthDone();
+        });
+    }
+
     private final Runnable reconnectTask = this::openLink;
     private final Runnable linkRefreshTask = this::refreshLink;
 
@@ -163,6 +228,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         if (face == null) {
             if (observer != null) client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
             publishMediaState();
+            syncHealth(false);
         }
         handler.postDelayed(linkRefreshTask,
                 observer != null ? LINK_REFRESH_INTERVAL_MS : LINK_REFRESH_BACKGROUND_MS);
@@ -451,8 +517,12 @@ public final class CompanionForegroundService extends Service implements BleWatc
             latestState = state;
             latestProtoVersion = client == null ? 0 : client.getProtocolVersion();
             handler.removeCallbacks(linkRefreshTask);
+            handler.removeCallbacks(healthTimeout);
+            healthSeq = -1;
             lastMediaState = null;
             if (state == BleWatchClient.State.READY && client != null) {
+                healthUnsupported = false;
+                lastHealthSync = 0;
                 reconnectAttempt = 0;
                 adoptIfMoved();
                 WatchNotificationListener.attachClient(client);
@@ -467,6 +537,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 publishMediaState();
                 handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
             } else {
+                HealthStore store = HealthStore.get(this);
+                healthWriter.execute(store::save); // keep what a cut-short sync brought
                 finishFace("Collegamento interrotto durante il trasferimento.");
                 WatchNotificationListener.attachClient(null);
                 latestTelemetry = null;
@@ -518,6 +590,13 @@ public final class CompanionForegroundService extends Service implements BleWatc
         handler.post(() -> {
             if (!accepted && face != null && face.seq == seq) {
                 finishFace("L’orologio ha rifiutato la watch face.");
+                return;
+            }
+            if (!accepted && seq == healthSeq) {
+                // A watch image older than the health history (before v65).
+                handler.removeCallbacks(healthTimeout);
+                healthSeq = -1;
+                healthUnsupported = true;
                 return;
             }
             Observer obs = observer;

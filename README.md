@@ -9,10 +9,11 @@ Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
 client, offline action outbox and encrypted BLE companion bridge.
 
-**Status (2026-12-12):** SpellboundOS runs from flash on a real Pixel Watch 3
+**Status (2026-12-13):** SpellboundOS runs from flash on a real Pixel Watch 3
 (`boot_b` and `userdata` only; the stock Wear OS image can be restored, see the
 install manifest) on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
-Image v64 is on the watch. Display, touch, the crown and side button, charging,
+Image v65 is on the watch; the battery percentage comes from the stock
+Qualcomm gauge program run under SpellboundOS. Display, touch, the crown and side button, charging,
 steps, heart rate and phone notifications over BLE work on the device; the
 speaker is audible and GNSS gets a fix outdoors. The phone pairs by comparing a
 six-digit number on both screens (no key to copy). The watch suspends in s2idle

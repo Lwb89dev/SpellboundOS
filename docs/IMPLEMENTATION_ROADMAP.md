@@ -9,7 +9,7 @@ Execution strictly follows the Anti-Brick Approval Gates (Gates A–E) and hardw
 | **A/B** | Repository, host and read-only device audit | **CLOSED** |
 | **C** | Owner-approved bootloader unlock and RAM boot (`fastboot boot`) | **CLOSED** |
 | **D** | Hardware bring-up from RAM: display, touch, buttons, charging, speaker audible, pulse on the wrist, GNSS fix outdoors | **CLOSED 2026-12-10** |
-| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v64` (owner approval, 2026-12-12 evening; v63 before it; see `PERSISTENT_INSTALL_MANIFEST.md`) |
+| **E** | Persistent install: `boot_b` and `userdata` only, with a backup and a restore path | **DONE 2026-12-10**; `boot_b` now holds `gate-e-v65` (owner approval, 2026-12-13 afternoon; v64 before it; see `PERSISTENT_INSTALL_MANIFEST.md`) |
 | **Suspend** | Release the boot clock votes, s2idle deep idle, timed and data wakes, verified off the cradle | **CLOSED 2026-12-11** |
 
 No safety gate is open. The work left is function and battery life, listed under "Open Work" below. Every new `boot_b` image is RAM-tested with `fastboot boot` first and flashed only with the owner's approval.
@@ -34,9 +34,9 @@ No safety gate is open. The work left is function and battery life, listed under
 
 ## Open Work (2026-12-12 evening)
 
-0. **Next, after about 24 h of wear on v64 (planned for the evening of 2026-12-13):** read `power log all` (suspends above 0, time asleep, drain per hour) and `sensors hr` / `hr-log`; check that the crown and side button, the link indicator and the notifications held up; only then decide the next image. **The source on `fix/day-test-2026-12-12` is ahead of the flashed v64 and nothing of it has been built or booted:** sealed Wi-Fi and NIP-46 credentials (`secret_store.go`) and the auto-sleep guard (confirmation, one-hour expiry, boot reset). They go into the next image, not into v64.
+0. **Next, after a day on v65 (2026-12-14):** read `power log all` (the percentage now drops with the voltage: drain per hour from `battery N% (kernel N%)`), `power gauge log` (hvdcp_opti still running, `starts=1`), `sensors hr` (`rejected=` against shown windows) and `sensors wrist` (`unpaired gaze=` against `woke=`); on the phone, the Biostats tab filling from the watch.
 0a. **Bootloader relock:** not available with SpellboundOS on the watch; the open question is whether the watch supports a custom AVB key (`BOOTLOADER_LOCK.md`).
-0b. **Still plain on `userdata`:** the pairing key `ble/psk`, the notification cache and health data (`TECHNICAL_DEBT.md`).
+0b. **Still plain on `userdata`:** the pairing key `ble/psk`, the notification cache and health data, including `fitness/history.bin` (`TECHNICAL_DEBT.md`); the phone keeps its copy sealed.
 
 The list below is from 2026-12-11 and is kept for the battery and sensor items.
 

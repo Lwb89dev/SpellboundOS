@@ -5,4 +5,44 @@
         <item name="android:windowBackground">#101114</item>
         <item name="android:fontFamily">sans</item>
     </style>
+    <!-- Accent 0 (AppTheme.NAMES[0]), chosen in Settings. -->
+    <style name="SpellboundTheme.A0">
+        <item name="android:colorAccent">#FF6238</item>
+    </style>
+    <!-- Accent 1 (AppTheme.NAMES[1]), chosen in Settings. -->
+    <style name="SpellboundTheme.A1">
+        <item name="android:colorAccent">#FFB224</item>
+    </style>
+    <!-- Accent 2 (AppTheme.NAMES[2]), chosen in Settings. -->
+    <style name="SpellboundTheme.A2">
+        <item name="android:colorAccent">#9BD94A</item>
+    </style>
+    <!-- Accent 3 (AppTheme.NAMES[3]), chosen in Settings. -->
+    <style name="SpellboundTheme.A3">
+        <item name="android:colorAccent">#3DD68C</item>
+    </style>
+    <!-- Accent 4 (AppTheme.NAMES[4]), chosen in Settings. -->
+    <style name="SpellboundTheme.A4">
+        <item name="android:colorAccent">#2CCBC1</item>
+    </style>
+    <!-- Accent 5 (AppTheme.NAMES[5]), chosen in Settings. -->
+    <style name="SpellboundTheme.A5">
+        <item name="android:colorAccent">#4DB2FF</item>
+    </style>
+    <!-- Accent 6 (AppTheme.NAMES[6]), chosen in Settings. -->
+    <style name="SpellboundTheme.A6">
+        <item name="android:colorAccent">#8C8CFF</item>
+    </style>
+    <!-- Accent 7 (AppTheme.NAMES[7]), chosen in Settings. -->
+    <style name="SpellboundTheme.A7">
+        <item name="android:colorAccent">#C084FC</item>
+    </style>
+    <!-- Accent 8 (AppTheme.NAMES[8]), chosen in Settings. -->
+    <style name="SpellboundTheme.A8">
+        <item name="android:colorAccent">#FF6FA5</item>
+    </style>
+    <!-- Accent 9 (AppTheme.NAMES[9]), chosen in Settings. -->
+    <style name="SpellboundTheme.A9">
+        <item name="android:colorAccent">#A9B4C2</item>
+    </style>
 </resources>

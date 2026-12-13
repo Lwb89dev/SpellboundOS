@@ -40,6 +40,11 @@ public final class Protocol {
     public static final int MSG_TELEMETRY = 0x50;
     public static final int MSG_MEDIA_STATE = 0x52;
     public static final int MSG_MEDIA_CMD = 0x53;
+    /** Phone asks for health records from a number on; the watch answers MSG_HEALTH_RECORDS. */
+    public static final int MSG_HEALTH_QUERY = 0x54;
+    public static final int MSG_HEALTH_RECORDS = 0x55;
+    public static final int HEALTH_KIND_HEART_RATE = 1;
+    public static final int HEALTH_KIND_STEPS = 2;
     public static final int MSG_DEVICE_QUERY = 0x60;
     public static final int MSG_DEVICE_SET = 0x61;
     public static final int MSG_DEVICE_STATUS = 0x62;
@@ -156,6 +161,55 @@ public final class Protocol {
             this.enabled = enabled & supported;
             this.telemetry = telemetry;
         }
+    }
+
+    /** One reply to MSG_HEALTH_QUERY. Record numbers count from the watch's first record ever. */
+    public static final class HealthBatch {
+        public final boolean more;
+        public final long first;
+        public final long total;
+        public final long[] times;   // unix seconds
+        public final int[] kinds;
+        public final int[] values;
+
+        HealthBatch(boolean more, long first, long total, long[] times, int[] kinds, int[] values) {
+            this.more = more;
+            this.first = first;
+            this.total = total;
+            this.times = times;
+            this.kinds = kinds;
+            this.values = values;
+        }
+
+        public int count() { return times.length; }
+    }
+
+    public static byte[] encodeHealthQuery(int seq, long next) {
+        ByteBuffer buf = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+        buf.putInt((int) next);
+        return encodeFrame(MSG_HEALTH_QUERY, seq, buf.array());
+    }
+
+    public static HealthBatch decodeHealthRecords(byte[] payload) {
+        if (payload == null || payload.length < 10) throw new IllegalArgumentException("Short health reply");
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        int count = buf.get() & 0xFF;
+        boolean more = (buf.get() & 1) != 0;
+        long first = buf.getInt() & 0xFFFFFFFFL;
+        long total = buf.getInt() & 0xFFFFFFFFL;
+        if (payload.length != 10 + count * 8 || first + count > total) {
+            throw new IllegalArgumentException("Malformed health reply");
+        }
+        long[] times = new long[count];
+        int[] kinds = new int[count];
+        int[] values = new int[count];
+        for (int i = 0; i < count; i++) {
+            times[i] = buf.getInt() & 0xFFFFFFFFL;
+            kinds[i] = buf.get() & 0xFF;
+            buf.get();
+            values[i] = buf.getShort() & 0xFFFF;
+        }
+        return new HealthBatch(more, first, total, times, kinds, values);
     }
 
     public static long crc32(byte[] data, int off, int len) {

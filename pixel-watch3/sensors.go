@@ -647,13 +647,14 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		if len(args) == 3 && args[1] == "policy" {
 			p, ok := parseWristPolicy(args[2])
 			if !ok {
-				return errors.New("usage: sensors wrist [policy gaze|tilt]")
+				return errors.New("usage: sensors wrist [policy both|gaze|tilt]")
 			}
 			wristDecider.setPolicy(p)
 		} else if len(args) != 1 {
-			return errors.New("usage: sensors wrist [policy gaze|tilt]")
+			return errors.New("usage: sensors wrist [policy both|gaze|tilt]")
 		}
-		fmt.Fprintf(out, "Wrist raise wake: policy %s; %s; %s\n", wristDecider.current(), wristWatch.status(), gazeWatch.status())
+		fmt.Fprintf(out, "Wrist raise wake: policy %s; %s; %s; unpaired gaze=%d charger_skips=%d\n", wristDecider.current(),
+			wristWatch.status(), gazeWatch.status(), wristDecider.unpairedCount(), wristChargerSkips.Load())
 		return nil
 	}
 	if len(args) >= 1 && args[0] == "hr-window" {

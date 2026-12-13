@@ -149,7 +149,52 @@ public final class SpellboundFitSelfTest {
                 "è".repeat(90), Arrays.asList("a".repeat(30), "b".repeat(30), "c".repeat(30), "d".repeat(30)));
         check(new Protocol.StreamDecoder().feed(max).size() == 1, "Bounded notification with four actions");
 
+        runHealthChecks();
         runNostrChecks();
+    }
+
+    /** The health history reply as the Go watch writes it (health_history.go), and the Biostats grouping. */
+    private static void runHealthChecks() {
+        byte[] query = Protocol.encodeHealthQuery(7, 300);
+        check(query[3] == Protocol.MSG_HEALTH_QUERY && query.length == 8 + 4 + 4
+                && (query[8] & 0xFF) == 44 && query[9] == 1, "Health query frame");
+        java.nio.ByteBuffer reply = java.nio.ByteBuffer.allocate(10 + 16).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        long t = java.time.ZonedDateTime.of(2026, 12, 13, 9, 7, 0, 0, java.time.ZoneId.of("Europe/Rome")).toEpochSecond();
+        reply.put((byte) 2).put((byte) 1).putInt(300).putInt(310);
+        reply.putInt((int) t).put((byte) 1).put((byte) 0).putShort((short) 58);
+        reply.putInt((int) (t - 420)).put((byte) 2).put((byte) 0).putShort((short) 512);
+        Protocol.HealthBatch batch = Protocol.decodeHealthRecords(reply.array());
+        check(batch.more && batch.first == 300 && batch.total == 310 && batch.count() == 2
+                && batch.times[0] == t && batch.kinds[0] == 1 && batch.values[0] == 58
+                && batch.kinds[1] == 2 && batch.values[1] == 512, "Health records decode");
+        byte[] bad = reply.array().clone();
+        bad[0] = 3;
+        boolean rejected = false;
+        try {
+            Protocol.decodeHealthRecords(bad);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        check(rejected, "Health reply with a wrong count is rejected");
+
+        java.time.ZoneId rome = java.time.ZoneId.of("Europe/Rome");
+        dev.spellboundfit.health.HealthStore.Snapshot data = new dev.spellboundfit.health.HealthStore.Snapshot(
+                new long[]{t, t + 300, t - 420, t + 86400},
+                new byte[]{1, 1, 2, 2}, new int[]{58, 70, 512, 100}, 4);
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 13);
+        dev.spellboundfit.health.HealthStats d = dev.spellboundfit.health.HealthStats.compute(data,
+                dev.spellboundfit.health.HealthStats.Period.DAY, day, rome);
+        check(d.totalSteps == 512 && d.steps[9] == 512 && d.hrMeasurements == 2 && d.hrLow == 58
+                && d.hrHigh == 70 && d.hrCount[9] == 2 && d.dayPoints.size() == 2
+                && d.zones[0] == 1 && d.zones[1] == 1, "Biostats day view");
+        dev.spellboundfit.health.HealthStats w = dev.spellboundfit.health.HealthStats.compute(data,
+                dev.spellboundfit.health.HealthStats.Period.WEEK, day, rome);
+        // 13 Dec 2026 is a Sunday: the week starts on Monday the 7th; the 14th is outside.
+        check(w.start.equals(java.time.LocalDate.of(2026, 12, 7)) && w.steps[6] == 512 && w.totalSteps == 512
+                && Math.abs(w.hrAvg[6] - 64) < 1e-9, "Biostats week view");
+        dev.spellboundfit.health.HealthStats y = dev.spellboundfit.health.HealthStats.compute(data,
+                dev.spellboundfit.health.HealthStats.Period.YEAR, day, rome);
+        check(y.buckets == 12 && y.steps[11] == 612 && y.daysWithSteps == 2, "Biostats year view");
     }
 
     private static String toHex(byte[] b) {

@@ -181,12 +181,14 @@ func (t *stepTracker) observe(counter uint64, now time.Time) {
 	}
 	t.total += uint32(delta)
 	t.dirty = true
+	healthLog.addSteps(now, uint32(delta))
 	t.publishLocked()
 }
 
 // tick handles midnight and saves at most once per stepsSaveEvery, or
 // always when force is set.
 func (t *stepTracker) tick(now time.Time, force bool) {
+	healthLog.flushSteps(now, force)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.rolloverLocked(now)
@@ -201,6 +203,17 @@ func (t *stepTracker) tick(now time.Time, force bool) {
 	if err := os.WriteFile(tmp, raw, 0o600); err == nil && os.Rename(tmp, t.path) == nil {
 		t.dirty, t.lastSave = false, now
 	}
+}
+
+// currentStepTotal is today's total of the running tracker.
+func currentStepTotal() (uint32, bool) {
+	t := activeStepTracker.Load()
+	if t == nil {
+		return 0, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.total, true
 }
 
 func (t *stepTracker) status() string {
@@ -350,6 +363,7 @@ func runFitnessService(ctx context.Context, rt *osRuntime) {
 	if userdataMounted {
 		path = filepath.Join(defaultStateDir, stepsStateFile)
 		hrWindowLogPath = filepath.Join(defaultStateDir, "fitness", "hr_windows.log")
+		healthLog.setPath(filepath.Join(defaultStateDir, "fitness", "history.bin"))
 	}
 	var local func(time.Time) time.Time
 	var publish func(uint32)
@@ -571,6 +585,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		if win == nil && hrOn && !boot.Before(*nextHR) {
 			win, winStart = &hrWindowState{}, boot
+			win.stepsAtStart, win.haveSteps = currentStepTotal()
 			probeDone = hrBenchRun == hrBenchForce
 			if probeDone {
 				hrEndAt.Store(boot.Add(hrWindow).UnixNano())
@@ -683,6 +698,11 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				if hold && rt != nil && rt.power != nil {
 					releaseHold() // an earlier hold may have expired on its own
 					holdLock = rt.power.AcquireWakeLock("wrist", "tilt waits for gaze", wristGazeWait)
+				}
+				if wake && fitnessOnCharger() {
+					// On the cradle a raise is the cradle being moved.
+					wake = false
+					wristChargerSkips.Add(1)
 				}
 				if wake {
 					releaseHold()

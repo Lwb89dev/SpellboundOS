@@ -79,6 +79,7 @@ func runAutostart(rt *osRuntime) {
 		})
 	}
 	go runFitnessService(ctx, rt)
+	go runFuelGauge(ctx, rt)
 	go runBatteryLog(ctx, rt)
 	go runUSBRoleSwitch(ctx, rt)
 }

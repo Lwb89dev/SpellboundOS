@@ -12,6 +12,7 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -80,6 +81,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int SETTINGS = 3;
     private static final int STUDIO = 4;
     private static final int NOSTR = 5;
+    private static final int BIOSTATS = 6;
+    private static final String LIGHTNING_ADDRESS = "lwb89@blink.sv";
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
 
     private PairingStore pairing;
@@ -99,7 +102,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
-    private final int[] scrollPositions = new int[6];
+    private final int[] scrollPositions = new int[7];
+    private BiostatsPanel biostats;
     private NostrIdentity identity;
     private FaceStudio studio;
     private byte[] restoredExport;
@@ -117,19 +121,32 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private int fxSent;
 
     int background, surface, foreground, muted, accent, tint, line;
-    private static final int EMBER = 0xFFFF6238;
-    private static final int INK = 0xFF151212;
+    /** The accent's bright tone: primary buttons, the brand mark, the watch drawing. */
+    int bright;
+    static final int INK = 0xFF151212;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        Configuration forced = AppTheme.override(base);
+        if (forced != null) applyOverrideConfiguration(forced);
+    }
 
     @Override
     public void onCreate(Bundle restored) {
+        int accentIndex = AppTheme.accent(this);
+        // One style per accent (res/values*/styles.xml), so switches and dialogs follow it too.
+        int accentStyle = getResources().getIdentifier("SpellboundTheme.A" + accentIndex, "style", getPackageName());
+        if (accentStyle != 0) setTheme(accentStyle);
         super.onCreate(restored);
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
+        bright = AppTheme.BRIGHT[accentIndex];
         background = dark ? 0xFF101114 : 0xFFF4F2EE;
         surface = dark ? 0xFF191B20 : Color.WHITE;
         foreground = dark ? 0xFFF2F2F2 : 0xFF191A1D;
         muted = dark ? 0xFFA2A5AD : 0xFF666970;
-        accent = dark ? EMBER : 0xFFAA3217;
+        accent = dark ? bright : AppTheme.DEEP[accentIndex];
         tint = dark ? 0xFF24262C : 0xFFEAE7E1;
         line = dark ? 0xFF34373F : 0xFFD3CEC5;
         identity = new NostrIdentity(this, () -> { if (tab == NOSTR) render(); },
@@ -163,7 +180,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         appBar.setGravity(Gravity.CENTER_VERTICAL);
         appBar.setPadding(dp(20), dp(10), dp(20), dp(8));
         Icon mark = new Icon("mark", INK);
-        mark.setBackground(shape(EMBER, 10));
+        mark.setBackground(shape(bright, 10));
         appBar.addView(mark, new LinearLayout.LayoutParams(dp(32), dp(32)));
         TextView brand = text("SpellboundFit", 20, foreground, true);
         brand.setLetterSpacing(-0.035f);
@@ -306,6 +323,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private void render() {
         if (studio != null) studio.updateLink();
         if (tab == STUDIO && studio != null && studio.panel.getParent() == body) return;
+        // The charts rebuild themselves when new records arrive or the period changes.
+        if (tab == BIOSTATS && biostats != null && biostats.panel.getParent() == body) return;
         if (tab == EFFECTS && effectsPanel != null && effectsPanel.getParent() == body) {
             rebuildEffectControls();
             return;
@@ -313,9 +332,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         int position = scroll.getScrollY();
         body.removeAllViews();
         navigation.removeAllViews();
-        int[] destinations = {HOME, STUDIO, NOSTR, SETTINGS};
-        String[] icons = {"watch", "studio", "nostr", "settings"};
-        String[] labels = {"Orologio", "Studio", "Nostr", "Impostazioni"};
+        int[] destinations = {HOME, STUDIO, BIOSTATS, NOSTR, SETTINGS};
+        String[] icons = {"watch", "studio", "bio", "nostr", "settings"};
+        String[] labels = {"Orologio", "Studio", "Biostats", "Nostr", "Impostazioni"};
         for (int i = 0; i < destinations.length; i++) {
             final int destination = destinations[i];
             boolean active = destination == tab || destination == HOME && tab == SENSORS
@@ -357,8 +376,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 renderEffects();
             }
             case NOSTR -> renderNostr();
+            case BIOSTATS -> {
+                if (biostats == null) biostats = new BiostatsPanel(this);
+                biostats.show();
+                body.addView(biostats.panel);
+            }
             case SETTINGS -> {
-                heading("Impostazioni", "Associazione, notifiche e Roadstr");
+                heading("Impostazioni", "Associazione, notifiche, aspetto");
                 renderSettings();
             }
             default -> { }
@@ -397,15 +421,15 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         heading("Il tuo orologio", "SpellboundOS");
         LinearLayout connection = card(0xFF161619, 25);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF1E2025, 0xFF101114, 0xFF311A15});
+                new int[]{0xFF1E2025, 0xFF101114, AppTheme.mix(bright, 0xFF101114, .17f)});
         gradient.setCornerRadius(dp(25));
-        gradient.setStroke(dp(1), 0xFF3C302F);
+        gradient.setStroke(dp(1), AppTheme.mix(bright, 0xFF26272B, .2f));
         connection.setBackground(gradient);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout copy = column();
         TextView badge = text(state == BleWatchClient.State.READY ? "●  COLLEGATO" : "○  BLUETOOTH", 11,
-                state == BleWatchClient.State.READY ? 0xFF8EE6A7 : 0xFFFFA38B, true);
+                state == BleWatchClient.State.READY ? 0xFF8EE6A7 : AppTheme.mix(bright, Color.WHITE, .6f), true);
         badge.setLetterSpacing(.09f);
         copy.addView(badge);
         TextView model = text("Pixel Watch 3", 27, Color.WHITE, true);
@@ -430,11 +454,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
         lastNotificationAccess = notificationAccess();
         if (pairing.hasPairing() && !lastNotificationAccess) {
-            LinearLayout access = card(0xFF2A1714, 22);
+            LinearLayout access = card(AppTheme.mix(bright, 0xFF161619, .16f), 22);
             access.addView(text("Notifiche e Roadstr non arrivano all’orologio", 16, Color.WHITE, true));
             add(access, text("Android ha tolto a SpellboundFit l’accesso alle notifiche (succede dopo ogni "
                     + "reinstallazione). Riattivalo per inoltrare notifiche, indicazioni Roadstr e controlli musicali.",
-                    13, 0xFFE8C9C2, false), 6);
+                    13, 0xFFE4E1DF, false), 6);
             add(access, primary("Consenti accesso alle notifiche", this::openNotificationAccess), 11);
             add(body, access, 12);
         }
@@ -618,7 +642,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(effectsControls, send, 6);
     }
 
-    private LinearLayout chips(String[] labels, int selected, java.util.function.IntConsumer onPick) {
+    LinearLayout chips(String[] labels, int selected, java.util.function.IntConsumer onPick) {
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < labels.length; i++) {
             final int which = i;
@@ -669,16 +693,16 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private void renderNostr() {
         heading("Nostr", "Identità e firma sul telefono");
         String method = identity.method();
-        LinearLayout identityCard = card(0xFF1E1717, 24);
+        LinearLayout identityCard = card(0xFF161619, 24);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF2D1916, 0xFF161619});
+                new int[]{AppTheme.mix(bright, 0xFF161619, .17f), 0xFF161619});
         gradient.setCornerRadius(dp(24));
-        gradient.setStroke(dp(1), 0xFF4F2E26);
+        gradient.setStroke(dp(1), AppTheme.mix(bright, 0xFF161619, .32f));
         identityCard.setBackground(gradient);
         LinearLayout lead = new LinearLayout(this);
         lead.setGravity(Gravity.CENTER_VERTICAL);
-        Icon signal = new Icon("nostr", EMBER);
-        signal.setBackground(shape(0xFF44231E, 12));
+        Icon signal = new Icon("nostr", bright);
+        signal.setBackground(shape(AppTheme.mix(bright, 0xFF161619, .26f), 12));
         lead.addView(signal, new LinearLayout.LayoutParams(dp(42), dp(42)));
         TextView title = text(method.isEmpty() ? "Collega la tua identità" : identityMethod(method),
                 21, Color.WHITE, true);
@@ -688,16 +712,16 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         identityCard.addView(lead);
         if (method.isEmpty()) {
             add(identityCard, text("Entra con il tuo firmatario o usa una chiave pubblica in sola lettura.",
-                    14, 0xFFD8BDB5, false), 12);
+                    14, 0xFFD9D6D4, false), 12);
             Button amber = primary("Accedi con Amber", identity::loginAmber);
             amber.setEnabled(!identity.busy());
             add(identityCard, amber, 14);
         } else {
-            TextView publicKey = text(identity.npub(), 13, 0xFFFFB29F, false);
+            TextView publicKey = text(identity.npub(), 13, AppTheme.mix(bright, Color.WHITE, .65f), false);
             publicKey.setTypeface(Typeface.MONOSPACE);
             publicKey.setTextIsSelectable(true);
             add(identityCard, publicKey, 13);
-            Button copy = button("Copia npub", 0xFF412822, 0xFFFFDDD3);
+            Button copy = button("Copia npub", AppTheme.mix(bright, 0xFF161619, .24f), AppTheme.mix(bright, Color.WHITE, .22f));
             copy.setOnClickListener(v -> {
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                 if (clipboard != null) {
@@ -870,6 +894,93 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             }
         }
         add(body, bridge, 14);
+        renderAppearance();
+        add(body, donationTile(), 18);
+    }
+
+    /** Light, dark or the system's, and the accent: applied by recreating the screen. */
+    private void renderAppearance() {
+        LinearLayout look = card(surface, 24);
+        look.addView(text("Aspetto", 19, foreground, true));
+        add(look, text("Tema", 13, muted, false), 12);
+        int mode = AppTheme.mode(this);
+        add(look, chips(new String[]{"Sistema", "Chiaro", "Scuro"}, mode, which -> {
+            if (which == AppTheme.mode(this)) return;
+            AppTheme.setMode(this, which);
+            recreate();
+        }), 6);
+        add(look, text("Colore principale · " + AppTheme.NAMES[AppTheme.accent(this)], 13, muted, false), 16);
+        int selected = AppTheme.accent(this);
+        for (int rowStart = 0; rowStart < AppTheme.BRIGHT.length; rowStart += 5) {
+            LinearLayout row = new LinearLayout(this);
+            for (int i = rowStart; i < rowStart + 5; i++) {
+                final int index = i;
+                int swatchColor = dark ? AppTheme.BRIGHT[i] : AppTheme.DEEP[i];
+                View swatch = new View(this);
+                GradientDrawable dot = new GradientDrawable();
+                dot.setShape(GradientDrawable.OVAL);
+                dot.setColor(swatchColor);
+                // The chosen one wears a ring in the text colour, with a gap of the card's colour.
+                dot.setStroke(dp(i == selected ? 3 : 0), surface);
+                swatch.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                        ring(i == selected ? foreground : Color.TRANSPARENT), dot}));
+                swatch.setContentDescription("Colore " + AppTheme.NAMES[i] + (i == selected ? ", scelto" : ""));
+                swatch.setFocusable(true);
+                swatch.setOnClickListener(v -> {
+                    if (index == AppTheme.accent(this)) return;
+                    AppTheme.setAccent(this, index);
+                    recreate();
+                });
+                FrameLayout cell = new FrameLayout(this);
+                FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER);
+                cell.addView(swatch, size);
+                row.addView(cell, new LinearLayout.LayoutParams(0, dp(52), 1));
+            }
+            add(look, row, rowStart == 0 ? 8 : 2);
+        }
+        add(body, look, 14);
+    }
+
+    private GradientDrawable ring(int color) {
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(Color.TRANSPARENT);
+        ring.setStroke(dp(2), color);
+        return ring;
+    }
+
+    /** Lightning tips to the author: opens a wallet, or copies the address when none is installed. */
+    private LinearLayout donationTile() {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(16), dp(13), dp(16), dp(13));
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(surface);
+        fill.setCornerRadius(dp(18));
+        fill.setStroke(dp(1), AppTheme.mix(accent, surface, .45f));
+        tile.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000), fill, null));
+        tile.addView(new Icon("spark", accent), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        LinearLayout copy = column();
+        copy.addView(text("Sostieni SpellboundFit", 14, foreground, true));
+        add(copy, text(LIGHTNING_ADDRESS, 12, muted, false), 2);
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -2, 1);
+        copyParams.setMarginStart(dp(12));
+        tile.addView(copy, copyParams);
+        tile.addView(new Icon("arrow", accent), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        tile.setContentDescription("Sostieni SpellboundFit con Lightning, " + LIGHTNING_ADDRESS);
+        tile.setFocusable(true);
+        tile.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("lightning:" + LIGHTNING_ADDRESS)));
+            } catch (android.content.ActivityNotFoundException noWallet) {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Lightning address", LIGHTNING_ADDRESS));
+                }
+                message("Nessun wallet Lightning: indirizzo " + LIGHTNING_ADDRESS + " copiato");
+            }
+        });
+        return tile;
     }
 
     private String status() {
@@ -1388,12 +1499,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     Button primary(String label, Runnable action) {
-        Button button = button(label, EMBER, INK);
+        Button button = button(label, bright, INK);
         button.setOnClickListener(v -> action.run());
         return button;
     }
 
-    private RippleDrawable ripple(int fill, int radius) {
+    RippleDrawable ripple(int fill, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000),
                 shape(fill, radius), null);
     }
@@ -1474,6 +1585,18 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     }
                 }
                 case "pulse" -> poly(canvas, 2, 12, 6, 12, 9, 6, 13, 18, 16, 10, 18, 12, 22, 12);
+                case "bio" -> {
+                    path.rewind();
+                    path.moveTo(12, 20.5f);
+                    path.cubicTo(4, 15, 2.5f, 11, 2.5f, 8.2f);
+                    path.cubicTo(2.5f, 5.2f, 4.8f, 3.2f, 7.4f, 3.2f);
+                    path.cubicTo(9.4f, 3.2f, 11, 4.4f, 12, 6.1f);
+                    path.cubicTo(13, 4.4f, 14.6f, 3.2f, 16.6f, 3.2f);
+                    path.cubicTo(19.2f, 3.2f, 21.5f, 5.2f, 21.5f, 8.2f);
+                    path.cubicTo(21.5f, 11, 20, 15, 12, 20.5f);
+                    canvas.drawPath(path, ink);
+                    poly(canvas, 5.5f, 11, 9, 11, 10.5f, 8.2f, 13, 13.8f, 14.5f, 11, 18.5f, 11);
+                }
                 default -> poly(canvas, 9, 6, 15, 12, 9, 18);
             }
             canvas.restore();
@@ -1500,20 +1623,20 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     new int[]{0xFF29292D, 0xFF424146, 0xFF252427}, null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(37, 0, 83, 143, 13, 13, paint);
             paint.setShader(null);
-            paint.setColor(0xFF563229);
+            paint.setColor(AppTheme.mix(bright, 0xFF29292D, .32f));
             canvas.drawRoundRect(106, 56, 114, 78, 4, 4, paint);
             paint.setColor(0xFF44444B);
             canvas.drawCircle(60, 71, 50, paint);
             paint.setColor(0xFF070708);
             canvas.drawCircle(60, 71, 47, paint);
-            paint.setColor(0xFF4F2820);
+            paint.setColor(AppTheme.mix(bright, 0xFF0C0D10, .3f));
             canvas.drawCircle(60, 71, 43, paint);
             paint.setColor(0xFF0C0D10);
             canvas.drawCircle(60, 71, 41, paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3.2f);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setColor(EMBER);
+            paint.setColor(bright);
             dial.set(19, 30, 101, 112);
             canvas.drawArc(dial, -133, 188, false, paint);
             paint.setStyle(Paint.Style.FILL);
@@ -1532,7 +1655,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText(new java.text.SimpleDateFormat("HH:mm", Locale.ITALY)
                     .format(new java.util.Date()), 60, 81, paint);
-            paint.setColor(0xFFF19883);
+            paint.setColor(AppTheme.mix(bright, Color.WHITE, .62f));
             paint.setTextSize(6.5f);
             paint.setTypeface(Typeface.MONOSPACE);
             canvas.drawText("SPELLBOUND", 60, 94, paint);
