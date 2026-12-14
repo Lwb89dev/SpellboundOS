@@ -35,6 +35,12 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
 * **Tiles** are pages 1…n. Which exist, and in what order, is configurable and
   persisted (`OSConfig.TilesOff` lists the ones switched off). A tile that has no data shows an empty state
   that says what to enable, not a blank screen.
+* **Measure now.** The heart tile and the Health app carry a "Measure now"
+  button (shown when the heart sensor is on). It looks for the wrist, then
+  measures for 30 s while the screen stays lit and the button counts the seconds
+  down; the answer is a short toast (the value, "No wrist found", "Keep still,
+  retry", "Weak signal", "Sensor busy"). On the cradle it answers "no wrist"
+  after 5 s. Console: `sensors hr-now`.
 * **Shade and notification centre** start from a 96 dp band at the top or
   bottom of Home. They follow the finger (interactive) and settle open or
   closed on release by position and velocity.

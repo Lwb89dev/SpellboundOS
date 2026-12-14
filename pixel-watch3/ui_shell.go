@@ -189,6 +189,7 @@ type WatchUIShell struct {
 	lastStep      uiTime
 	scrollSeen    uiTime // last time a list moved (scroll indicator fade)
 	pageHint      uiTime // page dots stay visible until then
+	hrNowSeq      uint64 // last "measure now" result the screen has reacted to
 	lastScreen    PowerState
 
 	// Rendering.
@@ -758,7 +759,18 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			if u.rt != nil && u.rt.sensors != nil {
 				fitness = watchFitnessLabel(u.rt.sensors.Snapshot())
 			}
+			hv := hrNowSnapshot(bootTime())
+			hrBusy := hv.Phase == hrNowWaiting || hv.Phase == hrNowSearching || hv.Phase == hrNowMeasuring
 			u.mu.Lock()
+			if hv.Seq != u.hrNowSeq {
+				u.hrNowSeq = hv.Seq
+				u.dirty = true
+				// Only a result that has just come in is announced: one that
+				// finished while the screen was dark is old news by now.
+				if hv.Phase == hrNowDone && bootTime().Sub(hv.DoneAt) < 15*time.Second {
+					u.toastLocked(hrNowText(u.langLocked(), hv), hv.Outcome != hrNowOK)
+				}
+			}
 			keepLit := u.setupTickLocked(wall)
 			if u.overlay.active && !u.overlay.expiresAt.IsZero() && !wall.Before(u.overlay.expiresAt) {
 				u.overlay.active = false
@@ -783,7 +795,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			fitnessChanged := onFace && !u.data.aod && fitness != lastFitness
 			workoutLive := u.topRouteLocked() == routeApps+"workout"
 			hinted := u.pageHint > u.clk()
-			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted
+			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy
 			work := u.takePostLocked() // long presses and finished animations queue hardware work
 			u.mu.Unlock()
 			for _, fn := range work {
@@ -794,6 +806,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			}
 			if flash && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("flashlight") // the torch screen is the point: it must not dim
+			}
+			if hrBusy && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("hr-measure") // the wearer watches the countdown and keeps still
 			}
 			if render {
 				u.lastMinute = minuteKey

@@ -206,6 +206,12 @@ var gallerySteps = []gallerySetup{
 		fx.ui.ShowNotificationOverlay(CachedAlert{Category: "zap", Author: "Outkast", Sats: 21000, Source: "nostr"})
 		fx.rt.store.UpdateConfig(func(c *OSConfig) error { c.FxDisabled = false; return nil })
 	}},
+	// Last: these switch the heart sensor on and give it a reading, which the
+	// shots before them must not see.
+	{"tile-heart-ready", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); fx.open("tile2") }},
+	{"tile-heart-measuring", func(fx *uiFix) { heartShot(fx, hrNowMeasuring, hrNowNone); fx.open("tile2") }},
+	{"tile-heart-no-wrist", func(fx *uiFix) { heartShot(fx, hrNowDone, hrNowNoWrist); fx.open("tile2") }},
+	{"health-measure", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); fx.open("health") }},
 }
 
 func seedGallery(t *testing.T, fx *uiFix) {
@@ -221,6 +227,24 @@ func seedGallery(t *testing.T, fx *uiFix) {
 	_, _ = rt.alarms.AddAlarm("07:30", "Run")
 	fx.ui.SetRoadReports([]RoadSummary{{ReportID: "r1", Category: "police", Geohash: "u09tv", Score: 3, Remaining: "18m", Detail: "ring road"}})
 	fx.ui.mu.Lock()
+	fx.ui.data = fx.ui.collect(nil, true)
+	fx.ui.mu.Unlock()
+}
+
+// heartShot gives the heart tile a reading, switches the sensor on and puts the
+// "measure now" state where the shot wants it.
+func heartShot(fx *uiFix, phase hrNowPhase, outcome hrNowOutcome) {
+	fx.rt.sensors.ingestPeriodicHeartRate(72, hrValidFor)
+	_ = fx.rt.sensors.SetFeature(sensorFeatureHR, true)
+	hrNow.Lock()
+	hrNow.phase, hrNow.outcome = phase, outcome
+	hrNow.began, hrNow.length = bootTime().Add(-11*time.Second), hrWindowNow
+	hrNow.Unlock()
+	fx.ui.mu.Lock()
+	fx.ui.toastText = "" // the touch-lock shot before this one leaves its toast
+	if phase == hrNowDone {
+		fx.ui.toastLocked(hrNowText("en", hrNowView{Outcome: outcome}), outcome != hrNowOK)
+	}
 	fx.ui.data = fx.ui.collect(nil, true)
 	fx.ui.mu.Unlock()
 }

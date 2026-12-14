@@ -118,13 +118,13 @@ smartwatch:
   resta spento finché non si dà `power deep-idle on`. Comandi: `power status |
   wake | brightness <1-100> | suspend [--force] | suspend-test <s> |
   sleep-test <s> | log [all] | sync-state [list] | deep-idle [status|on|off] |
-  wakelock ...`. Il battito automatico (finestra PPG da 45 s ogni 5 min) non
+  wakelock ...`. Il battito automatico (finestra PPG da 45 s ogni 15 min, era 5) non
   tiene sveglio il SoC: l'hub accumula i campioni (slot 2 della richiesta USF
   `StartSampling`, latenza massima di report; la FIFO tiene 95 campioni, quindi
   una raffica ogni ~3,8 s) e sveglia l'orologio con `autobahn-irq`; la RTC lo
   sveglia a fine finestra (anche se la finestra è già scaduta ma ancora aperta,
   così non resta in sospeso). Lo `StopSampling` non riceve risposta dall'hub: si
-  aspettano solo 150 ms per sensore. Prove: `sensors hr-window [secondi [force]]` avvia una
+  aspettano solo 150 ms per sensore. Misura su richiesta: `sensors hr-now` (come il pulsante «Misura ora»: ricerca del polso, poi 30 s). Banco per il consumo a riposo: `power bench start [minuti per variante] [cicli] | stop | status` spegne in memoria, a turno, i sensori dell'hub; le righe del log batteria portano `charge=` e `bench=`. Prove: `sensors hr-window [secondi [force]]` avvia una
   finestra anche sul cradle, `diag usf-batch <slot> <secondi> <durata>` mostra
   quando arrivano i frame. `power log` mostra il log batteria corrente (5 min per riga,
   più una riga per ogni risveglio con il tempo da sveglio); `log all` include

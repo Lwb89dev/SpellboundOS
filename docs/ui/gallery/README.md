@@ -21,10 +21,12 @@ The older bitmap UI is in [../baseline](../baseline) for comparison.
 | `launcher` | App launcher |
 | `settings`, `settings-display`, `appearance`, `accent-picker`, `battery-settings`, `notifications-settings` | Settings home and pages |
 | `tile-activity`, `tile-battery`, `tile-heart`, `tile-media`, `tile-workout` | Home tiles |
+| `tile-heart-ready`, `tile-heart-measuring`, `tile-heart-no-wrist` | Heart tile with the "Measure now" button: ready, counting down, and the answer when no wrist was found |
 | `workout-menu`, `workout-menu-more`, `workout-active` | Workouts: exercise menu (crown press) and a live session |
 | `media` | Music |
 | `roadstr-navigation`, `roadstr-reports` | Roadstr |
 | `health`, `clock-app` | Health and Clock apps |
+| `health-measure` | Health app with a reading and the "Measure now" row |
 | `flashlight` | Flashlight |
 | `pair-start`, `pair-waiting`, `pair-compare`, `pair-done`, `pair-failed` | Settings → Pair phone: idle, window open, the six-digit number, done, stopped |
 | `power-menu`, `confirm-dialog` | Power and the confirmation modal |

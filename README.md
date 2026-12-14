@@ -9,19 +9,19 @@ Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
 client, offline action outbox and encrypted BLE companion bridge.
 
-**Status (2026-12-13):** SpellboundOS runs from flash on a real Pixel Watch 3
+**Status (2026-12-14):** SpellboundOS runs from flash on a real Pixel Watch 3
 (`boot_b` and `userdata` only; the stock Wear OS image can be restored, see the
 install manifest) on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
-Image v65 is on the watch; the battery percentage comes from the stock
+Image v66 is on the watch; the battery percentage comes from the stock
 Qualcomm gauge program run under SpellboundOS. Display, touch, the crown and side button, charging,
 steps, heart rate and phone notifications over BLE work on the device; the
 speaker is audible and GNSS gets a fix outdoors. The phone pairs by comparing a
 six-digit number on both screens (no key to copy). The watch suspends in s2idle
 deep idle and wakes for notifications, alarms, the buttons, touch and the sensor
-hub; the heart-rate window (45 s every 5 min) lets the SoC sleep while the hub
-batches the samples. All safety gates (A–E) are closed. Not done yet: a full day
-of battery measured on the wrist (the first day was lost to auto sleep being
-off), native media playback and Bluetooth audio, the stock MCU heart-rate
+hub; the heart-rate window (45 s every 15 min, or 30 s when you tap "Measure
+now") lets the SoC sleep while the hub batches the samples. All safety gates (A–E) are closed. Not done yet: a battery
+life like Wear OS's (a day on v65 measured 19.5 mA on average, about 19 h; three
+quarters of it is the sleep floor of about 16 mA, still unexplained), native media playback and Bluetooth audio, the stock MCU heart-rate
 output, and satellite counts. See the [roadmap](docs/IMPLEMENTATION_ROADMAP.md).
 
 **Security in one paragraph.** The bootloader is unlocked and stays unlocked:

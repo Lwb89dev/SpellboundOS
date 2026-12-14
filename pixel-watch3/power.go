@@ -274,6 +274,9 @@ type PowerSnapshot struct {
 	SupportedSleeps  []string      `json:"supported_sleeps,omitempty"`
 	SuspendCount     int           `json:"suspend_count"`
 	LastActivityFrom string        `json:"last_activity_from,omitempty"`
+	// PanelFixes counts the times the panel was found dark under a screen that
+	// should be lit and was lit again (see reassertPanel).
+	PanelFixes int `json:"panel_fixes,omitempty"`
 }
 
 // PowerManager coordinates screen brightness, idle dimming/blanking, wake locks, and suspend.
@@ -301,6 +304,19 @@ type PowerManager struct {
 	activitySeq  uint64
 	scheduleWake func()
 	onResume     func(slept time.Duration, reason string)
+
+	// hwMu serializes the hardware side of a state change (backlight and
+	// panel). A transition used to carry the state it had produced to its
+	// callback, outside any lock, so two threads that changed the state in
+	// quick succession (the resume and a button press, the idle timer and a
+	// press) could deliver the older state last and leave the panel blank under
+	// an active screen. Now whoever gets here reads the state as it is and
+	// applies that. The callback must not call back into the power manager.
+	hwMu sync.Mutex
+	// panelDark says whether the panel is blank; with it the manager notices a
+	// panel that stayed dark under a screen that should be lit.
+	panelDark  func() bool
+	panelFixes int
 
 	// Auto sleep is what lets the watch last a day: a whole day without it
 	// (2026-12-12) cost about half the battery. Turning it off is therefore
@@ -414,6 +430,67 @@ func (p *PowerManager) SetOnStateChange(fn func(from, to PowerState)) {
 	p.onStateChange = fn
 }
 
+// SetPanelProbe installs the check that lets Step light a panel that is dark
+// under a screen that should be on.
+func (p *PowerManager) SetPanelProbe(dark func() bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.panelDark = dark
+}
+
+// applyState makes the backlight and, through the state callback, the panel
+// follow the power state as it is now. from is only what the callback is told
+// the state came from.
+func (p *PowerManager) applyState(from PowerState) {
+	p.hwMu.Lock()
+	defer p.hwMu.Unlock()
+	p.applyStateLocked(from)
+}
+
+func (p *PowerManager) applyStateLocked(from PowerState) {
+	p.mu.Lock()
+	to, cb := p.state, p.onStateChange
+	pct := 0
+	switch to {
+	case PowerActive:
+		pct = p.cfg.ActiveBrightness
+	case PowerDim:
+		pct = p.cfg.DimBrightness
+	}
+	p.mu.Unlock()
+	_ = p.backlight.SetPercent(pct)
+	if cb != nil {
+		cb(from, to)
+	}
+}
+
+// reassertPanel is the safety net: when the panel does not match the state
+// (dark under a screen that is on, lit under one that is off: an unblank or a
+// blank that failed, or a transition that slipped past applyState) it applies
+// the state again.
+func (p *PowerManager) reassertPanel() {
+	p.hwMu.Lock()
+	defer p.hwMu.Unlock()
+	p.mu.Lock()
+	state, dark := p.state, p.panelDark
+	p.mu.Unlock()
+	if dark == nil {
+		return
+	}
+	wantDark := state == PowerOff || state == PowerSuspended
+	if dark() == wantDark {
+		return
+	}
+	p.mu.Lock()
+	p.panelFixes++
+	n := p.panelFixes
+	p.mu.Unlock()
+	if p.logs != nil {
+		p.logs.Log("warn", "power", "panel dark=%v under state %s: applied again (%d so far)", dark(), state, n)
+	}
+	p.applyStateLocked(state)
+}
+
 func (p *PowerManager) SetActiveBrightness(pct int) error {
 	pct = clampInt(pct, 1, 100)
 	p.mu.Lock()
@@ -434,18 +511,13 @@ func (p *PowerManager) NotifyActivity(source string) {
 	p.activitySeq++
 	prev := p.state
 	p.state = PowerActive
-	bright := p.cfg.ActiveBrightness
-	cb := p.onStateChange
 	p.mu.Unlock()
 
 	if prev != PowerActive {
-		_ = p.backlight.SetPercent(bright)
 		if p.logs != nil {
 			p.logs.Log("info", "power", "wake %s -> %s (by %s)", prev, PowerActive, source)
 		}
-		if cb != nil {
-			cb(prev, PowerActive)
-		}
+		p.applyState(prev)
 	}
 }
 
@@ -557,8 +629,10 @@ func (p *PowerManager) Step() error {
 	}
 	prev := p.state
 	next := prev
-	targetBright := -1
 	trySuspend := false
+	// decided is what the decision to sleep rests on: activity after it
+	// cancels the sleep (suspendIfStill).
+	decided := p.activitySeq
 
 	switch {
 	case idle >= p.cfg.SuspendTimeout && p.cfg.AutoSuspend:
@@ -567,21 +641,17 @@ func (p *PowerManager) Step() error {
 			trySuspend = true
 		} else if prev != PowerOff {
 			next = PowerOff
-			targetBright = 0
 		}
 	case idle >= p.cfg.ScreenOffTimeout:
 		if prev != PowerOff {
 			next = PowerOff
-			targetBright = 0
 		}
 	case idle >= p.cfg.DimTimeout:
 		if prev == PowerActive {
 			next = PowerDim
-			targetBright = p.cfg.DimBrightness
 		}
 	}
 
-	cb := p.onStateChange
 	if next != prev && !trySuspend {
 		p.state = next
 	}
@@ -591,25 +661,33 @@ func (p *PowerManager) Step() error {
 		lapsedHook(lapsedAfter)
 	}
 
-	if targetBright >= 0 {
-		_ = p.backlight.SetPercent(targetBright)
-	}
 	if next != prev && !trySuspend {
 		if p.logs != nil {
 			p.logs.Log("info", "power", "state %s -> %s (idle=%s)", prev, next, idle.Truncate(time.Second))
 		}
-		if cb != nil {
-			cb(prev, next)
-		}
+		p.applyState(prev)
 	}
 	if trySuspend {
-		return p.SuspendNow(false)
+		return p.suspendIfStill(decided)
 	}
+	p.reassertPanel()
 	return nil
 }
 
 // SuspendNow transitions the device to kernel sleep if no wake locks block it (unless force is true).
 func (p *PowerManager) SuspendNow(force bool) error {
+	return p.suspend1(force, false, 0)
+}
+
+// suspendIfStill is the sleep Step decides on: it does not happen if there was
+// any activity after the decision (decided is activitySeq when it was taken).
+// A press that lands between the decision and the sleep used to be answered
+// with a flash of the screen and the watch going to sleep over it.
+func (p *PowerManager) suspendIfStill(decided uint64) error {
+	return p.suspend1(false, true, decided)
+}
+
+func (p *PowerManager) suspend1(force, guarded bool, decided uint64) error {
 	p.mu.Lock()
 	now := p.now()
 	p.pruneWakeLocksLocked(now)
@@ -618,8 +696,11 @@ func (p *PowerManager) SuspendNow(force bool) error {
 		p.mu.Unlock()
 		return fmt.Errorf("suspend blocked by %d active wake lock(s)", count)
 	}
+	if guarded && p.activitySeq != decided {
+		p.mu.Unlock()
+		return nil
+	}
 	prev := p.state
-	cb := p.onStateChange
 	schedule, resumed := p.scheduleWake, p.onResume
 	p.mu.Unlock()
 
@@ -633,13 +714,23 @@ func (p *PowerManager) SuspendNow(force bool) error {
 		schedule()
 	}
 
-	_ = p.backlight.SetPercent(0)
 	p.mu.Lock()
+	if guarded && p.activitySeq != decided {
+		p.mu.Unlock()
+		return nil
+	}
 	p.state = PowerSuspended
 	seq := p.activitySeq
 	p.mu.Unlock()
-	if cb != nil && prev != PowerSuspended {
-		cb(prev, PowerSuspended)
+	if prev != PowerSuspended {
+		p.applyState(prev) // backlight off, panel blank
+	}
+	// Activity during that last step has lit the screen again by itself.
+	p.mu.Lock()
+	cancelled := p.activitySeq != seq
+	p.mu.Unlock()
+	if cancelled {
+		return nil
 	}
 	if p.logs != nil {
 		p.logs.Log("notice", "power", "entering kernel suspend (%s)", mode)
@@ -669,18 +760,14 @@ func (p *PowerManager) SuspendNow(force bool) error {
 		p.lastActivityFrom = "resume"
 		p.state = PowerActive
 	}
-	bright := p.cfg.ActiveBrightness
-	resumedState := p.state
 	p.mu.Unlock()
 
 	if err != nil {
+		p.applyState(PowerSuspended)
 		if p.logs != nil {
 			p.logs.Log("warn", "power", "suspend (%s) failed: %v", mode, err)
 		}
 		return err
-	}
-	if resumedState == PowerActive {
-		_ = p.backlight.SetPercent(bright)
 	}
 	if p.logs != nil {
 		p.logs.Log("notice", "power", "resumed from suspend (%s) after %s, wake=%q", mode, slept.Truncate(time.Millisecond), reason)
@@ -688,9 +775,9 @@ func (p *PowerManager) SuspendNow(force bool) error {
 	if resumed != nil {
 		resumed(slept, reason)
 	}
-	if cb != nil {
-		cb(PowerSuspended, resumedState)
-	}
+	// Report the state as it is now, not as the resume left it: a press can
+	// have changed it since.
+	p.applyState(PowerSuspended)
 	return nil
 }
 
@@ -739,6 +826,7 @@ func (p *PowerManager) Snapshot() PowerSnapshot {
 		SupportedSleeps:  p.suspend.SupportedStates(),
 		SuspendCount:     p.suspendCount,
 		LastActivityFrom: p.lastActivityFrom,
+		PanelFixes:       p.panelFixes,
 	}
 	p.mu.Unlock()
 	return snap
@@ -793,6 +881,9 @@ func (p *PowerManager) stepPeriod() time.Duration {
 func formatPowerStatus(out io.Writer, snap PowerSnapshot) {
 	fmt.Fprintf(out, "Power: state=%s idle=%s suspends=%d last_wake=%s\n",
 		snap.State, snap.IdleFor, snap.SuspendCount, snap.LastActivityFrom)
+	if snap.PanelFixes > 0 {
+		fmt.Fprintf(out, "Panel out of step with the screen state, put right: %d times (see sys log: \"panel dark=\")\n", snap.PanelFixes)
+	}
 	if snap.Battery.Present {
 		extra := ""
 		if snap.Battery.VoltageMV > 0 {
@@ -892,6 +983,53 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		go runSleepTest(rt, time.Duration(sec)*time.Second)
 		fmt.Fprintf(out, "armed: the USB console drops for about %ds; results in: power log\n", sec+5)
+		return nil
+	case "bench":
+		const usage = "usage: power bench start [minutes per variant 10-240, default 45] [cycles 1-6, default 2] | stop | status"
+		if len(args) < 2 {
+			return errors.New(usage)
+		}
+		boot := time.Duration(clockNS(clockBoottime))
+		switch args[1] {
+		case "status":
+			fmt.Fprintln(out, benchStatus(boot))
+		case "stop":
+			if benchStop() {
+				fmt.Fprintln(out, "bench stopped, sensors restored")
+			} else {
+				fmt.Fprintln(out, "bench: not running")
+			}
+		case "start":
+			mins, cycles := benchDefaultMinutes, benchDefaultCycles
+			var err error
+			if len(args) > 2 {
+				if mins, err = strconv.Atoi(args[2]); err != nil || mins < 10 || mins > 240 {
+					return errors.New(usage)
+				}
+			}
+			if len(args) > 3 {
+				if cycles, err = strconv.Atoi(args[3]); err != nil || cycles < 1 || cycles > 6 {
+					return errors.New(usage)
+				}
+			}
+			if len(args) > 4 {
+				return errors.New(usage)
+			}
+			if batteryLogPath == "" {
+				return errors.New("the bench logs to userdata, which is not mounted")
+			}
+			if rt == nil || rt.sensors == nil {
+				return errors.New("sensor manager unavailable")
+			}
+			if err := benchStart(rt.sensors, boot, time.Duration(mins)*time.Minute, cycles); err != nil {
+				return err
+			}
+			appendBatteryLog(rt, fmt.Sprintf("bench start: %d min per variant, %d cycles of %d variants", mins, cycles, len(benchVariants)))
+			fmt.Fprintf(out, "bench started: %d variants of %d min (about %s). Unplug the watch and leave it still; the result is in: power log all (lines with bench=)\n",
+				cycles*len(benchVariants), mins, (time.Duration(cycles*len(benchVariants)*mins) * time.Minute).Round(time.Minute))
+		default:
+			return errors.New(usage)
+		}
 		return nil
 	case "suspend-test":
 		const usage = "usage: power suspend-test <5-3600 seconds> [--usb-off | --unplugged <cycles 1-100>]"

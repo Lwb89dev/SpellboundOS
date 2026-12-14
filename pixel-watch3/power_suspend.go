@@ -181,10 +181,10 @@ func batteryLogLine(rt *osRuntime) string {
 	}
 	up := time.Duration(clockNS(clockBoottime))
 	asleep := sleptFor(0, 0, int64(up), clockNS(clockMonotonic))
-	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s %s",
+	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s charge=%duAh %s",
 		bat.Capacity, gaugeKernelCapacity(), bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
 		up.Truncate(time.Second), asleep.Truncate(time.Second), usbPortState(),
-		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), sleepStats(sleepStatsDir))
+		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), gaugeChargeCounterUAH(), sleepStats(sleepStatsDir))
 }
 
 // runBatteryLog records a battery reading every batteryLogInterval of
@@ -197,7 +197,11 @@ func runBatteryLog(ctx context.Context, rt *osRuntime) {
 	last := time.Duration(-1)
 	for ctx.Err() == nil {
 		if now := time.Duration(clockNS(clockBoottime)); last < 0 || now-last >= batteryLogInterval {
-			appendBatteryLog(rt, batteryLogLine(rt))
+			line := batteryLogLine(rt)
+			if label := benchTick(now); label != "" {
+				line += " " + label
+			}
+			appendBatteryLog(rt, line)
 			last = now
 		}
 		sleepCtx(ctx, batteryLogPoll)
