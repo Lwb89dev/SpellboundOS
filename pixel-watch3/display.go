@@ -585,10 +585,10 @@ func (l *LinuxFBBackend) SetBlank(blank bool) error {
 		arg = uintptr(fbBlankPowerdown)
 	}
 	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, l.file.Fd(), fbioBlank, arg)
-	l.info.Blanked = blank
 	if errno != 0 {
 		return errno
 	}
+	l.info.Blanked = blank
 	return nil
 }
 

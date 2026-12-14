@@ -575,7 +575,12 @@ func (d *LinuxDRMBackend) SetBlank(blank bool) error {
 	defer d.mu.Unlock()
 	d.prevOK = false // whatever the panel shows after a blank must be written again
 	err := d.applyCRTC(blank)
-	d.info.Blanked = blank
+	if err == nil {
+		// Blanked says what the panel does, not what was asked: after a failed
+		// switch it keeps the old value, so the power manager sees the mismatch
+		// and tries again.
+		d.info.Blanked = blank
+	}
 	return err
 }
 

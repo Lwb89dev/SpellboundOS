@@ -657,6 +657,20 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 			wristWatch.status(), gazeWatch.status(), wristDecider.unpairedCount(), wristChargerSkips.Load())
 		return nil
 	}
+	if len(args) >= 1 && args[0] == "hr-now" {
+		if len(args) != 1 {
+			return errors.New("usage: sensors hr-now")
+		}
+		if !rt.sensors.IsFeatureEnabled(sensorFeatureHR) {
+			return errors.New("the heart sensor is off: sensors set hr on")
+		}
+		if !hrNowAsk(bootTime()) {
+			fmt.Fprintln(out, "a measurement is already running")
+			return nil
+		}
+		fmt.Fprintf(out, "measuring now (%s after the wrist is found); result in: sensors hr\n", hrWindowNow)
+		return nil
+	}
 	if len(args) >= 1 && args[0] == "hr-window" {
 		const usage = "usage: sensors hr-window [delay seconds 0-600 [force|probe]]  (force and probe also run on the charger; probe looks for a wrist and stops after 5 s without one)"
 		var delay time.Duration

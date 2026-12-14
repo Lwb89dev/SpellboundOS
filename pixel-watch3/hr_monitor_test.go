@@ -47,7 +47,7 @@ func TestPeriodicHeartRateStaysValid(t *testing.T) {
 	if sm.Snapshot().HasHeartRate {
 		t.Fatal("expired periodic HR still visible")
 	}
-	if !strings.Contains(formatHRStatus(), "every 5m0s") {
+	if !strings.Contains(formatHRStatus(), "every 15m0s") {
 		t.Fatal(formatHRStatus())
 	}
 }

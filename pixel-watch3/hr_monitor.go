@@ -17,8 +17,14 @@ import (
 // the PPG LEDs on only for a short window, repeated periodically, as Wear
 // OS does at rest.
 const (
-	hrWindow     = 45 * time.Second
-	hrInterval   = 5 * time.Minute
+	hrWindow = 45 * time.Second
+	// hrInterval is the time between two windows. The LEDs and the hub's
+	// flushes (a wake every 3.8 s) of a window are the largest thing the watch
+	// does while it is worn: every 5 minutes made 12 windows an hour, 144 of
+	// the 204 wakes an hour of 2026-12-14, and 57 of the 61 windows were
+	// rejected for motion or a weak signal. The wearer can measure at once
+	// (hrNowAsk) whenever a value is wanted.
+	hrInterval   = 15 * time.Minute
 	hrValidFor   = hrInterval + time.Minute
 	hrMinUpdates = 3
 	// The hub holds back PPG samples for at most this long (slot 2 of the
@@ -222,6 +228,7 @@ const (
 	hrBenchNone  hrBench = iota
 	hrBenchForce         // runs on the charger and for the full length
 	hrBenchProbe         // runs on the charger, with the search for a wrist
+	hrBenchNow           // the wearer asked: the search, then hrWindowNow, also on the charger
 )
 
 // hrRequest asks the fitness service for one window after a delay, even on
@@ -248,6 +255,148 @@ func takeHRRequest() (delay time.Duration, bench hrBench, ok bool) {
 	}
 	hrRequest.pending = false
 	return hrRequest.delay, hrRequest.bench, true
+}
+
+// hrWindowNow is the length of a measurement the wearer asked for: it has to
+// be quicker than the periodic window, and 30 s still gives about 23 estimates
+// (hrGoodEstimates is 12).
+const hrWindowNow = 30 * time.Second
+
+// hrNowStartWait is how long a request may wait for its window to start
+// (the fitness service may be busy or the sensor switched off) before the
+// wearer is told the sensor is busy.
+const hrNowStartWait = 20 * time.Second
+
+type hrNowPhase int
+
+const (
+	hrNowIdle      hrNowPhase = iota
+	hrNowWaiting              // asked, the window has not started
+	hrNowSearching            // looking for the wrist (first seconds)
+	hrNowMeasuring            // a wrist was found, the window runs
+	hrNowDone                 // finished: see the outcome
+)
+
+type hrNowOutcome int
+
+const (
+	hrNowNone    hrNowOutcome = iota
+	hrNowOK                   // a trustworthy value, in bpm
+	hrNowNoWrist              // no skin in front of the sensor
+	hrNowStill                // the wearer moved: keep still and try again
+	hrNowWeak                 // a weak or inconsistent signal
+	hrNowBusy                 // the sensor could not start
+)
+
+// hrNow is the measurement the wearer asked for ("measure now"), as the
+// screen shows it. Times are boot time, which keeps running in suspend.
+var hrNow struct {
+	sync.Mutex
+	phase   hrNowPhase
+	asked   time.Time
+	began   time.Time
+	length  time.Duration
+	outcome hrNowOutcome
+	bpm     float64
+	doneAt  time.Time
+	seq     uint64 // counts finished measurements, so the screen notices a new result
+}
+
+// hrNowAsk asks for a measurement at once. It is false when one is already on
+// its way.
+func hrNowAsk(boot time.Time) bool {
+	hrNow.Lock()
+	if hrNow.phase == hrNowWaiting || hrNow.phase == hrNowSearching || hrNow.phase == hrNowMeasuring {
+		hrNow.Unlock()
+		return false
+	}
+	hrNow.phase, hrNow.asked, hrNow.outcome, hrNow.bpm = hrNowWaiting, boot, hrNowNone, 0
+	hrNow.Unlock()
+	requestHRWindow(0, hrBenchNow)
+	return true
+}
+
+// hrNowWanted says whether somebody is waiting for a window to finish.
+func hrNowWanted() bool {
+	hrNow.Lock()
+	defer hrNow.Unlock()
+	return hrNow.phase == hrNowWaiting || hrNow.phase == hrNowSearching || hrNow.phase == hrNowMeasuring
+}
+
+// hrNowBegin is called when a window starts; length is how long it will run if
+// it finds a wrist.
+func hrNowBegin(boot time.Time, length time.Duration) {
+	hrNow.Lock()
+	if hrNow.phase == hrNowWaiting {
+		hrNow.phase, hrNow.began, hrNow.length = hrNowSearching, boot, length
+	}
+	hrNow.Unlock()
+}
+
+// hrNowFound is called when the window has found a wrist.
+func hrNowFound() {
+	hrNow.Lock()
+	if hrNow.phase == hrNowSearching {
+		hrNow.phase = hrNowMeasuring
+	}
+	hrNow.Unlock()
+}
+
+// hrNowFinish closes the measurement somebody is waiting for; without a
+// waiter it does nothing, and a second call does nothing.
+func hrNowFinish(outcome hrNowOutcome, bpm float64) {
+	hrNow.Lock()
+	defer hrNow.Unlock()
+	switch hrNow.phase {
+	case hrNowWaiting, hrNowSearching, hrNowMeasuring:
+		hrNow.phase, hrNow.outcome, hrNow.bpm = hrNowDone, outcome, bpm
+		hrNow.doneAt = bootTime()
+		hrNow.seq++
+	}
+}
+
+// hrNowView is what the screen draws.
+type hrNowView struct {
+	Phase   hrNowPhase
+	Elapsed time.Duration
+	Length  time.Duration
+	Outcome hrNowOutcome
+	BPM     float64
+	DoneAt  time.Time // boot time of the result
+	Seq     uint64
+}
+
+// hrNowSnapshot reads the state, and gives up on a request whose window never
+// started.
+func hrNowSnapshot(boot time.Time) hrNowView {
+	hrNow.Lock()
+	defer hrNow.Unlock()
+	if hrNow.phase == hrNowWaiting && boot.Sub(hrNow.asked) > hrNowStartWait {
+		hrNow.phase, hrNow.outcome, hrNow.bpm = hrNowDone, hrNowBusy, 0
+		hrNow.doneAt = boot
+		hrNow.seq++
+	}
+	v := hrNowView{Phase: hrNow.phase, Length: hrNow.length, Outcome: hrNow.outcome, BPM: hrNow.bpm, DoneAt: hrNow.doneAt, Seq: hrNow.seq}
+	if hrNow.phase == hrNowSearching || hrNow.phase == hrNowMeasuring {
+		v.Elapsed = max(boot.Sub(hrNow.began), 0)
+	}
+	return v
+}
+
+// hrNowRunning says whether a measurement is on its way (the screen keeps
+// lit and redraws every second meanwhile).
+func hrNowRunning() bool { return hrNowWanted() }
+
+// hrNowOutcomeFor maps the verdict of a finished window to what the wearer is told.
+func hrNowOutcomeFor(ok, measured bool, reason string) hrNowOutcome {
+	switch {
+	case ok:
+		return hrNowOK
+	case measured && strings.HasPrefix(reason, "moving"):
+		return hrNowStill
+	default:
+		return hrNowWeak
+	}
 }
 
 // hrStatus is the last measurement, for `sensors hr`.
@@ -504,6 +653,8 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	if ok {
 		healthLog.recordHeartRate(time.Now(), uint16(bpm+0.5))
 	}
+	// Last, so a screen that sees the result also sees the value.
+	hrNowFinish(hrNowOutcomeFor(ok, measured, reason), bpm)
 }
 
 // finishHRProbe reports a window that found no wrist and was cut short.
@@ -541,6 +692,17 @@ func formatHRStatus() string {
 		hrInterval, hrWindow, last, hrStatus.windows, hrStatus.misses, hrStatus.rejected)
 	if hrStatus.noWrist > 0 {
 		s += fmt.Sprintf(" no_wrist=%d", hrStatus.noWrist)
+	}
+	if v := hrNowSnapshot(bootTime()); v.Phase != hrNowIdle {
+		names := [...]string{"idle", "waiting for the sensor", "looking for the wrist", "measuring", "done"}
+		out := [...]string{"-", "ok", "no wrist", "keep still", "weak signal", "sensor busy"}
+		s += fmt.Sprintf(" [measure now: %s", names[v.Phase])
+		if v.Phase == hrNowDone {
+			s += fmt.Sprintf(" (%s, %.0f bpm)", out[v.Outcome], v.BPM)
+		} else if v.Phase >= hrNowSearching {
+			s += fmt.Sprintf(" %s of %s", v.Elapsed.Truncate(time.Second), v.Length)
+		}
+		s += "]"
 	}
 	if hrIsResting() {
 		s += " [sensor off: no wrist found, waits for motion]"

@@ -178,16 +178,24 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 			empty(IconSteps, c.t("tile.nodata"), c.t("tile.steps.hint"))
 		}
 	case "heart":
+		on := sensorOn(d, sensorFeatureHR)
 		sc.chrome = func(dc *drawCtx, ox, oy int) {
 			c.tileTitle(dc, c.t("tile.heart"))
-			if d.sensors.HasHeartRate {
-				dc.p.Icon(IconHeartRate, Rect{cx - c.dp(24), c.dp(120), c.dp(48), c.dp(48)}, th.Danger, 255, false)
-				big(dc, c.dp(184), fmt.Sprintf("%d", d.sensors.HeartRateBPM), th.TextPrimary)
-				caption(dc, c.dp(256), c.t("tile.bpm"))
+			switch {
+			case d.sensors.HasHeartRate:
+				dc.p.Icon(IconHeartRate, Rect{cx - c.dp(22), c.dp(92), c.dp(44), c.dp(44)}, th.Danger, 255, false)
+				big(dc, c.dp(140), fmt.Sprintf("%d", d.sensors.HeartRateBPM), th.TextPrimary)
+				caption(dc, c.dp(200), c.t("tile.bpm"))
+			case on:
+				dc.p.Icon(IconHeartRate, Rect{cx - c.dp(22), c.dp(112), c.dp(44), c.dp(44)}, th.TextDisabled, 255, false)
+				caption(dc, c.dp(176), c.t("health.hr.none"))
 			}
 		}
-		if !d.sensors.HasHeartRate {
+		if !d.sensors.HasHeartRate && !on {
 			empty(IconHeartRate, c.t("tile.nodata"), c.t("tile.hr.hint"))
+		}
+		if on {
+			sc.items = append(sc.items, c.hrNowButton("tile-hr-now", m.FitRect(m.H-c.dp(176), c.dp(66), c.dp(34))))
 		}
 	case "media":
 		rem := d.media.Remote
@@ -912,6 +920,10 @@ func (c *sceneCtx) healthScene() *uiScene {
 		b.row(c.dp(80), func(r Rect) *uiItem {
 			return &uiItem{kind: kRow, r: r, icon: IconHeartRate, label: hr, sub: hrSub}
 		})
+		if sensorOn(d, sensorFeatureHR) {
+			b.gap(8)
+			b.row(c.dp(66), func(r Rect) *uiItem { return c.hrNowButton("health-hr-now", r) })
+		}
 		b.gap(8)
 		b.row(c.dp(80), func(r Rect) *uiItem {
 			return &uiItem{kind: kRow, r: r, icon: IconSteps, label: steps, sub: stSub}
@@ -1000,4 +1012,40 @@ func (c *sceneCtx) flashlightScene() *uiScene {
 	sc.items = append(sc.items, &uiItem{id: "flash-off", kind: kText, enabled: true, r: Rect{0, 0, c.m.W, c.m.H},
 		tap: func() { u.with(func() { u.popLocked(false) }) }})
 	return sc
+}
+
+// hrNowButton is the "Measure now" button. While a measurement runs it shows
+// where it is (looking for the wrist, then the seconds left) and does nothing.
+func (c *sceneCtx) hrNowButton(id string, r Rect) *uiItem {
+	u := c.u
+	v := hrNowSnapshot(bootTime())
+	label, running := c.t("hrnow.button"), false
+	switch v.Phase {
+	case hrNowWaiting, hrNowSearching:
+		label, running = c.t("hrnow.searching"), true
+	case hrNowMeasuring:
+		left := max(int((v.Length-v.Elapsed+time.Second-1)/time.Second), 0)
+		label, running = fmt.Sprintf(c.t("hrnow.measuring"), left), true
+	}
+	return &uiItem{id: id, kind: kButton, primary: !running, enabled: !running, icon: IconHeartRate, label: label, small: true, r: r,
+		tap: func() {
+			if hrNowAsk(bootTime()) {
+				u.with(func() {})
+			}
+		}}
+}
+
+// hrNowText is what the wearer is told when a requested measurement ends.
+func hrNowText(lang string, v hrNowView) string {
+	switch v.Outcome {
+	case hrNowOK:
+		return fmt.Sprintf(tr(lang, "hrnow.ok"), int(v.BPM+0.5))
+	case hrNowNoWrist:
+		return tr(lang, "hrnow.nowrist")
+	case hrNowStill:
+		return tr(lang, "hrnow.still")
+	case hrNowWeak:
+		return tr(lang, "hrnow.weak")
+	}
+	return tr(lang, "hrnow.busy")
 }

@@ -453,6 +453,9 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	var winIDs []uint32
 	// winStart and nextHR are boot time, which keeps running in suspend.
 	var winStart time.Time
+	// winLen is how long the running window lasts once it has found a wrist:
+	// hrWindow, or hrWindowNow when the wearer asked for the measurement.
+	winLen := hrWindow
 	// hrBenchRun lets one window run on the charger (sensors hr-window force
 	// or probe). A forced window is a bench run for the full length; a probe
 	// run looks for a wrist like a normal window.
@@ -489,6 +492,8 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		stopWindow("window")
 		if report {
 			finishHRWindow(rt, win)
+		} else {
+			hrNowFinish(hrNowNoWrist, 0) // on the charger: nothing in front of the sensor
 		}
 		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
 		hrEndAt.Store(0)
@@ -501,6 +506,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		stopWindow("search")
 		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
 		hrEndAt.Store(0)
+		hrNowFinish(hrNowNoWrist, 0)
 		if stepID != 0 || tiltID != 0 {
 			hrRestMiss(bootTime())
 			setNextHR(bootTime().Add(hrNever))
@@ -512,6 +518,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	}
 	defer func() {
 		if win != nil {
+			hrNowFinish(hrNowBusy, 0) // the session was cut short: not "no wrist"
 			endWindow(false)
 			setNextHR(bootTime()) // the window was cut short: measure again soon
 		}
@@ -561,7 +568,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		hrOn := fitnessFeatureOn(rt, sensorFeatureHR)
 		if win == nil {
-			if delay, bench, ok := takeHRRequest(); ok {
+			if delay, bench, ok := takeHRRequest(); ok && (bench != hrBenchNow || hrNowWanted()) {
 				setNextHR(boot.Add(delay))
 				hrBenchRun = bench
 				hrRestStop()
@@ -587,8 +594,13 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			win, winStart = &hrWindowState{}, boot
 			win.stepsAtStart, win.haveSteps = currentStepTotal()
 			probeDone = hrBenchRun == hrBenchForce
+			winLen = hrWindow
+			if hrBenchRun == hrBenchNow {
+				winLen = hrWindowNow
+			}
+			hrNowBegin(boot, winLen)
 			if probeDone {
-				hrEndAt.Store(boot.Add(hrWindow).UnixNano())
+				hrEndAt.Store(boot.Add(winLen).UnixNano())
 			} else {
 				hrEndAt.Store(boot.Add(hrProbe).UnixNano())
 			}
@@ -613,10 +625,11 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			if len(winIDs) == 0 {
 				win, hrBenchRun, probeDone = nil, hrBenchNone, true
 				hrEndAt.Store(0)
+				hrNowFinish(hrNowBusy, 0)
 				setNextHR(boot.Add(hrInterval))
 			}
 		}
-		if win != nil && (!hrOn || boot.Sub(winStart) >= hrWindow) {
+		if win != nil && (!hrOn || boot.Sub(winStart) >= winLen) {
 			// Put on the charger during the window: not on the wrist.
 			endWindow(hrOn && (hrBenchRun != hrBenchNone || !fitnessOnCharger()))
 		}
@@ -629,7 +642,8 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				logf("info", "heart-rate search: wrist found %s after the start (%s)", boot.Sub(winStart).Truncate(time.Millisecond), detail)
 				probeDone = true
 				hrRestFound()
-				hrEndAt.Store(winStart.Add(hrWindow).UnixNano())
+				hrNowFound()
+				hrEndAt.Store(winStart.Add(winLen).UnixNano())
 			case enough || boot.Sub(winStart) >= hrProbeLate:
 				endSearch(detail)
 			}
@@ -638,7 +652,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 
 		deadline := now.Add(time.Second)
 		if win != nil {
-			limit := hrWindow
+			limit := winLen
 			if !probeDone {
 				limit = hrProbe
 				if boot.Sub(winStart) >= hrProbe {

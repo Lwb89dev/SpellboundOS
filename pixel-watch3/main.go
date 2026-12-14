@@ -183,9 +183,14 @@ func (rt *osRuntime) wireSubsystems() {
 		ctx = context.Background()
 	}
 	if rt.power != nil {
+		rt.power.SetPanelProbe(func() bool { return rt.display != nil && rt.display.Info().Blanked })
 		rt.power.SetOnStateChange(func(from, to PowerState) {
 			if rt.display != nil {
-				_ = rt.display.SetBlank(to == PowerOff || to == PowerSuspended)
+				// A refused switch is not final: the power manager sees the panel
+				// out of step with the state at its next step and asks again.
+				if err := rt.display.SetBlank(to == PowerOff || to == PowerSuspended); err != nil && rt.logs != nil {
+					rt.logs.Log("warn", "display", "panel switch for state %s failed: %v", to, err)
+				}
 			}
 			if rt.bus != nil {
 				rt.bus.Publish(OSEvent{

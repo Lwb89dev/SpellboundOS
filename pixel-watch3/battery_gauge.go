@@ -354,3 +354,14 @@ func gaugeKernelCapacity() int {
 	}
 	return -1
 }
+
+// gaugeChargeCounterUAH is the kernel's charge counter in microampere hours
+// (the stock gauge daemon keeps it), -1 when it cannot be read. It moves in
+// steps of one percent of charge_full, about 4.5 mAh.
+func gaugeChargeCounterUAH() int {
+	v, err := strconv.Atoi(readTrim("/sys/class/power_supply/battery/charge_counter"))
+	if err != nil {
+		return -1
+	}
+	return v
+}
