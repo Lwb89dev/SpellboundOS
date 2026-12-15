@@ -141,6 +141,18 @@ func (u *WatchUIShell) AlertChanged(phoneID uint32, removed bool) {
 	_ = u.Render()
 }
 
+// refreshAlert puts the new content of a notification in its pop-up, if that is
+// what the screen shows, without keeping it there any longer.
+func (u *WatchUIShell) refreshAlert(a CachedAlert) {
+	u.mu.Lock()
+	if ov := &u.overlay; ov.active && a.PhoneID != 0 && ov.alert.PhoneID == a.PhoneID {
+		ov.alert = a
+	}
+	u.dirty = true
+	u.mu.Unlock()
+	u.requestRender()
+}
+
 // IncomingCallRinging says whether a phone call is ringing on the screen (the
 // haptics repeat the call pattern meanwhile).
 func (u *WatchUIShell) IncomingCallRinging() bool {
@@ -229,6 +241,7 @@ type WatchUIShell struct {
 	crown         crownNorm
 	flashOn       bool // the flashlight screen is showing: keep the display lit
 	flashSince    uiTime
+	hapticDrag    int    // vibration strength under the finger, 0 when not dragging
 	previewAccent string // accent shown while the hue slider is dragged
 	previewUntil  uiTime
 	special       specialTouch
@@ -492,6 +505,10 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 		}
 	case "notification":
 		if ev.Type == "dismiss" {
+			return
+		}
+		if quietUpdate(ev) {
+			u.refreshAlert(alertFromNotificationEvent(ev))
 			return
 		}
 		u.ShowNotificationOverlay(alertFromNotificationEvent(ev))
@@ -851,7 +868,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			live := hrLiveSnapshot()
 			liveChanged := live.Active != lastLive.Active || live.Found != lastLive.Found
 			lastLive = live
-			beating := heartIsBeating(time.Now()) && live.Active && !u.screenIsOff()
+			beating := heartIsBeating(time.Now()) && (live.Active || hrBusy) && !u.screenIsOff()
 			// A dictation shows the voice level and the words as they come;
 			// a call in progress counts its seconds.
 			dictating := voice.Busy()

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -657,6 +658,52 @@ func parseGPRPacket(raw []byte) (gprPacket, error) {
 	}
 	p.Payload = append([]byte(nil), raw[hdrBytes:end]...)
 	return p, nil
+}
+
+// runDiagGPR sends one raw command to the DSP's graph manager and prints the
+// answers: `diag gpr <opcode hex> <payload hex>`. It is a bench tool, used to
+// open graphs of a single module and see which one the DSP refuses.
+func runDiagGPR(out io.Writer, args []string) error {
+	if len(args) < 1 || len(args) > 2 {
+		return errors.New("usage: diag gpr <opcode hex> [payload hex]")
+	}
+	opcode, err := strconv.ParseUint(args[0], 16, 32)
+	if err != nil {
+		return err
+	}
+	var payload []byte
+	if len(args) == 2 {
+		if payload, err = hex.DecodeString(args[1]); err != nil {
+			return err
+		}
+	}
+	fd, err := syscall.Open("/dev/aud_pasthru_adsp", syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	const token = 0x5b0f
+	if _, err := syscall.Write(fd, buildGPRPacket(gprDomainADSP, gprDomainAPPS, gprSrcPortSPFState, gprPortAPM, token, uint32(opcode), payload)); err != nil {
+		return err
+	}
+	buf := make([]byte, 4096)
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+		n, err := syscall.Read(fd, buf)
+		if n <= 0 || err != nil {
+			if err != nil && err != syscall.EAGAIN && err != syscall.EINTR {
+				return err
+			}
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		p, err := parseGPRPacket(buf[:n])
+		if err != nil || p.Token != token {
+			continue
+		}
+		fmt.Fprintf(out, "answer opcode=%08x %s\n", p.Opcode, hex.EncodeToString(p.Payload))
+		return nil
+	}
+	return errors.New("no answer")
 }
 
 // runDiagAudioGPR sends a live APM_CMD_GET_SPF_STATE (0x01001021) GPR packet over

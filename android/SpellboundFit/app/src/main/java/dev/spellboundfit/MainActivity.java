@@ -60,7 +60,6 @@ import dev.spellboundfit.protocol.PairingHandshake;
 import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
-import dev.spellboundfit.service.NotificationFilterStore;
 import dev.spellboundfit.service.WatchNotificationListener;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -878,7 +877,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, device, 18);
         LinearLayout bridge = card(surface, 24);
         bridge.addView(text("Notifiche universali e Roadstr", 19, foreground, true));
-        add(bridge, text("Inoltra tutte le app (Signal, Nostr, messaggi, chiamate, Roadstr) con filtri locali per-app.", 14, muted, false), 6);
+        add(bridge, text("Le notifiche del telefono arrivano sull’orologio. Scegli tu quali app possono mandarle.", 14, muted, false), 6);
         Button permission = button("Accesso alle notifiche", tint, accent);
         permission.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         add(bridge, permission, 14);
@@ -894,25 +893,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             }
         });
         add(bridge, testNotif, 8);
-        List<String> apps = NotificationFilterStore.recentPackages(this);
-        Set<String> mutedApps = NotificationFilterStore.mutedPackages(this);
-        if (!apps.isEmpty()) {
-            add(bridge, text("Filtri per-app (attivo = inoltra)", 15, foreground, true), 14);
-            for (String pkg : apps) {
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                String shortName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
-                LinearLayout desc = column();
-                desc.addView(text(shortName, 14, foreground, true));
-                desc.addView(text(pkg, 11, muted, false));
-                row.addView(desc, new LinearLayout.LayoutParams(0, -2, 1));
-                Switch sw = new Switch(this);
-                sw.setChecked(!mutedApps.contains(pkg));
-                sw.setOnCheckedChangeListener((b, allowed) -> NotificationFilterStore.setMuted(this, pkg, !allowed));
-                row.addView(sw);
-                add(bridge, row, 8);
-            }
-        }
+        Button apps = button("Scegli le app", tint, accent);
+        apps.setOnClickListener(v -> new NotificationAppsDialog(this).show());
+        add(bridge, apps, 8);
         add(body, bridge, 14);
         renderAppearance();
         add(body, donationTile(), 18);

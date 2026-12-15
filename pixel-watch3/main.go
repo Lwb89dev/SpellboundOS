@@ -33,6 +33,7 @@ type osRuntime struct {
 	sup      *Supervisor
 	store    *StateStore
 	bus      *EventBus
+	navSteps navStepTracker
 	clock    *ClockManager
 	alarms   *AlarmManager
 	watchdog *WatchdogManager
@@ -140,6 +141,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	}
 	display := newDisplayManager(defaultFBDevice, logs)
 	haptics := newHapticsManager(defaultVibratorDir, defaultInputDir, defaultSysInputDir, !cfg.HapticsMuted, logs)
+	haptics.SetStrength(cfg.hapticsStrength())
 	rt := &osRuntime{
 		rootCtx: ctx,
 		logs:    logs,
@@ -248,12 +250,18 @@ func (rt *osRuntime) wireSubsystems() {
 	}
 	if rt.bus != nil {
 		rt.bus.SetHook("notification-router", func(ev OSEvent) {
+			if ev.Topic == "nav" && ev.Type == "update" && navStepIsNew(ev) && rt.power != nil {
+				rt.power.NotifyActivity("nav") // a new instruction lights the screen
+			}
 			if ev.Topic != "notification" || ev.Type == "dismiss" {
 				return
 			}
 			alert := alertFromNotificationEvent(ev)
 			if rt.store != nil {
 				_ = rt.store.AppendAlert(alert)
+			}
+			if quietUpdate(ev) {
+				return
 			}
 			// Do Not Disturb keeps the alert (it is in the notification centre) but
 			// neither wakes the screen nor buzzes.

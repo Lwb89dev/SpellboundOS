@@ -600,6 +600,7 @@ func (e *RoadstrLiteEngine) publishNavBanner(route *OfflineRoute) {
 		Type:   "update",
 		Source: "roadstr-lite",
 		Payload: map[string]any{
+			"new_step":    e.rt.navSteps.next(maneuver, 0, step.Street, uint32(math.Round(step.DistanceM))),
 			"maneuver":    maneuver,
 			"distance_m":  uint32(math.Round(step.DistanceM)),
 			"eta_min":     uint32(route.ETAMin),

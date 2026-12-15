@@ -97,10 +97,7 @@ func containsAny(s string, words ...string) bool {
 	return false
 }
 
-// quickReplies are the replies offered on the watch, in the UI language (no
-// emoji: the watch font has none).
-// Voice dictation needs the watch microphone, which SpellboundOS does not
-// drive yet.
+// quickReplies are the replies offered on the watch, in the UI language.
 func quickReplies(lang string) []string {
 	if lang == "it" {
 		return []string{"Ok", "Sì", "No", "Ti richiamo dopo", "Sto arrivando", "Grazie!", "Sono occupato, ti scrivo dopo"}

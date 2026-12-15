@@ -40,6 +40,8 @@ type CompanionNotification struct {
 	AmountSats   uint32
 	// ReplyMask has bit i set when action i takes typed text (a reply).
 	ReplyMask uint8
+	// Quiet updates a notification the watch already has: no buzz, no pop-up.
+	Quiet bool
 }
 
 // watchEventSink is an optional interface implemented by watchDevice backends
@@ -116,6 +118,9 @@ func callStateName(code byte) string {
 	}
 }
 
+// notifyFlagQuiet, in the reply mask byte, marks a silent update.
+const notifyFlagQuiet = 0x80
+
 func decodeNotifyPost(payload []byte) (CompanionNotification, error) {
 	if len(payload) < 12 {
 		return CompanionNotification{}, errors.New("notify payload too short")
@@ -162,6 +167,7 @@ func decodeNotifyPost(payload []byte) (CompanionNotification, error) {
 		// Optional reply mask after the trailer: which actions take text.
 		if off < len(payload) {
 			n.ReplyMask = payload[off] & (1<<len(n.Actions) - 1)
+			n.Quiet = payload[off]&notifyFlagQuiet != 0
 			off++
 		}
 	}
@@ -517,6 +523,7 @@ func (b *osWatchBridge) postNotification(n CompanionNotification) error {
 			"verification_status": verStatus,
 			"actions":             n.Actions,
 			"reply_mask":          n.ReplyMask,
+			"quiet":               n.Quiet,
 		},
 	})
 	return nil
@@ -539,8 +546,11 @@ func (b *osWatchBridge) dismissNotification(id uint32) error {
 		return nil
 	}
 	// Dismissed on the phone (read, answered, a call that ended): it leaves
-	// the watch too.
-	if b.rt.store != nil && b.rt.store.RemoveAlertByPhoneID(id) && b.rt.ui != nil {
+	// the watch too, and its pop-up even when the list no longer holds it.
+	if b.rt.store != nil {
+		b.rt.store.RemoveAlertByPhoneID(id)
+	}
+	if b.rt.ui != nil {
 		b.rt.ui.AlertChanged(id, true)
 	}
 	b.rt.bus.Publish(OSEvent{
@@ -562,6 +572,7 @@ func (b *osWatchBridge) updateNav(nav NavBanner) error {
 		Type:   "update",
 		Source: "companion",
 		Payload: map[string]any{
+			"new_step":        b.rt.navSteps.next(nav.Maneuver, nav.RoundaboutExit, nav.Street, nav.DistanceM),
 			"maneuver":        nav.Maneuver,
 			"roundabout_exit": nav.RoundaboutExit,
 			"distance_m":      nav.DistanceM,
@@ -577,6 +588,7 @@ func (b *osWatchBridge) clearNav() error {
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
 	}
+	b.rt.navSteps.reset()
 	b.rt.bus.Publish(OSEvent{
 		Topic:  "nav",
 		Type:   "clear",

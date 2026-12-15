@@ -176,6 +176,12 @@ func (tf *textFace) resolve(r rune) rune {
 	if r == '\t' || r == ' ' {
 		return ' '
 	}
+	if r == zeroWidthJoiner || (r >= toneFirst && r <= toneLast) || isVariation(r) {
+		return -1 // what is left of an emoji the pack does not know
+	}
+	if emojiIndex(r) >= 0 {
+		return r
+	}
 	if r < ' ' || r == 0x7F || unicode.Is(unicode.Mn, r) || r == '​' || r == '️' {
 		return -1
 	}
@@ -209,6 +215,9 @@ func (tf *textFace) resolve(r rune) rune {
 
 // kernOf is the kerning between two runes, remembered per face.
 func (tf *textFace) kernOf(a, b rune) fixed.Int26_6 {
+	if a >= emojiBase || b >= emojiBase {
+		return 0
+	}
 	k := [2]rune{a, b}
 	if v, ok := tf.kern[k]; ok {
 		return v
@@ -226,6 +235,11 @@ func (tf *textFace) advance(r rune, tabular bool) fixed.Int26_6 {
 		return tf.advLat[r]
 	}
 	if a, ok := tf.adv[r]; ok {
+		return a
+	}
+	if r >= emojiBase {
+		_, a := emojiBox(tf.px)
+		tf.adv[r] = a
 		return a
 	}
 	a, _ := tf.face.GlyphAdvance(r)
@@ -293,7 +307,7 @@ func (m Metrics) TextWidth(ts TextStyle, s string) int {
 func (e *textEngine) measureLocked(tf *textFace, tabular bool, s string) fixed.Int26_6 {
 	var w fixed.Int26_6
 	prev := rune(-1)
-	for _, r := range s {
+	for _, r := range foldEmoji(s) {
 		r = tf.resolve(r)
 		if r < 0 {
 			continue
@@ -380,7 +394,7 @@ func (p *Painter) textAt(m Metrics, x float64, baseline int, s string, ts TextSt
 	}
 	pen := fixed.Int26_6(math.Round(x * 64))
 	prev := rune(-1)
-	for _, r := range s {
+	for _, r := range foldEmoji(s) {
 		r = tf.resolve(r)
 		if r < 0 {
 			continue
@@ -389,6 +403,12 @@ func (p *Painter) textAt(m Metrics, x float64, baseline int, s string, ts TextSt
 			pen += tf.kernOf(prev, r)
 		}
 		adv := tf.advance(r, ts.Tabular)
+		if id := emojiIndex(r); id >= 0 {
+			p.drawEmoji(id, int((pen+32)>>6), baseline, px, alpha)
+			pen += adv
+			prev = r
+			continue
+		}
 		gx := pen
 		if ts.Tabular && r >= '0' && r <= '9' {
 			if natural, ok := tf.face.GlyphAdvance(r); ok {
@@ -432,6 +452,7 @@ func (p *Painter) bitmapText(x, y int, s string, scale int, col RGB, alpha uint8
 // measures the text once, prefix by prefix, so a long message costs a single
 // pass however much has to be cut.
 func (m Metrics) Ellipsize(ts TextStyle, s string, maxW int) string {
+	s = foldEmoji(s)
 	if m.TextWidth(ts, s) <= maxW {
 		return s
 	}
@@ -534,6 +555,7 @@ var wrapMemo struct {
 }
 
 func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string {
+	s = foldEmoji(s)
 	var lines []string
 	for _, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
 		words := strings.Fields(para)
@@ -580,7 +602,7 @@ func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string 
 
 // splitToFit returns the longest prefix of w that fits maxW (at least one rune).
 func (m Metrics) splitToFit(ts TextStyle, w string, maxW int) (string, string) {
-	runes := []rune(w)
+	runes := []rune(foldEmoji(w))
 	n := 1
 	for n < len(runes) && m.TextWidth(ts, string(runes[:n+1])) <= maxW {
 		n++

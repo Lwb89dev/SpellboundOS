@@ -73,13 +73,21 @@ def main() -> int:
                 "version": "4.0",
                 "licenses": [{"license": {"id": "OFL-1.1"}}],
                 "scope": "required",
-            }
+            },
+            {
+                # fonts/emoji.pack, made by tools/build_emoji.py from the system font.
+                "type": "data",
+                "name": "Noto Color Emoji (scaled bitmaps)",
+                "version": "2.057",
+                "licenses": [{"license": {"id": "OFL-1.1"}}],
+                "scope": "required",
+            },
         ],
     }
 
     out = repo / "docs" / "SBOM.json"
     out.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {out} ({len(sbom['components']) - 1} pinned Go modules plus the embedded Inter font, zero Play Services)")
+    print(f"Wrote {out} ({len(sbom['components']) - 2} pinned Go modules plus the embedded Inter and emoji fonts, zero Play Services)")
     return 0
 
 

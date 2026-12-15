@@ -417,13 +417,45 @@ func (c *sceneCtx) pageSound(b *listBuilder) {
 			}
 		})
 	if u.rt != nil && u.rt.haptics != nil && !d.cfg.HapticsMuted {
+		c.note(b, c.t("set.haptics.level"))
+		b.row(c.dp(76), c.hapticStrengthItem)
+		b.gap(8)
 		b.row(c.dp(70), func(r Rect) *uiItem {
 			return &uiItem{id: "set-haptictest", kind: kButton, r: r, enabled: true, small: true, icon: IconVibration, label: c.t("set.haptics.test"),
-				tap: func() { _ = u.rt.haptics.Play(HapticTick, 0) }}
+				tap: func() { go func() { _ = u.rt.haptics.Play(HapticComment, 0) }() }}
 		})
 		b.gap(8)
 	}
 	c.note(b, c.t("set.sound.note"))
+}
+
+// hapticStrengthItem is the vibration strength slider, in steps of 5%. Lifting
+// the finger saves the value and plays a notification at that strength.
+func (c *sceneCtx) hapticStrengthItem(r Rect) *uiItem {
+	u := c.u
+	v := u.hapticDrag
+	if v == 0 {
+		v = c.d.cfg.hapticsStrength()
+	}
+	l, rr := sliderGeometry(c.m, r, true, c.m.TextWidth(tsLabelNum, "100%"))
+	it := &uiItem{id: "set-hapticlevel", kind: kSlider, r: r, enabled: true, slide: true, icon: IconVibration,
+		frac: fracOf(v, minHapticsStrength, 100), value: fmt.Sprintf("%d%%", v), trackL: l, trackR: rr}
+	it.change = func(f float64, final bool) {
+		val := clampInt(int(math.Round((minHapticsStrength+f*(100-minHapticsStrength))/5))*5, minHapticsStrength, 100)
+		u.hapticDrag = val
+		u.dirty = true
+		if !final {
+			return
+		}
+		u.queueLocked(func() {
+			u.setConfig(func(cf *OSConfig) { cf.HapticsStrength = val }, func(cfg OSConfig) {
+				u.rt.haptics.SetStrength(cfg.hapticsStrength())
+				go func() { _ = u.rt.haptics.Play(HapticComment, 0) }()
+			})
+			u.with(func() { u.hapticDrag = 0 })
+		})
+	}
+	return it
 }
 
 // ---- Notifications ---------------------------------------------------------

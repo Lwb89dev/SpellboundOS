@@ -49,7 +49,7 @@ const (
 // HapticPulse is one atomic vibration segment followed by an optional pause.
 type HapticPulse struct {
 	DurationMS uint16
-	Intensity  uint8 // 0..100
+	Intensity  uint8 // 0..100, relative to the strength chosen in Settings
 	PauseMS    uint16
 }
 
@@ -58,7 +58,7 @@ func patternPulses(pattern HapticPattern, sats uint64) []HapticPulse {
 	case HapticTick:
 		return []HapticPulse{{DurationMS: 12, Intensity: 35}}
 	case HapticComment:
-		return []HapticPulse{{DurationMS: 65, Intensity: 65}}
+		return []HapticPulse{{DurationMS: 65, Intensity: 100}}
 	case HapticLike:
 		return []HapticPulse{
 			{DurationMS: 35, Intensity: 45, PauseMS: 55},
@@ -113,8 +113,8 @@ func patternPulses(pattern HapticPattern, sats uint64) []HapticPulse {
 		}
 	case HapticCall:
 		return []HapticPulse{
-			{DurationMS: 280, Intensity: 95, PauseMS: 120},
-			{DurationMS: 280, Intensity: 95},
+			{DurationMS: 280, Intensity: 100, PauseMS: 120},
+			{DurationMS: 280, Intensity: 100},
 		}
 	default:
 		return []HapticPulse{{DurationMS: 40, Intensity: 60}}
@@ -194,8 +194,8 @@ type ffEffectPeriodic struct {
 	ReplayDelay     uint16
 	_               uint16 // align union u to 8 bytes
 	Waveform        uint16 // FF_SINE = 0x5A
-	Period          uint16 // ms (e.g. 6 ms ~ 167 Hz LRA resonance)
-	Magnitude       int16  // 0..0x7FFF
+	Period          uint16 // ms (the CS40L26 driver takes 4..10)
+	Magnitude       int16  // the CS40L26 driver cuts it at 0xFF
 	Offset          int16
 	Phase           uint16
 	AttackLength    uint16
@@ -239,38 +239,38 @@ func (e *evdevFFBackend) Vibrate(durationMS uint16, intensity uint8) error {
 	}
 	defer f.Close()
 
-	mag := uint16((uint32(clampInt(int(intensity), 1, 100)) * 0xFFFF) / 100)
-	var effectID int16 = -1
-
-	// Try standard FF_RUMBLE first; if rejected (e.g. Cirrus Logic cs40l26_input on Pixel Watch 3
-	// which only advertises FF_PERIODIC | FF_SINE | FF_CUSTOM | FF_GAIN), fall back to FF_PERIODIC.
-	eff := ffEffectRumble{
-		Type:            ffRumble,
-		ID:              -1,
-		ReplayLength:    durationMS,
-		StrongMagnitude: mag,
-		WeakMagnitude:   mag / 2,
+	// The CS40L26 driver takes FF_GAIN as a percentage and ignores anything
+	// above 100; the effect's own magnitude is cut at 255. Both used to get
+	// 16-bit values, so every pulse played at full power whatever was asked.
+	gain := clampInt(int(intensity), 1, 100)
+	gainRaw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: ffGain, Value: int32(gain)})
+	var gainBuf [evdevEventSize]byte
+	copy(gainBuf[:], gainRaw[:])
+	if _, err := f.Write(gainBuf[:]); err != nil {
+		return err
 	}
-	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&eff))); errno == 0 {
-		effectID = eff.ID
-	} else {
-		gainRaw := encodeRawInputEvent(RawInputEvent{Type: evFF, Code: ffGain, Value: int32(mag)})
-		var gainBuf [evdevEventSize]byte
-		copy(gainBuf[:], gainRaw[:])
-		_, _ = f.Write(gainBuf[:])
 
-		per := ffEffectPeriodic{
-			Type:         ffPeriodic,
-			ID:           -1,
-			ReplayLength: max(durationMS, 10),
-			Waveform:     ffSine,
-			Period:       6,
-			Magnitude:    int16(mag >> 1),
-		}
-		if _, _, pErrno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&per))); pErrno != 0 {
-			return pErrno
-		}
+	// A 100 Hz sine at full scale, scaled by the gain. FF_RUMBLE ends up as the
+	// same wave (the input core converts it), so it is only the fallback for
+	// another driver.
+	var effectID int16
+	per := ffEffectPeriodic{
+		Type:         ffPeriodic,
+		ID:           -1,
+		ReplayLength: max(durationMS, 10),
+		Waveform:     ffSine,
+		Period:       10,
+		Magnitude:    0xFF,
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&per))); errno == 0 {
 		effectID = per.ID
+	} else {
+		mag := uint16(gain * 0xFFFF / 100)
+		eff := ffEffectRumble{Type: ffRumble, ID: -1, ReplayLength: durationMS, StrongMagnitude: mag, WeakMagnitude: mag / 2}
+		if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocSFF, uintptr(unsafe.Pointer(&eff))); errno != 0 {
+			return errno
+		}
+		effectID = eff.ID
 	}
 	defer func(id int32) {
 		_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), eviocRmFF, uintptr(id))
@@ -308,6 +308,7 @@ func (s *softwareHapticsBackend) Vibrate(durationMS uint16, intensity uint8) err
 type HapticsStatus struct {
 	Backend     string        `json:"backend"`
 	Enabled     bool          `json:"enabled"`
+	Strength    int           `json:"strength"` // percent of the motor's full power
 	PlayedCount uint64        `json:"played_count"`
 	LastPattern HapticPattern `json:"last_pattern,omitempty"`
 }
@@ -320,6 +321,7 @@ type HapticsManager struct {
 	sysInputDir string
 	backend     HapticsBackend
 	enabled     bool
+	strength    int // percent of full power, set by the wearer
 	playedCount uint64
 	lastPattern HapticPattern
 	sleep       func(time.Duration)
@@ -392,6 +394,7 @@ func newHapticsManager(vibDir, inputDir, sysInputDir string, enabled bool, logs 
 		sysInputDir: sysInputDir,
 		backend:     backend,
 		enabled:     enabled,
+		strength:    defaultHapticsStrength,
 		sleep:       time.Sleep,
 		logs:        logs,
 	}
@@ -415,12 +418,27 @@ func (h *HapticsManager) SetEnabled(enabled bool) {
 	h.mu.Unlock()
 }
 
+// Limits of the vibration strength in Settings. The motor at full power is
+// very harsh on the wrist, so half is the default.
+const (
+	minHapticsStrength     = 10
+	defaultHapticsStrength = 50
+)
+
+// SetStrength sets how strong every pattern plays, in percent of full power.
+func (h *HapticsManager) SetStrength(percent int) {
+	h.mu.Lock()
+	h.strength = clampInt(percent, minHapticsStrength, 100)
+	h.mu.Unlock()
+}
+
 func (h *HapticsManager) Status() HapticsStatus {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return HapticsStatus{
 		Backend:     h.backend.Name(),
 		Enabled:     h.enabled,
+		Strength:    h.strength,
 		PlayedCount: h.playedCount,
 		LastPattern: h.lastPattern,
 	}
@@ -434,13 +452,14 @@ func (h *HapticsManager) Play(pattern HapticPattern, sats uint64) error {
 	}
 	backend := h.backend
 	sleepFn := h.sleep
+	strength := h.strength
 	h.playedCount++
 	h.lastPattern = pattern
 	h.mu.Unlock()
 
 	pulses := patternPulses(pattern, sats)
 	for i, pulse := range pulses {
-		if err := backend.Vibrate(pulse.DurationMS, pulse.Intensity); err != nil {
+		if err := backend.Vibrate(pulse.DurationMS, uint8(max(1, (int(pulse.Intensity)*strength+50)/100))); err != nil {
 			return err
 		}
 		if pulse.PauseMS > 0 && i < len(pulses)-1 && sleepFn != nil {
@@ -464,6 +483,9 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		h.mu.Lock()
 		gate := h.notificationMuted
 		h.mu.Unlock()
+		if quietUpdate(ev) {
+			return
+		}
 		// A heart alert is not muted by Do Not Disturb.
 		if gate != nil && gate() && ev.Type != "health" {
 			return
@@ -484,7 +506,7 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 			_ = h.Play(HapticComment, 0)
 		}
 	case "nav":
-		if ev.Type == "update" {
+		if ev.Type == "update" && navStepIsNew(ev) {
 			man, _ := ev.Payload["maneuver"].(string)
 			switch strings.ToLower(man) {
 			case "left", "slight-left", "sharp-left":
@@ -520,8 +542,8 @@ func runHapticsCommand(out io.Writer, args []string, rt *osRuntime) error {
 	}
 	if len(args) == 0 || (len(args) == 1 && args[0] == "status") {
 		st := rt.haptics.Status()
-		fmt.Fprintf(out, "Haptics: backend=%s enabled=%v played=%d last=%s\n",
-			st.Backend, st.Enabled, st.PlayedCount, nonEmpty(string(st.LastPattern), "-"))
+		fmt.Fprintf(out, "Haptics: backend=%s enabled=%v strength=%d%% played=%d last=%s\n",
+			st.Backend, st.Enabled, st.Strength, st.PlayedCount, nonEmpty(string(st.LastPattern), "-"))
 		return nil
 	}
 	switch args[0] {
@@ -549,6 +571,22 @@ func runHapticsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		fmt.Fprintln(out, "Haptics enabled.")
 		return nil
+	case "strength":
+		if len(args) != 2 {
+			return errors.New("usage: haptics strength <10-100>")
+		}
+		n, err := strconv.Atoi(strings.TrimSuffix(args[1], "%"))
+		if err != nil || n < minHapticsStrength || n > 100 {
+			return errors.New("usage: haptics strength <10-100>")
+		}
+		rt.haptics.SetStrength(n)
+		if rt.store != nil {
+			if _, err := rt.store.UpdateConfig(func(c *OSConfig) error { c.HapticsStrength = n; return nil }); err != nil {
+				return err
+			}
+		}
+		fmt.Fprintf(out, "Haptics strength %d%%.\n", n)
+		return nil
 	case "play":
 		if len(args) < 2 || len(args) > 3 {
 			return errors.New("usage: haptics play <tick|comment|like|zap|nav|call> [sats]")
@@ -568,6 +606,6 @@ func runHapticsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Played haptic pattern %s\n", pat)
 		return nil
 	default:
-		return errors.New("usage: haptics status | mute | unmute | play <pattern> [sats]")
+		return errors.New("usage: haptics status | mute | unmute | strength <10-100> | play <pattern> [sats]")
 	}
 }

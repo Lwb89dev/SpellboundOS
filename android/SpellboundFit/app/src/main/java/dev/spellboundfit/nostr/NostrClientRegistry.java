@@ -83,6 +83,10 @@ public final class NostrClientRegistry {
                 p -> p.startsWith("net.primal.") || p.contains(".primal")));
         reg.register(new PackageRuleAdapter("firewisp", "Firewisp",
                 p -> p.contains("firewisp") || p.contains("tbone") || p.contains("t_bone")));
+        // Kratos writes its Nostr alerts like the others; its workout cards start
+        // with numbers and match nothing below, so they stay ordinary.
+        reg.register(new PackageRuleAdapter("kratos", "Kratos",
+                p -> p.equals("dev.spellboundfit.kratos"), true));
         reg.register(new PackageRuleAdapter("nostr", "Nostr",
                 p -> p.contains("nostr") || p.contains("pokey") || p.contains("damus")
                         || p.contains("notedeck") || p.contains("nostur") || p.contains("coracle")));
@@ -247,8 +251,15 @@ public final class NostrClientRegistry {
         private final String id;
         private final String displayName;
         private final PackageMatcher matcher;
+        /** Only the exact phrases count: the app also posts notifications that are not Nostr's. */
+        private final boolean strict;
 
         PackageRuleAdapter(String id, String displayName, PackageMatcher matcher) {
+            this(id, displayName, matcher, false);
+        }
+
+        PackageRuleAdapter(String id, String displayName, PackageMatcher matcher, boolean strict) {
+            this.strict = strict;
             this.id = id;
             this.displayName = displayName;
             this.matcher = matcher;
@@ -305,6 +316,8 @@ public final class NostrClientRegistry {
                 return new NormalizedEvent("", displayName, pkg, "", "", actor, 7, type, "",
                         timestampSec, msg, 0L, VerificationStatus.PARSED_NOTIFICATION, notificationId);
             }
+
+            if (strict) return null;
 
             // Looser phrasing from third-party notifier apps / Primal / Amethyst.
             long msat = parseAmountMsat(text);

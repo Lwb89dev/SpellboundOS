@@ -139,6 +139,15 @@ frammentazione GATT su un D-Bus di prova.
 
 Il servizio in primo piano riprova il collegamento ogni 15 s mentre l'app è in background.
 
+## Quali notifiche arrivano al watch
+
+- **Scegli le app**: dalla schermata principale si decide, app per app, chi può mandare notifiche al watch.
+- **Chiamate**: quando si risponde o si chiude dal telefono, il watch smette di squillare.
+- **Kratos** (`dev.spellboundfit.kratos`): le schede dell'allenamento arrivano con i loro pulsanti; gli aggiornamenti della stessa scheda sono silenziosi.
+- **Roadstr**: vibra solo una nuova istruzione; la distanza si aggiorna in silenzio.
+
+Dopo un aggiornamento dell'app bisogna premere **Connetti** per ricollegare il watch.
+
 ## Notifiche Nostr ed effetti
 
 La companion riconosce like, commenti e zap di Mialuna e Outkast (frasi

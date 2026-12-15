@@ -356,6 +356,8 @@ func runDiagCommandWithRuntime(out io.Writer, args []string, rt *osRuntime) erro
 		return runDiagH6GNSS(out, args[1:], rt)
 	case "qrtr":
 		return runDiagQRTR(out)
+	case "gpr":
+		return runDiagGPR(out, args[1:])
 	case "modstrings":
 		return runDiagModStrings(out, args[1:])
 	case "insmod-vendor":

@@ -228,13 +228,42 @@ host is pure Go on the HCI transport the BLE server already owns:
 - Step 2: the microphone does **not** open. All three capture graphs fail
   at graph open (AGM -131, the DSP answers "failed"), with the backend at
   48 kHz and at 16 kHz. The graph keys are in the ACDB, so they are not the
-  cause. The kernel's `mcu_mic_codec` says "No pending rec request but mic
-  is already on" and samples at 16 kHz. The MCU most likely has to be asked
-  to record (and to drive the TDM clock) before the ADSP can open the
-  backend; finding that request is the next step. Console tools for it:
+  cause. The MCU is not either: the kernel's `mcu_mic_codec` asks it for the
+  microphone itself, without errors ("No pending rec request but mic is
+  already on" is only a note). See "Why the microphone does not open" below.
+  Console tools:
   - `audio mic-test [seconds] [mic|call]` opens a stream without a phone
     and prints the level each second;
   - `audio helper-log` prints every line of the helper.
 - Step 3: `calls on` sets up Bluetooth Classic without errors, `0xFC1C`
   included.
 - Steps 4 and 5: not run (the phone needs the new APK).
+
+### Why the microphone does not open (2026-12-15)
+
+Measured with `diag gpr <opcode> <payload>`, which sends one raw command to
+the DSP's graph manager, and graphs of a single module:
+
+| Module opened alone | DSP answer |
+|---|---|
+| logger, splitter, converter, shared-memory write end point, I2S source | opened |
+| **TDM source** (`0x700100F`) | refused, code 1 |
+| **TDM sink** (`0x700100E`) | refused, code 1 |
+
+So the rest of the capture graph, its keys, the sample rate and the kernel
+mixer are not the cause: the DSP refuses every TDM end point. The speaker
+does not use TDM, which is why it plays.
+
+In the stock DSP firmware, the TDM module returns code 1 when its helper
+thread does not start, and that thread needs a mailbox the DSP's sensor
+domain creates at boot for its link with the MCU. The mailbox being absent
+fits the measurement but has not been observed directly. Why it would be
+absent is **unknown**. `diag h5-sensors --stream`, which uses the same link,
+was followed by a reboot of the watch.
+
+Tried without effect: running the stock `sscrpcd sensorspd` with a copy of the
+sensor registry, and reading the DSP's own messages over DIAG on QRTR (the
+control channel answers, the data channel stays silent). Both were removed.
+
+Open ideas: an ADSP minidump, the MCU's own log (`/dev/nanohub_debug_log`),
+and restarting the ADSP after the MCU is up.

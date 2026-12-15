@@ -34,6 +34,7 @@ func TestHapticsSysfsVibratorAndZapScaling(t *testing.T) {
 		t.Fatalf("expected sysfs vibrator backend, got %s", hm.Status().Backend)
 	}
 
+	hm.SetStrength(100)
 	if err := hm.Play(HapticZap, 50000); err != nil {
 		t.Fatal(err)
 	}
@@ -94,5 +95,30 @@ func TestHapticsCLI(t *testing.T) {
 	}
 	if rt.haptics.Status().Enabled || !rt.store.Config().HapticsMuted {
 		t.Fatalf("expected haptics muted in runtime and config")
+	}
+}
+
+func TestHapticsStrengthScalesEveryPattern(t *testing.T) {
+	hm := newHapticsManager("/nonexistent/vib", t.TempDir(), t.TempDir(), true, nil)
+	hm.sleep = func(time.Duration) {}
+	sw := hm.backend.(*softwareHapticsBackend)
+	last := func() uint8 { return sw.pulses[len(sw.pulses)-1].Intensity }
+
+	_ = hm.Play(HapticComment, 0)
+	if last() != 50 {
+		t.Fatalf("a notification plays at %d%%, want half by default", last())
+	}
+	hm.SetStrength(100)
+	_ = hm.Play(HapticCall, 0)
+	if last() != 100 {
+		t.Fatalf("full strength plays at %d%%", last())
+	}
+	hm.SetStrength(0) // out of range: the minimum, never silent
+	_ = hm.Play(HapticTick, 0)
+	if last() < 1 || hm.Status().Strength != minHapticsStrength {
+		t.Fatalf("got %d%% at strength %d", last(), hm.Status().Strength)
+	}
+	if (OSConfig{}).hapticsStrength() != 50 || (OSConfig{HapticsStrength: 250}).hapticsStrength() != 100 {
+		t.Fatal("stored strength not defaulted or clamped")
 	}
 }
