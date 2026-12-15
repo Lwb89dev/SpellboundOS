@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Handler;
+import android.util.Log;
 
 import java.util.function.Consumer;
 
@@ -52,7 +53,7 @@ final class CallsBonding {
                     found = true;
                     adapter.cancelDiscovery();
                     status.accept("Orologio trovato: conferma lo stesso numero su telefono e orologio");
-                    bonding = device.createBond();
+                    bonding = bondClassic(device);
                     if (!bonding) finish("Il telefono non ha avviato l’associazione");
                 } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                     int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
@@ -92,7 +93,9 @@ final class CallsBonding {
             filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
             filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
             if (Build.VERSION.SDK_INT >= 33) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+                // Android's Bluetooth is another app, not the system: "not exported"
+                // drops its broadcasts. Only it may send these three.
+                context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
             } else {
                 context.registerReceiver(receiver, filter);
             }
@@ -102,6 +105,23 @@ final class CallsBonding {
         } catch (SecurityException | IllegalArgumentException error) {
             finish("Autorizzazione Bluetooth mancante");
         }
+    }
+
+    /**
+     * The watch is known to Android as an LE device too, and createBond()
+     * then picks LE, where the watch does not pair. The choice of transport
+     * is public from Android 17 (API 37), newer than the SDK this builds with.
+     */
+    private static boolean bondClassic(BluetoothDevice device) {
+        if (Build.VERSION.SDK_INT >= 37) {
+            try {
+                return Boolean.TRUE.equals(BluetoothDevice.class.getMethod("createBond", int.class)
+                        .invoke(device, BluetoothDevice.TRANSPORT_BREDR));
+            } catch (ReflectiveOperationException error) {
+                Log.w("SpellboundFit", "createBond over Classic failed", error);
+            }
+        }
+        return device.createBond();
     }
 
     void cancel() {
