@@ -26,6 +26,8 @@ public final class Protocol {
     public static final int MSG_ACK = 0x03;
     public static final int MSG_NACK = 0x04;
     public static final int MSG_TIME_SYNC = 0x10;
+    /** Phone to watch: the language the app is shown in, a two-letter code ("it"). */
+    public static final int MSG_LANGUAGE = 0x11;
     public static final int MSG_NOTIFY_POST = 0x20;
 
     /** Nostr notification categories; mirror kernel/notify.h enum notify_category. */
@@ -41,6 +43,8 @@ public final class Protocol {
     public static final int MSG_NOTIFY_REPLY = 0x23;
     /** Phone to watch: the rest of a long body (u32 id, UTF-8 bytes appended to the body). */
     public static final int MSG_NOTIFY_MORE = 0x24;
+    /** Phone to watch: whether an action or reply ran (u32 id, u8 index, u8 1 = yes). */
+    public static final int MSG_NOTIFY_RESULT = 0x25;
     /** Bounds the whole body sent to the watch, post plus continuation frames. */
     public static final int MAX_NOTIFY_BODY = 1400;
     /** Watch to phone: a dictation starts (u32 session, u32 notification id, u8 action, u16 rate, u8 codec, u8 len + language). */
@@ -419,6 +423,18 @@ public final class Protocol {
         ByteBuffer p = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
         p.putInt((int) (notifId & 0xFFFFFFFFL));
         return encodeFrame(MSG_NOTIFY_DISMISS, seq, p.array());
+    }
+
+    public static byte[] encodeNotifyResult(int seq, long notifId, int index, boolean done) {
+        ByteBuffer p = ByteBuffer.allocate(6).order(ByteOrder.LITTLE_ENDIAN);
+        p.putInt((int) (notifId & 0xFFFFFFFFL));
+        p.put((byte) index);
+        p.put((byte) (done ? 1 : 0));
+        return encodeFrame(MSG_NOTIFY_RESULT, seq, p.array());
+    }
+
+    public static byte[] encodeLanguage(int seq, String code) {
+        return encodeFrame(MSG_LANGUAGE, seq, code.getBytes(StandardCharsets.US_ASCII));
     }
 
     public static byte[] encodeNavUpdate(int seq, int maneuver, int roundaboutExit,

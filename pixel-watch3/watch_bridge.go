@@ -23,9 +23,12 @@ const (
 	// Phone to watch: the rest of a body that did not fit in the post
 	// (u32 id, then UTF-8 bytes appended to the body as they come).
 	msgNotifyMore = 0x24
-	msgNavUpdate  = 0x30
-	msgNavClear   = 0x31
-	msgCallState  = 0x40
+	// Phone to watch: whether an action or a reply ran (u32 id, u8 index,
+	// u8 1 = yes).
+	msgNotifyResult = 0x25
+	msgNavUpdate    = 0x30
+	msgNavClear     = 0x31
+	msgCallState    = 0x40
 )
 
 // CompanionNotification is a decoded PROTO_NOTIFY_POST frame from the paired Android phone.
@@ -539,6 +542,41 @@ func (b *osWatchBridge) appendNotificationBody(id uint32, more string) error {
 		b.rt.ui.AlertChanged(id, false)
 	}
 	return nil
+}
+
+// notificationResult is what became of an action or reply the watch asked for.
+// The screen already said "sent": only a failure is worth a word.
+func (b *osWatchBridge) notificationResult(id uint32, index uint8, done bool) error {
+	if done || b.rt == nil {
+		return nil
+	}
+	if b.rt.logs != nil {
+		b.rt.logs.Log("warn", "watch-bridge", "the phone could not run action %d of notification %d", index, id)
+	}
+	if u := b.rt.ui; u != nil {
+		u.with(func() { u.toastLocked(tr(u.langLocked(), "notif.action.failed"), true) })
+		u.requestRender()
+	}
+	return nil
+}
+
+// setPhoneLanguage makes the watch follow the app's language. It acts when
+// that language changes, so a different choice made on the watch stays.
+func (b *osWatchBridge) setPhoneLanguage(code string) error {
+	if !validLanguage(code) {
+		return errors.New("language not available on the watch")
+	}
+	if b.rt == nil || b.rt.store == nil || b.rt.store.Config().PhoneLanguage == code {
+		return nil
+	}
+	set := func(c *OSConfig) { c.PhoneLanguage, c.Language = code, code }
+	if b.rt.ui != nil {
+		b.rt.ui.setConfig(set, nil)
+		b.rt.ui.requestRender()
+		return nil
+	}
+	_, err := b.rt.store.UpdateConfig(func(c *OSConfig) error { set(c); return nil })
+	return err
 }
 
 func (b *osWatchBridge) dismissNotification(id uint32) error {

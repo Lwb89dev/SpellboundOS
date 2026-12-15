@@ -17,6 +17,7 @@ const (
 	msgAck      = 0x03
 	msgNack     = 0x04
 	msgTime     = 0x10
+	msgLanguage = 0x11 // the app's language, a two-letter code
 	msgQuery    = 0x60
 	msgSet      = 0x61
 	msgStatus   = 0x62
@@ -43,6 +44,11 @@ type watchTimeTZSink interface {
 // watchNotifyMoreSink takes the rest of a long notification body.
 type watchNotifyMoreSink interface {
 	appendNotificationBody(id uint32, more string) error
+}
+
+type watchPhoneSink interface {
+	notificationResult(id uint32, index uint8, done bool) error
+	setPhoneLanguage(code string) error
 }
 
 type watchChunkSink interface {
@@ -110,6 +116,17 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 			if sink, ok := device.(watchNotifyMoreSink); !ok || sink.appendNotificationBody(id, more) == nil {
 				reply.kind = msgAck
 			}
+		}
+	case msgNotifyResult:
+		if len(frame.payload) == 6 {
+			p := frame.payload
+			if sink, ok := device.(watchPhoneSink); !ok || sink.notificationResult(binary.LittleEndian.Uint32(p), p[4], p[5] == 1) == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgLanguage:
+		if sink, ok := device.(watchPhoneSink); ok && len(frame.payload) == 2 && sink.setPhoneLanguage(string(frame.payload)) == nil {
+			reply.kind = msgAck
 		}
 	case msgVoiceText:
 		if voice.OnText(frame.payload) == nil {

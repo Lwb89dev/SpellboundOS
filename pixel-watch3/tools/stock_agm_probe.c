@@ -97,7 +97,11 @@ struct agm_buffer_config {
 #define VOICE_RECOGNITION_RECORD 0xB1000011u
 #define VOIP_RX_PLAYBACK 0xA1000005u
 #define KEY_DEVICETX 0xA3000000u
-#define HANDSETMIC 0xA3000004u
+/* The microphone is the MCU's and the MCU clocks the I2S bus. In the stock
+ * calibration the TDM port of SPEAKER_MIC takes an external clock with one
+ * channel; HANDSETMIC (0xA3000004) always drives its own, and the two clocks
+ * on one bus give noise at full scale. */
+#define SPEAKER_MIC 0xA3000001u
 #define KEY_DEVICEPP_TX 0xAD000000u
 #define DEVICEPP_TX_VOIP_FLUENCE_SMECNS 0xAD000007u
 #define DEVICEPP_TX_VOICE_RECOGNITION 0xAD000017u
@@ -407,9 +411,12 @@ static int open_graph(const struct agm_fns *f, struct open_stream *st, uint32_t 
         fprintf(stderr, "%s: session metadata=%d\n", v->name, rc);
         return rc;
     }
-    const uint32_t pp_gkv[] = {v->devicepp_key, v->devicepp_kv};
+    /* Capture repeats the device next to its post-processing, as the stock
+     * usecaseKvManager.xml does: the echo reference graph is looked up with
+     * these keys and without the capture device's own. */
+    const uint32_t pp_gkv[] = {v->devicepp_key, v->devicepp_kv, v->device_key, v->device_kv};
     rc = f->session_aif_set_metadata(st->session, st->aif,
-                                     build_metadata_ckv(md, pp_gkv, v->devicepp_kv ? 1 : 0, NULL, 0),
+                                     build_metadata_ckv(md, pp_gkv, !v->devicepp_kv ? 0 : dir == 1 ? 1 : 2, NULL, 0),
                                      (uint8_t *)md);
     if (rc) {
         fprintf(stderr, "%s: session-aif metadata=%d\n", v->name, rc);
@@ -570,13 +577,13 @@ static int run_stream(void *agm, const struct aif_info *ifs, size_t nifs, bool c
     };
     /* A call wants echo cancellation; dictation wants the recognition graph. */
     static const struct graph_variant call_tx[] = {
-        {"VOIP-TX-ECNS", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, true},
-        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, HANDSETMIC, 0, 0, false, false},
+        {"VOIP-TX-ECNS", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, SPEAKER_MIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, true},
+        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, SPEAKER_MIC, 0, 0, false, false},
     };
     static const struct graph_variant mic_tx[] = {
-        {"VOICE-REC", KEY_STREAMTX, VOICE_RECOGNITION_RECORD, 1, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOICE_RECOGNITION, false, false},
-        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, HANDSETMIC, 0, 0, false, false},
-        {"VOIP-TX", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, false},
+        {"VOICE-REC", KEY_STREAMTX, VOICE_RECOGNITION_RECORD, 1, KEY_DEVICETX, SPEAKER_MIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOICE_RECOGNITION, false, false},
+        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, SPEAKER_MIC, 0, 0, false, false},
+        {"VOIP-TX", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, SPEAKER_MIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, false},
     };
     struct open_stream rx = {.session = 100, .aif = (uint32_t)rx_aif};
     struct open_stream tx = {.session = 101, .aif = (uint32_t)tx_aif};

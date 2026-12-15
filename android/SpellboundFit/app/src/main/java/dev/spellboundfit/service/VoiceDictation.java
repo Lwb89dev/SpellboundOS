@@ -27,10 +27,15 @@ import dev.spellboundfit.protocol.Protocol;
 
 /**
  * Speech to text for the watch. The watch has a microphone but no recognizer:
- * it streams 16 kHz ADPCM, the phone's recognizer listens to it through a pipe
- * (Android 13+), and the words go back to the watch as they come. On-device
- * recognition first, so nothing leaves the phone when it can be avoided; the
- * phone's default recognizer (which may use the network) if that fails.
+ * it streams 16 kHz ADPCM to the phone.
+ *
+ * With the app's own model installed (SpeechModel), whisper.cpp writes the
+ * text when the wearer stops speaking, on the phone, on any Android.
+ *
+ * Without it, the phone's recognizer listens through a pipe (Android 13+) and
+ * the words go back to the watch as they come: the on-device recognizer
+ * first, then the default one, which may use the network. Some phones
+ * (GrapheneOS) have none.
  *
  * Runs on the service's main thread; only the pipe writer has its own.
  */
@@ -46,7 +51,7 @@ final class VoiceDictation {
     private final Consumer<byte[]> send;
     private final java.util.function.IntSupplier seq;
 
-    private Session current;
+    private Dictation current;
 
     VoiceDictation(Context context, Handler main, Consumer<byte[]> send, java.util.function.IntSupplier seq) {
         this.context = context;
@@ -57,36 +62,46 @@ final class VoiceDictation {
 
     void onStart(Protocol.VoiceStart start) {
         cancel();
+        if (start.codec == Protocol.VOICE_CODEC_IMA && start.sampleRate == 16000 && WhisperEngine.ready(context)) {
+            current = new LocalSession(start);
+            return;
+        }
         String error = null;
         if (Build.VERSION.SDK_INT < 33) {
-            error = "unavailable"; // no way to give the recognizer an audio stream
+            error = missing(); // no way to give the recognizer an audio stream
         } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             error = "permission";
         } else if (start.codec != Protocol.VOICE_CODEC_IMA || start.sampleRate != 16000) {
             error = "unavailable";
         } else if (!SpeechRecognizer.isRecognitionAvailable(context)
                 && !(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))) {
-            error = "unavailable";
+            error = missing();
         }
         if (error != null) {
             reply(start.session, Protocol.VOICE_TEXT_ERROR, error);
             return;
         }
-        current = new Session(start);
-        if (!current.listen(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))) {
-            current.finish();
+        Session session = new Session(start);
+        current = session;
+        if (!session.listen(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context))) {
+            session.finish();
             current = null;
             reply(start.session, Protocol.VOICE_TEXT_ERROR, "unavailable");
         }
     }
 
+    /** No recognizer on this phone: the app's own model would do, where it can run. */
+    private static String missing() {
+        return WhisperEngine.supported() ? "no-model" : "unavailable";
+    }
+
     void onData(Protocol.VoiceData data) {
-        Session s = current;
+        Dictation s = current;
         if (s != null && s.start.session == data.session) s.feed(data.pcm);
     }
 
     void onEnd(long session, int reason) {
-        Session s = current;
+        Dictation s = current;
         if (s == null || s.start.session != session) return;
         if (reason == 0) {
             s.endOfSpeech();
@@ -108,11 +123,70 @@ final class VoiceDictation {
         send.accept(Protocol.encodeVoiceText(seq.getAsInt(), session, flags, text));
     }
 
-    private final class Session implements RecognitionListener {
+    /** One dictation, whoever writes it down. */
+    private abstract static class Dictation {
         final Protocol.VoiceStart start;
         final List<short[]> kept = new ArrayList<>();
         int keptSamples;
         boolean ended;
+
+        Dictation(Protocol.VoiceStart start) {
+            this.start = start;
+        }
+
+        void feed(short[] pcm) {
+            if (keptSamples + pcm.length > MAX_KEPT_SAMPLES) return;
+            kept.add(pcm);
+            keptSamples += pcm.length;
+        }
+
+        abstract void endOfSpeech();
+
+        abstract void finish();
+    }
+
+    /** whisper.cpp in the app: the text comes once the wearer has finished. */
+    private final class LocalSession extends Dictation {
+        LocalSession(Protocol.VoiceStart start) {
+            super(start);
+            WhisperEngine.warm(context);
+        }
+
+        @Override
+        void endOfSpeech() {
+            if (ended) return;
+            ended = true;
+            short[] all = new short[keptSamples];
+            int at = 0;
+            for (short[] block : kept) {
+                System.arraycopy(block, 0, all, at, block.length);
+                at += block.length;
+            }
+            kept.clear();
+            if (!SpeechGate.hasSpeech(all)) {
+                current = null;
+                reply(start.session, Protocol.VOICE_TEXT_FINAL, ""); // "Nothing was heard"
+                return;
+            }
+            String language = start.language.split("-", 2)[0];
+            WhisperEngine.transcribe(context, all, language, text -> {
+                if (current != this) return; // cancelled meanwhile
+                current = null;
+                if (text == null) {
+                    reply(start.session, Protocol.VOICE_TEXT_ERROR, "unavailable");
+                } else {
+                    reply(start.session, Protocol.VOICE_TEXT_FINAL, text);
+                }
+            });
+        }
+
+        @Override
+        void finish() {
+            kept.clear();
+        }
+    }
+
+    private final class Session extends Dictation implements RecognitionListener {
         boolean onDevice;
         boolean retried;
         SpeechRecognizer recognizer;
@@ -120,7 +194,7 @@ final class VoiceDictation {
         long lastPartial;
 
         Session(Protocol.VoiceStart start) {
-            this.start = start;
+            super(start);
         }
 
         boolean listen(boolean preferOnDevice) {
@@ -153,19 +227,19 @@ final class VoiceDictation {
             }
         }
 
+        @Override
         void feed(short[] pcm) {
-            if (keptSamples + pcm.length <= MAX_KEPT_SAMPLES) {
-                kept.add(pcm);
-                keptSamples += pcm.length;
-            }
+            super.feed(pcm);
             if (writer != null) writer.offer(pcm);
         }
 
+        @Override
         void endOfSpeech() {
             ended = true;
             if (writer != null) writer.offer(EOF);
         }
 
+        @Override
         void finish() {
             if (writer != null) {
                 writer.offer(EOF);

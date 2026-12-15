@@ -213,7 +213,7 @@ func ensureModemForAudio(out io.Writer, logs *RingLog) {
 		fmt.Fprintf(out, "modem image: %v\n", err)
 	}
 	refreshFirmwareSearchDir()
-	mods := append([]string{"msm_sharedmem.ko", "msm_memshare.ko", "modemsmem.ko"}, stageH6ADSPBaseModules...)
+	mods := append([]string{"msm_sharedmem.ko", "msm_memshare.ko"}, stageH6ADSPBaseModules...)
 	loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", mods, nil, func(msg string) { fmt.Fprintln(out, msg) })
 	if _, err := ensurePDMapperStarted(logs); err != nil {
 		fmt.Fprintf(out, "pd-mapper: %v\n", err)

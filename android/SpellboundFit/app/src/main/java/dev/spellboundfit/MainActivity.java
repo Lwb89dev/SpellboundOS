@@ -60,6 +60,7 @@ import dev.spellboundfit.protocol.PairingHandshake;
 import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
+import dev.spellboundfit.service.SpeechModel;
 import dev.spellboundfit.service.WatchNotificationListener;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -858,8 +859,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         if (pairing.hasPairing()) {
             boolean linked = state == BleWatchClient.State.READY;
             add(device, text("Chiamate e dettatura sull’orologio", 15, foreground, true), 14);
-            add(device, text("Per rispondere e parlare dall’orologio, attiva «Chiamate sul watch» sull’orologio e associa qui: "
-                    + "telefono e orologio mostreranno lo stesso numero. Per dettare le risposte serve il microfono.", 13, muted, false), 4);
+            add(device, text("Per rispondere e parlare dall’orologio, associa qui: "
+                    + "telefono e orologio mostreranno lo stesso numero.", 13, muted, false), 4);
             Button calls = button(linked ? "Associa per le chiamate" : "Associa per le chiamate (non connesso)", surface, accent);
             calls.setEnabled(linked);
             calls.setOnClickListener(v -> ensureBluetooth(true, () -> {
@@ -872,7 +873,32 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             Button micButton = button(mic ? "Dettatura: microfono consentito" : "Consenti il microfono per la dettatura", surface, accent);
             micButton.setEnabled(!mic);
             micButton.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO));
-            add(device, micButton, 8);
+            if (SpeechModel.supported()) {
+                boolean model = SpeechModel.installed(this);
+                int percent = SpeechModel.progress();
+                Button modelButton = button(model ? "Dettatura: modello vocale pronto"
+                        : percent >= 0 ? "Scarico il modello vocale: " + percent + "%"
+                        : "Scarica il modello vocale (" + SpeechModel.BYTES / 1_000_000 + " MB)", surface, accent);
+                modelButton.setEnabled(!model && percent < 0);
+                modelButton.setOnClickListener(v -> {
+                    modelButton.setEnabled(false);
+                    SpeechModel.download(this, text -> {
+                        message(text);
+                        if (SpeechModel.progress() >= 0) {
+                            modelButton.setText("Scarico il modello vocale: " + SpeechModel.progress() + "%");
+                        } else if (!isDestroyed()) {
+                            render();
+                        }
+                    });
+                });
+                add(device, modelButton, 8);
+                if (!model) {
+                    add(device, text("Il testo lo scrive il telefono, senza rete. Il modello si scarica una volta sola da Hugging Face.",
+                            13, muted, false), 4);
+                }
+            } else {
+                add(device, micButton, 8);
+            }
         }
         add(body, device, 18);
         LinearLayout bridge = card(surface, 24);

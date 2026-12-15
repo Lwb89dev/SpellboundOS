@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class WatchNotificationListener extends NotificationListenerService {
     private static volatile BleWatchClient activeClient;
     private static final Map<Long, Notification.Action[]> actionIntents = new ConcurrentHashMap<>();
+    /** Notifications dismissed on the phone while the watch was away: it drops them when it is back. */
+    private static final Set<Long> removedWhileAway = ConcurrentHashMap.newKeySet();
     /** Keys of incoming calls already ringing on the watch (a re-post must not ring again). */
     private static final RingingCalls ringingCalls = new RingingCalls();
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
@@ -69,13 +71,17 @@ public final class WatchNotificationListener extends NotificationListenerService
 
     public static synchronized void attachClient(BleWatchClient client) {
         if (client == activeClient) return;
-        actionIntents.clear();
-        notificationIds.clear();
+        // The ids and the actions stay: the watch still shows the notifications
+        // it got before the link dropped, and they must still be answerable.
         navigationKeys.clear();
         ringingCalls.clear();
         sentToWatch.clear();
         nostrDedup.clear();
         activeClient = client;
+        if (client == null) return;
+        for (Long id : removedWhileAway) {
+            if (client.sendFrame(Protocol.encodeNotifyDismiss(client.nextSeq(), id))) removedWhileAway.remove(id);
+        }
     }
 
     /**
@@ -100,13 +106,15 @@ public final class WatchNotificationListener extends NotificationListenerService
                     results.putCharSequence(input.getResultKey(), event.replyText);
                 }
                 RemoteInput.addResultsToIntent(inputs, fill, results);
+                if (Build.VERSION.SDK_INT >= 28) RemoteInput.setResultsSource(fill, RemoteInput.SOURCE_FREE_FORM_INPUT);
                 action.actionIntent.send(context, 0, fill);
                 return true;
             }
             if (inputs != null && inputs.length > 0) return false; // needs text
             action.actionIntent.send();
             return true;
-        } catch (PendingIntent.CanceledException e) {
+        } catch (PendingIntent.CanceledException | RuntimeException e) {
+            Log.w("SpellboundFit", "Watch action not run: " + e.getClass().getSimpleName());
             return false;
         }
     }
@@ -188,6 +196,7 @@ public final class WatchNotificationListener extends NotificationListenerService
 
     @Override
     public void onListenerConnected() {
+        forgetGone();
         if (Build.VERSION.SDK_INT < 31 || callModeListener != null) return;
         AudioManager audio = getSystemService(AudioManager.class);
         if (audio == null) return;
@@ -198,6 +207,24 @@ public final class WatchNotificationListener extends NotificationListenerService
         };
         audio.addOnModeChangedListener(getMainExecutor(), listener);
         callModeListener = listener;
+    }
+
+    /** Drops what was dismissed while Android had this listener unbound. */
+    private void forgetGone() {
+        StatusBarNotification[] active;
+        try {
+            active = getActiveNotifications();
+        } catch (RuntimeException disconnected) {
+            return;
+        }
+        if (active == null) return;
+        Set<String> keys = new java.util.HashSet<>();
+        for (StatusBarNotification sbn : active) keys.add(sbn.getKey());
+        for (Map.Entry<String, Long> e : notificationIds.entrySet()) {
+            if (keys.contains(e.getKey()) || !notificationIds.remove(e.getKey(), e.getValue())) continue;
+            actionIntents.remove(e.getValue());
+            removedWhileAway.add(e.getValue());
+        }
     }
 
     @Override
@@ -385,7 +412,15 @@ public final class WatchNotificationListener extends NotificationListenerService
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         BleWatchClient client = activeClient;
-        if (client == null || sbn == null) return;
+        if (sbn == null) return;
+        if (client == null) {
+            Long gone = notificationIds.remove(sbn.getKey());
+            if (gone != null) {
+                actionIntents.remove(gone);
+                removedWhileAway.add(gone);
+            }
+            return;
+        }
         // Clear guidance only for a notification that actually drove it (Roadstr or Maps).
         // The same key may also have been shown as a plain card while its text was not
         // parseable, so the dismissal below still runs.

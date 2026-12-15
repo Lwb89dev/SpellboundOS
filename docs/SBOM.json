@@ -222,6 +222,41 @@
       "scope": "optional"
     },
     {
+      "type": "library",
+      "name": "whisper.cpp",
+      "version": "1.9.6",
+      "description": "Speech recognizer in the Android companion (arm64), fetched at build time by build_apk.py",
+      "purl": "pkg:github/ggml-org/whisper.cpp@96ec4d9823e9d0211944172da35f9f29134af990",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "machine-learning-model",
+      "name": "whisper-small-q5_1",
+      "version": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "description": "Speech model downloaded by the owner from the app's settings, not shipped in the APK",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "scope": "optional"
+    },
+    {
       "type": "data",
       "name": "Inter (subset: Regular, Medium, SemiBold, Bold)",
       "version": "4.0",

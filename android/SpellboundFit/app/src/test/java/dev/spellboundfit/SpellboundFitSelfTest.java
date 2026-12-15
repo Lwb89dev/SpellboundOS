@@ -336,6 +336,24 @@ public final class SpellboundFitSelfTest {
         byte[] cut = new Protocol.StreamDecoder().feed(Protocol.encodeVoiceText(3, 7, 0, longText.toString())).get(0).payload;
         check(cut.length - 5 <= 240 && (cut.length - 5) % 2 == 0, "voice text cut on a character");
         check(new Protocol.StreamDecoder().feed(Protocol.encodeCallsPair(4)).get(0).type == Protocol.MSG_CALLS_PAIR, "calls pair");
+        Protocol.Frame result = new Protocol.StreamDecoder().feed(Protocol.encodeNotifyResult(5, 11, 1, false)).get(0);
+        check(result.type == Protocol.MSG_NOTIFY_RESULT && Arrays.equals(result.payload, new byte[]{11, 0, 0, 0, 1, 0}), "action result");
+        Protocol.Frame language = new Protocol.StreamDecoder().feed(Protocol.encodeLanguage(6, "it")).get(0);
+        java.util.Random random = new java.util.Random(1);
+        short[] room = new short[48000], hum = new short[48000], words = new short[48000];
+        for (int i = 0; i < room.length; i++) {
+            int offset = 4000 - i / 12; // the watch's microphone settles after it opens
+            room[i] = (short) (offset + random.nextGaussian() * 30);
+            hum[i] = (short) (Math.sin(i * 2 * Math.PI * 160 / 16000) * 3000);
+            boolean voiced = i / 3200 % 3 == 1;
+            words[i] = (short) (random.nextGaussian() * 30 + (voiced ? Math.sin(i * 2 * Math.PI * 220 / 16000) * 400 : 0));
+        }
+        check(!dev.spellboundfit.service.SpeechGate.hasSpeech(new short[0])
+                && !dev.spellboundfit.service.SpeechGate.hasSpeech(new short[48000])
+                && !dev.spellboundfit.service.SpeechGate.hasSpeech(room)
+                && !dev.spellboundfit.service.SpeechGate.hasSpeech(hum), "nothing said");
+        check(dev.spellboundfit.service.SpeechGate.hasSpeech(words), "quiet speech is heard");
+        check(language.type == Protocol.MSG_LANGUAGE && Arrays.equals(language.payload, new byte[]{'i', 't'}), "language");
 
         // Mialuna: the clients' own localized phrases.
         expect(mia, "luna", "reacted to your moment", "Mialuna", like, 0);

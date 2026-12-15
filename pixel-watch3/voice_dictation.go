@@ -42,7 +42,7 @@ const (
 	voiceMaxListen    = 30 * time.Second
 	voiceNoSpeech     = 8 * time.Second // nothing said at all: stop
 	voiceEndSilence   = 1600 * time.Millisecond
-	voiceAnswerWithin = 15 * time.Second // after the end, the final text
+	voiceAnswerWithin = 25 * time.Second // after the end, the final text (the phone takes about 5 s)
 )
 
 type dictPhase int
@@ -354,6 +354,8 @@ func voiceErrorKey(code string) string {
 		return "dict.err.permission"
 	case "unavailable", "language":
 		return "dict.err.recognizer"
+	case "no-model":
+		return "dict.err.model"
 	case "busy":
 		return "dict.err.busy"
 	}

@@ -175,7 +175,7 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	// Voice: dictation and calls report to the screen; audio logs to the ring.
 	watchAudio.logs = rt.logs
 	rt.ui.installCallHooks(phoneCalls)
-	callsPairRequest = requestCallsPairing
+	callsPairRequest = rt.requestCallsPairing
 	ui := rt.ui
 	voice.onChange = func() {
 		ui.mu.Lock()

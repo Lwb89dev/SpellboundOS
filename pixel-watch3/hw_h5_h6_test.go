@@ -112,3 +112,20 @@ func TestQMIMessageAndLocPositionParsing(t *testing.T) {
 		t.Fatalf("position with missing status accepted: %+v", rep)
 	}
 }
+
+// The ADSP reads the board identity once, at boot; modemsmem.ko writes it. The
+// microphone does not open when the module loads later.
+func TestADSPBaseModulesWriteBoardIdentity(t *testing.T) {
+	smem, id := -1, -1
+	for i, m := range stageH6ADSPBaseModules {
+		switch m {
+		case "smem.ko":
+			smem = i
+		case "modemsmem.ko":
+			id = i
+		}
+	}
+	if smem < 0 || id < smem {
+		t.Fatalf("modemsmem.ko at %d, smem.ko at %d: it must be in the list, after smem.ko", id, smem)
+	}
+}

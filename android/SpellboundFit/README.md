@@ -14,6 +14,12 @@ Android NDK 28 e Go 1.25+. La build offline richiede che le dipendenze Go
 siano già presenti nella cache. Usa `GO` o `ANDROID_NDK_HOME` per selezionare
 l’eseguibile Go o l’NDK.
 
+La dettatura usa whisper.cpp 1.9.6, compilato con CMake 3.22+ solo per ARM64
+(`whisper/`). `build_apk.py` scarica il sorgente la prima volta in
+`build/android/whisper`, a commit e SHA-256 fissati; poi non serve più la rete.
+Il modello (Whisper small, 190 MB) non è nell’APK: si scarica una volta da
+**Impostazioni**, con verifica SHA-256. L’audio non lascia il telefono.
+
 ```sh
 make android-apk
 make pixel-watch3-companion

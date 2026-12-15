@@ -2,9 +2,9 @@
 
 Two features need the watch's own audio: answering a call and talking
 through the watch, and dictating a reply to a notification. This page
-describes how both are built and what is still unverified. Nothing here has
-run on the watch yet (2026-12-14). The code builds, and the tests below pass
-on the PC against fakes.
+describes how both are built and what is still unverified. The microphone, the
+speaker and the echo canceller work on the watch (2026-12-15, flashed with
+v70). Dictation does not work yet from end to end, and no call has been taken.
 
 ## Audio on demand (`audio_stack.go`, `tools/stock_agm_probe.c`)
 
@@ -34,8 +34,8 @@ one stream runs at a time.
 
 The keys come from the stock `vendor.img` (the `sku_monaco` audio configs).
 The image build must pass the new helper:
-`build_initramfs.py … --stock-agm-probe build/pixel-watch3/gate-d-tools/stock-agm-probe-v67`.
-The v66 helper has no `stream` mode.
+`build_initramfs.py … --stock-agm-probe build/pixel-watch3/gate-d-tools/stock-agm-probe-v69`.
+The v66 helper has no `stream` mode; v67 uses the wrong microphone keys.
 
 ## Dictation (`voice_dictation.go`, phone: `VoiceDictation.java`)
 
@@ -55,7 +55,12 @@ recognition.
    - 1.6 s of silence after speech;
    - 8 s with no speech at all;
    - 30 s in total.
-5. The phone feeds the audio to Android's `SpeechRecognizer` through a pipe
+5. The phone writes the text itself, when the app's speech model is installed
+   (Settings → "Scarica il modello vocale", 190 MB, once): whisper.cpp on the
+   phone, no network, about 4–5 s after the end on a Pixel 10. The text comes
+   all at once. Silent audio is not given to it, because it would make words up.
+
+   Without the model, the phone feeds the audio to Android's `SpeechRecognizer` through a pipe
    (`EXTRA_AUDIO_SOURCE`, Android 13 or later):
    - it tries the on-device recogniser first;
    - it falls back to the phone's default recogniser (which may use the
@@ -69,7 +74,17 @@ recognition.
    The watch shows the words as they arrive. The owner can then Send the
    text (as the quick reply `0x23`) or say it Again.
 
-On the phone, dictation needs the **microphone permission**, because
+**Why the app carries a recognizer.** GrapheneOS has none (2026-12-15), and
+Transcribro, Sayboard and WhisperIME do not take audio from another app
+(`EXTRA_AUDIO_SOURCE`). A phone with neither answers `no-model`, and the watch
+says to get the model in the app.
+
+**Open (v70).** The microphone clicks when it opens; the speech detector takes
+the click for speech and ends the dictation after 1.6 s of silence. Its fixed
+threshold is also too high for a voice at arm's length. Next steps in
+`PROGRESS.md`, 2026-12-15.
+
+With Android's recognizer, dictation needs the **microphone permission**, because
 Android checks it for the recogniser even when the audio comes from a
 pipe. The app's Settings has a button to grant it. The companion service
 adds the `microphone` foreground type when it starts in the foreground
@@ -230,7 +245,7 @@ host is pure Go on the HCI transport the BLE server already owns:
   48 kHz and at 16 kHz. The graph keys are in the ACDB, so they are not the
   cause. The MCU is not either: the kernel's `mcu_mic_codec` asks it for the
   microphone itself, without errors ("No pending rec request but mic is
-  already on" is only a note). See "Why the microphone does not open" below.
+  already on" is only a note). Solved since: see "The microphone" below.
   Console tools:
   - `audio mic-test [seconds] [mic|call]` opens a stream without a phone
     and prints the level each second;
@@ -239,31 +254,55 @@ host is pure Go on the HCI transport the BLE server already owns:
   included.
 - Steps 4 and 5: not run (the phone needs the new APK).
 
-### Why the microphone does not open (2026-12-15)
+### The microphone: why it stayed closed, and the fix (2026-12-15)
 
-Measured with `diag gpr <opcode> <payload>`, which sends one raw command to
-the DSP's graph manager, and graphs of a single module:
+It opened for the first time on v69 (RAM boot). Three faults, all ours, sat
+one behind the other:
 
-| Module opened alone | DSP answer |
-|---|---|
-| logger, splitter, converter, shared-memory write end point, I2S source | opened |
-| **TDM source** (`0x700100F`) | refused, code 1 |
-| **TDM sink** (`0x700100E`) | refused, code 1 |
+1. **The DSP did not know which watch it was on.** At its boot the ADSP reads
+   the board identity (platform 2, product 11) from shared memory item 134. On
+   the stock system `modemsmem.ko` copies it there from `/chosen/plat`, early
+   in the boot. SpellboundOS loaded that module only with the modem, after the
+   ADSP: the item existed but held zeros. The DSP took the watch for an
+   unsupported product and never started its link to the MCU (`wac`), whose
+   mailbox the TDM module needs. Hence "refused, code 1" for every TDM end
+   point. Fix: `modemsmem.ko` is in `stageH6ADSPBaseModules`
+   (`TestADSPBaseModulesWriteBoardIdentity`).
+2. **Two clocks on one bus.** The MCU clocks the I2S bus ("I2S passthrough
+   requires master clock mode", says its firmware). In the stock calibration
+   the TDM port of `HANDSETMIC`, which we used, always drives its own clock;
+   the one of `SPEAKER_MIC` (`0xA3000001`) takes the external clock with one
+   channel. With the wrong one the stream opened but was noise at full scale.
+3. **No echo reference in calls.** AGM looks the echo graph up with the
+   post-processing keys of the capture side, and these must repeat the device
+   key, as `usecaseKvManager.xml` does. Without it the canceller did not open.
 
-So the rest of the capture graph, its keys, the sample rate and the kernel
-mixer are not the cause: the DSP refuses every TDM end point. The speaker
-does not use TDM, which is why it plays.
+Measured on the watch, on the cradle:
 
-In the stock DSP firmware, the TDM module returns code 1 when its helper
-thread does not start, and that thread needs a mailbox the DSP's sensor
-domain creates at boot for its link with the MCU. The mailbox being absent
-fits the measurement but has not been observed directly. Why it would be
-absent is **unknown**. `diag h5-sensors --stream`, which uses the same link,
-was followed by a reboot of the watch.
+| Check | Before | After |
+|---|---|---|
+| `wac AdspLinkTest -n 10` (stock tool, DSP–MCU link) | 0 of 10 | 10 of 10 |
+| Quiet room, `audio mic-test` | refused, then noise at -5 dBFS | about -60 dBFS once the offset settles (1–2 s) |
+| 1 kHz tone from the watch's speaker, raw graph | — | amplitude at 1 kHz 0.05 → 215, 1.3 kHz unchanged |
+| Same tone, call graph with echo canceller | did not open | 0.3: the echo is about 57 dB lower |
+| The watch's own motor | — | visible at 150–170 Hz |
+| Time to open | — | 6.5 s the first time, 0.2 s after |
 
-Tried without effect: running the stock `sscrpcd sensorspd` with a copy of the
-sensor registry, and reading the DSP's own messages over DIAG on QRTR (the
-control channel answers, the data channel stays silent). Both were removed.
+Not measured: a voice at arm's length, dictation through the phone, a real
+call, and what the DSP–MCU link costs in standby.
 
-Open ideas: an ADSP minidump, the MCU's own log (`/dev/nanohub_debug_log`),
-and restarting the ADSP after the MCU is up.
+#### How to look inside next time
+
+- **The DSP's own messages.** The ADSP sends its debug text over DIAG on QRTR
+  only after the host answers its "DIAG ID" request (control packet 33, one per
+  protection domain) and sends the message masks again. An earlier reader here
+  did not answer, and wrongly concluded that the channel was silent.
+- **The MCU's own log.** Google's `mcu_mgmtd` (ambient APEX) prints it in plain
+  text. It runs under the stock runtime with binderfs, a stand-in for the
+  Android service calls, and the sockets `mcu_rpc`, `mcu_event`, `mcu_cwy_rpc`.
+- **Shared memory.** There is no `/dev/mem`; a kprobe event with `@address`
+  arguments reads kernel memory without a module.
+- **Elsewhere.** AsteroidOS lists the microphone as working on the Pixel Watch 2
+  (same MCU and ADSP design) by running the stock audio services in a container
+  (<https://asteroidos.org/watches/aurora/>). We found no project for the
+  Pixel Watch 3.
