@@ -42,6 +42,9 @@ type uiScene struct {
 	opaque    bool                          // fill the circle with the background colour first
 	indicator bool
 	keepGoing bool // something on this scene animates every frame (spinner, seconds)
+	// swipeAway, when set, makes a horizontal swipe anywhere on the scene
+	// throw the whole scene away (a notification shown in full).
+	swipeAway func()
 
 	// Scroll position as of the layout pass. Painting runs outside the UI lock,
 	// so it reads this copy and never the live scroller.

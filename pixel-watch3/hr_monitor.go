@@ -399,6 +399,65 @@ func hrNowOutcomeFor(ok, measured bool, reason string) hrNowOutcome {
 	}
 }
 
+// hrLive is the window running now, automatic or asked for, as the screen
+// shows it: a heart that beats at the rate being measured.
+var hrLive struct {
+	sync.Mutex
+	active  bool      // a window is open
+	found   bool      // it has found a wrist
+	bpm     float64   // the latest estimate, 0 before the first
+	updated time.Time // wall time of the latest estimate
+}
+
+// hrLiveView is a copy of hrLive.
+type hrLiveView struct {
+	Active, Found bool
+	BPM           float64
+}
+
+// hrLiveStale is how old an estimate may be before the heart stops beating
+// at its rate (the hub hands samples over every 3.8 s).
+const hrLiveStale = 10 * time.Second
+
+func hrLiveBegin() {
+	hrLive.Lock()
+	hrLive.active, hrLive.found, hrLive.bpm = true, false, 0
+	hrLive.Unlock()
+}
+
+func hrLiveFound() {
+	hrLive.Lock()
+	hrLive.found = hrLive.active
+	hrLive.Unlock()
+}
+
+func hrLiveEstimate(bpm float64) {
+	if bpm < hrPlausibleLow || bpm > hrPlausibleHigh {
+		return
+	}
+	hrLive.Lock()
+	if hrLive.active {
+		hrLive.bpm, hrLive.updated = bpm, time.Now()
+	}
+	hrLive.Unlock()
+}
+
+func hrLiveEnd() {
+	hrLive.Lock()
+	hrLive.active, hrLive.found, hrLive.bpm = false, false, 0
+	hrLive.Unlock()
+}
+
+func hrLiveSnapshot() hrLiveView {
+	hrLive.Lock()
+	defer hrLive.Unlock()
+	v := hrLiveView{Active: hrLive.active, Found: hrLive.found}
+	if hrLive.active && hrLive.bpm > 0 && time.Since(hrLive.updated) < hrLiveStale {
+		v.BPM = hrLive.bpm
+	}
+	return v
+}
+
 // hrStatus is the last measurement, for `sensors hr`.
 var hrStatus struct {
 	sync.Mutex
@@ -444,6 +503,14 @@ type hrWindowState struct {
 	obd     float32
 	probe   string // evidence of the search for a wrist, for the log line
 
+	// The whole window, for the beat-to-beat rhythm analysis: sample times
+	// (s since the first sample) and every channel.
+	rhythmT0 time.Time
+	rhythmT  []float64
+	rhythmX  [][]float64
+	// motion counts wrist gestures (tilt, gaze) reported during the window.
+	motion int
+
 	// Hub timestamps, mapped to the time axis of the first sample.
 	haveBase  bool
 	baseAt    time.Time
@@ -475,10 +542,29 @@ func (w *hrWindowState) addStamped(arrival time.Time, stamp uint64, values []flo
 	w.addAt(at, values)
 }
 
+// rhythmMaxSamples bounds the stored window (60 s at 25 Hz plus slack).
+const rhythmMaxSamples = 2000
+
 func (w *hrWindowState) addAt(now time.Time, values []float32) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.ppg.add(now, values)
+	if len(w.rhythmT) < rhythmMaxSamples {
+		if len(w.rhythmT) == 0 {
+			w.rhythmT0 = now
+		}
+		for len(w.rhythmX) < len(values) {
+			w.rhythmX = append(w.rhythmX, make([]float64, len(w.rhythmT)))
+		}
+		w.rhythmT = append(w.rhythmT, now.Sub(w.rhythmT0).Seconds())
+		for i := range w.rhythmX {
+			v := 0.0
+			if i < len(values) {
+				v = float64(values[i])
+			}
+			w.rhythmX[i] = append(w.rhythmX[i], v)
+		}
+	}
 	if now.Sub(w.lastEst) < time.Second {
 		return
 	}
@@ -487,7 +573,53 @@ func (w *hrWindowState) addAt(now time.Time, values []float32) {
 		w.estimates = append(w.estimates, bpm)
 		w.quality = q
 		w.channels = append(w.channels, ch)
+		hrLiveEstimate(bpm)
 	}
+}
+
+// noteMotion records a wrist gesture during the window.
+func (w *hrWindowState) noteMotion() {
+	w.mu.Lock()
+	w.motion++
+	w.mu.Unlock()
+}
+
+// rhythmChannel is the channel the estimator chose most often, skipping the
+// ambient ones; -1 if none.
+func rhythmChannel(chosen []int) int {
+	count := map[int]int{}
+	best := -1
+	for _, c := range chosen {
+		if ppgAmbientChannels[c] {
+			continue
+		}
+		count[c]++
+		if best < 0 || count[c] > count[best] {
+			best = c
+		}
+	}
+	return best
+}
+
+// windowRhythm runs the rhythm analysis on a window's best channel.
+func windowRhythm(t []float64, x [][]float64, chosen []int) *rhythmResult {
+	ch := rhythmChannel(chosen)
+	if ch < 0 || ch >= len(x) || len(t) < 100 {
+		return nil
+	}
+	// Times must rise: a hub clock jump can repeat a stamp.
+	tt, xx := make([]float64, 0, len(t)), make([]float64, 0, len(t))
+	for i, v := range t {
+		if len(tt) == 0 || v > tt[len(tt)-1] {
+			tt, xx = append(tt, v), append(xx, x[ch][i])
+		}
+	}
+	if len(tt) < 100 {
+		return nil
+	}
+	times, good := detectBeats(tt, xx)
+	r := analyzeRhythm(times, good, tt[len(tt)-1]-tt[0])
+	return &r
 }
 
 // setOffBody records a report of the hub's off-body detector.
@@ -613,7 +745,18 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	stats := ppgChannelStats(w.ppg.chans)
 	chans := fmt.Sprint(w.channels)
 	probe := w.probe
+	motion := w.motion
+	rhT, rhX, chosen := w.rhythmT, w.rhythmX, append([]int(nil), w.channels...)
+	stepsNow, haveStepsNow := currentStepTotal()
 	w.mu.Unlock()
+
+	// Beat-to-beat rhythm, only on a window measured on a still wrist: motion
+	// makes pulses look irregular.
+	still := steps >= 0 && steps <= rhythmStillSteps && motion == 0
+	var rhythm *rhythmResult
+	if measured && still {
+		rhythm = windowRhythm(rhT, rhX, chosen)
+	}
 
 	hrStatus.Lock()
 	hrStatus.windows++
@@ -639,6 +782,12 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	if probe != "" {
 		line += " | wrist search: " + probe
 	}
+	switch {
+	case rhythm != nil:
+		line += " | " + rhythm.String()
+	case measured && !still:
+		line += fmt.Sprintf(" | rhythm skipped: moving (steps=%d gestures=%d)", steps, motion)
+	}
 	if rt != nil && rt.logs != nil {
 		rt.logs.Log("info", "hr", "%s", line)
 	}
@@ -652,6 +801,21 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	}
 	if ok {
 		healthLog.recordHeartRate(time.Now(), uint16(bpm+0.5))
+	}
+	// Heart alerts: each needs several windows that agree; a suspicious one
+	// brings the next window forward.
+	cfg := defaultOSConfig()
+	if rt != nil && rt.store != nil {
+		cfg = rt.store.Config()
+	}
+	workout := rt != nil && rt.workouts != nil && rt.workouts.Active() != nil
+	alerts, next := heartMon.observe(heartWindow{
+		At: time.Now(), Wrist: measured, RateOK: ok, BPM: bpm, Still: still,
+		Steps: stepsNow, HaveSteps: haveStepsNow, Workout: workout, Rhythm: rhythm,
+	}, cfg, effectiveLanguage(cfg.Language))
+	raiseHeartAlerts(rt, alerts)
+	if next > 0 && fitnessFeatureOn(rt, sensorFeatureHR) {
+		requestHRWindow(next, hrBenchNone)
 	}
 	// Last, so a screen that sees the result also sees the value.
 	hrNowFinish(hrNowOutcomeFor(ok, measured, reason), bpm)

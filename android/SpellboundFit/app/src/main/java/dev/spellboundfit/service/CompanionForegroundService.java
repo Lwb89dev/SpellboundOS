@@ -76,6 +76,11 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PairingStore pairing;
     private BleWatchClient client;
+    private VoiceDictation voice;
+    /** Pair for calls: the watch's answer to MSG_CALLS_PAIR, then the Classic bonding. */
+    private int callsPairSeq = -1;
+    private Consumer<String> callsStatus;
+    private CallsBonding callsBonding;
     private boolean wantConnected;
     private int reconnectAttempt;
     // The saved address stopped answering: look for the watch by its service.
@@ -298,6 +303,9 @@ public final class CompanionForegroundService extends Service implements BleWatc
         super.onCreate();
         instance = this;
         pairing = new PairingStore(this);
+        voice = new VoiceDictation(this, handler,
+                frame -> { if (client != null) client.sendFrame(frame); },
+                () -> client != null ? client.nextSeq() : 0);
         ensureNotificationChannel();
     }
 
@@ -331,6 +339,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         wantConnected = false;
         handler.removeCallbacks(reconnectTask);
         stopSearch();
+        if (callsBonding != null) callsBonding.cancel();
         closeLink();
         if (instance == this) instance = null;
         super.onDestroy();
@@ -342,7 +351,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     private void openLink() {
-        if (!wantConnected) return;
+        if (!wantConnected || callsBonding != null) return;
         handler.removeCallbacks(reconnectTask);
         stopSearch();
         closeLink();
@@ -492,6 +501,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
 
     private void closeLink() {
         handler.removeCallbacks(linkRefreshTask);
+        if (voice != null) voice.cancel();
         lastMediaState = null;
         finishFace("Collegamento interrotto durante il trasferimento.");
         WatchNotificationListener.attachClient(null);
@@ -592,6 +602,15 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 finishFace("L’orologio ha rifiutato la watch face.");
                 return;
             }
+            if (seq == callsPairSeq) {
+                callsPairSeq = -1;
+                if (accepted) {
+                    beginCallsBonding();
+                } else {
+                    callsStatusMessage("Attiva «Chiamate sul watch» nelle impostazioni dell’orologio");
+                }
+                return;
+            }
             if (!accepted && seq == healthSeq) {
                 // A watch image older than the health history (before v65).
                 handler.removeCallbacks(healthTimeout);
@@ -605,8 +624,71 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     @Override
+    public void onVoiceStart(Protocol.VoiceStart start) {
+        handler.post(() -> voice.onStart(start));
+    }
+
+    @Override
+    public void onVoiceData(Protocol.VoiceData data) {
+        handler.post(() -> voice.onData(data));
+    }
+
+    @Override
+    public void onVoiceEnd(long session, int reason) {
+        handler.post(() -> voice.onEnd(session, reason));
+    }
+
+    /**
+     * Pairs the phone with the watch over Bluetooth Classic, for calls on the
+     * watch. status hears each step, on the main thread. False when the watch
+     * is not connected.
+     */
+    public static boolean pairForCalls(Consumer<String> status) {
+        CompanionForegroundService svc = instance;
+        if (svc == null || svc.client == null || svc.callsBonding != null || latestState != BleWatchClient.State.READY) {
+            return false;
+        }
+        int seq = svc.client.nextSeq();
+        svc.callsStatus = status;
+        svc.callsPairSeq = seq;
+        if (!svc.client.sendFrame(Protocol.encodeCallsPair(seq))) {
+            svc.callsPairSeq = -1;
+            return false;
+        }
+        return true;
+    }
+
+    private void callsStatusMessage(String text) {
+        Consumer<String> status = callsStatus;
+        if (status != null) status.accept(text);
+    }
+
+    /** The watch opened its pairing window: drop the LE link, bond over Classic, reconnect. */
+    private void beginCallsBonding() {
+        BluetoothManager mgr = getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = mgr == null ? null : mgr.getAdapter();
+        if (adapter == null || !pairing.hasPairing() || !canScan()) {
+            callsStatusMessage("Serve l’autorizzazione «Dispositivi nelle vicinanze»");
+            return;
+        }
+        handler.removeCallbacks(reconnectTask);
+        closeLink();
+        latestState = BleWatchClient.State.IDLE;
+        updateNotification("Associazione per le chiamate…");
+        Observer obs = observer;
+        if (obs != null) obs.onServiceStateChanged(latestState, 0);
+        callsBonding = new CallsBonding(this, handler, adapter, pairing.address(), this::callsStatusMessage, () -> {
+            callsBonding = null;
+            callsStatus = null;
+            // Give the stack a moment before the LE link comes back.
+            handler.postDelayed(this::openLink, 1500);
+        });
+        callsBonding.start();
+    }
+
+    @Override
     public void onNotifyAction(Protocol.NotifyActionEvent event) {
-        handler.post(() -> WatchNotificationListener.executeWatchAction(event));
+        handler.post(() -> WatchNotificationListener.executeWatchAction(this, event));
     }
 
     @Override
@@ -650,6 +732,18 @@ public final class CompanionForegroundService extends Service implements BleWatc
 
     private void promoteForeground(String text) {
         Notification notif = buildNotification(text);
+        if (Build.VERSION.SDK_INT >= 30 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            // The microphone type lets the recognizer hear watch dictation while the
+            // app is in the background. Android refuses it when the service starts
+            // from the background (boot, a reconnect): then calls go on without it.
+            try {
+                startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                        | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                return;
+            } catch (RuntimeException refused) {
+                // fall through to the connected-device type alone
+            }
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
         } else {

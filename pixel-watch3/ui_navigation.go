@@ -23,12 +23,14 @@ import (
 // those live in their own services and the UI only shows them.
 
 const (
-	routeLauncher = "launcher"
-	routeSettings = "settings"
-	routeApps     = "app/" // app/workout, app/media, app/road, app/clock, app/health, app/faces, app/flashlight
-	routePower    = "power"
-	routePair     = "settings/pair"
-	routeNotifFmt = "detail:%d" // sheet-internal route for one notification
+	routeLauncher   = "launcher"
+	routeSettings   = "settings"
+	routeApps       = "app/" // app/workout, app/media, app/road, app/clock, app/health, app/faces, app/flashlight
+	routePower      = "power"
+	routePair       = "settings/pair"
+	routeNotifFmt   = "detail:%d"     // sheet-internal route for one notification
+	routeReplyFmt   = "reply:%d:%d"   // quick replies to action %d of a notification
+	routeDictateFmt = "dictate:%d:%d" // dictating a reply to action %d of a notification
 
 	sheetNone  = ""
 	sheetQS    = "qs"
@@ -141,9 +143,20 @@ func (u *WatchUIShell) goHomeLocked() {
 func (u *WatchUIShell) backLocked() bool {
 	switch {
 	case u.modal != nil:
-		u.modal = nil
+		u.cancelModalLocked()
 	case u.navS.sheet == sheetNotif && u.navS.sheetRoute != "":
-		u.navS.sheetRoute = ""
+		// From the quick replies back to the notification, from it to the list.
+		var ts int64
+		var idx int
+		if n, _ := fmt.Sscanf(u.navS.sheetRoute, routeDictateFmt, &ts, &idx); n == 2 {
+			// Leaving a dictation drops it; back to the quick replies.
+			go voice.Cancel()
+			u.navS.sheetRoute = fmt.Sprintf(routeReplyFmt, ts, idx)
+		} else if n, _ := fmt.Sscanf(u.navS.sheetRoute, routeReplyFmt, &ts, &idx); n == 2 {
+			u.navS.sheetRoute = fmt.Sprintf(routeNotifFmt, ts)
+		} else {
+			u.navS.sheetRoute = ""
+		}
 	case u.navS.sheet != sheetNone:
 		u.closeSheetLocked(true)
 	case len(u.navS.stack) > 0:
@@ -311,6 +324,17 @@ type modalSpec struct {
 	cancel    string
 	danger    bool
 	onConfirm func()
+	onCancel  func() // also when the dialog goes away without a choice
+	keepAwake bool   // the screen stays on while it is up (a pairing number)
+}
+
+// cancelModalLocked closes the dialog as declined.
+func (u *WatchUIShell) cancelModalLocked() {
+	if m := u.modal; m != nil && m.onCancel != nil {
+		u.queueLocked(m.onCancel)
+	}
+	u.modal = nil
+	u.dirty = true
 }
 
 func (u *WatchUIShell) showModalLocked(m *modalSpec) {

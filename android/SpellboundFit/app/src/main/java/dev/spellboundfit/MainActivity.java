@@ -75,6 +75,7 @@ import java.util.TimeZone;
 public final class MainActivity extends Activity implements CompanionForegroundService.Observer {
     private static final int REQUEST_BLE = 1001;
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
+    private static final int REQUEST_RECORD_AUDIO = 1003;
     private static final int HOME = 0;
     private static final int SENSORS = 1;
     private static final int EFFECTS = 2;
@@ -855,6 +856,25 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     .show());
             add(device, forget, 6);
         }
+        if (pairing.hasPairing()) {
+            boolean linked = state == BleWatchClient.State.READY;
+            add(device, text("Chiamate e dettatura sull’orologio", 15, foreground, true), 14);
+            add(device, text("Per rispondere e parlare dall’orologio, attiva «Chiamate sul watch» sull’orologio e associa qui: "
+                    + "telefono e orologio mostreranno lo stesso numero. Per dettare le risposte serve il microfono.", 13, muted, false), 4);
+            Button calls = button(linked ? "Associa per le chiamate" : "Associa per le chiamate (non connesso)", surface, accent);
+            calls.setEnabled(linked);
+            calls.setOnClickListener(v -> ensureBluetooth(true, () -> {
+                if (!CompanionForegroundService.pairForCalls(this::message)) {
+                    message("L’orologio non è connesso");
+                }
+            }));
+            add(device, calls, 8);
+            boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+            Button micButton = button(mic ? "Dettatura: microfono consentito" : "Consenti il microfono per la dettatura", surface, accent);
+            micButton.setEnabled(!mic);
+            micButton.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO));
+            add(device, micButton, 8);
+        }
         add(body, device, 18);
         LinearLayout bridge = card(surface, 24);
         bridge.addView(text("Notifiche universali e Roadstr", 19, foreground, true));
@@ -1250,6 +1270,16 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == REQUEST_RECORD_AUDIO) {
+            boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            message(granted ? "Microfono consentito: riavvio il collegamento" : "Senza microfono la dettatura non funziona");
+            if (granted && pairing.hasPairing()) {
+                // The service restarts with the microphone type, now in the foreground.
+                CompanionForegroundService.startConnection(this);
+            }
+            render();
+            return;
+        }
         if (code != REQUEST_BLE) return;
         Runnable action = permissionAction;
         permissionAction = null;

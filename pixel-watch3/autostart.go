@@ -33,6 +33,12 @@ var autostartSteps = [][]string{
 	// Without google-charger's votes the PMIC charger stays disabled on USB
 	// power ("Not charging", 0 mA into the battery).
 	{"diag", "insmod-vendor", "google-charger.ko", "pat9xxx.ko", "nitrous.ko", "msm_geni_serial.ko", "qcom-cpufreq-hw.ko"},
+	// The vibration motor (Cirrus Logic CS40L26) also ships only in vendor_dlkm.
+	// Without it the haptics manager, probed at boot, stays on its software
+	// stand-in and nothing buzzes (day test of v66: notifications were silent).
+	// It is a step of its own so a failure cannot hold back the crown or BLE.
+	{"diag", "insmod-vendor", "cs40l26-i2c.ko"},
+	{"haptics", "reinit"},
 	{"power", "cpu", "schedutil"},
 	// BLE companion link with the pairing key kept in the state directory.
 	{"companion", "ble-autostart"},

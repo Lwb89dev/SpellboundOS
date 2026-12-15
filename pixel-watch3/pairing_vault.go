@@ -259,6 +259,13 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 		if rt != nil {
 			rt.ble.Store(srv)
 		}
+		if rt != nil {
+			// Calls on the watch ride on the same controller, once it is set up.
+			go func() {
+				time.Sleep(3 * time.Second)
+				rt.applyPhoneCalls()
+			}()
+		}
 		go func() {
 			defer uartFile.Close()
 			if err := srv.Run(rootCtx); err != nil && logs != nil {

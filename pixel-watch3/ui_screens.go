@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -116,6 +117,16 @@ func (c *sceneCtx) defaultFace(dc *drawCtx, aod bool) {
 		if cp.text == "--" {
 			col = th.TextDisabled
 		}
+		if cp.icon == IconHeartRate && !aod {
+			// While a measurement runs, the heart of the face beats with it.
+			now := heartNow()
+			if look := liveHeartLook(th, now); look.live {
+				markHeartBeating(now)
+				drawHeart(dc, x+isz/2, y+isz/2, isz, look)
+				x += widths[i] + gap
+				continue
+			}
+		}
 		p.Icon(cp.icon, Rect{x, y, isz, isz}, col, 255, false)
 		p.Text(m, x+isz+c.dp(5), y+isz/2+m.CapHeight(tsBodyNum)/2, cp.text, tsBodyNum, col)
 		x += widths[i] + gap
@@ -181,6 +192,22 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 		on := sensorOn(d, sensorFeatureHR)
 		sc.chrome = func(dc *drawCtx, ox, oy int) {
 			c.tileTitle(dc, c.t("tile.heart"))
+			now := heartNow()
+			if look := liveHeartLook(th, now); look.live {
+				// A window runs: the heart beats at the rate it measures.
+				markHeartBeating(now)
+				drawHeart(dc, cx, c.dp(118), c.dp(52), look)
+				value, col := "--", th.TextDisabled
+				switch {
+				case look.hasBPM:
+					value, col = fmt.Sprintf("%.0f", look.bpm), th.TextPrimary
+				case d.sensors.HasHeartRate:
+					value = fmt.Sprintf("%d", d.sensors.HeartRateBPM)
+				}
+				big(dc, c.dp(150), value, col)
+				caption(dc, c.dp(210), c.t("hrlive.measuring"))
+				return
+			}
 			switch {
 			case d.sensors.HasHeartRate:
 				dc.p.Icon(IconHeartRate, Rect{cx - c.dp(22), c.dp(92), c.dp(44), c.dp(44)}, th.Danger, 255, false)
@@ -399,11 +426,36 @@ func (c *sceneCtx) alertTitle(a CachedAlert) string {
 	case "mention":
 		return c.t("notif.mention")
 	}
-	return nonEmpty(a.Summary, c.t("notif.generic"))
+	// A phone notification is headed by its sender (the chat, the caller),
+	// then by its app; the text is the body, never the title.
+	return nonEmpty(a.Author, overlayAppName(c.lang, a), a.Summary, c.t("notif.generic"))
 }
 
 func (c *sceneCtx) notificationScene() *uiScene {
 	u := c.u
+	if r := u.navS.sheetRoute; strings.HasPrefix(r, "dictate:") {
+		var ts int64
+		var idx int
+		fmt.Sscanf(r, routeDictateFmt, &ts, &idx)
+		for _, a := range c.d.alerts {
+			if a.Timestamp.UnixNano() == ts && a.isReplyAction(idx) {
+				return c.dictationScene(a, idx)
+			}
+		}
+		go voice.Cancel()
+		u.navS.sheetRoute = ""
+	}
+	if r := u.navS.sheetRoute; strings.HasPrefix(r, "reply:") {
+		var ts int64
+		var idx int
+		fmt.Sscanf(r, routeReplyFmt, &ts, &idx)
+		for _, a := range c.d.alerts {
+			if a.Timestamp.UnixNano() == ts && a.isReplyAction(idx) {
+				return c.quickReplyScene(a, idx)
+			}
+		}
+		u.navS.sheetRoute = ""
+	}
 	if r := u.navS.sheetRoute; strings.HasPrefix(r, "detail:") {
 		var ts int64
 		fmt.Sscanf(r, "detail:%d", &ts)
@@ -478,47 +530,204 @@ func (u *WatchUIShell) dismissAlert(ts time.Time) {
 }
 
 // notificationDetailScene shows one alert in full: wrapped, UTF-8, with the
-// actions its origin supports (a Nostr event can be liked from the watch).
+// actions its origin supports (a phone notification's own actions and quick
+// replies, a like for a Nostr event). A sideways swipe anywhere throws it
+// away; the side button goes back to the list.
 func (c *sceneCtx) notificationDetailScene(a CachedAlert) *uiScene {
 	u, m := c.u, c.m
-	ic, _ := alertIcon(a.Category)
 	sc := c.listScene("notif-detail", c.alertTitle(a), false, func(b *listBuilder) {
-		meta := joinNonEmpty(" · ", nonEmpty(a.SourceClient, a.Source), ago(c.lang, a.Timestamp, c.d.now))
+		meta := joinNonEmpty(" · ", overlayAppName(c.lang, a), ago(c.lang, a.Timestamp, c.d.now))
 		b.row(c.dp(34), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: meta} })
-		if a.Author != "" && a.Author != nonEmpty(a.SourceClient, a.Source) {
-			b.row(c.dp(40), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: a.Author} })
+		if a.Author != "" && a.Author != overlayAppName(c.lang, a) && a.Author != c.alertTitle(a) {
+			for _, ln := range m.Wrap(tsLabel, a.Author, m.FitRect(c.dp(110), c.dp(40), c.dp(30)).W, 2) {
+				ln := ln
+				b.row(c.dp(40), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: ln} })
+			}
 		}
 		if a.Category == "zap" && a.VerificationStatus != "" {
 			b.row(c.dp(46), func(r Rect) *uiItem {
 				return &uiItem{kind: kChip, r: Rect{r.CX() - c.dp(80), r.Y + c.dp(4), c.dp(160), c.dp(36)}, icon: IconPrivacy, label: a.VerificationStatus, on: a.VerificationStatus == "verified"}
 			})
 		}
-		body := nonEmpty(a.Summary, "")
 		w := m.FitRect(c.dp(150), c.dp(40), c.dp(30)).W
-		for _, ln := range m.Wrap(tsBody, body, w, 0) {
+		for _, ln := range m.Wrap(tsBody, a.Summary, w, 0) {
 			ln := ln
 			b.row(m.LineHeight(tsBody), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: ln} })
 		}
-		b.gap(8)
+		b.gap(10)
+		if a.PhoneID != 0 {
+			for i, label := range a.Actions {
+				i, label := i, label
+				icon, primary := IconChevronRight, false
+				if a.isReplyAction(i) {
+					icon, primary = IconComment, true
+				}
+				b.row(c.dp(64), func(r Rect) *uiItem {
+					return &uiItem{id: fmt.Sprintf("notif-act-%d", i), kind: kButton, primary: primary, enabled: true, r: r, icon: icon, label: label,
+						tap: func() { u.runAlertAction(a, i) }}
+				})
+				b.gap(8)
+			}
+		}
 		if a.EventID != "" && a.AuthorHex != "" && u.rt != nil && u.rt.outbox != nil {
 			b.row(c.dp(64), func(r Rect) *uiItem {
 				return &uiItem{id: "notif-like", kind: kButton, primary: true, enabled: true, r: r, icon: IconHeart, label: c.t("notif.like.action"),
 					tap: func() { u.likeAlert(a) }}
 			})
 		}
-		b.gap(8)
-		b.row(c.dp(60), func(r Rect) *uiItem {
-			return &uiItem{id: "notif-dismiss", kind: kButton, enabled: true, small: true, r: r, icon: IconTrash, label: c.t("notif.dismiss"),
-				tap: func() {
-					u.dismissAlert(a.Timestamp)
-					u.with(func() { u.navS.sheetRoute = "" })
-				}}
-		})
+		b.gap(30) // the last line can be scrolled clear of the round bottom
 	})
-	_ = ic
-	sc.items = append(sc.items, &uiItem{id: "notif-back", kind: kButton, fixed: true, enabled: true, icon: IconChevronLeft,
-		r: Rect{c.m.W/2 - c.dp(52), c.m.H - c.dp(80), c.dp(104), c.dp(52)}, tap: func() { u.with(func() { u.navS.sheetRoute = "" }) }})
+	sc.swipeAway = func() {
+		u.dismissAlert(a.Timestamp)
+		u.with(func() { u.navS.sheetRoute = "" })
+	}
+	if u.navS.dismissID == swipeAwayID(sc.id) {
+		for _, it := range sc.items {
+			it.r = it.r.Offset(int(u.navS.dismissDX), 0)
+		}
+	}
 	return sc
+}
+
+// runAlertAction runs action i of a phone notification: an action that takes
+// text opens the quick replies, any other runs on the phone at once.
+func (u *WatchUIShell) runAlertAction(a CachedAlert, i int) {
+	if a.isReplyAction(i) {
+		u.with(func() { u.navS.sheetRoute = fmt.Sprintf(routeReplyFmt, a.Timestamp.UnixNano(), i) })
+		return
+	}
+	lang := u.langSnapshot()
+	if err := phoneAction(u.rt, a.PhoneID, i); err != nil {
+		u.with(func() { u.toastLocked(tr(lang, "notif.phone.away"), true) })
+		return
+	}
+	u.with(func() {
+		u.toastLocked(tr(lang, "notif.sent"), false)
+		u.navS.sheetRoute = ""
+	})
+}
+
+// quickReplyScene offers ready-made replies to a phone notification; the
+// phone sends the chosen one through the app's own reply action.
+func (c *sceneCtx) quickReplyScene(a CachedAlert, idx int) *uiScene {
+	u := c.u
+	return c.listScene("notif-reply", c.t("notif.reply.title"), false, func(b *listBuilder) {
+		// Dictation first: it is the reply that says what the wearer means.
+		b.row(c.dp(66), func(r Rect) *uiItem {
+			return &uiItem{id: "reply-dictate", kind: kButton, primary: true, enabled: true, r: r,
+				icon: IconMic, label: c.t("dict.button"), tap: func() { u.startDictation(a, idx) }}
+		})
+		b.gap(12)
+		for i, text := range quickReplies(c.lang) {
+			i, text := i, text
+			lines := c.m.Wrap(tsBody, text, c.m.FitRect(c.dp(150), c.dp(40), c.dp(40)).W, 2)
+			h := c.dp(20) + len(lines)*c.m.LineHeight(tsBody)
+			b.row(max(h, c.dp(60)), func(r Rect) *uiItem {
+				return &uiItem{id: fmt.Sprintf("reply-%d", i), kind: kButton, enabled: true, r: r, label: text,
+					tap: func() { u.sendQuickReply(a, idx, text) }}
+			})
+			b.gap(8)
+		}
+		b.gap(30)
+	})
+}
+
+// startDictation opens the dictation screen and starts listening.
+func (u *WatchUIShell) startDictation(a CachedAlert, idx int) {
+	lang := u.langSnapshot()
+	if err := voice.Start(phoneSender(u.rt), a.PhoneID, idx, lang); err != nil {
+		key := "notif.phone.away"
+		if errors.Is(err, errDictationBusy) {
+			key = "dict.err.busy"
+		}
+		u.with(func() { u.toastLocked(tr(lang, key), true) })
+		return
+	}
+	u.with(func() { u.navS.sheetRoute = fmt.Sprintf(routeDictateFmt, a.Timestamp.UnixNano(), idx) })
+}
+
+// dictationScene: the microphone listening, what the phone heard so far, and
+// then the text to send or to say again.
+func (c *sceneCtx) dictationScene(a CachedAlert, idx int) *uiScene {
+	u, m, th := c.u, c.m, c.th
+	v := voice.View()
+	sc := &uiScene{id: "notif-dictate", opaque: true, keepGoing: v.Phase >= dictPreparing && v.Phase <= dictWaiting}
+	cx := m.W / 2
+	textTop, textBottom := c.dp(214), m.H-c.dp(186)
+	sc.chrome = func(dc *drawCtx, ox, oy int) {
+		r := dc.m.FitRect(c.dp(34), c.dp(40), c.dp(8))
+		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsLabel, nonEmpty(a.Author, c.t("dict.title")), r.W), tsLabel, th.TextPrimary, AlignCenter)
+		disc, iconCol, icon := th.Surface, th.TextDisabled, IconMic
+		radius := float64(c.dp(44))
+		caption := ""
+		switch v.Phase {
+		case dictPreparing:
+			caption = c.t("dict.preparing")
+		case dictListening:
+			disc, iconCol = th.Accent, th.OnAccent
+			radius *= 1 + 0.35*v.Level
+			caption = c.t("dict.listening")
+		case dictWaiting:
+			caption = c.t("dict.writing")
+		case dictFailed:
+			icon, iconCol = IconMicOff, th.Danger
+			caption = c.t(nonEmpty(v.Err, "dict.err.recognizer"))
+		}
+		cy := float64(c.dp(130))
+		if v.Phase != dictDone {
+			dc.p.FillCircle(float64(cx), cy, radius, disc, 255)
+			s := c.dp(40)
+			dc.p.Icon(icon, Rect{cx - s/2, int(cy) - s/2, s, s}, iconCol, 255, false)
+		}
+		text, ts, col := v.Partial, tsBody, th.TextSecondary
+		top := textTop
+		if v.Phase == dictDone {
+			text, ts, col, top = v.Final, tsBody, th.TextPrimary, c.dp(90)
+		} else if caption != "" {
+			r := dc.m.FitRect(c.dp(184), dc.m.LineHeight(tsSmall), c.dp(30))
+			dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsSmall, caption, r.W), tsSmall, th.TextSecondary, AlignCenter)
+		}
+		if v.Phase == dictFailed {
+			text = ""
+		}
+		for _, ln := range wrapInCircle(dc.m, ts, text, top, textBottom, c.dp(26)) {
+			dc.p.TextAligned(dc.m, ln.r, ln.text, ts, col, AlignCenter)
+		}
+	}
+	main := m.FitRect(m.H-c.dp(176), c.dp(66), c.dp(34))
+	second := Rect{cx - c.dp(80), m.H - c.dp(100), c.dp(160), c.dp(52)}
+	switch v.Phase {
+	case dictPreparing, dictListening:
+		sc.items = append(sc.items, &uiItem{id: "dict-done", kind: kButton, primary: v.Phase == dictListening,
+			enabled: v.Phase == dictListening, icon: IconCheck, label: c.t("dict.done"), r: main, tap: func() { voice.Finish() }})
+	case dictDone:
+		sc.items = append(sc.items,
+			&uiItem{id: "dict-send", kind: kButton, primary: true, enabled: true, icon: IconCheck, label: c.t("dict.send"), r: main,
+				tap: func() {
+					if text, ok := voice.Take(); ok {
+						u.sendQuickReply(a, idx, text)
+					}
+				}},
+			&uiItem{id: "dict-retry", kind: kButton, enabled: true, small: true, icon: IconRestart, label: c.t("dict.retry"), r: second,
+				tap: func() { voice.Cancel(); u.startDictation(a, idx) }})
+	case dictFailed:
+		sc.items = append(sc.items, &uiItem{id: "dict-retry", kind: kButton, primary: true, enabled: true, icon: IconRestart,
+			label: c.t("dict.retry"), r: main, tap: func() { voice.Cancel(); u.startDictation(a, idx) }})
+	}
+	return sc
+}
+
+// sendQuickReply sends text as the reply to action idx of a.
+func (u *WatchUIShell) sendQuickReply(a CachedAlert, idx int, text string) {
+	lang := u.langSnapshot()
+	if err := phoneReply(u.rt, a.PhoneID, idx, text); err != nil {
+		u.with(func() { u.toastLocked(tr(lang, "notif.phone.away"), true) })
+		return
+	}
+	u.with(func() {
+		u.toastLocked(tr(lang, "notif.reply.sent"), false)
+		u.navS.sheetRoute = ""
+	})
 }
 
 // likeAlert queues a NIP-25 reaction for the event behind an alert.
@@ -917,9 +1126,25 @@ func (c *sceneCtx) healthScene() *uiScene {
 		if d.sensors.HasSteps {
 			steps, stSub = thousands(uint64(d.sensors.Steps)), c.t("tile.steps.today")
 		}
-		b.row(c.dp(80), func(r Rect) *uiItem {
-			return &uiItem{kind: kRow, r: r, icon: IconHeartRate, label: hr, sub: hrSub}
-		})
+		if hrLiveSnapshot().Active {
+			b.row(c.dp(150), func(r Rect) *uiItem {
+				label := "--"
+				if d.sensors.HasHeartRate {
+					label = fmt.Sprintf("%d", d.sensors.HeartRateBPM)
+				}
+				return &uiItem{kind: kHeart, r: r, label: label, sub: c.t("hrlive.measuring")}
+			})
+		} else {
+			b.row(c.dp(80), func(r Rect) *uiItem {
+				return &uiItem{kind: kRow, r: r, icon: IconHeartRate, label: hr, sub: hrSub}
+			})
+		}
+		if st := rhythmStatusLine(c.lang); st != "" {
+			b.gap(8)
+			b.row(c.dp(80), func(r Rect) *uiItem {
+				return &uiItem{kind: kRow, r: r, icon: IconHeart, label: c.t("rhythm.title"), sub: st}
+			})
+		}
 		if sensorOn(d, sensorFeatureHR) {
 			b.gap(8)
 			b.row(c.dp(66), func(r Rect) *uiItem { return c.hrNowButton("health-hr-now", r) })

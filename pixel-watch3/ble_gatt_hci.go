@@ -18,6 +18,7 @@ import (
 const (
 	h4Command = 0x01
 	h4ACLData = 0x02
+	h4SCOData = 0x03
 	h4Event   = 0x04
 
 	hciEvtDisconnComplete     = 0x05
@@ -143,6 +144,50 @@ type HCIGATTServer struct {
 
 	cmdMu     sync.Mutex
 	cmdWaitCh chan hciCmdResp
+
+	// classic is the BR/EDR host for phone calls, nil while it is off.
+	classic atomic.Pointer[btClassic]
+}
+
+// The classic host's view of the transport (btHCI).
+type hciClassicPort struct{ s *HCIGATTServer }
+
+func (p hciClassicPort) Command(ctx context.Context, op uint16, params []byte) ([]byte, error) {
+	return p.s.sendCommand(ctx, op, params)
+}
+
+func (p hciClassicPort) WriteACL(handle uint16, pb uint8, data []byte) error {
+	pkt := make([]byte, 5+len(data))
+	pkt[0] = h4ACLData
+	binary.LittleEndian.PutUint16(pkt[1:3], handle&0x0FFF|uint16(pb&3)<<12)
+	binary.LittleEndian.PutUint16(pkt[3:5], uint16(len(data)))
+	copy(pkt[5:], data)
+	return p.s.writeRaw(pkt)
+}
+
+func (p hciClassicPort) WriteSCO(handle uint16, data []byte) error {
+	if len(data) > 255 {
+		data = data[:255]
+	}
+	pkt := make([]byte, 4+len(data))
+	pkt[0] = h4SCOData
+	binary.LittleEndian.PutUint16(pkt[1:3], handle&0x0FFF)
+	pkt[3] = byte(len(data))
+	copy(pkt[4:], data)
+	return p.s.writeRaw(pkt)
+}
+
+// StartClassic runs the BR/EDR host on this controller until ctx ends.
+func (s *HCIGATTServer) StartClassic(ctx context.Context, dir, name string, calls *callManager, ui btUI) *btClassic {
+	c := newBTClassic(hciClassicPort{s}, dir, name, s.logs, calls)
+	c.ui = ui
+	calls.classic.Store(c)
+	s.classic.Store(c)
+	go func() {
+		c.Run(ctx)
+		s.classic.CompareAndSwap(c, nil)
+	}()
+	return c
 }
 
 type hciCmdResp struct {
@@ -522,13 +567,30 @@ func (s *HCIGATTServer) readLoop(ctx context.Context) error {
 				return err
 			}
 			s.guarded("acl data", func() { s.handleACLData(handleFlags, payload) })
+		case h4SCOData:
+			var hdr [3]byte
+			if _, err := io.ReadFull(r, hdr[:]); err != nil {
+				return err
+			}
+			payload := make([]byte, int(hdr[2]))
+			if _, err := io.ReadFull(r, payload); err != nil {
+				return err
+			}
+			if c := s.classic.Load(); c != nil {
+				s.guarded("sco data", func() { c.HandleSCO(binary.LittleEndian.Uint16(hdr[0:2]), payload) })
+			}
 		default:
-			// Ignore SCO/ISO or noise bytes.
+			// Ignore ISO or noise bytes.
 		}
 	}
 }
 
 func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload []byte) {
+	if evCode != hciEvtCmdComplete && evCode != hciEvtCmdStatus {
+		if c := s.classic.Load(); c != nil && c.HandleEvent(evCode, payload) {
+			return
+		}
+	}
 	switch evCode {
 	case hciEvtCmdComplete:
 		if len(payload) < 4 {
@@ -641,6 +703,9 @@ func (s *HCIGATTServer) handleACLData(handleFlags uint16, data []byte) {
 	s.stateMu.Lock()
 	if !s.connected || handle != s.connHandle {
 		s.stateMu.Unlock()
+		if c := s.classic.Load(); c != nil {
+			c.HandleACL(handleFlags, data)
+		}
 		return
 	}
 	if pbFlag == 0x00 || pbFlag == 0x02 { // Start of L2CAP PDU
@@ -976,6 +1041,11 @@ func (s *HCIGATTServer) handleSecureWrite(handle uint16, chunk []byte) {
 }
 
 func (s *HCIGATTServer) sendMediaCommand(cmd uint8, arg int32) error {
+	return s.sendToPhone(msgMediaCmd, binary.LittleEndian.AppendUint32([]byte{cmd}, uint32(arg)))
+}
+
+// sendToPhone sends one frame the watch starts (not a reply) to the phone.
+func (s *HCIGATTServer) sendToPhone(kind uint8, payload []byte) error {
 	s.notifyMu.Lock()
 	defer s.notifyMu.Unlock()
 	s.stateMu.Lock()
@@ -984,8 +1054,7 @@ func (s *HCIGATTServer) sendMediaCommand(cmd uint8, arg int32) error {
 		return errors.New("companion BLE session unavailable")
 	}
 	handle, chunkSize := s.connHandle, max(20, s.attMTU-3)
-	payload := binary.LittleEndian.AppendUint32([]byte{cmd}, uint32(arg))
-	packet, err := s.link.seal((controlFrame{kind: msgMediaCmd, payload: payload}).encode())
+	packet, err := s.link.seal((controlFrame{kind: kind, payload: payload}).encode())
 	s.stateMu.Unlock()
 	if err != nil {
 		return err

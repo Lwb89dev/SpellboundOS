@@ -215,7 +215,7 @@ func (c *sceneCtx) modalScene(spec *modalSpec) *uiScene {
 	}
 	bw := panel.W - c.dp(40)
 	cancel := &uiItem{id: "modal-cancel", kind: kButton, enabled: true, label: spec.cancel, r: Rect{panel.CX() - bw/2, panel.Bottom() - c.dp(20) - bh, bw, bh},
-		tap: func() { u.with(func() { u.modal = nil }) }}
+		tap: func() { u.with(func() { u.cancelModalLocked() }) }}
 	confirm := &uiItem{id: "modal-confirm", kind: kButton, enabled: true, primary: !spec.danger, danger: spec.danger, label: spec.confirm,
 		r: Rect{panel.CX() - bw/2, cancel.r.Y - c.dp(12) - bh, bw, bh},
 		tap: func() {

@@ -9,14 +9,23 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	msgNotifyPost    = 0x20
 	msgNotifyDismiss = 0x21
-	msgNavUpdate     = 0x30
-	msgNavClear      = 0x31
-	msgCallState     = 0x40
+	// Watch to phone: run one of the notification's actions (u32 id, u8 index).
+	msgNotifyAction = 0x22
+	// Watch to phone: answer an action that takes text (u32 id, u8 index,
+	// then the reply as UTF-8, length-prefixed with a u8).
+	msgNotifyReply = 0x23
+	// Phone to watch: the rest of a body that did not fit in the post
+	// (u32 id, then UTF-8 bytes appended to the body as they come).
+	msgNotifyMore = 0x24
+	msgNavUpdate  = 0x30
+	msgNavClear   = 0x31
+	msgCallState  = 0x40
 )
 
 // CompanionNotification is a decoded PROTO_NOTIFY_POST frame from the paired Android phone.
@@ -27,8 +36,10 @@ type CompanionNotification struct {
 	Title        string
 	Body         string
 	Actions      []string
-	Category     string // generic, comment, like, zap
+	Category     string // generic, comment, like, zap, call
 	AmountSats   uint32
+	// ReplyMask has bit i set when action i takes typed text (a reply).
+	ReplyMask uint8
 }
 
 // watchEventSink is an optional interface implemented by watchDevice backends
@@ -67,6 +78,8 @@ func notifyCategoryName(code byte) string {
 		return "like"
 	case 3:
 		return "zap"
+	case 4:
+		return "call"
 	default:
 		return "generic"
 	}
@@ -146,8 +159,49 @@ func decodeNotifyPost(payload []byte) (CompanionNotification, error) {
 		n.Category = notifyCategoryName(payload[off])
 		n.AmountSats = binary.LittleEndian.Uint32(payload[off+1 : off+5])
 		off += 5
+		// Optional reply mask after the trailer: which actions take text.
+		if off < len(payload) {
+			n.ReplyMask = payload[off] & (1<<len(n.Actions) - 1)
+			off++
+		}
 	}
 	return n, nil
+}
+
+// decodeNotifyMore splits a msgNotifyMore payload. Bytes that are not UTF-8
+// are replaced, so a split character never reaches the screen half-made.
+func decodeNotifyMore(payload []byte) (uint32, string, error) {
+	if len(payload) < 5 {
+		return 0, "", errors.New("notify-more payload too short")
+	}
+	return binary.LittleEndian.Uint32(payload[:4]), strings.ToValidUTF8(string(payload[4:]), "\uFFFD"), nil
+}
+
+// encodeNotifyAction is the payload of msgNotifyAction.
+func encodeNotifyAction(id uint32, index uint8) []byte {
+	return append(binary.LittleEndian.AppendUint32(nil, id), index)
+}
+
+// maxReplyBytes keeps a reply within one frame (256 bytes of payload).
+const maxReplyBytes = 240
+
+// encodeNotifyReply is the payload of msgNotifyReply; the text is cut at a
+// character boundary to fit one frame.
+func encodeNotifyReply(id uint32, index uint8, text string) []byte {
+	text = truncateUTF8(strings.TrimSpace(text), maxReplyBytes)
+	out := append(binary.LittleEndian.AppendUint32(nil, id), index, byte(len(text)))
+	return append(out, text...)
+}
+
+// truncateUTF8 cuts s to at most n bytes without splitting a character.
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 func decodeNavUpdate(payload []byte) (NavBanner, error) {
@@ -462,14 +516,32 @@ func (b *osWatchBridge) postNotification(n CompanionNotification) error {
 			"amount_msat":         amountMsat,
 			"verification_status": verStatus,
 			"actions":             n.Actions,
+			"reply_mask":          n.ReplyMask,
 		},
 	})
+	return nil
+}
+
+// appendNotificationBody adds the rest of a long body to the alert it
+// belongs to (msgNotifyMore), and refreshes the screen if it shows it.
+func (b *osWatchBridge) appendNotificationBody(id uint32, more string) error {
+	if b.rt == nil || b.rt.store == nil {
+		return nil
+	}
+	if b.rt.store.AppendAlertBody(id, more) && b.rt.ui != nil {
+		b.rt.ui.AlertChanged(id, false)
+	}
 	return nil
 }
 
 func (b *osWatchBridge) dismissNotification(id uint32) error {
 	if b.rt == nil || b.rt.bus == nil {
 		return nil
+	}
+	// Dismissed on the phone (read, answered, a call that ended): it leaves
+	// the watch too.
+	if b.rt.store != nil && b.rt.store.RemoveAlertByPhoneID(id) && b.rt.ui != nil {
+		b.rt.ui.AlertChanged(id, true)
 	}
 	b.rt.bus.Publish(OSEvent{
 		Topic:   "notification",

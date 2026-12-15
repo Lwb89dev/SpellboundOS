@@ -39,6 +39,12 @@ const (
 	gaugeRetryMin  = 10 * time.Second
 	gaugeRetryMax  = 10 * time.Minute
 	gaugeStableRun = 5 * time.Minute
+	// gaugeMovedWithin: a kernel percentage that changed this recently is
+	// alive even when the daemon's update is old. hvdcp_opti sleeps with
+	// the watch, so its update ages past gaugeFreshFor every night while
+	// the kernel keeps counting down (2026-12-15: shown 28% from the
+	// voltage estimate while the kernel said 4%, three hours before 0%).
+	gaugeMovedWithin = 3 * time.Hour
 )
 
 type gaugeState struct {
@@ -53,9 +59,13 @@ type gaugeState struct {
 	// estimate is the smoothed voltage estimate (percent, -1 = none yet).
 	estimate  float64
 	estimated time.Time
+	// kernelCap is the last kernel percentage seen and kernelCapAt when it
+	// last changed (zero until it has changed once since boot).
+	kernelCap   int
+	kernelCapAt time.Time
 }
 
-var fuelGauge = &gaugeState{estimate: -1}
+var fuelGauge = &gaugeState{estimate: -1, kernelCap: -1}
 
 func (g *gaugeState) addLine(line string) {
 	g.mu.Lock()
@@ -293,11 +303,31 @@ func applyGaugeFallback(info BatteryInfo) BatteryInfo {
 		fuelGauge.estimate = smoothEstimate(fuelGauge.estimate, next, info.Charging, dt)
 		fuelGauge.estimated = now
 	}
-	if age <= gaugeFreshFor {
+	fuelGauge.noteKernelCapacity(info.Capacity, now)
+	if !gaugeUseEstimate(age, fuelGauge.kernelCapAt, now) {
 		return info
 	}
 	info.Capacity = int(fuelGauge.estimate + 0.5)
 	return info
+}
+
+// noteKernelCapacity remembers when the kernel percentage last changed.
+// Callers hold g.mu.
+func (g *gaugeState) noteKernelCapacity(capacity int, now time.Time) {
+	if g.kernelCap >= 0 && capacity != g.kernelCap {
+		g.kernelCapAt = now
+	}
+	g.kernelCap = capacity
+}
+
+// gaugeUseEstimate says whether the voltage estimate stands in for the
+// kernel percentage: only when the daemon's last update is old AND the
+// kernel value has not moved for a long time (frozen, as with no daemon).
+func gaugeUseEstimate(age time.Duration, kernelMovedAt, now time.Time) bool {
+	if age <= gaugeFreshFor {
+		return false
+	}
+	return kernelMovedAt.IsZero() || now.Sub(kernelMovedAt) > gaugeMovedWithin
 }
 
 // runPowerGaugeCommand prints the gauge state: `power gauge [log]`.
@@ -323,8 +353,10 @@ func runPowerGaugeCommand(out io.Writer, args []string) error {
 	fmt.Fprintln(out)
 	if ok {
 		source := "kernel (hvdcp_opti)"
-		if age > gaugeFreshFor {
+		if gaugeUseEstimate(age, fuelGauge.kernelCapAt, time.Now()) {
 			source = "voltage estimate (kernel value is stale)"
+		} else if age > gaugeFreshFor {
+			source = "kernel (daemon asleep, kernel value still moving)"
 		}
 		fmt.Fprintf(out, "Kernel last update %s ago; shown %d%% from %s; estimate %.1f%% at %d mV %d mA\n",
 			age, info.Capacity, source, fuelGauge.estimate, info.VoltageMV, info.CurrentMA)
