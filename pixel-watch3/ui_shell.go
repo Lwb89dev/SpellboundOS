@@ -96,11 +96,57 @@ type CallBanner struct {
 
 type uiOverlay struct {
 	active    bool
-	kind      string // zap, like, comment, generic, call
+	kind      string // zap, like, comment, generic, call (CallBanner), incall (a ringing phone call)
 	title     string
 	subtitle  string
 	sats      uint64
 	expiresAt time.Time
+	// alert is the notification shown (its app, sender and whole body); a
+	// zero timestamp means a call banner, which is no notification.
+	alert CachedAlert
+	// dx is how far the finger has dragged the pop-up sideways.
+	dx float64
+}
+
+// overlayTTLFor keeps a pop-up long enough to read: the base time plus about
+// a second for every 25 characters, up to 15 s.
+func overlayTTLFor(base time.Duration, a CachedAlert) time.Duration {
+	extra := time.Duration(len([]rune(a.Summary))/25) * time.Second
+	return min(base+extra, 15*time.Second)
+}
+
+// incomingCallTTL is how long a ringing call stays up when the phone never
+// says it stopped.
+const incomingCallTTL = 60 * time.Second
+
+// AlertChanged is called when the phone grew (more) or removed a notification:
+// a pop-up showing it follows.
+func (u *WatchUIShell) AlertChanged(phoneID uint32, removed bool) {
+	u.mu.Lock()
+	ov := &u.overlay
+	if ov.active && ov.alert.PhoneID == phoneID && phoneID != 0 {
+		if removed {
+			ov.active = false
+		} else if u.rt != nil && u.rt.store != nil {
+			if a, ok := u.rt.store.AlertByPhoneID(phoneID); ok {
+				ov.alert = a
+				if ov.kind != "incall" {
+					ov.expiresAt = u.now().Add(overlayTTLFor(u.overlayTTL, a))
+				}
+			}
+		}
+	}
+	u.dirty = true
+	u.mu.Unlock()
+	_ = u.Render()
+}
+
+// IncomingCallRinging says whether a phone call is ringing on the screen (the
+// haptics repeat the call pattern meanwhile).
+func (u *WatchUIShell) IncomingCallRinging() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.overlay.active && u.overlay.kind == "incall" && u.now().Before(u.overlay.expiresAt)
 }
 
 // UIShellSnapshot summarizes the compositor state for CLI/IPC telemetry.
@@ -348,7 +394,7 @@ func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
 	if u.rt != nil && u.rt.store != nil {
 		cfg = u.rt.store.Config()
 	}
-	if cfg.DoNotDisturb {
+	if cfg.DoNotDisturb && alert.Category != "health" {
 		return // stored by the router, shown in the notification centre, never popped up
 	}
 	lowBat := false
@@ -397,13 +443,18 @@ func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
 	u.fxAnim = fx
 	u.fxStarted = now
 	u.fxDuration = fxDur
+	kind, ttl := alert.Category, overlayTTLFor(u.overlayTTL, alert)
+	if kind == "call" {
+		kind, ttl = "incall", incomingCallTTL
+	}
 	u.overlay = uiOverlay{
 		active:    true,
-		kind:      alert.Category,
+		kind:      kind,
 		title:     title,
 		subtitle:  sub,
 		sats:      alert.Sats,
-		expiresAt: now.Add(fxDur + u.overlayTTL),
+		expiresAt: now.Add(fxDur + ttl),
+		alert:     alert,
 	}
 	u.dirty = true
 	wakeCh := u.fxWakeCh
@@ -686,7 +737,7 @@ func (u *WatchUIShell) screenWentOffLocked() {
 	}
 	u.navS.pageOff = 0
 	u.navS.transFrom = ""
-	u.modal = nil
+	u.cancelModalLocked()
 	u.touchLocked = false
 	u.qs.brightDrag = false
 	for u.topRouteLocked() == routeApps+"flashlight" {
@@ -713,6 +764,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	lastFitness := ""
+	var lastLive hrLiveView
 	wasOff := false
 	reset := func(d time.Duration) {
 		if !timer.Stop() {
@@ -795,7 +847,17 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			fitnessChanged := onFace && !u.data.aod && fitness != lastFitness
 			workoutLive := u.topRouteLocked() == routeApps+"workout"
 			hinted := u.pageHint > u.clk()
-			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy
+			// A heart on screen beats with a running measurement.
+			live := hrLiveSnapshot()
+			liveChanged := live.Active != lastLive.Active || live.Found != lastLive.Found
+			lastLive = live
+			beating := heartIsBeating(time.Now()) && live.Active && !u.screenIsOff()
+			// A dictation shows the voice level and the words as they come;
+			// a call in progress counts its seconds.
+			dictating := voice.Busy()
+			onCall := u.overlay.active && u.overlay.kind == "oncall"
+			awakeModal := u.modal != nil && u.modal.keepAwake
+			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy || beating || liveChanged || dictating || onCall
 			work := u.takePostLocked() // long presses and finished animations queue hardware work
 			u.mu.Unlock()
 			for _, fn := range work {
@@ -810,6 +872,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			if hrBusy && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("hr-measure") // the wearer watches the countdown and keeps still
 			}
+			if (dictating || callOnWatch() || awakeModal) && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("voice") // speaking to the watch: the screen stays on
+			}
 			if render {
 				u.lastMinute = minuteKey
 				lastFitness = fitness
@@ -820,6 +885,11 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			u.mu.Unlock()
 			u.boost.poke(time.Now(), (moving || hinted) && !saver)
 			switch {
+			case beating && !moving && !hinted:
+				wait := time.Second/heartBeatFPS - time.Since(frameStart)
+				timer.Reset(max(wait, 0))
+			case dictating && !moving && !hinted:
+				timer.Reset(max(time.Second/15-time.Since(frameStart), 0))
 			case moving || hinted:
 				// 60 FPS only while something moves. The next frame starts one
 				// period after this one started, not after it ended: a frame that
@@ -948,7 +1018,9 @@ func (u *WatchUIShell) Render() error {
 }
 
 // drawOverlay is the pop-up for an incoming alert or call (when SpellboundFx
-// is off or has finished): an accent ring, an icon, the headline and the sender.
+// is off or has finished). A notification uses the whole disc: the app on
+// top, then the sender, then as much of the text as fits. A tap opens it, a
+// sideways swipe throws it away.
 func drawOverlay(dc *drawCtx, ov uiOverlay) {
 	m, th, p := dc.m, dc.th, dc.p
 	accent := th.Accent
@@ -960,21 +1032,200 @@ func drawOverlay(dc *drawCtx, ov uiOverlay) {
 		accent, icon = colorRose, IconHeart
 	case "comment", "mention":
 		accent, icon = th.TextPrimary, IconComment
-	case "call":
+	case "call", "incall":
 		accent, icon = th.Success, IconCall
+	case "health":
+		accent, icon = th.Danger, IconHeartRate
 	}
-	p.StrokeRing(m.CX, m.CY, m.R-float64(m.dp(4)), float64(m.dp(8)), 0, 1, accent, 255, false)
-	isz := m.dp(60)
-	p.Icon(icon, Rect{m.W/2 - isz/2, m.dp(92), isz, isz}, accent, 255, false)
-	r := m.FitRect(m.dp(168), m.dp(46), m.dp(34))
-	p.TextAligned(m, r, m.Ellipsize(tsTitle, ov.title, r.W), tsTitle, th.TextPrimary, AlignCenter)
-	if ov.subtitle != "" {
-		r = m.FitRect(m.dp(220), m.dp(32), m.dp(34))
-		p.TextAligned(m, r, m.Ellipsize(tsBody, ov.subtitle, r.W), tsBody, th.TextSecondary, AlignCenter)
+	if ov.kind == "incall" {
+		drawIncomingCall(dc, ov)
+		return
 	}
-	if ov.kind != "call" {
-		r = m.FitRect(m.H-m.dp(112), m.dp(28), m.dp(40))
-		p.TextAligned(m, r, tr(dc.lang, "overlay.dismiss"), tsSmall, th.TextDisabled, AlignCenter)
+	if ov.kind == "oncall" {
+		drawOngoingCall(dc)
+		return
+	}
+	dx := int(ov.dx)
+	fade := uint8(255)
+	if w := float64(m.W); w > 0 {
+		fade = uint8(255 * max(0.25, 1-absF(ov.dx)/w))
+	}
+	p.StrokeRing(m.CX+float64(dx), m.CY, m.R-float64(m.dp(4)), float64(m.dp(8)), 0, 1, accent, fade, false)
+	if ov.alert.Timestamp.IsZero() || ov.kind == "call" {
+		// A call banner: icon, state and caller.
+		isz := m.dp(60)
+		p.Icon(icon, Rect{m.W/2 - isz/2 + dx, m.dp(92), isz, isz}, accent, fade, false)
+		r := m.FitRect(m.dp(168), m.dp(46), m.dp(34)).Offset(dx, 0)
+		p.TextAligned(m, r, m.Ellipsize(tsTitle, ov.title, r.W), tsTitle, th.TextPrimary, AlignCenter)
+		if ov.subtitle != "" {
+			r = m.FitRect(m.dp(220), m.dp(32), m.dp(34)).Offset(dx, 0)
+			p.TextAligned(m, r, m.Ellipsize(tsBody, ov.subtitle, r.W), tsBody, th.TextSecondary, AlignCenter)
+		}
+		return
+	}
+	a := ov.alert
+	isz := m.dp(34)
+	p.Icon(icon, Rect{m.W/2 - isz/2 + dx, m.dp(30), isz, isz}, accent, fade, false)
+	y := m.dp(68)
+	app := overlayAppName(dc.lang, a)
+	if app != "" {
+		r := m.FitRect(y, m.LineHeight(tsSmall), m.dp(28)).Offset(dx, 0)
+		p.TextAligned(m, r, m.Ellipsize(tsSmall, app, r.W), tsSmall, accent, AlignCenter)
+		y += m.LineHeight(tsSmall) + m.dp(4)
+	}
+	head, body := overlayHeadline(dc.lang, a)
+	bottom := m.H - m.dp(40)
+	for _, ln := range wrapInCircle(m, tsTitle, head, y, y+2*m.LineHeight(tsTitle), m.dp(24)) {
+		p.TextAligned(m, ln.r.Offset(dx, 0), ln.text, tsTitle, th.TextPrimary, AlignCenter)
+		y = ln.r.Y + ln.r.H
+	}
+	y += m.dp(6)
+	for _, ln := range wrapInCircle(m, tsBody, body, y, bottom, m.dp(22)) {
+		p.TextAligned(m, ln.r.Offset(dx, 0), ln.text, tsBody, th.TextSecondary, AlignCenter)
+	}
+}
+
+// overlayAppName is the app a phone notification came from, as the phone
+// names it; Nostr alerts name their client.
+func overlayAppName(lang string, a CachedAlert) string {
+	return strings.TrimSpace(nonEmpty(a.SourceClient, strings.TrimPrefix(a.Source, "companion:")))
+}
+
+// overlayHeadline splits an alert into the line in bold (the sender, or the
+// kind of a Nostr alert) and the text under it.
+func overlayHeadline(lang string, a CachedAlert) (head, body string) {
+	switch a.Category {
+	case "zap":
+		head = tr(lang, "notif.zap")
+		if a.Sats > 0 {
+			head = fmt.Sprintf("%s sats", thousands(a.Sats))
+		}
+	case "like":
+		head = tr(lang, "notif.like")
+	case "comment":
+		head = tr(lang, "notif.comment")
+	case "mention":
+		head = tr(lang, "notif.mention")
+	}
+	if a.Author != "" {
+		if head != "" {
+			head += " · " + a.Author
+		} else {
+			head = a.Author
+		}
+	}
+	if head == "" {
+		head = tr(lang, "notif.generic")
+	}
+	return head, a.Summary
+}
+
+// circleLine is one line of text placed inside the round screen.
+type circleLine struct {
+	r    Rect
+	text string
+}
+
+// wrapInCircle lays text out line by line from y0 down to yMax, each line as
+// wide as the disc is at its height (narrow at the top and the bottom, wide in
+// the middle). Text that does not fit ends with an ellipsis on the last line.
+func wrapInCircle(m Metrics, ts TextStyle, text string, y0, yMax, inset int) []circleLine {
+	lh := m.LineHeight(ts)
+	var out []circleLine
+	words := []string{}
+	for i, para := range strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n") {
+		if i > 0 {
+			words = append(words, "\n")
+		}
+		words = append(words, strings.Fields(para)...)
+	}
+	y := y0
+	for len(words) > 0 && y+lh <= yMax {
+		r := m.FitRect(y, lh, inset)
+		if r.W <= 0 {
+			y += lh
+			continue
+		}
+		cur := ""
+		for len(words) > 0 {
+			w := words[0]
+			if w == "\n" {
+				words = words[1:]
+				if cur != "" {
+					break
+				}
+				continue
+			}
+			try := w
+			if cur != "" {
+				try = cur + " " + w
+			}
+			if m.TextWidth(ts, try) <= r.W {
+				cur, words = try, words[1:]
+				continue
+			}
+			if cur == "" { // a word wider than the line: split it
+				head, rest := m.splitToFit(ts, w, r.W)
+				if head == "" {
+					head, rest = w, ""
+				}
+				cur = head
+				if rest != "" {
+					words[0] = rest
+				} else {
+					words = words[1:]
+				}
+			}
+			break
+		}
+		if len(words) > 0 && y+2*lh > yMax {
+			cur = m.Ellipsize(ts, cur+" "+strings.Join(words, " "), r.W)
+			words = nil
+		}
+		out = append(out, circleLine{r: r, text: cur})
+		y += lh
+	}
+	return out
+}
+
+// incomingCallButtons are the Decline and Answer discs of a ringing call.
+func incomingCallButtons(m Metrics) (decline, answer Rect) {
+	d := m.dp(92)
+	y := m.H - m.dp(70) - d
+	return Rect{m.W/2 - m.dp(18) - d, y, d, d}, Rect{m.W/2 + m.dp(18), y, d, d}
+}
+
+// drawIncomingCall is the screen of a ringing phone call: who calls, through
+// which app, and the two answers. The audio stays on the phone.
+func drawIncomingCall(dc *drawCtx, ov uiOverlay) {
+	m, th, p := dc.m, dc.th, dc.p
+	a := ov.alert
+	p.StrokeRing(m.CX, m.CY, m.R-float64(m.dp(4)), float64(m.dp(8)), 0, 1, th.Success, 255, false)
+	r := m.FitRect(m.dp(62), m.LineHeight(tsSmall), m.dp(30))
+	p.TextAligned(m, r, m.Ellipsize(tsSmall, joinNonEmpty(" · ", tr(dc.lang, "call.incoming"), overlayAppName(dc.lang, a)), r.W), tsSmall, th.Success, AlignCenter)
+	who := nonEmpty(a.Author, a.Summary, tr(dc.lang, "call.unknown"))
+	y := m.dp(100)
+	for _, ln := range wrapInCircle(m, tsTitle, who, y, y+2*m.LineHeight(tsTitle), m.dp(24)) {
+		p.TextAligned(m, ln.r, ln.text, tsTitle, th.TextPrimary, AlignCenter)
+		y = ln.r.Y + ln.r.H
+	}
+	if a.Author != "" && a.Summary != "" {
+		r = m.FitRect(y+m.dp(4), m.LineHeight(tsBody), m.dp(30))
+		p.TextAligned(m, r, m.Ellipsize(tsBody, a.Summary, r.W), tsBody, th.TextSecondary, AlignCenter)
+	}
+	answer, decline, _ := incomingCallChoices(a)
+	dr, ar := incomingCallButtons(m)
+	if decline >= 0 {
+		p.FillCircle(float64(dr.CX()), float64(dr.CY()), float64(dr.W)/2, th.Danger, 255)
+		p.Icon(IconClose, dr.Inset(m.dp(26)), RGB{255, 255, 255}, 255, false)
+	}
+	if answer >= 0 {
+		p.FillCircle(float64(ar.CX()), float64(ar.CY()), float64(ar.W)/2, th.Success, 255)
+		p.Icon(IconCall, ar.Inset(m.dp(26)), RGB{255, 255, 255}, 255, false)
+	}
+	if answer < 0 && decline < 0 {
+		r = m.FitRect(dr.Y+m.dp(30), m.LineHeight(tsSmall), m.dp(30))
+		p.TextAligned(m, r, tr(dc.lang, "call.on.phone"), tsSmall, th.TextDisabled, AlignCenter)
 	}
 }
 

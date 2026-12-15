@@ -2,7 +2,13 @@ package dev.spellboundfit.service;
 
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -23,34 +29,132 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class WatchNotificationListener extends NotificationListenerService {
     private static volatile BleWatchClient activeClient;
-    private static final Map<Long, PendingIntent[]> actionIntents = new ConcurrentHashMap<>();
+    private static final Map<Long, Notification.Action[]> actionIntents = new ConcurrentHashMap<>();
+    /** Keys of incoming calls already ringing on the watch (a re-post must not ring again). */
+    private static final Set<String> ringingKeys = ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
     /** Keys of notifications currently shown on the watch as turn-by-turn guidance. */
     private static final Set<String> navigationKeys = ConcurrentHashMap.newKeySet();
     private static final NostrEventModel.Deduplicator nostrDedup = new NostrEventModel.Deduplicator(120L);
-    private static final AtomicInteger nextId = new AtomicInteger(1);
+    // Ids start from the clock, not from 1: after the app restarts, a new
+    // notification must not take the id of an older one still on the watch
+    // (the watch replaces a notification posted again under the same id).
+    private static final AtomicInteger nextId =
+            new AtomicInteger((int) ((System.currentTimeMillis() / 1000L) & 0x3FFFFFFFL) | 1);
 
     public static synchronized void attachClient(BleWatchClient client) {
         if (client == activeClient) return;
         actionIntents.clear();
         notificationIds.clear();
         navigationKeys.clear();
+        ringingKeys.clear();
         nostrDedup.clear();
         activeClient = client;
     }
 
-    public static boolean executeWatchAction(Protocol.NotifyActionEvent event) {
-        PendingIntent[] intents = actionIntents.get(event.notifId);
-        if (intents == null || event.actionIndex < 0 || event.actionIndex >= intents.length
-                || intents[event.actionIndex] == null) {
+    /**
+     * Runs an action the wearer picked on the watch. A reply carries its text,
+     * handed to the app through the action's RemoteInput, as a reply typed on
+     * the phone would be.
+     */
+    public static boolean executeWatchAction(Context context, Protocol.NotifyActionEvent event) {
+        Notification.Action[] actions = actionIntents.get(event.notifId);
+        if (actions == null || event.actionIndex < 0 || event.actionIndex >= actions.length
+                || actions[event.actionIndex] == null) {
             return false;
         }
+        Notification.Action action = actions[event.actionIndex];
         try {
-            intents[event.actionIndex].send();
+            RemoteInput[] inputs = action.getRemoteInputs();
+            if (event.replyText != null) {
+                if (inputs == null || inputs.length == 0) return false;
+                Intent fill = new Intent();
+                Bundle results = new Bundle();
+                for (RemoteInput input : inputs) {
+                    results.putCharSequence(input.getResultKey(), event.replyText);
+                }
+                RemoteInput.addResultsToIntent(inputs, fill, results);
+                action.actionIntent.send(context, 0, fill);
+                return true;
+            }
+            if (inputs != null && inputs.length > 0) return false; // needs text
+            action.actionIntent.send();
             return true;
         } catch (PendingIntent.CanceledException e) {
             return false;
         }
+    }
+
+    /** The app's name as the launcher shows it ("WhatsApp", not "whatsapp"). */
+    private String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            CharSequence label = pm.getApplicationLabel(info);
+            if (label != null && label.length() > 0) return label.toString();
+        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
+            // not visible to this app: fall back to the package name
+        }
+        String last = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
+        return last.isEmpty() ? pkg : Character.toUpperCase(last.charAt(0)) + last.substring(1);
+    }
+
+    /**
+     * The whole text of a notification: the expanded text when there is one, the
+     * last messages of a conversation, or the lines of an inbox summary.
+     */
+    static String fullText(Bundle extras) {
+        CharSequence big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        CharSequence text = extras.getCharSequence(Notification.EXTRA_TEXT);
+        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null && messages.length > 0) {
+            boolean group = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false);
+            StringBuilder sb = new StringBuilder();
+            for (int i = Math.max(0, messages.length - 6); i < messages.length; i++) {
+                if (!(messages[i] instanceof Bundle)) continue;
+                Bundle m = (Bundle) messages[i];
+                CharSequence body = m.getCharSequence("text");
+                if (body == null) continue;
+                if (sb.length() > 0) sb.append('\n');
+                CharSequence sender = m.getCharSequence("sender");
+                if (group && sender != null) sb.append(sender).append(": ");
+                sb.append(body);
+            }
+            if (sb.length() > 0) return sb.toString();
+        }
+        CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (lines != null && lines.length > 0 && (big == null || big.length() == 0)) {
+            StringBuilder sb = new StringBuilder();
+            for (CharSequence l : lines) {
+                if (l == null) continue;
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(l);
+            }
+            return sb.toString();
+        }
+        if (big != null && (text == null || big.length() >= text.length())) return big.toString();
+        return text == null ? "" : text.toString();
+    }
+
+    private static final String[] ANSWER_WORDS = {"answer", "rispondi", "accept", "accetta"};
+
+    /** Whether a call notification is ringing (not a call already in progress). */
+    private static boolean isRinging(Notification n) {
+        Bundle extras = n.extras;
+        if (android.os.Build.VERSION.SDK_INT >= 31 && extras.containsKey(Notification.EXTRA_CALL_TYPE)) {
+            int type = extras.getInt(Notification.EXTRA_CALL_TYPE);
+            return type == Notification.CallStyle.CALL_TYPE_INCOMING
+                    || type == Notification.CallStyle.CALL_TYPE_SCREENING;
+        }
+        if (n.actions == null) return false;
+        for (Notification.Action a : n.actions) {
+            if (a == null || a.title == null) continue;
+            String t = a.title.toString().toLowerCase(java.util.Locale.ROOT);
+            for (String w : ANSWER_WORDS) {
+                if (t.contains(w)) return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -70,9 +174,8 @@ public final class WatchNotificationListener extends NotificationListenerService
         if (n == null || n.extras == null) return;
         Bundle extras = n.extras;
         CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
-        CharSequence textCs = extras.getCharSequence(Notification.EXTRA_TEXT);
         String title = titleCs == null ? "" : titleCs.toString();
-        String body = textCs == null ? "" : textCs.toString();
+        String body = fullText(extras);
         String pkg = sbn.getPackageName() == null ? "app" : sbn.getPackageName();
         if (pkg.equals(getPackageName())) return;
         // A group summary repeats its children, which are forwarded on their own.
@@ -89,31 +192,47 @@ public final class WatchNotificationListener extends NotificationListenerService
                 return;
             }
         }
+        boolean call = Notification.CATEGORY_CALL.equals(n.category);
+        boolean ringing = call && isRinging(n);
+        if (call && !ringing) {
+            // A call in progress (answered, or dialling out): the watch stops ringing.
+            if (ringingKeys.remove(sbn.getKey())) {
+                Long id = notificationIds.get(sbn.getKey());
+                if (id != null) client.sendFrame(Protocol.encodeNotifyDismiss(client.nextSeq(), id));
+            }
+            return;
+        }
+        // The dialer re-posts a ringing call: ring the watch once.
+        if (ringing && !ringingKeys.add(sbn.getKey())) return;
         // Media players, downloads and foreground services re-post on every update and
         // would flood the watch. Incoming calls stay: their Answer/Decline work from the watch.
-        if (sbn.isOngoing() && !Notification.CATEGORY_CALL.equals(n.category)) return;
+        if (sbn.isOngoing() && !ringing) return;
 
         long id = notificationIds.computeIfAbsent(sbn.getKey(),
                 ignored -> Integer.toUnsignedLong(nextId.getAndIncrement()));
         List<String> labels = new ArrayList<>();
-        PendingIntent[] intents = null;
+        Notification.Action[] kept = null;
+        int replyMask = 0;
         if (n.actions != null && n.actions.length > 0) {
-            List<PendingIntent> usable = new ArrayList<>();
+            List<Notification.Action> usable = new ArrayList<>();
             for (Notification.Action action : n.actions) {
                 if (usable.size() == 4) break;
-                // "Reply" needs typed text, which the watch cannot provide: firing it
-                // without RemoteInput results would send an empty or broken reply.
-                if (action == null || action.actionIntent == null
-                        || (action.getRemoteInputs() != null && action.getRemoteInputs().length > 0)) {
-                    continue;
+                if (action == null || action.actionIntent == null) continue;
+                RemoteInput[] inputs = action.getRemoteInputs();
+                if (inputs != null && inputs.length > 0) {
+                    // "Reply": the watch answers it with a ready-made reply.
+                    boolean freeForm = false;
+                    for (RemoteInput in : inputs) freeForm |= in.getAllowFreeFormInput();
+                    if (!freeForm || call) continue;
+                    replyMask |= 1 << usable.size();
                 }
                 labels.add(action.title == null ? "Action" : action.title.toString());
-                usable.add(action.actionIntent);
+                usable.add(action);
             }
-            if (!usable.isEmpty()) intents = usable.toArray(new PendingIntent[0]);
+            if (!usable.isEmpty()) kept = usable.toArray(new Notification.Action[0]);
         }
 
-        String appName = pkg.contains(".") ? pkg.substring(pkg.lastIndexOf('.') + 1) : pkg;
+        String appName = appLabel(pkg);
         long tsSec = sbn.getPostTime() / 1000L;
         // Likes, comments and zaps from registered Nostr clients get their own
         // animation on the watch, deduplicated across multiple installed clients.
@@ -122,12 +241,20 @@ public final class WatchNotificationListener extends NotificationListenerService
         if (nostr != null && !nostrDedup.admit(nostr.normalized)) {
             return;
         }
-        byte[] frame = nostr == null
-                ? Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, appName, title, body, labels)
-                : Protocol.encodeNotifyPost(client.nextSeq(), id, tsSec, nostr.client, title, body,
-                        labels, nostr.category, nostr.amountSats);
-        if (client.sendFrame(frame) && client == activeClient && intents != null) {
-            actionIntents.put(id, intents);
+        Protocol.NotifyPost post = nostr == null
+                ? Protocol.encodeNotifyPostParts(client.nextSeq(), id, tsSec, appName, title, body, labels,
+                        ringing ? Protocol.NOTIFY_CAT_CALL : Protocol.NOTIFY_CAT_GENERIC, 0L, replyMask)
+                : Protocol.encodeNotifyPostParts(client.nextSeq(), id, tsSec, nostr.client, title, body,
+                        labels, nostr.category, nostr.amountSats, replyMask);
+        boolean sent = client.sendFrame(post.frame);
+        if (sent) {
+            // The rest of a long text follows in its own frames.
+            for (byte[] more : Protocol.encodeNotifyMore(client::nextSeq, id, body, post.bodyBytes)) {
+                if (!client.sendFrame(more)) break;
+            }
+        }
+        if (sent && client == activeClient && kept != null) {
+            actionIntents.put(id, kept);
         } else {
             actionIntents.remove(id);
         }
@@ -143,6 +270,7 @@ public final class WatchNotificationListener extends NotificationListenerService
         if (navigationKeys.remove(sbn.getKey())) {
             client.sendFrame(Protocol.encodeNavClear(client.nextSeq()));
         }
+        ringingKeys.remove(sbn.getKey());
         Long id = notificationIds.remove(sbn.getKey());
         if (id == null) return;
         actionIntents.remove(id);

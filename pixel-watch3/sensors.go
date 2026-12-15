@@ -699,6 +699,10 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "heart-rate window in %s (bench=%s); result in: sensors hr-log\n", delay, [...]string{"none", "force", "probe"}[bench])
 		return nil
 	}
+	if len(args) == 1 && args[0] == "rhythm" {
+		fmt.Fprint(out, formatHeartAlertStatus())
+		return nil
+	}
 	if len(args) == 1 && args[0] == "hr-log" {
 		if hrWindowLogPath == "" {
 			return errors.New("heart-rate window log needs userdata")

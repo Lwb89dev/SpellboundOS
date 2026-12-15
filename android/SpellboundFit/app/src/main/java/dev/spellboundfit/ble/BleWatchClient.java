@@ -46,6 +46,9 @@ public final class BleWatchClient {
         void onNotifyAction(Protocol.NotifyActionEvent event);
         default void onMediaCommand(Protocol.MediaCommandEvent event) {}
         default void onHealthRecords(int seq, Protocol.HealthBatch batch) {}
+        default void onVoiceStart(Protocol.VoiceStart start) {}
+        default void onVoiceData(Protocol.VoiceData data) {}
+        default void onVoiceEnd(long session, int reason) {}
     }
 
     /** What the pairing screen needs to hear. Callbacks arrive on a Bluetooth or main-looper thread. */
@@ -331,12 +334,26 @@ public final class BleWatchClient {
                         case Protocol.MSG_NOTIFY_ACTION:
                             listener.onNotifyAction(Protocol.decodeNotifyAction(frame.payload));
                             break;
+                        case Protocol.MSG_NOTIFY_REPLY:
+                            listener.onNotifyAction(Protocol.decodeNotifyReply(frame.payload));
+                            break;
                         case Protocol.MSG_MEDIA_CMD:
                             listener.onMediaCommand(Protocol.decodeMediaCommand(frame.payload));
                             break;
                         case Protocol.MSG_HEALTH_RECORDS:
                             listener.onHealthRecords(frame.seq, Protocol.decodeHealthRecords(frame.payload));
                             break;
+                        case Protocol.MSG_VOICE_START:
+                            listener.onVoiceStart(Protocol.decodeVoiceStart(frame.payload));
+                            break;
+                        case Protocol.MSG_VOICE_DATA:
+                            listener.onVoiceData(Protocol.decodeVoiceData(frame.payload));
+                            break;
+                        case Protocol.MSG_VOICE_END: {
+                            long[] end = Protocol.decodeVoiceEnd(frame.payload);
+                            listener.onVoiceEnd(end[0], (int) end[1]);
+                            break;
+                        }
                         default:
                             break;
                     }

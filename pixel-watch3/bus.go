@@ -373,6 +373,15 @@ func alertFromNotificationEvent(ev OSEvent) CachedAlert {
 		if summary, ok := ev.Payload["summary"].(string); ok {
 			alert.Summary = summary
 		}
+		if id, ok := ev.Payload["id"].(uint32); ok && strings.HasPrefix(ev.Source, "companion") {
+			alert.PhoneID = id
+		}
+		if acts, ok := ev.Payload["actions"].([]string); ok && len(acts) > 0 {
+			alert.Actions = append([]string(nil), acts...)
+		}
+		if mask, ok := ev.Payload["reply_mask"].(uint8); ok {
+			alert.ReplyMask = mask
+		}
 		switch v := ev.Payload["sats"].(type) {
 		case float64:
 			if v > 0 {

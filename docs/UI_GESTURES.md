@@ -20,8 +20,8 @@ owner for the rest of the touch:
 | slider | touch-down on a slider thumb/track | value follows x; persists on release |
 | shade | drag down from the top band of Home | Quick Settings follows the finger |
 | notif | drag up from the bottom band of Home | notification centre follows the finger |
-| dismiss | horizontal drag on a dismissable card | card slides, removed past the threshold |
-| ignore | touch that woke the screen, touch lock, modal outside its panel | swallowed |
+| dismiss | horizontal drag on a dismissable card, anywhere on an open notification, or on a notification pop-up | card (or the whole notification) slides, removed past the threshold; the side button goes back without deleting. A ringing call is never swiped away: Answer and Decline are buttons, and so is the ongoing-call screen (volume, mute, watch/phone, hang up) |
+| ignore | touch that woke the screen, touch lock, modal outside its panel | swallowed; a tap outside a dialog, the crown, the side button or the screen going dark cancel the dialog (a pairing number is then refused) |
 
 A drag never produces a tap on release; a long press suppresses the tap; moving
 after a long press does not start a drag. Lost touches (`cancel`, screen off)

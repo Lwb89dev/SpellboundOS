@@ -57,6 +57,43 @@ type OSConfig struct {
 	TilesOff        []string `json:"tiles_off,omitempty"`
 	DoNotDisturb    bool     `json:"dnd,omitempty"`
 	BatterySaver    bool     `json:"battery_saver,omitempty"`
+
+	// Heart alerts (heart_rhythm.go). They are on unless switched off, so a
+	// config written before them gets them: 0 means the default limit, -1 off.
+	HeartRhythmOff bool `json:"heart_rhythm_off,omitempty"`
+	HeartHighBPM   int  `json:"heart_high_bpm,omitempty"`
+	HeartLowBPM    int  `json:"heart_low_bpm,omitempty"`
+
+	// PhoneCalls turns Bluetooth Classic on for calls on the watch (bt_classic.go).
+	PhoneCalls bool `json:"phone_calls,omitempty"`
+}
+
+// Default limits of the heart-rate alerts, as on other watches.
+const (
+	defaultHeartHighBPM = 120
+	defaultHeartLowBPM  = 40
+)
+
+// heartHighLimit is the high heart-rate alert limit, or 0 when it is off.
+func (c OSConfig) heartHighLimit() int {
+	switch {
+	case c.HeartHighBPM < 0:
+		return 0
+	case c.HeartHighBPM == 0:
+		return defaultHeartHighBPM
+	}
+	return c.HeartHighBPM
+}
+
+// heartLowLimit is the low heart-rate alert limit, or 0 when it is off.
+func (c OSConfig) heartLowLimit() int {
+	switch {
+	case c.HeartLowBPM < 0:
+		return 0
+	case c.HeartLowBPM == 0:
+		return defaultHeartLowBPM
+	}
+	return c.HeartLowBPM
 }
 
 func defaultOSConfig() OSConfig {
@@ -138,7 +175,17 @@ type CachedAlert struct {
 	Sats               uint64    `json:"sats,omitempty"`
 	AmountMsat         uint64    `json:"amount_msat,omitempty"`
 	VerificationStatus string    `json:"verification_status,omitempty"`
+	// PhoneID is the phone's id for a notification it forwarded (0: none). It
+	// names the notification in actions, replies and dismissals.
+	PhoneID uint32 `json:"phone_id,omitempty"`
+	// Actions are the labels of the phone notification's actions, in order;
+	// bit i of ReplyMask marks an action that takes a typed reply.
+	Actions   []string `json:"actions,omitempty"`
+	ReplyMask uint8    `json:"reply_mask,omitempty"`
 }
+
+// maxAlertBody bounds a body grown by msgNotifyMore frames.
+const maxAlertBody = 1500
 
 func (a CachedAlert) BadgeText() string {
 	switch a.Category {
@@ -398,6 +445,17 @@ func (s *StateStore) AppendAlert(alert CachedAlert) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if alert.PhoneID != 0 {
+		// The phone posted this notification again (a new message in the same
+		// chat, a progress update): the new one replaces the old.
+		keep := s.alerts[:0]
+		for _, a := range s.alerts {
+			if a.PhoneID != alert.PhoneID {
+				keep = append(keep, a)
+			}
+		}
+		s.alerts = keep
+	}
 	s.alerts = append(s.alerts, alert)
 	if len(s.alerts) > maxCachedAlerts {
 		s.alerts = s.alerts[len(s.alerts)-maxCachedAlerts:]
@@ -429,6 +487,59 @@ func (s *StateStore) RemoveAlert(ts time.Time) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// AppendAlertBody adds text to the body of the alert the phone calls id; it
+// reports whether there was one.
+func (s *StateStore) AppendAlertBody(id uint32, more string) bool {
+	if id == 0 || more == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.alerts) - 1; i >= 0; i-- {
+		if s.alerts[i].PhoneID != id {
+			continue
+		}
+		body := s.alerts[i].Summary + more
+		if len(body) > maxAlertBody {
+			body = truncateUTF8(body, maxAlertBody)
+		}
+		s.alerts[i].Summary = body
+		_ = s.persistAlertsLocked()
+		return true
+	}
+	return false
+}
+
+// AlertByPhoneID returns the alert the phone calls id.
+func (s *StateStore) AlertByPhoneID(id uint32) (CachedAlert, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.alerts) - 1; i >= 0 && id != 0; i-- {
+		if s.alerts[i].PhoneID == id {
+			return s.alerts[i], true
+		}
+	}
+	return CachedAlert{}, false
+}
+
+// RemoveAlertByPhoneID deletes the alert the phone calls id (it was dismissed
+// on the phone) and reports whether there was one.
+func (s *StateStore) RemoveAlertByPhoneID(id uint32) bool {
+	if id == 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := len(s.alerts) - 1; i >= 0; i-- {
+		if s.alerts[i].PhoneID == id {
+			s.alerts = append(s.alerts[:i:i], s.alerts[i+1:]...)
+			_ = s.persistAlertsLocked()
+			return true
+		}
+	}
+	return false
 }
 
 // ClearAlerts deletes every cached alert.

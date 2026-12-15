@@ -364,6 +364,7 @@ func runFitnessService(ctx context.Context, rt *osRuntime) {
 		path = filepath.Join(defaultStateDir, stepsStateFile)
 		hrWindowLogPath = filepath.Join(defaultStateDir, "fitness", "hr_windows.log")
 		healthLog.setPath(filepath.Join(defaultStateDir, "fitness", "history.bin"))
+		heartMon.setPath(filepath.Join(defaultStateDir, "fitness", heartAlertStateFile))
 	}
 	var local func(time.Time) time.Time
 	var publish func(uint32)
@@ -489,6 +490,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			began.Sub(winStart).Truncate(time.Millisecond), bootTime().Sub(began).Truncate(time.Millisecond))
 	}
 	endWindow := func(report bool) {
+		hrLiveEnd()
 		stopWindow("window")
 		if report {
 			finishHRWindow(rt, win)
@@ -503,6 +505,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	// subscribed the heart-rate sensor then rests until motion; without one
 	// the next window stays on its schedule.
 	endSearch := func(detail string) {
+		hrLiveEnd()
 		stopWindow("search")
 		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
 		hrEndAt.Store(0)
@@ -599,6 +602,10 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				winLen = hrWindowNow
 			}
 			hrNowBegin(boot, winLen)
+			hrLiveBegin()
+			if probeDone {
+				hrLiveFound()
+			}
 			if probeDone {
 				hrEndAt.Store(boot.Add(winLen).UnixNano())
 			} else {
@@ -623,6 +630,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				}
 			}
 			if len(winIDs) == 0 {
+				hrLiveEnd()
 				win, hrBenchRun, probeDone = nil, hrBenchNone, true
 				hrEndAt.Store(0)
 				hrNowFinish(hrNowBusy, 0)
@@ -643,6 +651,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				probeDone = true
 				hrRestFound()
 				hrNowFound()
+				hrLiveFound()
 				hrEndAt.Store(winStart.Add(winLen).UnixNano())
 			case enough || boot.Sub(winStart) >= hrProbeLate:
 				endSearch(detail)
@@ -695,6 +704,9 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				tracker, kind = gazeWatch, "gaze"
 			}
 			hrMotion() // any report of a motion sensor, a raise or a lowering
+			if win != nil {
+				win.noteMotion()
+			}
 			for _, smp := range samples {
 				on, logRaw := tracker.observe(time.Now(), smp.body)
 				wake, hold := false, false

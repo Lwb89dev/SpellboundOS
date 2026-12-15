@@ -54,10 +54,16 @@ func TestCompanionBridgeNotifyNavAndCallFlow(t *testing.T) {
 		t.Fatalf("expected zap overlay on UI shell, got %+v", snap)
 	}
 
-	// Dismiss should ACK without adding an alert
+	// The rest of a long body is appended to the same alert.
+	more := append(binary.LittleEndian.AppendUint32(nil, 77), " (more)"...)
+	reply = dispatchControl(bridge, controlFrame{kind: msgNotifyMore, seq: 2, payload: more})
+	if a := rt.store.Alerts(); reply.kind != msgAck || len(a) != 1 || a[0].Summary != "zapped your note for 42000 sats (more)" {
+		t.Fatalf("notify-more reply=0x%02x alerts=%+v", reply.kind, a)
+	}
+	// Dismissed on the phone: the alert leaves the watch too.
 	dismissPayload := binary.LittleEndian.AppendUint32(nil, 77)
 	reply = dispatchControl(bridge, controlFrame{kind: msgNotifyDismiss, seq: 2, payload: dismissPayload})
-	if reply.kind != msgAck || len(rt.store.Alerts()) != 1 {
+	if reply.kind != msgAck || len(rt.store.Alerts()) != 0 {
 		t.Fatalf("unexpected dismiss reply=0x%02x alerts=%d", reply.kind, len(rt.store.Alerts()))
 	}
 

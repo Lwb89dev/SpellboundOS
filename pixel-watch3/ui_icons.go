@@ -83,6 +83,9 @@ const (
 	IconComment
 	IconLock
 	IconCall
+	IconMic
+	IconMicOff
+	IconHangUp
 	iconCount
 )
 
@@ -148,7 +151,12 @@ func heartPoints() []float64 {
 }
 
 var iconDefs = map[IconID][]iprim{
-	IconCall:           join(fp(4, 6.5, 6.8, 3.5, 10, 5.2, 9.2, 8.8, 10.4, 11.6, 13.2, 14.8, 16.8, 14.2, 18.8, 17, 16.5, 20.4, 12, 19.5, 7, 15.5, 4, 10.5)),
+	IconCall: join(fp(4, 6.5, 6.8, 3.5, 10, 5.2, 9.2, 8.8, 10.4, 11.6, 13.2, 14.8, 16.8, 14.2, 18.8, 17, 16.5, 20.4, 12, 19.5, 7, 15.5, 4, 10.5)),
+	// A capsule microphone on its stand.
+	IconMic:    join(rr(9, 2.5, 6, 11, 3), ar(12, 10.5, 6, 90, 270), ln(12, 16.5, 12, 21), ln(8.5, 21, 15.5, 21)),
+	IconMicOff: join(rr(9, 2.5, 6, 11, 3), ar(12, 10.5, 6, 90, 270), ln(12, 16.5, 12, 21), ln(8.5, 21, 15.5, 21), ln(4, 3, 20, 21)),
+	// The handset turned down: hang up.
+	IconHangUp:         join(fp(2.5, 13.5, 5, 10, 12, 8.6, 19, 10, 21.5, 13.5, 19.5, 16.2, 16, 14.6, 16, 12.4, 12, 11.9, 8, 12.4, 8, 14.6, 4.5, 16.2)),
 	IconSettings:       join(ci(12, 12, 3), ci(12, 12, 7.2), rays(12, 12, 8.6, 10.6, 8, 0)),
 	IconBluetooth:      join(path(6.5, 7.5, 17.5, 16.5, 12, 21.5, 12, 2.5, 17.5, 7.5, 6.5, 16.5)),
 	IconCompanion:      join(rr(7, 2.5, 10, 19, 2.5), ln(10.5, 18, 13.5, 18)),

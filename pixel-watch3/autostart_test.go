@@ -85,3 +85,24 @@ func TestAutostartLoadsChargerAfterVendorMount(t *testing.T) {
 		t.Fatalf("google-charger step %d must follow the vendor_dlkm mount step %d", charger, mount)
 	}
 }
+
+// The vibration motor driver lives in vendor_dlkm: it must be loaded after the
+// mount, and the haptics manager re-probed afterwards, or it stays on the
+// software stand-in and nothing buzzes.
+func TestAutostartLoadsVibratorAndReprobesHaptics(t *testing.T) {
+	mount, motor, reinit := -1, -1, -1
+	for i, step := range autostartSteps {
+		joined := strings.Join(step, " ")
+		switch {
+		case strings.Contains(joined, "h5-sensors"):
+			mount = i
+		case strings.Contains(joined, "insmod-vendor") && strings.Contains(joined, "cs40l26-i2c.ko"):
+			motor = i
+		case joined == "haptics reinit":
+			reinit = i
+		}
+	}
+	if mount < 0 || motor <= mount || reinit <= motor {
+		t.Fatalf("want vendor mount (%d) < cs40l26 load (%d) < haptics reinit (%d)", mount, motor, reinit)
+	}
+}

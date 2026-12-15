@@ -1,6 +1,10 @@
 /* Bounded diagnostic for the 32-bit stock Pixel Watch AudioReach library. */
 #include <dlfcn.h>
+#include <errno.h>
 #include <math.h>
+#include <pthread.h>
+#include <signal.h>
+#include <unistd.h>
 #include <stdbool.h>
 #include <string.h>
 #include <stdarg.h>
@@ -37,6 +41,12 @@ int __android_log_write(int priority, const char *tag, const char *message)
 {
     return __android_log_print(priority, tag, "%s", message);
 }
+
+/* Public Audio Graph Manager API, aif_info. */
+struct aif_info {
+    char name[32];
+    int32_t direction;
+};
 
 /* Public Audio Graph Manager API (audioreach-graphmgr agm_api.h). */
 struct agm_media_config {
@@ -80,6 +90,18 @@ struct agm_buffer_config {
 #define KEY_SPKR_PROT_MODE 0xBE000000u
 #define KEY_SPKR_PROT_VI_MAP 0xBF000000u
 #define KEY_STREAM_CHANNELS 0xD4000000u /* PAL PayloadBuilder::populateStreamCkv */
+/* Capture keys, vendor usecaseKvManager.xml. */
+#define KEY_STREAMTX 0xB1000000u
+#define VOIP_TX_RECORD 0xB1000004u
+#define RAW_RECORD 0xB1000009u
+#define VOICE_RECOGNITION_RECORD 0xB1000011u
+#define VOIP_RX_PLAYBACK 0xA1000005u
+#define KEY_DEVICETX 0xA3000000u
+#define HANDSETMIC 0xA3000004u
+#define KEY_DEVICEPP_TX 0xAD000000u
+#define DEVICEPP_TX_VOIP_FLUENCE_SMECNS 0xAD000007u
+#define DEVICEPP_TX_VOICE_RECOGNITION 0xAD000017u
+#define DEVICEPP_RX_VOIP_MBDRC 0xAC000003u
 
 /* AGM metadata: num_gkv, gkv pairs, num_ckv, ckv pairs, prop_id, num_props. */
 static uint32_t build_metadata_ckv(uint32_t *md,
@@ -278,17 +300,341 @@ disconnect:
     return result;
 }
 
-/* Public Audio Graph Manager API, aif_info. */
-struct aif_info {
-    char name[32];
-    int32_t direction;
+
+
+/* ---- Streaming: the microphone, and a call (speaker + microphone) ----
+ *
+ * stream mic  [rate]  microphone PCM (s16le mono) to stdout until stopped
+ * stream call [rate]  stdin PCM to the speaker and microphone PCM to stdout
+ *
+ * SpellboundOS reads and writes the pipes; SIGTERM, a closed stdout or the
+ * end of stdin stop the stream, and the graphs are always closed so the DSP
+ * is left clean. Status lines go to stderr: "ready <dir> <variant>", then
+ * "stopped". Graph keys come from vendor usecaseKvManager.xml; the microphone
+ * is the MCU's (mixer "DMIC_MCU On", set by SpellboundOS before the start)
+ * behind the TDM-LPAIF_RXTX-TX-PRIMARY backend, 48 kHz mono.
+ */
+struct agm_fns {
+    int (*aif_set_media_config)(uint32_t, struct agm_media_config *);
+    int (*aif_set_metadata)(uint32_t, uint32_t, uint8_t *);
+    int (*session_set_metadata)(uint32_t, uint32_t, uint8_t *);
+    int (*session_aif_set_metadata)(uint32_t, uint32_t, uint32_t, uint8_t *);
+    int (*session_aif_connect)(uint32_t, uint32_t, bool);
+    int (*session_open)(uint32_t, uint32_t, uint64_t *);
+    int (*session_set_config)(uint64_t, struct agm_session_config *, struct agm_media_config *, struct agm_buffer_config *);
+    int (*session_prepare)(uint64_t);
+    int (*session_start)(uint64_t);
+    int (*session_write)(uint64_t, void *, size_t *);
+    int (*session_read)(uint64_t, void *, size_t *);
+    int (*session_stop)(uint64_t);
+    int (*session_close)(uint64_t);
+    int (*session_set_ec_ref)(uint32_t, uint32_t, bool); /* optional */
 };
+
+static int load_fns(void *agm, struct agm_fns *f)
+{
+#define FN(field, sym) do { *(void **)&f->field = dlsym(agm, sym); if (f->field == NULL) { fprintf(stderr, "missing %s\n", sym); return -1; } } while (0)
+    FN(aif_set_media_config, "agm_aif_set_media_config");
+    FN(aif_set_metadata, "agm_aif_set_metadata");
+    FN(session_set_metadata, "agm_session_set_metadata");
+    FN(session_aif_set_metadata, "agm_session_aif_set_metadata");
+    FN(session_aif_connect, "agm_session_aif_connect");
+    FN(session_open, "agm_session_open");
+    FN(session_set_config, "agm_session_set_config");
+    FN(session_prepare, "agm_session_prepare");
+    FN(session_start, "agm_session_start");
+    FN(session_write, "agm_session_write");
+    FN(session_read, "agm_session_read");
+    FN(session_stop, "agm_session_stop");
+    FN(session_close, "agm_session_close");
+#undef FN
+    *(void **)&f->session_set_ec_ref = dlsym(agm, "agm_session_set_ec_ref");
+    return 0;
+}
+
+/* One graph to try: its stream, device and device-PP keys. */
+struct graph_variant {
+    const char *name;
+    uint32_t stream_key, stream_kv, instance; /* instance 0 = omit */
+    uint32_t device_key, device_kv;
+    uint32_t devicepp_key, devicepp_kv;       /* 0 = empty device-PP metadata */
+    bool volume_ckv;                          /* stream volume CKV LEVEL_0 (playback) */
+    bool ec_ref;                              /* capture: echo reference from the speaker */
+};
+
+struct open_stream {
+    uint32_t session, aif;
+    uint64_t handle;
+    bool connected, open, started;
+};
+
+static void close_stream(const struct agm_fns *f, struct open_stream *st)
+{
+    if (st->started)
+        f->session_stop(st->handle);
+    if (st->open)
+        f->session_close(st->handle);
+    if (st->connected)
+        f->session_aif_connect(st->session, st->aif, false);
+    st->started = st->open = st->connected = false;
+}
+
+static int open_graph(const struct agm_fns *f, struct open_stream *st, uint32_t dir,
+                      uint32_t rate, const struct graph_variant *v, uint32_t ec_aif,
+                      uint32_t backend_rate)
+{
+    uint32_t md[64];
+    struct agm_media_config backend = {backend_rate, 1, 2, 1};
+    struct agm_media_config media = {rate, 1, 2, 1};
+    int rc = f->aif_set_media_config(st->aif, &backend);
+    if (rc) {
+        fprintf(stderr, "%s: aif media config=%d\n", v->name, rc);
+        return rc;
+    }
+    const uint32_t dev_gkv[] = {v->device_key, v->device_kv};
+    rc = f->aif_set_metadata(st->aif, build_metadata_ckv(md, dev_gkv, 1, NULL, 0), (uint8_t *)md);
+    if (rc) {
+        fprintf(stderr, "%s: aif metadata=%d\n", v->name, rc);
+        return rc;
+    }
+    uint32_t stream_gkv[4] = {v->stream_key, v->stream_kv, KEY_INSTANCE, v->instance};
+    uint32_t stream_ckv[2] = {KEY_VOLUME, 0};
+    rc = f->session_set_metadata(st->session,
+                                 build_metadata_ckv(md, stream_gkv, v->instance ? 2 : 1,
+                                                    stream_ckv, v->volume_ckv ? 1 : 0),
+                                 (uint8_t *)md);
+    if (rc) {
+        fprintf(stderr, "%s: session metadata=%d\n", v->name, rc);
+        return rc;
+    }
+    const uint32_t pp_gkv[] = {v->devicepp_key, v->devicepp_kv};
+    rc = f->session_aif_set_metadata(st->session, st->aif,
+                                     build_metadata_ckv(md, pp_gkv, v->devicepp_kv ? 1 : 0, NULL, 0),
+                                     (uint8_t *)md);
+    if (rc) {
+        fprintf(stderr, "%s: session-aif metadata=%d\n", v->name, rc);
+        return rc;
+    }
+    rc = f->session_aif_connect(st->session, st->aif, true);
+    if (rc) {
+        fprintf(stderr, "%s: connect=%d\n", v->name, rc);
+        return rc;
+    }
+    st->connected = true;
+    if (v->ec_ref && f->session_set_ec_ref != NULL) {
+        int ec = f->session_set_ec_ref(st->session, ec_aif, true);
+        fprintf(stderr, "%s: echo reference=%d\n", v->name, ec);
+    }
+    rc = f->session_open(st->session, 0, &st->handle);
+    if (rc) {
+        fprintf(stderr, "%s: open=%d\n", v->name, rc);
+        close_stream(f, st);
+        return rc;
+    }
+    st->open = true;
+    struct agm_session_config config = {.dir = dir, .data_mode = 1};
+    struct agm_buffer_config buffers = {.count = 4, .size = (rate / 50) * sizeof(int16_t)};
+    rc = f->session_set_config(st->handle, &config, &media, &buffers);
+    if (rc == 0)
+        rc = f->session_prepare(st->handle);
+    if (rc == 0)
+        rc = f->session_start(st->handle);
+    if (rc) {
+        fprintf(stderr, "%s: start=%d\n", v->name, rc);
+        close_stream(f, st);
+        return rc;
+    }
+    st->started = true;
+    return 0;
+}
+
+static int open_first(const struct agm_fns *f, struct open_stream *st, uint32_t dir, uint32_t rate,
+                      const struct graph_variant *vars, size_t n, uint32_t ec_aif)
+{
+    const char *only = getenv(dir == 1 ? "SPELLBOUND_RX_VARIANT" : "SPELLBOUND_TX_VARIANT");
+    /* The speaker backend runs at 48 kHz. The MCU microphone's TDM backend
+     * is untested: the stock VA mic profile on the same backend says
+     * 16 kHz, so capture tries 48 kHz first and then 16 kHz (the graph
+     * converts to the stream rate). */
+    static const uint32_t rx_rates[] = {48000};
+    static const uint32_t tx_rates[] = {48000, 16000};
+    const uint32_t *rates = dir == 1 ? rx_rates : tx_rates;
+    size_t nrates = dir == 1 ? 1 : 2;
+    for (size_t r = 0; r < nrates; ++r) {
+        for (size_t i = 0; i < n; ++i) {
+            if (only != NULL && atoi(only) != (int)i)
+                continue;
+            fprintf(stderr, "trying %s %s backend %u Hz\n", dir == 1 ? "rx" : "tx", vars[i].name, rates[r]);
+            if (open_graph(f, st, dir, rate, &vars[i], ec_aif, rates[r]) == 0) {
+                fprintf(stderr, "ready %s %zu %s@%u\n", dir == 1 ? "rx" : "tx", i, vars[i].name, rates[r]);
+                return 0;
+            }
+        }
+    }
+    return -1;
+}
+
+static volatile sig_atomic_t stream_stop;
+
+static void on_stop(int sig)
+{
+    (void)sig;
+    stream_stop = 1;
+}
+
+/* Writes all of buf, or fails: a closed pipe ends the stream. */
+static bool write_all(int fd, const void *buf, size_t len)
+{
+    const uint8_t *p = buf;
+    while (len > 0) {
+        ssize_t n = write(fd, p, len);
+        if (n < 0 && errno == EINTR && !stream_stop)
+            continue;
+        if (n <= 0)
+            return false;
+        p += n;
+        len -= (size_t)n;
+    }
+    return true;
+}
+
+static bool read_all(int fd, void *buf, size_t len)
+{
+    uint8_t *p = buf;
+    while (len > 0) {
+        ssize_t n = read(fd, p, len);
+        if (n < 0 && errno == EINTR && !stream_stop)
+            continue;
+        if (n <= 0)
+            return false;
+        p += n;
+        len -= (size_t)n;
+    }
+    return true;
+}
+
+struct capture_ctx {
+    const struct agm_fns *f;
+    struct open_stream *st;
+    size_t period;
+};
+
+static void *capture_loop(void *arg)
+{
+    struct capture_ctx *c = arg;
+    uint8_t buf[48000 / 50 * 2];
+    while (!stream_stop) {
+        size_t count = c->period;
+        if (c->f->session_read(c->st->handle, buf, &count) != 0 || count == 0) {
+            fprintf(stderr, "capture read failed\n");
+            break;
+        }
+        if (!write_all(STDOUT_FILENO, buf, count))
+            break;
+    }
+    stream_stop = 1;
+    return NULL;
+}
+
+static int run_stream(void *agm, const struct aif_info *ifs, size_t nifs, bool call, uint32_t rate)
+{
+    struct agm_fns f;
+    if (load_fns(agm, &f) != 0)
+        return EXIT_FAILURE;
+    if (rate != 8000 && rate != 16000 && rate != 48000) {
+        fprintf(stderr, "rate must be 8000, 16000 or 48000\n");
+        return EXIT_FAILURE;
+    }
+    int rx_aif = -1, tx_aif = -1;
+    for (size_t i = 0; i < nifs; ++i) {
+        if (strncmp(ifs[i].name, "CODEC_DMA-LPAIF_RXTX-RX-0", sizeof(ifs[i].name)) == 0)
+            rx_aif = (int)i;
+        if (strncmp(ifs[i].name, "TDM-LPAIF_RXTX-TX-PRIMARY", sizeof(ifs[i].name)) == 0)
+            tx_aif = (int)i;
+    }
+    if (tx_aif < 0 || (call && rx_aif < 0)) {
+        fprintf(stderr, "backend missing: rx=%d tx=%d\n", rx_aif, tx_aif);
+        return EXIT_FAILURE;
+    }
+    struct sigaction sa = {0};
+    sa.sa_handler = on_stop;
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN);
+
+    /* Playback first: the known-audible tone graph (variant "LL-bypass-vol"),
+     * then the VoIP graph. */
+    static const struct graph_variant rx_vars[] = {
+        {"LL-bypass", KEY_STREAMRX, PCM_LL_PLAYBACK, 1, KEY_DEVICERX, SPEAKER, KEY_DEVICEPP_RX, DEVICEPP_RX_BYPASS, true, false},
+        {"VOIP-RX", KEY_STREAMRX, VOIP_RX_PLAYBACK, 0, KEY_DEVICERX, SPEAKER, KEY_DEVICEPP_RX, DEVICEPP_RX_VOIP_MBDRC, true, false},
+    };
+    /* A call wants echo cancellation; dictation wants the recognition graph. */
+    static const struct graph_variant call_tx[] = {
+        {"VOIP-TX-ECNS", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, true},
+        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, HANDSETMIC, 0, 0, false, false},
+    };
+    static const struct graph_variant mic_tx[] = {
+        {"VOICE-REC", KEY_STREAMTX, VOICE_RECOGNITION_RECORD, 1, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOICE_RECOGNITION, false, false},
+        {"RAW", KEY_STREAMTX, RAW_RECORD, 0, KEY_DEVICETX, HANDSETMIC, 0, 0, false, false},
+        {"VOIP-TX", KEY_STREAMTX, VOIP_TX_RECORD, 0, KEY_DEVICETX, HANDSETMIC, KEY_DEVICEPP_TX, DEVICEPP_TX_VOIP_FLUENCE_SMECNS, false, false},
+    };
+    struct open_stream rx = {.session = 100, .aif = (uint32_t)rx_aif};
+    struct open_stream tx = {.session = 101, .aif = (uint32_t)tx_aif};
+    int result = EXIT_FAILURE;
+    if (call && open_first(&f, &rx, 1, rate, rx_vars, sizeof(rx_vars) / sizeof(rx_vars[0]), 0) != 0) {
+        fprintf(stderr, "no playback graph opened\n");
+        goto out;
+    }
+    if (open_first(&f, &tx, 0, rate, call ? call_tx : mic_tx,
+                   call ? sizeof(call_tx) / sizeof(call_tx[0]) : sizeof(mic_tx) / sizeof(mic_tx[0]),
+                   (uint32_t)rx_aif) != 0) {
+        fprintf(stderr, "no capture graph opened\n");
+        goto out;
+    }
+    size_t period = (rate / 50) * sizeof(int16_t); /* 20 ms */
+    struct capture_ctx cctx = {&f, &tx, period};
+    pthread_t capture;
+    if (pthread_create(&capture, NULL, capture_loop, &cctx) != 0)
+        goto out;
+    if (call) {
+        uint8_t buf[48000 / 50 * 2];
+        while (!stream_stop) {
+            if (!read_all(STDIN_FILENO, buf, period))
+                break;
+            size_t count = period;
+            if (f.session_write(rx.handle, buf, &count) != 0) {
+                fprintf(stderr, "playback write failed\n");
+                break;
+            }
+        }
+    } else {
+        /* The microphone alone: stdin closing (SpellboundOS going away) stops it. */
+        uint8_t b;
+        while (!stream_stop && read(STDIN_FILENO, &b, 1) > 0)
+            ;
+    }
+    stream_stop = 1;
+    /* Stop the capture session first so a blocking read returns. */
+    close_stream(&f, &tx);
+    pthread_join(capture, NULL);
+    result = EXIT_SUCCESS;
+out:
+    close_stream(&f, &tx);
+    close_stream(&f, &rx);
+    fprintf(stderr, "stopped\n");
+    return result;
+}
 
 int main(int argc, char **argv)
 {
     bool tone = argc > 1 && strcmp(argv[1], "tone") == 0;
-    int only_variant = (argc > 2) ? atoi(argv[2]) : -1;
-    setvbuf(stdout, NULL, _IONBF, 0);
+    bool stream = argc > 2 && strcmp(argv[1], "stream") == 0 &&
+                  (strcmp(argv[2], "mic") == 0 || strcmp(argv[2], "call") == 0);
+    int only_variant = (!stream && argc > 2) ? atoi(argv[2]) : -1;
+    /* In a stream stdout carries PCM: every message goes to stderr. */
+    if (!stream)
+        setvbuf(stdout, NULL, _IONBF, 0);
+    FILE *say = stream ? stderr : stdout;
     void *agm = dlopen("libagm.so", RTLD_NOW);
     if (agm == NULL) {
         fprintf(stderr, "load libagm: %s\n", dlerror());
@@ -303,10 +649,10 @@ int main(int argc, char **argv)
         dlclose(agm);
         return EXIT_FAILURE;
     }
-    puts("stock libagm loaded");
+    fputs("stock libagm loaded\n", say);
 
     int result = init();
-    printf("agm_init=%d\n", result);
+    fprintf(say, "agm_init=%d\n", result);
     if (result != 0) {
         dlclose(agm);
         return EXIT_FAILURE;
@@ -315,12 +661,19 @@ int main(int argc, char **argv)
     struct aif_info interfaces[128] = {0};
     size_t count = 0;
     result = get_interfaces(NULL, &count);
-    printf("agm_get_aif_info_list=%d interfaces=%zu\n", result, count);
+    fprintf(say, "agm_get_aif_info_list=%d interfaces=%zu\n", result, count);
     if (result == 0 && count > 0 && count <= sizeof(interfaces) / sizeof(interfaces[0])) {
         result = get_interfaces(interfaces, &count);
         for (size_t i = 0; result == 0 && i < count && i < sizeof(interfaces) / sizeof(interfaces[0]); ++i) {
-            printf("  %zu %.*s dir=%d\n", i, (int)sizeof(interfaces[i].name), interfaces[i].name, interfaces[i].direction);
+            fprintf(say, "  %zu %.*s dir=%d\n", i, (int)sizeof(interfaces[i].name), interfaces[i].name, interfaces[i].direction);
         }
+    }
+    if (stream && result == 0) {
+        uint32_t rate = argc > 3 ? (uint32_t)atoi(argv[3]) : 48000;
+        int status = run_stream(agm, interfaces, count, strcmp(argv[2], "call") == 0, rate);
+        deinit();
+        dlclose(agm);
+        return status;
     }
     if (tone && result == 0) {
         /* Speaker backend from vendor resourcemanager_monaco_idp_google.xml. */

@@ -170,6 +170,16 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.outbox = newActionOutbox(rt)
 	rt.ui = newWatchUIShell(rt)
 	rt.ui.boost = newCPUBooster(cpufreqDir)
+	// Voice: dictation and calls report to the screen; audio logs to the ring.
+	watchAudio.logs = rt.logs
+	rt.ui.installCallHooks(phoneCalls)
+	callsPairRequest = requestCallsPairing
+	ui := rt.ui
+	voice.onChange = func() {
+		ui.mu.Lock()
+		ui.dirty = true
+		ui.mu.Unlock()
+	}
 	rt.sync = newNostrSyncService(rt, defaultSyncInterval)
 	rt.ipc = newIPCServer(defaultBusSocketPath, rt)
 	rt.console = newConsoleGuard(defaultStateDir)
@@ -208,6 +218,7 @@ func (rt *osRuntime) wireSubsystems() {
 	if rt.haptics != nil && rt.store != nil {
 		store := rt.store
 		rt.haptics.SetNotificationGate(func() bool { return store.Config().DoNotDisturb })
+		rt.haptics.SetCallRinging(func() bool { return rt.ui != nil && rt.ui.IncomingCallRinging() })
 	}
 	if rt.input != nil && rt.ui != nil {
 		// The shell takes hardware input straight from the input manager: touch
@@ -246,7 +257,7 @@ func (rt *osRuntime) wireSubsystems() {
 			}
 			// Do Not Disturb keeps the alert (it is in the notification centre) but
 			// neither wakes the screen nor buzzes.
-			dnd := rt.store != nil && rt.store.Config().DoNotDisturb
+			dnd := rt.store != nil && rt.store.Config().DoNotDisturb && alert.Category != "health"
 			if rt.power != nil && !dnd {
 				rt.power.NotifyActivity("notification:" + alert.Category)
 			}
@@ -589,6 +600,7 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now | relay list|add|remove|health")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
+		fmt.Fprintln(out, "audio status | mic-test [seconds] [mic|call] | helper-log | calls status | on | off | pair | forget")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc | alarm list|add|remove|toggle | timer ... | stopwatch ...")
 		fmt.Fprintln(out, "media status | mode | scan | library | play | pause | next | prev | seek | speed | sleep | bookmark")
 		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
@@ -603,6 +615,10 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	switch args[0] {
+	case "audio":
+		return runAudioCommand(out, args[1:])
+	case "calls":
+		return runCallsCommand(out, rt, args[1:])
 	case "companion":
 		return runCompanionWithRuntime(out, args[1:], rt)
 	case "console":

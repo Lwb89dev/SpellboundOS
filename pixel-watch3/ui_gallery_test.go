@@ -104,7 +104,39 @@ func (f *uiFix) resetForShot() {
 	f.ui.overlay.active, f.ui.fxAnim = false, nil
 	f.ui.mu.Unlock()
 	f.rt.pairing.Cancel()
+	hrLiveEnd()
+	heartNow = time.Now
+	voice.mu.Lock()
+	voice.view, voice.session = dictationView{}, 0
+	voice.mu.Unlock()
+	phoneCalls.mu.Lock()
+	phoneCalls.v = callView{Level: 10}
+	phoneCalls.mu.Unlock()
 	f.open("home")
+}
+
+// popupShot shows a phone notification pop-up (or a ringing call).
+func popupShot(fx *uiFix, a CachedAlert) {
+	_ = fx.rt.store.AppendAlert(a)
+	fx.ui.ShowNotificationOverlay(a)
+}
+
+var galleryWhatsApp = CachedAlert{Timestamp: time.Date(2026, 12, 14, 9, 58, 0, 0, time.UTC), Category: "generic",
+	Source: "companion:WhatsApp", SourceClient: "WhatsApp", Author: "Anna Bianchi", PhoneID: 31,
+	Summary: "Ciao! Stasera alle otto da Marco, porti tu il vino? Lui fa la pizza nel forno a legna e ci sono anche Luca e Giulia. " +
+		"Se fai tardi scrivimi, ti teniamo da parte una margherita.",
+	Actions: []string{"Rispondi", "Segna come letto"}, ReplyMask: 1}
+
+// liveShot makes a heart-rate window run, with an estimate once it has one.
+func liveShot(found bool, bpm float64) {
+	hrLiveBegin()
+	if found {
+		hrLiveFound()
+		hrLiveEstimate(bpm)
+	}
+	still := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	heartNow = func() time.Time { return still }
+	screenHeart.advance(still, 60)
 }
 
 type gallerySetup struct {
@@ -212,6 +244,72 @@ var gallerySteps = []gallerySetup{
 	{"tile-heart-measuring", func(fx *uiFix) { heartShot(fx, hrNowMeasuring, hrNowNone); fx.open("tile2") }},
 	{"tile-heart-no-wrist", func(fx *uiFix) { heartShot(fx, hrNowDone, hrNowNoWrist); fx.open("tile2") }},
 	{"health-measure", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); fx.open("health") }},
+	{"tile-heart-beating", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(true, 64); fx.open("tile2") }},
+	{"tile-heart-searching", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(false, 0); fx.open("tile2") }},
+	{"health-beating", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(true, 64); fx.open("health") }},
+	{"notification-popup", func(fx *uiFix) { popupShot(fx, galleryWhatsApp) }},
+	{"notification-popup-short", func(fx *uiFix) {
+		a := galleryWhatsApp
+		a.Timestamp, a.Source, a.SourceClient, a.Author, a.Summary, a.PhoneID = a.Timestamp.Add(time.Second), "companion:Gmail", "Gmail", "Ufficio", "Riunione spostata alle 15", 32
+		popupShot(fx, a)
+	}},
+	{"incoming-call", func(fx *uiFix) {
+		popupShot(fx, CachedAlert{Timestamp: time.Date(2026, 12, 14, 9, 59, 0, 0, time.UTC), Category: "call", Source: "companion:Telefono",
+			SourceClient: "Telefono", Author: "Mamma", Summary: "Chiamata in arrivo", PhoneID: 33, Actions: []string{"Rifiuta", "Rispondi"}})
+	}},
+	{"notification-actions", func(fx *uiFix) {
+		_ = fx.rt.store.AppendAlert(galleryWhatsApp)
+		fx.open("alerts")
+		fx.tapItem(fmt.Sprintf("notif-%d", galleryWhatsApp.Timestamp.UnixNano()))
+		fx.scrollToItem("notif-act-1")
+	}},
+	{"quick-replies", func(fx *uiFix) {
+		_ = fx.rt.store.AppendAlert(galleryWhatsApp)
+		fx.open("alerts")
+		fx.ui.mu.Lock()
+		fx.ui.navS.sheetRoute = fmt.Sprintf(routeReplyFmt, galleryWhatsApp.Timestamp.UnixNano(), 0)
+		fx.ui.mu.Unlock()
+	}},
+	{"dictation", func(fx *uiFix) {
+		_ = fx.rt.store.AppendAlert(galleryWhatsApp)
+		fx.open("alerts")
+		voice.mu.Lock()
+		voice.view = dictationView{Phase: dictListening, Partial: "Arrivo tra cinque minuti, sono", Level: 0.6, NotifID: 31}
+		voice.mu.Unlock()
+		fx.ui.mu.Lock()
+		fx.ui.navS.sheetRoute = fmt.Sprintf(routeDictateFmt, galleryWhatsApp.Timestamp.UnixNano(), 0)
+		fx.ui.mu.Unlock()
+	}},
+	{"dictation-done", func(fx *uiFix) {
+		_ = fx.rt.store.AppendAlert(galleryWhatsApp)
+		fx.open("alerts")
+		voice.mu.Lock()
+		voice.view = dictationView{Phase: dictDone, Partial: "Arrivo tra cinque minuti, sono in metro", Final: "Arrivo tra cinque minuti, sono in metro", NotifID: 31}
+		voice.mu.Unlock()
+		fx.ui.mu.Lock()
+		fx.ui.navS.sheetRoute = fmt.Sprintf(routeDictateFmt, galleryWhatsApp.Timestamp.UnixNano(), 0)
+		fx.ui.mu.Unlock()
+	}},
+	{"call-ongoing", func(fx *uiFix) {
+		phoneCalls.mu.Lock()
+		phoneCalls.v = callView{HFP: true, State: hfpActive, Number: "+39 02 1234567", Name: "Mamma",
+			Since: time.Now().Add(-83 * time.Second), Audio: true, Level: 10}
+		phoneCalls.mu.Unlock()
+		fx.ui.mu.Lock()
+		fx.ui.overlay = uiOverlay{active: true, kind: "oncall"}
+		fx.ui.dirty = true
+		fx.ui.mu.Unlock()
+	}},
+	{"settings-calls", func(fx *uiFix) {
+		_, _ = fx.rt.store.UpdateConfig(func(c *OSConfig) error { c.PhoneCalls = true; return nil })
+		fx.open("settings/notifications")
+		fx.scrollToItem("set-calls-phone")
+	}},
+	{"settings-heart-alerts", func(fx *uiFix) {
+		_ = fx.rt.sensors.SetFeature(sensorFeatureHR, true)
+		fx.open("settings/location")
+		fx.scrollToItem("set-hr-low")
+	}},
 }
 
 func seedGallery(t *testing.T, fx *uiFix) {

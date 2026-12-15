@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"time"
 )
@@ -155,6 +156,10 @@ func (u *WatchUIShell) feedMoveLocked(x, y int, t uiTime) {
 		if abs(x-u.special.x0)+abs(y-u.special.y0) > 24 {
 			u.special.moved = true
 		}
+		// A notification pop-up follows a sideways drag.
+		if u.special.moved && u.overlaySwipeableLocked() && abs(x-u.special.x0) > abs(y-u.special.y0) {
+			u.overlay.dx = float64(x - u.special.x0)
+		}
 		return
 	}
 	u.arena.move(x, y, t)
@@ -164,6 +169,16 @@ func (u *WatchUIShell) feedUpLocked(x, y int, t uiTime) {
 	if u.special.active {
 		sp := u.special
 		u.special = specialTouch{}
+		if sp.moved && u.overlaySwipeableLocked() {
+			w, _ := u.displaySizeLocked()
+			dx, dy := x-sp.x0, y-sp.y0
+			if abs(dx) > abs(dy) && abs(dx) > w/4 {
+				u.swipeOverlayAwayLocked(dx)
+			} else {
+				u.overlay.dx = 0
+			}
+			return
+		}
 		if !sp.woke && !sp.moved {
 			u.specialTapLocked(x, y)
 		}
@@ -194,9 +209,95 @@ func (u *WatchUIShell) specialTapLocked(x, y int) {
 			u.queueLocked(action)
 		}
 	case specOverlay:
+		ov := u.overlay
+		if ov.kind == "incall" && u.fxAnim == nil {
+			u.incomingCallTapLocked(x, y)
+			return
+		}
+		if ov.kind == "oncall" {
+			u.ongoingCallTapLocked(x, y)
+			return
+		}
 		u.overlay.active = false
 		u.fxAnim = nil
+		// A tap opens the notification in full, with its actions.
+		if !ov.alert.Timestamp.IsZero() && ov.kind != "call" && u.navS.sheet != sheetQS {
+			u.openSheetLocked(sheetNotif, false)
+			u.navS.sheetRoute = fmt.Sprintf(routeNotifFmt, ov.alert.Timestamp.UnixNano())
+		}
 	}
+	u.dirty = true
+}
+
+// overlaySwipeableLocked says whether the pop-up up now is a notification
+// that a sideways swipe throws away.
+func (u *WatchUIShell) overlaySwipeableLocked() bool {
+	ov := u.overlay
+	return ov.active && u.fxAnim == nil && !ov.alert.Timestamp.IsZero() && ov.kind != "incall" && ov.kind != "call"
+}
+
+// swipeOverlayAwayLocked slides the pop-up out the side it was pushed to and
+// deletes the notification, as a swipe does on a card of the list.
+func (u *WatchUIShell) swipeOverlayAwayLocked(dx int) {
+	w, _ := u.displaySizeLocked()
+	ts := u.overlay.alert.Timestamp
+	dir := 1.0
+	if dx < 0 {
+		dir = -1
+	}
+	u.anim.start("overlay-away", u.clk(), u.overlay.dx, dir*float64(w), durScreen, easeOutCubic,
+		func(v float64) { u.overlay.dx = v },
+		func() {
+			u.overlay.active, u.overlay.dx = false, 0
+			u.queueLocked(func() { u.dismissAlert(ts) })
+		})
+	u.dirty = true
+}
+
+// incomingCallTapLocked answers or declines a ringing call through the
+// phone notification's own actions.
+func (u *WatchUIShell) incomingCallTapLocked(x, y int) {
+	w, h := u.displaySizeLocked()
+	m := newMetrics(w, h, u.theme.TextScale)
+	a := u.overlay.alert
+	answer, decline, viaHFP := incomingCallChoices(a)
+	dr, ar := incomingCallButtons(m)
+	index := -1
+	switch {
+	case answer >= 0 && ar.Inset(-m.dp(8)).Contains(x, y):
+		index = answer
+	case decline >= 0 && dr.Inset(-m.dp(8)).Contains(x, y):
+		index = decline
+	default:
+		return
+	}
+	u.overlay.active = false
+	lang := u.langLocked()
+	rt := u.rt
+	answered := index == answer
+	u.queueLocked(func() {
+		msg, bad := "call.answered", false
+		if !answered {
+			msg = "call.declined"
+		}
+		switch {
+		case viaHFP && answered:
+			// Answered through Bluetooth: the voice comes to the watch.
+			if !phoneCalls.Answer() {
+				msg, bad = "notif.phone.away", true
+			}
+			msg = map[bool]string{true: msg, false: "calls.answered.watch"}[bad]
+		case viaHFP:
+			if !phoneCalls.Hangup() {
+				msg, bad = "notif.phone.away", true
+			}
+		default:
+			if err := phoneAction(rt, a.PhoneID, index); err != nil {
+				msg, bad = "notif.phone.away", true
+			}
+		}
+		u.with(func() { u.toastLocked(tr(lang, msg), bad) })
+	})
 	u.dirty = true
 }
 
@@ -288,6 +389,8 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 	if mode := u.specialModeLocked(); mode != specNone {
 		switch mode {
 		case specOverlay:
+			// On a ringing call the button only silences the watch; the
+			// phone keeps ringing.
 			u.overlay.active = false
 			u.fxAnim = nil
 		case specSetup:
@@ -304,7 +407,7 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 	case "crown":
 		switch {
 		case u.modal != nil:
-			u.modal = nil
+			u.cancelModalLocked()
 		case ev.LongPress:
 			u.goHomeLocked()
 			u.pushLocked(routeApps+"workout", true) // held: the exercise menu
@@ -316,7 +419,7 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 		}
 	case "side", "power":
 		if ev.LongPress {
-			u.modal = nil
+			u.cancelModalLocked()
 			u.goHomeLocked()
 			return
 		}
@@ -381,7 +484,7 @@ func (s *uiSink) tap(g *gesture) {
 	case it != nil && it.tap != nil:
 		u.queueLocked(it.tap)
 	case it == nil && u.modal != nil && u.gx.layer == "modal":
-		u.modal = nil // a tap outside the dialog cancels it
+		u.cancelModalLocked() // a tap outside the dialog cancels it
 	}
 	u.dirty = true
 }
@@ -411,6 +514,10 @@ func (s *uiSink) claim(g *gesture) gOwner {
 	case it != nil && it.slide && horizontal:
 		return ownSlider
 	case it != nil && it.dismiss != nil && horizontal:
+		return ownDismiss
+	case u.gx.sc != nil && u.gx.sc.swipeAway != nil && horizontal:
+		// The whole scene is the card: it slides away under the finger.
+		u.gx.item = &uiItem{id: swipeAwayID(u.gx.sc.id), dismiss: u.gx.sc.swipeAway}
 		return ownDismiss
 	}
 	scr := u.gx.scroll
@@ -723,6 +830,9 @@ func (u *WatchUIShell) cancelBackLocked() {
 }
 
 // ---- card dismiss ----------------------------------------------------------
+
+// swipeAwayID names the pseudo card of a scene thrown away as a whole.
+func swipeAwayID(sceneID string) string { return "swipe:" + sceneID }
 
 func (u *WatchUIShell) finishDismissLocked(g *gesture, w int) {
 	id := u.gx.dismissID

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ const (
 	kHandle                   // sheet drag handle
 	kPreview                  // live preview block
 	kDisplay                  // big centred value with a caption (label over sub)
+	kHeart                    // the live heart of a running measurement, value (label) and caption (sub)
 )
 
 // tileState is the life cycle of a toggle: confirmed on or off, a request in
@@ -258,6 +260,21 @@ func drawItem(dc *drawCtx, it *uiItem) {
 		top := Rect{it.r.X, it.r.Y, it.r.W, it.r.H * 2 / 3}
 		dc.text(top, it.label, tsDisplay, dc.th.TextPrimary, AlignCenter)
 		dc.text(Rect{it.r.X, top.Bottom(), it.r.W, it.r.H - top.H}, it.sub, tsBody, dc.th.TextSecondary, AlignCenter)
+	case kHeart:
+		now := heartNow()
+		look := liveHeartLook(dc.th, now)
+		if look.live {
+			markHeartBeating(now)
+		}
+		size := it.r.H * 2 / 5
+		drawHeart(dc, it.r.CX(), it.r.Y+size*3/5, size, look)
+		label := it.label
+		if look.hasBPM {
+			label = fmt.Sprintf("%.0f", look.bpm)
+		}
+		y := it.r.Y + size*6/5
+		dc.text(Rect{it.r.X, y, it.r.W, (it.r.Bottom() - y) * 3 / 5}, label, tsTitle, dc.th.TextPrimary, AlignCenter)
+		dc.text(Rect{it.r.X, y + (it.r.Bottom()-y)*3/5, it.r.W, (it.r.Bottom() - y) * 2 / 5}, it.sub, tsSmall, dc.th.TextSecondary, AlignCenter)
 	}
 }
 

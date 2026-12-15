@@ -40,6 +40,11 @@ type watchTimeTZSink interface {
 	setTimeWithTZ(seconds int64, tzOffsetMin int16) error
 }
 
+// watchNotifyMoreSink takes the rest of a long notification body.
+type watchNotifyMoreSink interface {
+	appendNotificationBody(id uint32, more string) error
+}
+
 type watchChunkSink interface {
 	receiveChunk(payload []byte) ([]byte, error)
 }
@@ -99,6 +104,20 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 			if sink, ok := device.(watchEventSink); !ok || sink.dismissNotification(id) == nil {
 				reply.kind = msgAck
 			}
+		}
+	case msgNotifyMore:
+		if id, more, err := decodeNotifyMore(frame.payload); err == nil {
+			if sink, ok := device.(watchNotifyMoreSink); !ok || sink.appendNotificationBody(id, more) == nil {
+				reply.kind = msgAck
+			}
+		}
+	case msgVoiceText:
+		if voice.OnText(frame.payload) == nil {
+			reply.kind = msgAck
+		}
+	case msgCallsPair:
+		if len(frame.payload) == 0 && callsPairRequest() {
+			reply.kind = msgAck
 		}
 	case msgNavUpdate:
 		if nav, err := decodeNavUpdate(frame.payload); err == nil {

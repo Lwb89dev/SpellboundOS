@@ -243,6 +243,59 @@ public final class SpellboundFitSelfTest {
                 zap, 21000L);
         check(new Protocol.StreamDecoder().feed(fullBody).size() == 1, "trailer still fits a maximal notification");
 
+        // Reply mask, call category and long bodies (watch_bridge.go decodes them).
+        String longBody = "Ciao è ".repeat(120); // 840 bytes, two-byte characters inside
+        Protocol.NotifyPost post = Protocol.encodeNotifyPostParts(1, 9, 1, "WhatsApp", "Anna", longBody,
+                Arrays.asList("Rispondi", "Segna come letto"), Protocol.NOTIFY_CAT_GENERIC, 0L, 0b111);
+        List<Protocol.Frame> pf = new Protocol.StreamDecoder().feed(post.frame);
+        check(pf.size() == 1 && post.bodyBytes > 127, "a post carries as much body as fits");
+        byte[] pp = pf.get(0).payload;
+        check(pp[pp.length - 1] == 0b011 && pp[pp.length - 6] == Protocol.NOTIFY_CAT_GENERIC,
+                "reply mask follows the trailer, cut to the actions present");
+        java.util.concurrent.atomic.AtomicInteger seqs = new java.util.concurrent.atomic.AtomicInteger(2);
+        List<byte[]> more = Protocol.encodeNotifyMore(seqs::getAndIncrement, 9, longBody, post.bodyBytes);
+        java.io.ByteArrayOutputStream rebuilt = new java.io.ByteArrayOutputStream();
+        byte[] utf = longBody.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        rebuilt.write(utf, 0, post.bodyBytes);
+        for (byte[] m : more) {
+            List<Protocol.Frame> mf = new Protocol.StreamDecoder().feed(m);
+            check(mf.size() == 1 && mf.get(0).type == Protocol.MSG_NOTIFY_MORE, "continuation frame");
+            byte[] mp = mf.get(0).payload;
+            check(new String(mp, 4, mp.length - 4, java.nio.charset.StandardCharsets.UTF_8)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8).length == mp.length - 4, "continuation cut on a character");
+            rebuilt.write(mp, 4, mp.length - 4);
+        }
+        check(new String(rebuilt.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).equals(longBody),
+                "post plus continuations rebuild the whole body");
+        Protocol.NotifyPost callPost = Protocol.encodeNotifyPostParts(1, 10, 1, "Telefono", "Mamma",
+                "Chiamata in arrivo", Arrays.asList("Rifiuta", "Rispondi"), Protocol.NOTIFY_CAT_CALL, 0L, 0);
+        byte[] cp = new Protocol.StreamDecoder().feed(callPost.frame).get(0).payload;
+        check(cp[cp.length - 5] == Protocol.NOTIFY_CAT_CALL, "call category in the trailer, no mask");
+        byte[] reply = {11, 0, 0, 0, 1, 3, 'S', (byte) 0xC3, (byte) 0xAC};
+        Protocol.NotifyActionEvent ev = Protocol.decodeNotifyReply(reply);
+        check(ev.notifId == 11 && ev.actionIndex == 1 && "Sì".equals(ev.replyText), "reply from the watch");
+        check(Protocol.decodeNotifyAction(new byte[]{11, 0, 0, 0, 2}).replyText == null, "plain action has no text");
+
+        // Dictation: the watch's frames, and the same IMA ADPCM vector as audio_dsp_test.go.
+        byte[] vs = {7, 0, 0, 0, 11, 0, 0, 0, 1, (byte) 0x80, 0x3E, 1, 5, 'i', 't', '-', 'I', 'T'};
+        Protocol.VoiceStart start = Protocol.decodeVoiceStart(vs);
+        check(start.session == 7 && start.notificationId == 11 && start.action == 1 && start.sampleRate == 16000
+                && start.codec == Protocol.VOICE_CODEC_IMA && "it-IT".equals(start.language), "voice start");
+        byte[] vd = {7, 0, 0, 0, 2, 0, 9, 0, 0, 0, 0, 0x70, 0x77, (byte) 0xF7, (byte) 0x8F, 0x05};
+        Protocol.VoiceData data = Protocol.decodeVoiceData(vd);
+        check(data.session == 7 && data.seq == 2
+                && Arrays.equals(data.pcm, new short[]{0, 11, 41, 104, 240, -53, -684, -774, 130}), "IMA ADPCM like the watch");
+        long[] end = Protocol.decodeVoiceEnd(new byte[]{7, 0, 0, 0, 1});
+        check(end[0] == 7 && end[1] == 1, "voice end");
+        byte[] vt = new Protocol.StreamDecoder().feed(Protocol.encodeVoiceText(3, 7, Protocol.VOICE_TEXT_FINAL, "Arrivo tra cinque minuti")).get(0).payload;
+        check(vt[0] == 7 && vt[4] == Protocol.VOICE_TEXT_FINAL
+                && "Arrivo tra cinque minuti".equals(new String(vt, 5, vt.length - 5, java.nio.charset.StandardCharsets.UTF_8)), "voice text");
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 300; i++) longText.append('è');
+        byte[] cut = new Protocol.StreamDecoder().feed(Protocol.encodeVoiceText(3, 7, 0, longText.toString())).get(0).payload;
+        check(cut.length - 5 <= 240 && (cut.length - 5) % 2 == 0, "voice text cut on a character");
+        check(new Protocol.StreamDecoder().feed(Protocol.encodeCallsPair(4)).get(0).type == Protocol.MSG_CALLS_PAIR, "calls pair");
+
         // Mialuna: the clients' own localized phrases.
         expect(mia, "luna", "reacted to your moment", "Mialuna", like, 0);
         expect(mia, "luna", "ha reagito a un tuo momento", "Mialuna", like, 0);

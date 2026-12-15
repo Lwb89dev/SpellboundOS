@@ -432,6 +432,7 @@ func (c *sceneCtx) pageNotifications(b *listBuilder) {
 	d := c.d
 	c.switchRow(b, "set-dnd", IconDND, c.t("qs.dnd"), c.t("set.dnd.sub"), d.cfg.DoNotDisturb,
 		func(cf *OSConfig, on bool) { cf.DoNotDisturb = on }, nil)
+	c.callsRows(b)
 	b.header(c.t("set.fx"))
 	c.switchRow(b, "set-fx", IconZap, c.t("set.fx.on"), c.t("set.fx.sub"), !d.cfg.FxDisabled,
 		func(cf *OSConfig, on bool) { cf.FxDisabled = !on }, nil)
@@ -539,6 +540,7 @@ func (c *sceneCtx) pageSensors(b *listBuilder) {
 	d := c.d
 	if sensorHas(d, sensorFeatureHR) {
 		c.toggleSensorRow(b, "set-hr", IconHeartRate, c.t("set.hr"), sensorFeatureHR)
+		c.heartAlertRows(b)
 	}
 	if sensorHas(d, sensorFeatureSteps) {
 		c.toggleSensorRow(b, "set-steps", IconSteps, c.t("set.steps"), sensorFeatureSteps)
@@ -552,6 +554,106 @@ func (c *sceneCtx) pageSensors(b *listBuilder) {
 		c.infoRow(b, c.t("set.gps.state"), fix)
 	}
 	c.note(b, c.t("set.sensors.note"))
+}
+
+// heartHighSteps and heartLowSteps are the choices of the heart-rate alert
+// limits; -1 is off.
+var (
+	heartHighSteps = []int{100, 110, 120, 130, 140, 150, -1}
+	heartLowSteps  = []int{30, 35, 40, 45, 50, -1}
+)
+
+func nextHeartStep(steps []int, cur int) int {
+	for i, v := range steps {
+		if v == cur {
+			return steps[(i+1)%len(steps)]
+		}
+	}
+	return steps[0]
+}
+
+// callsRows: calls on the watch (Bluetooth hands-free), the phone they come
+// from, and pairing it.
+func (c *sceneCtx) callsRows(b *listBuilder) {
+	u, d := c.u, c.d
+	b.header(c.t("set.calls"))
+	c.switchRow(b, "set-calls", IconCall, c.t("set.calls.on"), c.t("set.calls.sub"), d.cfg.PhoneCalls,
+		func(cf *OSConfig, on bool) { cf.PhoneCalls = on }, func(OSConfig) {
+			if u.rt != nil {
+				go u.rt.applyPhoneCalls()
+			}
+		})
+	if !d.cfg.PhoneCalls {
+		return
+	}
+	cl := currentClassic()
+	st := btStatus{}
+	if cl != nil {
+		st = cl.Status()
+	}
+	value := c.t("calls.status.none")
+	switch {
+	case st.Pairing:
+		value = c.t("calls.status.pairing")
+	case st.HFP:
+		value = c.t("calls.status.ready")
+	case st.Connected:
+		value = c.t("calls.status.linking")
+	case st.Paired != "":
+		value = c.t("calls.status.away")
+	}
+	c.valueRow(b, "set-calls-phone", IconCompanion, c.t("calls.phone"), value, func() {
+		if cl == nil {
+			return
+		}
+		cl.StartPairing()
+		lang := c.lang
+		u.with(func() { u.toastLocked(tr(lang, "calls.pair.hint"), false) })
+	})
+	if st.Paired != "" {
+		b.row(c.dp(66), func(r Rect) *uiItem {
+			return &uiItem{id: "set-calls-forget", kind: kButton, enabled: cl != nil, danger: true, small: true, icon: IconTrash,
+				label: c.t("calls.forget"), r: r, tap: func() {
+					if cl != nil {
+						cl.Forget()
+					}
+				}}
+		})
+		b.gap(8)
+	}
+	c.note(b, c.t("calls.note"))
+}
+
+// heartAlertRows are the switches of the heart alerts: irregular rhythm, and
+// a heart rate staying above or below a limit while the wearer is still.
+func (c *sceneCtx) heartAlertRows(b *listBuilder) {
+	u, d := c.u, c.d
+	c.switchRow(b, "set-rhythm", IconHeart, c.t("set.rhythm"), c.t("set.rhythm.sub"), !d.cfg.HeartRhythmOff,
+		func(cf *OSConfig, on bool) { cf.HeartRhythmOff = !on }, nil)
+	limit := func(v int) string {
+		if v <= 0 {
+			return c.t("common.off")
+		}
+		return fmt.Sprintf("%d %s", v, c.t("tile.bpm"))
+	}
+	high, low := d.cfg.heartHighLimit(), d.cfg.heartLowLimit()
+	c.valueRow(b, "set-hr-high", IconHeartRate, c.t("set.hr.high"), limit(high), func() {
+		cur := high
+		if cur == 0 {
+			cur = -1
+		}
+		next := nextHeartStep(heartHighSteps, cur)
+		u.setConfig(func(cf *OSConfig) { cf.HeartHighBPM = next }, nil)
+	})
+	c.valueRow(b, "set-hr-low", IconHeartRate, c.t("set.hr.low"), limit(low), func() {
+		cur := low
+		if cur == 0 {
+			cur = -1
+		}
+		next := nextHeartStep(heartLowSteps, cur)
+		u.setConfig(func(cf *OSConfig) { cf.HeartLowBPM = next }, nil)
+	})
+	c.note(b, c.t("set.heart.note"))
 }
 
 // ---- Storage, Privacy, About ----------------------------------------------

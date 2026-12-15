@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
@@ -32,8 +33,29 @@ public final class Protocol {
     public static final int NOTIFY_CAT_COMMENT = 1;
     public static final int NOTIFY_CAT_LIKE = 2;
     public static final int NOTIFY_CAT_ZAP = 3;
+    /** A ringing phone call: the watch shows Answer and Decline. */
+    public static final int NOTIFY_CAT_CALL = 4;
     public static final int MSG_NOTIFY_DISMISS = 0x21;
     public static final int MSG_NOTIFY_ACTION = 0x22;
+    /** Watch to phone: a typed reply for an action that takes text (u32 id, u8 index, u8 len, UTF-8). */
+    public static final int MSG_NOTIFY_REPLY = 0x23;
+    /** Phone to watch: the rest of a long body (u32 id, UTF-8 bytes appended to the body). */
+    public static final int MSG_NOTIFY_MORE = 0x24;
+    /** Bounds the whole body sent to the watch, post plus continuation frames. */
+    public static final int MAX_NOTIFY_BODY = 1400;
+    /** Watch to phone: a dictation starts (u32 session, u32 notification id, u8 action, u16 rate, u8 codec, u8 len + language). */
+    public static final int MSG_VOICE_START = 0x80;
+    /** Watch to phone: 20 ms of speech (u32 session, u16 seq, u16 samples, IMA ADPCM block). */
+    public static final int MSG_VOICE_DATA = 0x81;
+    /** Watch to phone: the dictation ends (u32 session, u8 reason: 0 done, 1 cancelled). */
+    public static final int MSG_VOICE_END = 0x82;
+    /** Phone to watch: what was understood (u32 session, u8 flags: bit0 final, bit1 error; UTF-8 text or error code). */
+    public static final int MSG_VOICE_TEXT = 0x83;
+    /** Phone to watch, empty: open the Bluetooth Classic pairing window for calls. */
+    public static final int MSG_CALLS_PAIR = 0x84;
+    public static final int VOICE_CODEC_IMA = 1;
+    public static final int VOICE_TEXT_FINAL = 1;
+    public static final int VOICE_TEXT_ERROR = 2;
     public static final int MSG_NAV_UPDATE = 0x30;
     public static final int MSG_NAV_CLEAR = 0x31;
     public static final int MSG_CALL_STATE = 0x40;
@@ -144,10 +166,28 @@ public final class Protocol {
     public static final class NotifyActionEvent {
         public final long notifId;
         public final int actionIndex;
+        /** The reply typed (chosen) on the watch, or null for a plain action. */
+        public final String replyText;
 
         public NotifyActionEvent(long notifId, int actionIndex) {
+            this(notifId, actionIndex, null);
+        }
+
+        public NotifyActionEvent(long notifId, int actionIndex, String replyText) {
             this.notifId = notifId;
             this.actionIndex = actionIndex;
+            this.replyText = replyText;
+        }
+    }
+
+    /** A notification post and how many bytes of its body it carried. */
+    public static final class NotifyPost {
+        public final byte[] frame;
+        public final int bodyBytes;
+
+        NotifyPost(byte[] frame, int bodyBytes) {
+            this.frame = frame;
+            this.bodyBytes = bodyBytes;
         }
     }
 
@@ -240,6 +280,15 @@ public final class Protocol {
         return raw;
     }
 
+    /** The UTF-8 bytes of s, cut to at most maxBytes on a character boundary. */
+    static byte[] truncateUtf8(String s, int maxBytes) {
+        byte[] utf = s.getBytes(StandardCharsets.UTF_8);
+        if (utf.length <= maxBytes) return utf;
+        int len = maxBytes;
+        while (len > 0 && (utf[len] & 0xC0) == 0x80) len--;
+        return Arrays.copyOf(utf, len);
+    }
+
     private static void writeLenStr(ByteArrayOutputStream out, String s, int maxBytes) {
         byte[] utf = (s == null ? "" : s).getBytes(StandardCharsets.UTF_8);
         int len = Math.min(utf.length, maxBytes);
@@ -289,7 +338,24 @@ public final class Protocol {
     public static byte[] encodeNotifyPost(int seq, long notifId, long timestampSec,
                                           String app, String title, String body,
                                           List<String> actions, int category, long amountSats) {
-        boolean trailer = category != NOTIFY_CAT_GENERIC || amountSats != 0L;
+        return encodeNotifyPostParts(seq, notifId, timestampSec, app, title, body, actions,
+                category, amountSats, 0).frame;
+    }
+
+    /**
+     * Notification with everything the watch can use: the trailer (category and
+     * satoshis), then a byte whose bit i marks action i as one that takes a typed
+     * reply. The body fills what is left of the frame; the caller sends the rest
+     * with {@link #encodeNotifyMore}.
+     */
+    public static NotifyPost encodeNotifyPostParts(int seq, long notifId, long timestampSec,
+                                                   String app, String title, String body,
+                                                   List<String> actions, int category,
+                                                   long amountSats, int replyMask) {
+        int actCountMasked = actions == null ? 0 : Math.min(actions.size(), 4);
+        replyMask &= (1 << actCountMasked) - 1;
+        boolean withMask = replyMask != 0;
+        boolean trailer = category != NOTIFY_CAT_GENERIC || amountSats != 0L || withMask;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteBuffer hdr = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN);
         hdr.putInt((int) (notifId & 0xFFFFFFFFL));
@@ -302,8 +368,10 @@ public final class Protocol {
         for (int i = 0; i < actCount; i++) {
             writeLenStr(labels, actions.get(i), 19);
         }
-        writeLenStr(out, body, Math.min(127,
-                MAX_PAYLOAD - out.size() - labels.size() - 2 - (trailer ? 5 : 0)));
+        int before = out.size();
+        writeLenStr(out, body, Math.min(255,
+                MAX_PAYLOAD - out.size() - labels.size() - 2 - (trailer ? 5 : 0) - (withMask ? 1 : 0)));
+        int bodyBytes = out.size() - before - 1;
         out.write(actCount);
         byte[] actionBytes = labels.toByteArray();
         out.write(actionBytes, 0, actionBytes.length);
@@ -312,8 +380,33 @@ public final class Protocol {
             tail.put((byte) (category & 0xFF));
             tail.putInt((int) (Math.min(Math.max(amountSats, 0L), 0xFFFFFFFFL) & 0xFFFFFFFFL));
             out.write(tail.array(), 0, 5);
+            if (withMask) out.write(replyMask & 0xFF);
         }
-        return encodeFrame(MSG_NOTIFY_POST, seq, out.toByteArray());
+        return new NotifyPost(encodeFrame(MSG_NOTIFY_POST, seq, out.toByteArray()), bodyBytes);
+    }
+
+    /**
+     * The continuation frames of a body whose first {@code sentBytes} bytes went
+     * in the post: each at most a frame long, cut at character boundaries, the
+     * whole body bounded by {@link #MAX_NOTIFY_BODY}.
+     */
+    public static List<byte[]> encodeNotifyMore(java.util.function.IntSupplier seq, long notifId,
+                                                String body, int sentBytes) {
+        List<byte[]> frames = new java.util.ArrayList<>();
+        byte[] utf = (body == null ? "" : body).getBytes(StandardCharsets.UTF_8);
+        int end = Math.min(utf.length, MAX_NOTIFY_BODY);
+        while (end < utf.length && (utf[end] & 0xC0) == 0x80) end--;
+        int off = sentBytes;
+        while (off < end) {
+            int len = Math.min(end - off, MAX_PAYLOAD - 4);
+            while (off + len < end && (utf[off + len] & 0xC0) == 0x80) len--;
+            ByteBuffer p = ByteBuffer.allocate(4 + len).order(ByteOrder.LITTLE_ENDIAN);
+            p.putInt((int) (notifId & 0xFFFFFFFFL));
+            p.put(utf, off, len);
+            frames.add(encodeFrame(MSG_NOTIFY_MORE, seq.getAsInt(), p.array()));
+            off += len;
+        }
+        return frames;
     }
 
     public static byte[] encodeNotifyDismiss(int seq, long notifId) {
@@ -360,6 +453,140 @@ public final class Protocol {
         int hr = b.getShort() & 0xFFFF;
         long up = b.getInt() & 0xFFFFFFFFL;
         return new Telemetry(bat, chg, steps, hr, up);
+    }
+
+    /** A dictation that starts on the watch. */
+    public static final class VoiceStart {
+        public final long session;
+        public final long notificationId;
+        public final int action;
+        public final int sampleRate;
+        public final int codec;
+        public final String language;
+
+        public VoiceStart(long session, long notificationId, int action, int sampleRate, int codec, String language) {
+            this.session = session;
+            this.notificationId = notificationId;
+            this.action = action;
+            this.sampleRate = sampleRate;
+            this.codec = codec;
+            this.language = language;
+        }
+    }
+
+    /** One block of speech, decoded to 16-bit PCM. */
+    public static final class VoiceData {
+        public final long session;
+        public final int seq;
+        public final short[] pcm;
+
+        public VoiceData(long session, int seq, short[] pcm) {
+            this.session = session;
+            this.seq = seq;
+            this.pcm = pcm;
+        }
+    }
+
+    public static VoiceStart decodeVoiceStart(byte[] payload) {
+        if (payload == null || payload.length < 13) {
+            throw new IllegalArgumentException("VoiceStart payload too short");
+        }
+        ByteBuffer b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        long session = b.getInt() & 0xFFFFFFFFL;
+        long id = b.getInt() & 0xFFFFFFFFL;
+        int action = b.get() & 0xFF;
+        int rate = b.getShort() & 0xFFFF;
+        int codec = b.get() & 0xFF;
+        int len = b.get() & 0xFF;
+        if (session == 0 || 13 + len > payload.length) {
+            throw new IllegalArgumentException("VoiceStart fields");
+        }
+        String lang = new String(payload, 13, len, StandardCharsets.UTF_8);
+        return new VoiceStart(session, id, action, rate, codec, lang);
+    }
+
+    public static VoiceData decodeVoiceData(byte[] payload) {
+        if (payload == null || payload.length < 11) {
+            throw new IllegalArgumentException("VoiceData payload too short");
+        }
+        ByteBuffer b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        long session = b.getInt() & 0xFFFFFFFFL;
+        int seq = b.getShort() & 0xFFFF;
+        int samples = b.getShort() & 0xFFFF;
+        if (samples > 2 * (payload.length - 11)) {
+            throw new IllegalArgumentException("VoiceData sample count");
+        }
+        return new VoiceData(session, seq, decodeImaBlock(payload, 8, samples));
+    }
+
+    /** VoiceEnd: {session, reason}. */
+    public static long[] decodeVoiceEnd(byte[] payload) {
+        if (payload == null || payload.length != 5) {
+            throw new IllegalArgumentException("VoiceEnd payload");
+        }
+        ByteBuffer b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        return new long[] {b.getInt() & 0xFFFFFFFFL, b.get() & 0xFF};
+    }
+
+    public static byte[] encodeVoiceText(int seq, long session, int flags, String text) {
+        byte[] utf8 = truncateUtf8(text == null ? "" : text, 240);
+        ByteBuffer p = ByteBuffer.allocate(5 + utf8.length).order(ByteOrder.LITTLE_ENDIAN);
+        p.putInt((int) session);
+        p.put((byte) flags);
+        p.put(utf8);
+        return encodeFrame(MSG_VOICE_TEXT, seq, p.array());
+    }
+
+    public static byte[] encodeCallsPair(int seq) {
+        return encodeFrame(MSG_CALLS_PAIR, seq, new byte[0]);
+    }
+
+    private static final int[] IMA_INDEX = {-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8};
+    private static final int[] IMA_STEP = {
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+        50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+        253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
+        1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
+        3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+        11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+
+    /** Decodes an IMA ADPCM block (int16 predictor, step index, two samples a byte, low nibble first). */
+    public static short[] decodeImaBlock(byte[] src, int off, int samples) {
+        if (src.length - off < 3) throw new IllegalArgumentException("IMA block too short");
+        int pred = (short) ((src[off] & 0xFF) | (src[off + 1] << 8));
+        int index = Math.min(88, src[off + 2] & 0xFF);
+        short[] out = new short[samples];
+        int n = 0;
+        for (int i = off + 3; i < src.length && n < samples; i++) {
+            for (int half = 0; half < 2 && n < samples; half++) {
+                int code = half == 0 ? src[i] & 0x0F : (src[i] >> 4) & 0x0F;
+                int step = IMA_STEP[index];
+                int delta = step >> 3;
+                if ((code & 4) != 0) delta += step;
+                if ((code & 2) != 0) delta += step >> 1;
+                if ((code & 1) != 0) delta += step >> 2;
+                pred += (code & 8) != 0 ? -delta : delta;
+                pred = Math.max(-32768, Math.min(32767, pred));
+                index = Math.max(0, Math.min(88, index + IMA_INDEX[code]));
+                out[n++] = (short) pred;
+            }
+        }
+        return out;
+    }
+
+    public static NotifyActionEvent decodeNotifyReply(byte[] payload) {
+        if (payload == null || payload.length < 6) {
+            throw new IllegalArgumentException("NotifyReply payload too short");
+        }
+        ByteBuffer b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        long id = b.getInt() & 0xFFFFFFFFL;
+        int idx = b.get() & 0xFF;
+        int len = b.get() & 0xFF;
+        if (len == 0 || 6 + len > payload.length) {
+            throw new IllegalArgumentException("NotifyReply text length");
+        }
+        String text = new String(payload, 6, len, StandardCharsets.UTF_8);
+        return new NotifyActionEvent(id, idx, text);
     }
 
     public static NotifyActionEvent decodeNotifyAction(byte[] payload) {

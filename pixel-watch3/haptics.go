@@ -34,10 +34,10 @@ const (
 type HapticPattern string
 
 const (
-	HapticTick    HapticPattern = "tick"
-	HapticComment HapticPattern = "comment"
-	HapticLike    HapticPattern = "like"
-	HapticZap     HapticPattern = "zap"
+	HapticTick        HapticPattern = "tick"
+	HapticComment     HapticPattern = "comment"
+	HapticLike        HapticPattern = "like"
+	HapticZap         HapticPattern = "zap"
 	HapticNav         HapticPattern = "nav"
 	HapticNavLeft     HapticPattern = "nav-left"
 	HapticNavRight    HapticPattern = "nav-right"
@@ -326,6 +326,49 @@ type HapticsManager struct {
 	logs        *RingLog
 
 	notificationMuted func() bool // Do Not Disturb
+	callRinging       func() bool // a phone call still rings on the screen
+	ringingNow        bool        // a ring loop runs
+}
+
+// callRingRepeat and callRingMax pace the buzz of a ringing phone call.
+const (
+	callRingRepeat = 2500 * time.Millisecond
+	callRingMax    = 12
+)
+
+// SetCallRinging tells the haptics whether a phone call still rings, so its
+// pattern repeats until it is answered, declined or silenced.
+func (h *HapticsManager) SetCallRinging(ringing func() bool) {
+	h.mu.Lock()
+	h.callRinging = ringing
+	h.mu.Unlock()
+}
+
+// ring repeats the call pattern while the call rings on the screen.
+func (h *HapticsManager) ring() {
+	h.mu.Lock()
+	if h.ringingNow {
+		h.mu.Unlock()
+		return
+	}
+	h.ringingNow = true
+	ringing, sleepFn := h.callRinging, h.sleep
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.ringingNow = false
+		h.mu.Unlock()
+	}()
+	for i := 0; i < callRingMax; i++ {
+		if i > 0 && (ringing == nil || !ringing()) {
+			return
+		}
+		_ = h.Play(HapticCall, 0)
+		if ringing == nil || sleepFn == nil {
+			return
+		}
+		sleepFn(callRingRepeat)
+	}
 }
 
 func probeHapticsBackend(vibDir, inputDir, sysInputDir string) HapticsBackend {
@@ -421,7 +464,8 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		h.mu.Lock()
 		gate := h.notificationMuted
 		h.mu.Unlock()
-		if gate != nil && gate() {
+		// A heart alert is not muted by Do Not Disturb.
+		if gate != nil && gate() && ev.Type != "health" {
 			return
 		}
 		switch ev.Type {
@@ -432,6 +476,10 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 			_ = h.Play(HapticZap, alert.Sats)
 		case "like":
 			_ = h.Play(HapticLike, 0)
+		case "call":
+			go h.ring()
+		case "health":
+			_ = h.Play(HapticCall, 0)
 		default:
 			_ = h.Play(HapticComment, 0)
 		}
@@ -459,7 +507,7 @@ func (h *HapticsManager) HandleBusEvent(ev OSEvent) {
 		if ev.Type == "alarm" || ev.Type == "timer" {
 			_ = h.Play(HapticCall, 0)
 		}
-	// Crown rotation is intentionally silent (no automatic tick vibration on touch/turn).
+		// Crown rotation is intentionally silent (no automatic tick vibration on touch/turn).
 	}
 }
 
