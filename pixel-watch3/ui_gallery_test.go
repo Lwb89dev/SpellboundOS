@@ -121,6 +121,11 @@ func popupShot(fx *uiFix, a CachedAlert) {
 	fx.ui.ShowNotificationOverlay(a)
 }
 
+var galleryEmoji = CachedAlert{Timestamp: time.Date(2026, 12, 14, 9, 59, 0, 0, time.UTC), Category: "generic",
+	Source: "companion:WhatsApp", SourceClient: "WhatsApp", Author: "Giulia 🌸", PhoneID: 32,
+	Summary: "Auguri!! 🎉🎂🥳 Ci vediamo alle 8️⃣ in pizzeria 🍕❤️ 👍🏽 👨‍👩‍👧‍👦 🇮🇹 🏳️‍🌈 🤷🏻‍♀️ 😂😂😂 a dopo ☀️ ©",
+	Actions: []string{"Rispondi"}, ReplyMask: 1}
+
 var galleryWhatsApp = CachedAlert{Timestamp: time.Date(2026, 12, 14, 9, 58, 0, 0, time.UTC), Category: "generic",
 	Source: "companion:WhatsApp", SourceClient: "WhatsApp", Author: "Anna Bianchi", PhoneID: 31,
 	Summary: "Ciao! Stasera alle otto da Marco, porti tu il vino? Lui fa la pizza nel forno a legna e ci sono anche Luca e Giulia. " +
@@ -134,6 +139,11 @@ func liveShot(found bool, bpm float64) {
 		hrLiveFound()
 		hrLiveEstimate(bpm)
 	}
+	stopHeart()
+}
+
+// stopHeart freezes the beating heart, so two renders are the same image.
+func stopHeart() {
 	still := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 	heartNow = func() time.Time { return still }
 	screenHeart.advance(still, 60)
@@ -246,7 +256,11 @@ var gallerySteps = []gallerySetup{
 	{"health-measure", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); fx.open("health") }},
 	{"tile-heart-beating", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(true, 64); fx.open("tile2") }},
 	{"tile-heart-searching", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(false, 0); fx.open("tile2") }},
+	{"health-searching", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(false, 0); fx.open("health") }},
 	{"health-beating", func(fx *uiFix) { heartShot(fx, hrNowIdle, hrNowNone); liveShot(true, 64); fx.open("health") }},
+	{"notification-emoji", func(fx *uiFix) { popupShot(fx, galleryEmoji) }},
+	{"notification-emoji-list", func(fx *uiFix) { _ = fx.rt.store.AppendAlert(galleryEmoji); fx.open("notifications") }},
+	{"settings-sound", func(fx *uiFix) { fx.open("settings/sound") }},
 	{"notification-popup", func(fx *uiFix) { popupShot(fx, galleryWhatsApp) }},
 	{"notification-popup-short", func(fx *uiFix) {
 		a := galleryWhatsApp
@@ -338,6 +352,7 @@ func heartShot(fx *uiFix, phase hrNowPhase, outcome hrNowOutcome) {
 	hrNow.phase, hrNow.outcome = phase, outcome
 	hrNow.began, hrNow.length = bootTime().Add(-11*time.Second), hrWindowNow
 	hrNow.Unlock()
+	stopHeart()
 	fx.ui.mu.Lock()
 	fx.ui.toastText = "" // the touch-lock shot before this one leaves its toast
 	if phase == hrNowDone {

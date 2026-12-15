@@ -11,7 +11,9 @@ import dev.spellboundfit.protocol.SecureLink;
 import dev.spellboundfit.protocol.X25519;
 import dev.spellboundfit.roadstr.RoadstrParser;
 import dev.spellboundfit.runstr.RunstrImportBridge;
+import dev.spellboundfit.service.AppFilter;
 import dev.spellboundfit.service.NostrNotificationClassifier;
+import dev.spellboundfit.service.RingingCalls;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -62,8 +64,34 @@ public final class SpellboundFitSelfTest {
                 "but the saved address is always allowed");
     }
 
+    /** Which apps reach the watch, and when a ringing call leaves it. */
+    private static void runNotificationChecks() {
+        AppFilter all = new AppFilter(null, null, true);
+        check(all.allows("com.example.chat"), "every app is allowed by default");
+        AppFilter quiet = all.with("com.example.signer", false);
+        check(!quiet.allows("com.example.signer") && quiet.allows("com.example.chat"), "one app switched off");
+        check(quiet.with("com.example.signer", true).allows("com.example.signer"), "and on again");
+        AppFilter none = new AppFilter(null, null, false);
+        check(!none.allows("com.example.new"), "all off covers apps installed later");
+        AppFilter one = none.with("com.example.chat", true);
+        check(one.allows("com.example.chat") && !one.allows("com.example.signer"), "only the chosen app");
+        check(!all.allows("") && !all.allows(null), "no package, no notification");
+
+        RingingCalls calls = new RingingCalls();
+        check(calls.posted("chat", false) == RingingCalls.Change.NONE, "a message is not a call");
+        check(calls.posted("dialer", true) == RingingCalls.Change.RING, "an incoming call rings");
+        check(calls.posted("dialer", true) == RingingCalls.Change.RINGING, "once only");
+        check(calls.ringing().contains("dialer"), "it is known as ringing");
+        check(calls.posted("dialer", false) == RingingCalls.Change.STOP, "answered on the phone: it stops");
+        check(calls.posted("dialer", false) == RingingCalls.Change.NONE && calls.ringing().isEmpty(), "and stays stopped");
+        calls.posted("dialer", true);
+        calls.removed("dialer");
+        check(calls.posted("dialer", true) == RingingCalls.Change.RING, "the next call rings again");
+    }
+
     private static void runUnitChecks() {
         runLocatorChecks();
+        runNotificationChecks();
         // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)
         byte[] alicePriv = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
         byte[] alicePub = X25519.publicFromPrivate(alicePriv);
@@ -127,6 +155,15 @@ public final class SpellboundFitSelfTest {
         RoadstrParser.NavInstruction realLeft = RoadstrParser.parse("Turn left", "3 km left • ETA 9 min");
         check(realLeft != null && realLeft.maneuver == Protocol.NAV_LEFT && realLeft.etaMin == 9,
                 "a real left turn still parses next to a remaining distance");
+
+        // 3c. Roadstr's ongoing notification: title = instruction, body = distance.
+        RoadstrParser.NavInstruction ramp = RoadstrParser.parseGuidance("Prendi la rampa su A14", "350 m");
+        check(ramp != null && ramp.maneuver == Protocol.NAV_STRAIGHT && ramp.distanceMeters == 350
+                && "Prendi la rampa su A14".equals(ramp.street), "an unknown manoeuvre keeps its text");
+        check(RoadstrParser.parseGuidance("Svolta netta a destra su Via Roma", "80 m").maneuver == Protocol.NAV_SHARP_RIGHT,
+                "Roadstr sharp right IT");
+        check(RoadstrParser.parseGuidance("Keep left", "1.2 km").maneuver == Protocol.NAV_SLIGHT_LEFT, "keep left");
+        check(RoadstrParser.parseGuidance("Roadstr is running", "Background location") == null, "not guidance");
 
         // 4. Protocol encode/decode with corruption recovery
         byte[] good = Protocol.encodeNotifyDismiss(9, 777L);
@@ -246,12 +283,16 @@ public final class SpellboundFitSelfTest {
         // Reply mask, call category and long bodies (watch_bridge.go decodes them).
         String longBody = "Ciao è ".repeat(120); // 840 bytes, two-byte characters inside
         Protocol.NotifyPost post = Protocol.encodeNotifyPostParts(1, 9, 1, "WhatsApp", "Anna", longBody,
-                Arrays.asList("Rispondi", "Segna come letto"), Protocol.NOTIFY_CAT_GENERIC, 0L, 0b111);
+                Arrays.asList("Rispondi", "Segna come letto"), Protocol.NOTIFY_CAT_GENERIC, 0L, 0b111, false);
         List<Protocol.Frame> pf = new Protocol.StreamDecoder().feed(post.frame);
         check(pf.size() == 1 && post.bodyBytes > 127, "a post carries as much body as fits");
         byte[] pp = pf.get(0).payload;
         check(pp[pp.length - 1] == 0b011 && pp[pp.length - 6] == Protocol.NOTIFY_CAT_GENERIC,
                 "reply mask follows the trailer, cut to the actions present");
+        byte[] quiet = new Protocol.StreamDecoder().feed(Protocol.encodeNotifyPostParts(1, 11, 1, "Kratos", "Running • LIVE",
+                "5.01 km", Arrays.asList("Pause", "Lap", "Stop", "Note"), Protocol.NOTIFY_CAT_GENERIC, 0L, 0b1000, true).frame)
+                .get(0).payload;
+        check((quiet[quiet.length - 1] & 0xFF) == 0x88, "a silent update sets bit 7 of the mask byte");
         java.util.concurrent.atomic.AtomicInteger seqs = new java.util.concurrent.atomic.AtomicInteger(2);
         List<byte[]> more = Protocol.encodeNotifyMore(seqs::getAndIncrement, 9, longBody, post.bodyBytes);
         java.io.ByteArrayOutputStream rebuilt = new java.io.ByteArrayOutputStream();
@@ -268,7 +309,7 @@ public final class SpellboundFitSelfTest {
         check(new String(rebuilt.toByteArray(), java.nio.charset.StandardCharsets.UTF_8).equals(longBody),
                 "post plus continuations rebuild the whole body");
         Protocol.NotifyPost callPost = Protocol.encodeNotifyPostParts(1, 10, 1, "Telefono", "Mamma",
-                "Chiamata in arrivo", Arrays.asList("Rifiuta", "Rispondi"), Protocol.NOTIFY_CAT_CALL, 0L, 0);
+                "Chiamata in arrivo", Arrays.asList("Rifiuta", "Rispondi"), Protocol.NOTIFY_CAT_CALL, 0L, 0, false);
         byte[] cp = new Protocol.StreamDecoder().feed(callPost.frame).get(0).payload;
         check(cp[cp.length - 5] == Protocol.NOTIFY_CAT_CALL, "call category in the trailer, no mask");
         byte[] reply = {11, 0, 0, 0, 1, 3, 'S', (byte) 0xC3, (byte) 0xAC};
@@ -298,6 +339,17 @@ public final class SpellboundFitSelfTest {
 
         // Mialuna: the clients' own localized phrases.
         expect(mia, "luna", "reacted to your moment", "Mialuna", like, 0);
+        // Kratos (SpellboundNotificationService.ts): Nostr alerts animate, workout cards do not.
+        String kratos = "dev.spellboundfit.kratos";
+        expect(kratos, "anna", "zapped you 2,100 sats: great run", "Kratos", Protocol.NOTIFY_CAT_ZAP, 2100);
+        expect(kratos, "anna", "liked your Morning Run", "Kratos", like, 0);
+        expect(kratos, "anna", "commented: well done", "Kratos", Protocol.NOTIFY_CAT_COMMENT, 0);
+        for (String[] card : new String[][]{
+                {"Running • LIVE", "5.01 km • 27:10 • 5:25/km • +42m"},
+                {"Running • Split 5 (5 km)", "5:25/km • +42m"},
+                {"Running Complete", "10.02 km in 54:10 • 5:24/km"}}) {
+            check(NostrNotificationClassifier.classify(kratos, card[0], card[1]) == null, "workout card: " + card[0]);
+        }
         expect(mia, "luna", "ha reagito a un tuo momento", "Mialuna", like, 0);
         expect(mia, "luna", "reaccionó a tu momento", "Mialuna", like, 0);
         expect(mia, "luna", "a réagi à ton moment", "Mialuna", like, 0);

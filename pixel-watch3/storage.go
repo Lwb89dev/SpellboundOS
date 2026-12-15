@@ -64,8 +64,20 @@ type OSConfig struct {
 	HeartHighBPM   int  `json:"heart_high_bpm,omitempty"`
 	HeartLowBPM    int  `json:"heart_low_bpm,omitempty"`
 
+	// HapticsStrength is the vibration strength in percent; 0 (a config written
+	// before it) means the default.
+	HapticsStrength int `json:"haptics_strength,omitempty"`
+
 	// PhoneCalls turns Bluetooth Classic on for calls on the watch (bt_classic.go).
 	PhoneCalls bool `json:"phone_calls,omitempty"`
+}
+
+// hapticsStrength is the vibration strength in percent of full power.
+func (c OSConfig) hapticsStrength() int {
+	if c.HapticsStrength == 0 {
+		return defaultHapticsStrength
+	}
+	return clampInt(c.HapticsStrength, minHapticsStrength, 100)
 }
 
 // Default limits of the heart-rate alerts, as on other watches.
@@ -668,6 +680,12 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 					return errors.New("haptics_muted must be true or false")
 				}
 				c.HapticsMuted = b
+			case "haptics_strength":
+				n, err := strconv.Atoi(val)
+				if err != nil || n < minHapticsStrength || n > 100 {
+					return errors.New("haptics_strength must be 10..100")
+				}
+				c.HapticsStrength = n
 			case "fx_disabled":
 				b, err := strconv.ParseBool(val)
 				if err != nil {
@@ -721,6 +739,7 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		if rt.haptics != nil {
 			rt.haptics.SetEnabled(!cfg.HapticsMuted)
+			rt.haptics.SetStrength(cfg.hapticsStrength())
 		}
 		fmt.Fprintf(out, "Updated %s\n", key)
 		return nil

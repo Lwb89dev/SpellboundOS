@@ -139,10 +139,11 @@ func rays(cx, cy, r0, r1 float64, n int, off float64) []iprim {
 }
 
 // heartPoints samples the classic parametric heart into a polygon.
-func heartPoints() []float64 {
+// heartPoints is the outline of the heart in n points, on the 24-unit icon grid.
+func heartPoints(n int) []float64 {
 	var pts []float64
-	for i := 0; i < 48; i++ {
-		t := 2 * math.Pi * float64(i) / 48
+	for i := 0; i < n; i++ {
+		t := 2 * math.Pi * float64(i) / float64(n)
 		x := 16 * math.Pow(math.Sin(t), 3)
 		y := 13*math.Cos(t) - 5*math.Cos(2*t) - 2*math.Cos(3*t) - math.Cos(4*t)
 		pts = append(pts, 12+x*0.6, 11.2-y*0.6)
@@ -175,8 +176,8 @@ var iconDefs = map[IconID][]iprim{
 	IconFlashlight:     join(path(6.5, 2.5, 17.5, 2.5, 17.5, 6.5, 15.5, 9.5, 15.5, 19.5), path(6.5, 2.5, 6.5, 6.5, 8.5, 9.5, 8.5, 19.5), ln(8.5, 19.5, 15.5, 19.5), ln(6.5, 6.5, 17.5, 6.5), ln(12, 11.5, 12, 14.5)),
 	IconSleep:          join(ar(12, 12, 9, 90, 360), ar(16.5, 7.5, 6.364, 135, 315)),
 	IconTouchLock:      join(rr(5, 11, 14, 10, 2.4), ar(12, 11, 4.5, -90, 90), ln(7.5, 11, 7.5, 8.5), ln(16.5, 11, 16.5, 8.5), di(12, 16, 1.2)),
-	IconHeartRate:      join(fp(heartPoints()...)),
-	IconHeart:          join(fp(heartPoints()...)),
+	IconHeartRate:      join(fp(heartPoints(48)...)),
+	IconHeart:          join(fp(heartPoints(48)...)),
 	IconSteps:          join(di(8, 14.5, 3.2), di(8, 8.4, 2.3), di(16, 17.8, 3.2), di(16, 11.6, 2.3)),
 	IconWorkout:        join(ln(6.5, 12, 17.5, 12), ln(4.5, 8, 4.5, 16), ln(7.5, 6, 7.5, 18), ln(16.5, 6, 16.5, 18), ln(19.5, 8, 19.5, 16)),
 	IconGPS:            join(ci(12, 12, 6.2), di(12, 12, 2.2), ln(12, 2, 12, 5), ln(12, 19, 12, 22), ln(2, 12, 5, 12), ln(19, 12, 22, 12)),

@@ -59,25 +59,25 @@ public final class RoadstrParser {
         if (containsAny(low, "u-turn", "inversione")) {
             return Protocol.NAV_UTURN;
         }
-        if (containsAny(low, "sharp left", "stretta a sinistra")) {
+        if (containsAny(low, "sharp left", "stretta a sinistra", "netta a sinistra")) {
             return Protocol.NAV_SHARP_LEFT;
         }
-        if (containsAny(low, "slight left", "leggermente a sinistra", "tieni la sinistra")) {
+        if (containsAny(low, "slight left", "keep left", "leggermente a sinistra", "tieni la sinistra")) {
             return Protocol.NAV_SLIGHT_LEFT;
         }
         if (containsAny(low, "left", "sinistra")) {
             return Protocol.NAV_LEFT;
         }
-        if (containsAny(low, "sharp right", "stretta a destra")) {
+        if (containsAny(low, "sharp right", "stretta a destra", "netta a destra")) {
             return Protocol.NAV_SHARP_RIGHT;
         }
-        if (containsAny(low, "slight right", "leggermente a destra", "tieni la destra")) {
+        if (containsAny(low, "slight right", "keep right", "leggermente a destra", "tieni la destra")) {
             return Protocol.NAV_SLIGHT_RIGHT;
         }
         if (containsAny(low, "right", "destra")) {
             return Protocol.NAV_RIGHT;
         }
-        if (containsAny(low, "straight", "continue", "prosegui", "dritto")) {
+        if (containsAny(low, "straight", "continue", "continua", "prosegui", "dritto")) {
             return Protocol.NAV_STRAIGHT;
         }
         return Protocol.NAV_NONE;
@@ -88,6 +88,24 @@ public final class RoadstrParser {
             if (haystack.contains(n)) return true;
         }
         return false;
+    }
+
+    /**
+     * Roadstr's own navigation notification: the title is always the instruction
+     * and the body the distance. One whose manoeuvre is not recognised (a ramp, a
+     * merge, another language) still reaches the watch with its text, instead of
+     * leaving the previous instruction on the screen.
+     */
+    public static NavInstruction parseGuidance(String title, String body) {
+        NavInstruction nav = parse(title, body);
+        if (nav != null || title == null || title.trim().isEmpty() || body == null
+                || !DIST_RE.matcher(body).find()) {
+            return nav;
+        }
+        NavInstruction plain = parse("continue", body);
+        String text = title.trim();
+        return new NavInstruction(Protocol.NAV_STRAIGHT, 0, plain.distanceMeters, plain.etaMin,
+                text.length() > 63 ? text.substring(0, 63) : text);
     }
 
     public static NavInstruction parse(String title, String body) {

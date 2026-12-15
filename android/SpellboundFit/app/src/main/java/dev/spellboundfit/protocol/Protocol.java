@@ -339,21 +339,27 @@ public final class Protocol {
                                           String app, String title, String body,
                                           List<String> actions, int category, long amountSats) {
         return encodeNotifyPostParts(seq, notifId, timestampSec, app, title, body, actions,
-                category, amountSats, 0).frame;
+                category, amountSats, 0, false).frame;
     }
+
+    /** In the reply mask byte: an update of a notification the watch already shows. */
+    public static final int NOTIFY_FLAG_QUIET = 0x80;
 
     /**
      * Notification with everything the watch can use: the trailer (category and
      * satoshis), then a byte whose bit i marks action i as one that takes a typed
-     * reply. The body fills what is left of the frame; the caller sends the rest
-     * with {@link #encodeNotifyMore}.
+     * reply. Bit 7 of that byte ({@code quiet}) says this only refreshes a
+     * notification the watch already has: no buzz, no pop-up. Older watches
+     * ignore the bit. The body fills what is left of the frame; the caller sends
+     * the rest with {@link #encodeNotifyMore}.
      */
     public static NotifyPost encodeNotifyPostParts(int seq, long notifId, long timestampSec,
                                                    String app, String title, String body,
                                                    List<String> actions, int category,
-                                                   long amountSats, int replyMask) {
+                                                   long amountSats, int replyMask, boolean quiet) {
         int actCountMasked = actions == null ? 0 : Math.min(actions.size(), 4);
         replyMask &= (1 << actCountMasked) - 1;
+        if (quiet) replyMask |= NOTIFY_FLAG_QUIET;
         boolean withMask = replyMask != 0;
         boolean trailer = category != NOTIFY_CAT_GENERIC || amountSats != 0L || withMask;
         ByteArrayOutputStream out = new ByteArrayOutputStream();

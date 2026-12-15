@@ -7,8 +7,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Parcelable;
+import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -31,10 +36,30 @@ public final class WatchNotificationListener extends NotificationListenerService
     private static volatile BleWatchClient activeClient;
     private static final Map<Long, Notification.Action[]> actionIntents = new ConcurrentHashMap<>();
     /** Keys of incoming calls already ringing on the watch (a re-post must not ring again). */
-    private static final Set<String> ringingKeys = ConcurrentHashMap.newKeySet();
+    private static final RingingCalls ringingCalls = new RingingCalls();
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
     /** Keys of notifications currently shown on the watch as turn-by-turn guidance. */
     private static final Set<String> navigationKeys = ConcurrentHashMap.newKeySet();
+    /** What the watch last got for each notification, to tell an update from a new one. */
+    private static final Map<String, Sent> sentToWatch = new ConcurrentHashMap<>();
+    /** The least time between two silent updates of one notification. */
+    private static final long QUIET_INTERVAL_MS = 5000L;
+
+    private static final class Sent {
+        final long at;
+        final List<String> actions;
+        final long newestMessage;
+
+        Sent(long at, List<String> actions, long newestMessage) {
+            this.at = at;
+            this.actions = actions;
+            this.newestMessage = newestMessage;
+        }
+    }
+
+    private final Handler refresher = new Handler(Looper.getMainLooper());
+    private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+
     private static final NostrEventModel.Deduplicator nostrDedup = new NostrEventModel.Deduplicator(120L);
     // Ids start from the clock, not from 1: after the app restarts, a new
     // notification must not take the id of an older one still on the watch
@@ -47,7 +72,8 @@ public final class WatchNotificationListener extends NotificationListenerService
         actionIntents.clear();
         notificationIds.clear();
         navigationKeys.clear();
-        ringingKeys.clear();
+        ringingCalls.clear();
+        sentToWatch.clear();
         nostrDedup.clear();
         activeClient = client;
     }
@@ -157,6 +183,84 @@ public final class WatchNotificationListener extends NotificationListenerService
         return false;
     }
 
+    /** An AudioManager.OnModeChangedListener (Android 12 and later). */
+    private Object callModeListener;
+
+    @Override
+    public void onListenerConnected() {
+        if (Build.VERSION.SDK_INT < 31 || callModeListener != null) return;
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio == null) return;
+        // The audio mode changes the moment a call is answered, whatever the
+        // dialer does with its notification.
+        AudioManager.OnModeChangedListener listener = mode -> {
+            if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) callAnswered();
+        };
+        audio.addOnModeChangedListener(getMainExecutor(), listener);
+        callModeListener = listener;
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        stopWatchingCalls();
+    }
+
+    @Override
+    public void onDestroy() {
+        stopWatchingCalls();
+        super.onDestroy();
+    }
+
+    private void stopWatchingCalls() {
+        refresher.removeCallbacksAndMessages(null);
+        refreshing.clear();
+        if (Build.VERSION.SDK_INT < 31 || callModeListener == null) return;
+        AudioManager audio = getSystemService(AudioManager.class);
+        if (audio != null) {
+            audio.removeOnModeChangedListener((AudioManager.OnModeChangedListener) callModeListener);
+        }
+        callModeListener = null;
+    }
+
+    /** Sends the then current state of a notification, once, after {@code wait} ms. */
+    private void refreshLater(String key, long wait) {
+        if (!refreshing.add(key)) return;
+        refresher.postDelayed(() -> {
+            refreshing.remove(key);
+            StatusBarNotification[] current;
+            try {
+                current = getActiveNotifications(new String[]{key});
+            } catch (RuntimeException disconnected) {
+                return;
+            }
+            if (current == null) return;
+            for (StatusBarNotification sbn : current) onNotificationPosted(sbn);
+        }, wait);
+    }
+
+    /** When the last message of a conversation was written, or 0 for anything else. */
+    private static long newestMessage(Bundle extras) {
+        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        long newest = 0L;
+        if (messages != null) {
+            for (Parcelable m : messages) {
+                if (m instanceof Bundle) newest = Math.max(newest, ((Bundle) m).getLong("time", 0L));
+            }
+        }
+        return newest;
+    }
+
+    private static void callAnswered() {
+        BleWatchClient client = activeClient;
+        if (client == null) return;
+        for (String key : ringingCalls.ringing()) dismissOnWatch(client, key);
+    }
+
+    private static void dismissOnWatch(BleWatchClient client, String key) {
+        Long id = notificationIds.get(key);
+        if (id != null) client.sendFrame(Protocol.encodeNotifyDismiss(client.nextSeq(), id));
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         BleWatchClient client = activeClient;
@@ -178,6 +282,17 @@ public final class WatchNotificationListener extends NotificationListenerService
         String body = fullText(extras);
         String pkg = sbn.getPackageName() == null ? "app" : sbn.getPackageName();
         if (pkg.equals(getPackageName())) return;
+
+        // First of all, whatever the filters below say: a call that rang on the
+        // watch and no longer rings (answered on the phone) leaves it. The
+        // dialer's notification for the call in progress may carry no call
+        // category at all.
+        boolean call = Notification.CATEGORY_CALL.equals(n.category);
+        boolean ringing = call && isRinging(n);
+        if (!ringing && ringingCalls.posted(sbn.getKey(), false) == RingingCalls.Change.STOP) {
+            dismissOnWatch(client, sbn.getKey());
+            return;
+        }
         // A group summary repeats its children, which are forwarded on their own.
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
 
@@ -186,27 +301,23 @@ public final class WatchNotificationListener extends NotificationListenerService
 
         // Check Roadstr / navigation turn-by-turn guidance first (these are ongoing).
         if (pkg.contains("roadstr") || pkg.contains("maps")) {
-            RoadstrParser.NavInstruction nav = RoadstrParser.parse(title, body);
+            RoadstrParser.NavInstruction nav = pkg.contains("roadstr") && sbn.isOngoing()
+                    ? RoadstrParser.parseGuidance(title, body) : RoadstrParser.parse(title, body);
             if (nav != null) {
                 if (client.sendFrame(nav.toFrame(client.nextSeq()))) navigationKeys.add(sbn.getKey());
                 return;
             }
         }
-        boolean call = Notification.CATEGORY_CALL.equals(n.category);
-        boolean ringing = call && isRinging(n);
-        if (call && !ringing) {
-            // A call in progress (answered, or dialling out): the watch stops ringing.
-            if (ringingKeys.remove(sbn.getKey())) {
-                Long id = notificationIds.get(sbn.getKey());
-                if (id != null) client.sendFrame(Protocol.encodeNotifyDismiss(client.nextSeq(), id));
-            }
-            return;
-        }
+        if (call && !ringing) return; // a call in progress, or dialling out
         // The dialer re-posts a ringing call: ring the watch once.
-        if (ringing && !ringingKeys.add(sbn.getKey())) return;
+        if (ringing && ringingCalls.posted(sbn.getKey(), true) != RingingCalls.Change.RING) return;
         // Media players, downloads and foreground services re-post on every update and
         // would flood the watch. Incoming calls stay: their Answer/Decline work from the watch.
         if (sbn.isOngoing() && !ringing) return;
+
+        Sent before = sentToWatch.get(sbn.getKey());
+        boolean quiet = before != null && !ringing && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0
+                && newestMessage(extras) <= before.newestMessage;
 
         long id = notificationIds.computeIfAbsent(sbn.getKey(),
                 ignored -> Integer.toUnsignedLong(nextId.getAndIncrement()));
@@ -232,6 +343,16 @@ public final class WatchNotificationListener extends NotificationListenerService
             if (!usable.isEmpty()) kept = usable.toArray(new Notification.Action[0]);
         }
 
+        long now = SystemClock.elapsedRealtime();
+        if (quiet && labels.equals(before.actions)) {
+            // Numbers ticking over: the watch gets the latest every few seconds.
+            long wait = before.at + QUIET_INTERVAL_MS - now;
+            if (wait > 0) {
+                refreshLater(sbn.getKey(), wait);
+                return;
+            }
+        }
+
         String appName = appLabel(pkg);
         long tsSec = sbn.getPostTime() / 1000L;
         // Likes, comments and zaps from registered Nostr clients get their own
@@ -243,11 +364,12 @@ public final class WatchNotificationListener extends NotificationListenerService
         }
         Protocol.NotifyPost post = nostr == null
                 ? Protocol.encodeNotifyPostParts(client.nextSeq(), id, tsSec, appName, title, body, labels,
-                        ringing ? Protocol.NOTIFY_CAT_CALL : Protocol.NOTIFY_CAT_GENERIC, 0L, replyMask)
+                        ringing ? Protocol.NOTIFY_CAT_CALL : Protocol.NOTIFY_CAT_GENERIC, 0L, replyMask, quiet)
                 : Protocol.encodeNotifyPostParts(client.nextSeq(), id, tsSec, nostr.client, title, body,
-                        labels, nostr.category, nostr.amountSats, replyMask);
+                        labels, nostr.category, nostr.amountSats, replyMask, quiet);
         boolean sent = client.sendFrame(post.frame);
         if (sent) {
+            sentToWatch.put(sbn.getKey(), new Sent(now, labels, newestMessage(extras)));
             // The rest of a long text follows in its own frames.
             for (byte[] more : Protocol.encodeNotifyMore(client::nextSeq, id, body, post.bodyBytes)) {
                 if (!client.sendFrame(more)) break;
@@ -270,7 +392,8 @@ public final class WatchNotificationListener extends NotificationListenerService
         if (navigationKeys.remove(sbn.getKey())) {
             client.sendFrame(Protocol.encodeNavClear(client.nextSeq()));
         }
-        ringingKeys.remove(sbn.getKey());
+        ringingCalls.removed(sbn.getKey());
+        sentToWatch.remove(sbn.getKey());
         Long id = notificationIds.remove(sbn.getKey());
         if (id == null) return;
         actionIntents.remove(id);

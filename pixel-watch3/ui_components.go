@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -225,6 +224,17 @@ func drawItem(dc *drawCtx, it *uiItem) {
 	pressed := dc.pressed != "" && dc.pressed == it.id
 	switch it.kind {
 	case kText:
+		if len(it.lines) > 0 {
+			ts := tsBody
+			if it.small {
+				ts = tsCaption
+			}
+			lh := dc.m.LineHeight(ts)
+			for i, ln := range it.lines {
+				dc.text(Rect{it.r.X, it.r.Y + i*lh, it.r.W, lh}, ln, ts, dc.th.TextSecondary, AlignCenter)
+			}
+			break
+		}
 		dc.text(it.r, it.label, tsBody, dc.th.TextSecondary, AlignCenter)
 	case kHeader:
 		dc.text(it.r.Inset(dc.m.dp(8)), it.label, tsCaption, dc.th.TextSecondary, AlignLeft)
@@ -266,15 +276,10 @@ func drawItem(dc *drawCtx, it *uiItem) {
 		if look.live {
 			markHeartBeating(now)
 		}
-		size := it.r.H * 2 / 5
-		drawHeart(dc, it.r.CX(), it.r.Y+size*3/5, size, look)
-		label := it.label
-		if look.hasBPM {
-			label = fmt.Sprintf("%.0f", look.bpm)
-		}
-		y := it.r.Y + size*6/5
-		dc.text(Rect{it.r.X, y, it.r.W, (it.r.Bottom() - y) * 3 / 5}, label, tsTitle, dc.th.TextPrimary, AlignCenter)
-		dc.text(Rect{it.r.X, y + (it.r.Bottom()-y)*3/5, it.r.W, (it.r.Bottom() - y) * 2 / 5}, it.sub, tsSmall, dc.th.TextSecondary, AlignCenter)
+		lh := dc.m.LineHeight(tsBody)
+		size := min(it.r.W, (it.r.H-lh)*5/6) // room for the beat
+		drawBigHeart(dc, it.r.CX(), it.r.Y+(it.r.H-lh)/2, size, look)
+		dc.text(Rect{it.r.X, it.r.Bottom() - lh, it.r.W, lh}, it.sub, tsBody, dc.th.TextSecondary, AlignCenter)
 	}
 }
 

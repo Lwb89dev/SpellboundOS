@@ -33,7 +33,7 @@
         },
         {
           "name": "android_companion_permissions",
-          "value": "android.permission.ACCESS_FINE_LOCATION,android.permission.BLUETOOTH,android.permission.BLUETOOTH_ADMIN,android.permission.BLUETOOTH_CONNECT,android.permission.BLUETOOTH_SCAN,android.permission.FOREGROUND_SERVICE,android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,android.permission.INTERNET,android.permission.POST_NOTIFICATIONS"
+          "value": "android.permission.ACCESS_FINE_LOCATION,android.permission.BLUETOOTH,android.permission.BLUETOOTH_ADMIN,android.permission.BLUETOOTH_CONNECT,android.permission.BLUETOOTH_SCAN,android.permission.FOREGROUND_SERVICE,android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,android.permission.FOREGROUND_SERVICE_MICROPHONE,android.permission.INTERNET,android.permission.POST_NOTIFICATIONS,android.permission.RECORD_AUDIO"
         }
       ]
     }
@@ -225,6 +225,19 @@
       "type": "data",
       "name": "Inter (subset: Regular, Medium, SemiBold, Bold)",
       "version": "4.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "data",
+      "name": "Noto Color Emoji (scaled bitmaps)",
+      "version": "2.057",
       "licenses": [
         {
           "license": {

@@ -40,7 +40,7 @@ func TestEllipsizeMatchesTheSlowReference(t *testing.T) {
 		s := string(rs)
 		ts := styles[rng.Intn(len(styles))]
 		maxW := 20 + rng.Intn(300)
-		if got, want := m.Ellipsize(ts, s, maxW), ellipsizeSlow(m, ts, s, maxW); got != want {
+		if got, want := m.Ellipsize(ts, s, maxW), ellipsizeSlow(m, ts, foldEmoji(s), maxW); got != want {
 			t.Fatalf("Ellipsize(%q, %d)\n got %q\nwant %q", s, maxW, got, want)
 		}
 	}
