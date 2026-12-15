@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Build and sign a real installable SpellboundFit-debug.apk using Android SDK build-tools.
 
-Runs completely offline using aapt2, javac, d8, zipalign, keytool and apksigner.
+Runs offline (once whisper.cpp is in build/android/whisper) using aapt2, javac, d8, zipalign, keytool and apksigner.
 """
 import argparse
 import ast
+import hashlib
 import re
 from pathlib import Path
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import urllib.request
 import zipfile
 
 
@@ -123,6 +126,69 @@ def build_nostr_libraries(project_dir: str, sdk_root: str, output: str) -> list[
     return libraries
 
 
+# The on-phone speech recogniser. Pinned by commit and checksum, fetched once
+# into build/android/whisper (the only step of this build that may need the net).
+WHISPER_COMMIT = '96ec4d9823e9d0211944172da35f9f29134af990'  # v1.9.6
+WHISPER_SHA256 = '4d46e659151f31535b3947e322a58b0c604d3cbe93dfb284294e989a19d25ad7'
+WHISPER_URL = f'https://github.com/ggml-org/whisper.cpp/archive/{WHISPER_COMMIT}.tar.gz'
+# Decoding one word at a time is too little work to share: on a Pixel 10 one
+# thread takes 12 ms a word, five take 150 ms waiting for each other.
+WHISPER_THREADS = ('state->batch, params.n_threads, false,',
+                   'state->batch, state->batch.n_tokens <= 8 ? 1 : params.n_threads, false,')
+
+
+def whisper_source(project_dir: str) -> Path:
+    """The pinned whisper.cpp tree, checked and adapted."""
+    cache = Path(project_dir).resolve().parents[1] / 'build' / 'android' / 'whisper'
+    source = cache / f'whisper.cpp-{WHISPER_COMMIT}'
+    if (source / '.ready').exists():
+        return source
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / f'{WHISPER_COMMIT}.tar.gz'
+    if not archive.exists():
+        with urllib.request.urlopen(WHISPER_URL, timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != WHISPER_SHA256:
+            raise RuntimeError('whisper.cpp archive: checksum mismatch')
+        archive.write_bytes(data)
+    elif hashlib.sha256(archive.read_bytes()).hexdigest() != WHISPER_SHA256:
+        raise RuntimeError(f'{archive}: checksum mismatch')
+    with tarfile.open(archive) as tar:
+        tar.extractall(cache, filter='data')
+    main = source / 'src' / 'whisper.cpp'
+    text = main.read_text()
+    if text.count(WHISPER_THREADS[0]) != 2:
+        raise RuntimeError('whisper.cpp changed: review WHISPER_THREADS')
+    main.write_text(text.replace(*WHISPER_THREADS))
+    (source / '.ready').touch()
+    return source
+
+
+def build_whisper_library(project_dir: str, sdk_root: str, output: str) -> list[tuple[str, str]]:
+    """The speech recogniser, for arm64 only: the other ABIs are too slow for it."""
+    ndk_override = os.environ.get('ANDROID_NDK_HOME')
+    ndks = sorted((Path(sdk_root) / 'ndk').glob('28.*'), reverse=True)
+    ndk = Path(ndk_override) if ndk_override else next(iter(ndks), None)
+    bundled = sorted((Path(sdk_root) / 'cmake').glob('*/bin'), reverse=True)
+    cmake = shutil.which('cmake') or (str(bundled[0] / 'cmake') if bundled else '')
+    if ndk is None or not cmake:
+        raise FileNotFoundError('Android NDK 28 and CMake 3.22+ are required for the speech recogniser')
+    source = whisper_source(project_dir)
+    work = source.parent / 'build-arm64'
+    run_checked([cmake, '-S', str(Path(project_dir).resolve() / 'whisper'), '-B', str(work),
+                 f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake',
+                 '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-26',
+                 '-DCMAKE_BUILD_TYPE=Release', f'-DWHISPER_SRC={source}'])
+    run_checked([cmake, '--build', str(work), '--target', 'spellbound_whisper', '--parallel'])
+    built = (work / 'libspellbound_whisper.so').read_bytes()
+    if b'libwhisper.so' in built or b'libggml' in built or b'libc++_shared' in built:
+        raise RuntimeError('the speech library must carry whisper.cpp inside')
+    target = Path(output).resolve() / 'arm64-v8a' / 'libspellbound_whisper.so'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(work / target.name, target)
+    return [(str(target), f'lib/arm64-v8a/{target.name}')]
+
+
 def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
     tools = find_sdk_tools(sdk_root)
     app_main = os.path.join(project_dir, 'app', 'src', 'main')
@@ -144,6 +210,7 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
 
     with tempfile.TemporaryDirectory() as tmp:
         libraries = build_nostr_libraries(project_dir, sdk_root, os.path.join(tmp, 'nostr-libs'))
+        libraries += build_whisper_library(project_dir, sdk_root, os.path.join(tmp, 'nostr-libs'))
         res_zip = os.path.join(tmp, 'res.zip')
         gen_java = os.path.join(tmp, 'gen')
         classes_dir = os.path.join(tmp, 'classes')
@@ -253,6 +320,7 @@ def main() -> None:
 
     if args.native_only:
         build_nostr_libraries(root, args.sdk, args.out)
+        build_whisper_library(root, args.sdk, args.out)
         return
 
     badging = build_debug_apk(root, args.out, args.sdk)

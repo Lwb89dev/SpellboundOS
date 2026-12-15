@@ -719,21 +719,44 @@ func drawScrollIndicator(dc *drawCtx, frac, viewFrac float64, alpha uint8) {
 }
 
 // drawToast draws the transient message pill near the bottom.
+// toastLines lays a message out: one line, or two when it is longer. The
+// second line is above the first, where the round screen is wider.
+func toastLines(m Metrics, text string) (lines []string, r Rect) {
+	lineH, pad := m.LineHeight(tsCaption), m.dp(18)
+	bottom := m.H - m.dp(58)
+	h := m.dp(46)
+	w := m.FitRect(m.H-m.dp(100), m.dp(48), m.dp(8)).W - 2*pad
+	lines = []string{text}
+	if m.TextWidth(tsCaption, text) > w {
+		h += lineH
+		w = m.FitRect(bottom-h+m.dp(8), h-m.dp(16), m.dp(8)).W - 2*pad
+		lines = m.Wrap(tsCaption, text, w, 2)
+	}
+	widest := 0
+	for _, ln := range lines {
+		widest = max(widest, m.TextWidth(tsCaption, ln))
+	}
+	widest += 2 * pad
+	return lines, Rect{m.W/2 - widest/2, bottom - h, widest, h}
+}
+
 func drawToast(dc *drawCtx, text string, danger bool, alpha uint8) {
 	m, th := dc.m, dc.th
-	maxW := m.FitRect(m.H-m.dp(100), m.dp(48), m.dp(8)).W
-	txt := m.Ellipsize(tsCaption, text, maxW-m.dp(36))
-	w := m.TextWidth(tsCaption, txt) + m.dp(36)
-	h := m.dp(46)
-	r := Rect{m.W/2 - w/2, m.H - m.dp(104), w, h}
+	lines, r := toastLines(m, text)
 	fill := th.SurfaceElev
 	ink := th.TextPrimary
 	if danger {
 		fill, ink = th.Danger, RGB{0, 0, 0}
 	}
-	dc.p.FillRoundRect(r.Inset(-m.dp(1)), h/2+m.dp(1), th.Border, alpha/2)
-	dc.p.FillRoundRect(r, h/2, fill, alpha)
-	dc.p.TextAlpha(m, r.X+m.dp(18), r.CY()+m.CapHeight(tsCaption)/2, txt, tsCaption, ink, alpha)
+	radius := m.dp(23)
+	dc.p.FillRoundRect(r.Inset(-m.dp(1)), radius+m.dp(1), th.Border, alpha/2)
+	dc.p.FillRoundRect(r, radius, fill, alpha)
+	lineH := m.LineHeight(tsCaption)
+	y := r.CY() - lineH*(len(lines)-1)/2 + m.CapHeight(tsCaption)/2
+	for _, ln := range lines {
+		dc.p.TextAlpha(m, m.W/2-m.TextWidth(tsCaption, ln)/2, y, ln, tsCaption, ink, alpha)
+		y += lineH
+	}
 }
 
 func padLines(lines []string, n int) []string {

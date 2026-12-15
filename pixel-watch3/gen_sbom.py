@@ -67,6 +67,24 @@ def main() -> int:
         },
         "components": parse_go_mod(go_mod) + [
             {
+                "type": "library",
+                "name": "whisper.cpp",
+                "version": "1.9.6",
+                "description": "Speech recognizer in the Android companion (arm64), fetched at build time by build_apk.py",
+                "purl": "pkg:github/ggml-org/whisper.cpp@96ec4d9823e9d0211944172da35f9f29134af990",
+                "licenses": [{"license": {"id": "MIT"}}],
+                "scope": "required",
+            },
+            {
+                "type": "machine-learning-model",
+                "name": "whisper-small-q5_1",
+                "version": "5359861c739e955e79d9a303bcbc70fb988958b1",
+                "description": "Speech model downloaded by the owner from the app's settings, not shipped in the APK",
+                "hashes": [{"alg": "SHA-256", "content": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"}],
+                "licenses": [{"license": {"id": "MIT"}}],
+                "scope": "optional",
+            },
+            {
                 # Embedded with go:embed (pixel-watch3/fonts/); subset to the glyphs the UI uses.
                 "type": "data",
                 "name": "Inter (subset: Regular, Medium, SemiBold, Bold)",
@@ -87,7 +105,7 @@ def main() -> int:
 
     out = repo / "docs" / "SBOM.json"
     out.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {out} ({len(sbom['components']) - 2} pinned Go modules plus the embedded Inter and emoji fonts, zero Play Services)")
+    print(f"Wrote {out} ({len(sbom['components']) - 4} pinned Go modules plus the embedded fonts and the speech recognizer, zero Play Services)")
     return 0
 
 

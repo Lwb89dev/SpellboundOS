@@ -18,6 +18,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -543,6 +544,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 long nowMs = System.currentTimeMillis();
                 int tzMin = TimeZone.getDefault().getOffset(nowMs) / 60000;
                 client.sendFrame(Protocol.encodeTimeSync(client.nextSeq(), nowMs / 1000L, tzMin));
+                sendLanguage(getResources().getConfiguration());
                 client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
                 publishMediaState();
                 handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
@@ -593,6 +595,19 @@ public final class CompanionForegroundService extends Service implements BleWatc
             Observer obs = observer;
             if (obs != null) obs.onServiceDeviceStatus(seq, status);
         });
+    }
+
+    /** The watch follows the language the app is shown in. */
+    private void sendLanguage(Configuration config) {
+        if (client == null || latestState != BleWatchClient.State.READY || config.getLocales().isEmpty()) return;
+        String code = config.getLocales().get(0).getLanguage();
+        if (code.length() == 2) client.sendFrame(Protocol.encodeLanguage(client.nextSeq(), code));
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        sendLanguage(config);
     }
 
     @Override
@@ -688,7 +703,12 @@ public final class CompanionForegroundService extends Service implements BleWatc
 
     @Override
     public void onNotifyAction(Protocol.NotifyActionEvent event) {
-        handler.post(() -> WatchNotificationListener.executeWatchAction(this, event));
+        handler.post(() -> {
+            boolean done = WatchNotificationListener.executeWatchAction(this, event);
+            if (client != null) {
+                client.sendFrame(Protocol.encodeNotifyResult(client.nextSeq(), event.notifId, event.actionIndex, done));
+            }
+        });
     }
 
     @Override

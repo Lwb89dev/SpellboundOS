@@ -54,13 +54,24 @@ func (rt *osRuntime) applyPhoneCalls() {
 	}
 }
 
-// requestCallsPairing answers the app's "pair for calls".
-func requestCallsPairing() bool {
-	c := currentClassic()
-	if c == nil {
+// requestCallsPairing answers the app's "pair for calls". Asking for it is
+// asking for calls on the watch, so it also turns the setting on. The host is
+// started outside the BLE receive path, which it needs for its own commands.
+func (rt *osRuntime) requestCallsPairing() bool {
+	if c := currentClassic(); c != nil {
+		c.StartPairing()
+		return true
+	}
+	if rt.store == nil || rt.ui == nil || rt.ble.Load() == nil {
 		return false
 	}
-	c.StartPairing()
+	go func() {
+		rt.ui.setConfig(func(c *OSConfig) { c.PhoneCalls = true }, nil)
+		rt.applyPhoneCalls()
+		if c := currentClassic(); c != nil {
+			c.StartPairing()
+		}
+	}()
 	return true
 }
 

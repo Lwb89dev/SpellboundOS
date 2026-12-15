@@ -81,6 +81,8 @@ public final class BleWatchClient {
     private UUID input;
     private boolean legacy;
     private boolean writing;
+    /** The services were asked for: Android may report one MTU change twice. */
+    private boolean discovering;
     private int chunkSize = 20;
     private int handshakePing = -1;
     private State state = State.IDLE;
@@ -236,6 +238,7 @@ public final class BleWatchClient {
         chunkSize = 20;
         handshakePing = -1;
         writing = false;
+        discovering = false;
         writes.clear();
         records.reset();
         secureLink.reset();
@@ -403,7 +406,8 @@ public final class BleWatchClient {
         @Override
         public void onMtuChanged(BluetoothGatt source, int mtu, int status) {
             synchronized (BleWatchClient.this) {
-                if (gatt != source || state != State.AUTHENTICATING || output != null) return;
+                if (gatt != source || state != State.AUTHENTICATING || discovering) return;
+                discovering = true;
                 if (status == BluetoothGatt.GATT_SUCCESS) chunkSize = Math.max(20, Math.min(512, mtu - 3));
                 try {
                     if (!source.discoverServices()) fail();

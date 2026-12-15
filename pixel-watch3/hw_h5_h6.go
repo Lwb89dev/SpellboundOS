@@ -970,10 +970,16 @@ waitLoop:
 	return name, readAttribute(dir, "state"), fmt.Errorf("%s did not reach running within %s (state=%s)", name, waitTimeout, readAttribute(dir, "state"))
 }
 
+// stageH6ADSPBaseModules are loaded before the ADSP boots. modemsmem.ko belongs
+// here despite its name: it copies the board identity from /chosen/plat to
+// shared memory item 134, which the ADSP reads once, at its own boot. Without
+// it the ADSP takes the watch for an unknown product, never starts its link to
+// the MCU, and refuses every microphone graph.
 var stageH6ADSPBaseModules = []string{
 	"qcom_hwspinlock.ko",
 	"socinfo.ko",
 	"smem.ko",
+	"modemsmem.ko",
 	"smp2p.ko",
 	"qcom_glink_smem.ko",
 	"qrtr.ko",
@@ -1382,7 +1388,7 @@ func runDiagH6GNSS(out io.Writer, args []string, rt *osRuntime) error {
 	fmt.Fprintf(out, "/vendor/firmware_mnt/image entries: %d\n", len(listDirNames("/vendor/firmware_mnt/image")))
 
 	var errs []string
-	gnssMods := append([]string{"msm_sharedmem.ko", "msm_memshare.ko", "modemsmem.ko"}, stageH6ADSPBaseModules...)
+	gnssMods := append([]string{"msm_sharedmem.ko", "msm_memshare.ko"}, stageH6ADSPBaseModules...)
 	loaded, failed := loadVendorTargetsWithParams("/vendor_dlkm/lib/modules", gnssMods, nil, func(msg string) {
 		errs = append(errs, msg)
 	})

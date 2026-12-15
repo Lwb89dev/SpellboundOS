@@ -19,6 +19,10 @@
 
     <queries>
         <package android:name="com.greenart7c3.nostrsigner" />
+        <!-- Without this Android hides the speech recognizer from the app. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <!-- App names of forwarded notifications ("WhatsApp", not "whatsapp"):
              launcher apps become visible without asking for every package. -->
         <intent>
