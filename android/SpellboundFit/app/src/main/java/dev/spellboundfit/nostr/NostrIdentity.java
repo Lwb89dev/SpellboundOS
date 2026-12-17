@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -30,6 +31,11 @@ public final class NostrIdentity {
     public static final int AMBER_SIGN = 1102;
     private static final String AMBER = "com.greenart7c3.nostrsigner";
     private static final String ALIAS = "spellboundfit.nostr.identity";
+    /** Public relays that keep profiles. They are asked only while the Nostr page is open. */
+    private static final String[] PROFILE_RELAYS =
+            {"wss://purplepag.es", "wss://relay.damus.io", "wss://nos.lol"};
+    private static final long NAME_AGE = 24 * 60 * 60 * 1000L;
+    private static final long NAME_RETRY = 60 * 1000L;
     private static final AtomicLong NEXT_CALL = new AtomicLong();
 
     static {
@@ -43,6 +49,9 @@ public final class NostrIdentity {
     private final Consumer<String> authorize;
     private volatile long activeCall;
     private boolean closed;
+    private String nameAsked = "";          // the key last asked for, and when
+    private long nameAskedAt;
+    private boolean nameLoading;
     private boolean signatureConfirmed;
     private String pendingAmberEvent;
 
@@ -71,6 +80,11 @@ public final class NostrIdentity {
 
     public String method() { return store.getString("method", ""); }
     public String npub() { return store.getString("npub", ""); }
+    /** The name the account chose in its Nostr profile, empty while it is not known. */
+    public String name() { return store.getString("name", ""); }
+    /** The user name of the account, when it is not the same as {@link #name()}. */
+    public String handle() { return store.getString("handle", ""); }
+    public boolean nameLoading() { return nameLoading; }
     public boolean busy() { return activeCall != 0; }
     public boolean signatureConfirmed() { return signatureConfirmed; }
     public String pendingAmberEvent() { return pendingAmberEvent; }
@@ -163,8 +177,8 @@ public final class NostrIdentity {
     }
 
     /**
-     * A question to the native code that has nothing to do with the owner's identity: the store of
-     * watch apps. It blocks, so never call it on the main thread. Null if it could not be asked.
+     * A question to the native code that needs no key of the owner: the store of
+     * watch apps, a public profile. It blocks, so never call it on the main thread. Null if it could not be asked.
      */
     public JSONObject ask(JSONObject request) {
         byte[] output = process(-NEXT_CALL.incrementAndGet(), request.toString().getBytes(StandardCharsets.UTF_8));
@@ -173,6 +187,36 @@ public final class NostrIdentity {
         } catch (JSONException broken) {
             return null;
         }
+    }
+
+    /** Looks up the name of the account, at most once a day; {@code changed} runs when it is known. */
+    public void refreshName() {
+        String pubkey = store.getString("pubkey", "");
+        long now = System.currentTimeMillis();
+        long age = now - store.getLong("name_at", 0);
+        boolean justAsked = pubkey.equals(nameAsked) && SystemClock.elapsedRealtime() - nameAskedAt < NAME_RETRY;
+        if (closed || nameLoading || pubkey.isEmpty() || justAsked || age >= 0 && age < NAME_AGE) return;
+        nameLoading = true;
+        nameAsked = pubkey;
+        nameAskedAt = SystemClock.elapsedRealtime();
+        JSONObject question = json("operation", "profile", "value", pubkey,
+                "relays", new JSONArray(Arrays.asList(PROFILE_RELAYS)));
+        new Thread(() -> {
+            JSONObject reply = ask(question);
+            JSONObject profile = reply == null ? null : reply.optJSONObject("profile");
+            activity.runOnUiThread(() -> {
+                nameLoading = false;
+                if (closed) return;
+                // The owner may have left or changed identity meanwhile.
+                if (profile != null && pubkey.equals(store.getString("pubkey", ""))) {
+                    SharedPreferences.Editor edit = store.edit().putLong("name_at", now);
+                    String found = profile.optString("name");
+                    if (!found.isEmpty()) edit.putString("name", found).putString("handle", profile.optString("handle"));
+                    edit.apply();
+                }
+                changed.run();
+            });
+        }, "nostr-profile").start();
     }
 
     private interface Result { void accept(JSONObject reply) throws Exception; }

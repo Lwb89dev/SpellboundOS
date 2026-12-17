@@ -90,10 +90,10 @@ func TestCatalogLeavesOutWhatDoesNotAddUp(t *testing.T) {
 }
 
 func TestShownText(t *testing.T) {
-	if got := shownText(" a‮b\x00\tc\n"+strings.Repeat("x", 50), 8, false); got != "ab c xxx…" {
+	if got := ShownText(" a‮b\x00\tc\n"+strings.Repeat("x", 50), 8, false); got != "ab c xxx…" {
 		t.Fatalf("%q", got)
 	}
-	if got := shownText("one\ntwo", 80, true); got != "one\ntwo" {
+	if got := ShownText("one\ntwo", 80, true); got != "one\ntwo" {
 		t.Fatalf("%q", got)
 	}
 }

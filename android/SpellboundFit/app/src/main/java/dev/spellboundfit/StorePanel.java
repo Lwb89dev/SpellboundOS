@@ -76,10 +76,7 @@ final class StorePanel {
     StorePanel(MainActivity app) {
         this.app = app;
         panel = app.column();
-        TextView headline = app.text("App", 37, app.foreground, true);
-        headline.setLetterSpacing(-.052f);
-        panel.addView(headline);
-        app.add(panel, app.text("Per l’orologio · pubblicate su Nostr dai loro autori", 14, app.muted, false), 3);
+        app.add(panel, app.text("Pubblicate su Nostr dai loro autori", 14, app.muted, false), 0);
         EditText search = app.field("Cerca un’app", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setTextColor(app.foreground);
         search.setHintTextColor(app.muted);

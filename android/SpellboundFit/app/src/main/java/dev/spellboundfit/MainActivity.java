@@ -38,12 +38,16 @@ import android.os.Looper;
 import android.os.ParcelUuid;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.Button;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -57,6 +61,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.protocol.PairingHandshake;
+import dev.spellboundfit.health.HealthStats;
+import dev.spellboundfit.health.HealthStore;
 import dev.spellboundfit.nostr.NostrIdentity;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
@@ -64,6 +70,8 @@ import dev.spellboundfit.service.SpeechModel;
 import dev.spellboundfit.service.WatchNotificationListener;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -85,7 +93,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int NOSTR = 5;
     private static final int BIOSTATS = 6;
     private static final int STORE = 7;
+    private static final int LINK = 8;
+    private static final int CALLS = 9;
+    private static final int NOTIFY = 10;
+    private static final int LOOK = 11;
     private static final String LIGHTNING_ADDRESS = "lwb89@blink.sv";
+    private static final String LINK_WANTED = "link_wanted";
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
 
     private PairingStore pairing;
@@ -101,11 +114,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private int pendingFeature = -1;
     private int pendingClock = -1;
     private int tab = HOME;
+    /** The main page the current one was opened from: where Back leads. */
+    private int root = HOME;
+    private LinearLayout topBar;
     private LinearLayout shell;
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
-    private final int[] scrollPositions = new int[8];
+    private final int[] scrollPositions = new int[12];
     private BiostatsPanel biostats;
     private StorePanel store;
     private NostrIdentity identity;
@@ -147,11 +163,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 == Configuration.UI_MODE_NIGHT_YES;
         bright = AppTheme.BRIGHT[accentIndex];
         background = dark ? 0xFF101114 : 0xFFF4F2EE;
-        surface = dark ? 0xFF191B20 : Color.WHITE;
+        surface = dark ? 0xFF1B1D22 : Color.WHITE;
         foreground = dark ? 0xFFF2F2F2 : 0xFF191A1D;
         muted = dark ? 0xFFA2A5AD : 0xFF666970;
         accent = dark ? bright : AppTheme.DEEP[accentIndex];
-        tint = dark ? 0xFF24262C : 0xFFEAE7E1;
+        tint = dark ? 0xFF292C33 : 0xFFEAE7E1;
         line = dark ? 0xFF34373F : 0xFFD3CEC5;
         identity = new NostrIdentity(this, () -> { if (tab == NOSTR) render(); },
                 this::message, this::authorizeSigner, restored == null ? null : restored.getString("amber_event"));
@@ -159,7 +175,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         pairing = new PairingStore(this);
         BluetoothManager manager = getSystemService(BluetoothManager.class);
         adapter = manager == null ? null : manager.getAdapter();
-        if (restored != null) tab = restored.getInt("tab", HOME);
+        if (restored != null) {
+            tab = restored.getInt("tab", HOME);
+            root = restored.getInt("root", HOME);
+        }
 
         shell = column();
         shell.setBackgroundColor(background);
@@ -180,23 +199,15 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         getWindow().setStatusBarColor(dark ? background : Color.TRANSPARENT);
         getWindow().setNavigationBarColor(dark ? background : Color.TRANSPARENT);
 
-        LinearLayout appBar = new LinearLayout(this);
-        appBar.setGravity(Gravity.CENTER_VERTICAL);
-        appBar.setPadding(dp(20), dp(10), dp(20), dp(8));
-        Icon mark = new Icon("mark", INK);
-        mark.setBackground(shape(bright, 10));
-        appBar.addView(mark, new LinearLayout.LayoutParams(dp(32), dp(32)));
-        TextView brand = text("SpellboundFit", 20, foreground, true);
-        brand.setLetterSpacing(-0.035f);
-        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(0, -2, 1);
-        brandParams.setMarginStart(dp(10));
-        appBar.addView(brand, brandParams);
-        shell.addView(appBar);
+        topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(19), dp(6), dp(19), dp(6));
+        shell.addView(topBar, new LinearLayout.LayoutParams(-1, dp(60)));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         body = column();
-        body.setPadding(dp(19), dp(10), dp(19), dp(23));
+        body.setPadding(dp(19), dp(6), dp(19), dp(26));
         scroll.addView(body);
         navigation = new LinearLayout(this);
         navigation.setBackgroundColor(surface);
@@ -218,11 +229,23 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             message("Impossibile trasferire la chiave nell’archivio cifrato.");
         }
         render();
+        if (restored == null) resumeLink();
+    }
+
+    /** Opening the app brings the watch back, unless the user was the one who disconnected it. */
+    private void resumeLink() {
+        if (!pairing.hasPairing() || adapter == null || !adapter.isEnabled()
+                || CompanionForegroundService.currentState() != BleWatchClient.State.IDLE
+                || !getPreferences(MODE_PRIVATE).getBoolean(LINK_WANTED, true)) return;
+        if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED) return;
+        connect();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         out.putInt("tab", tab);
+        out.putInt("root", root);
         out.putString("amber_event", identity.pendingAmberEvent());
         out.putByteArray("face_export", studio == null ? restoredExport : studio.pendingExport());
         super.onSaveInstanceState(out);
@@ -305,26 +328,124 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         return studio;
     }
 
+    private static boolean isRoot(int page) {
+        return page == HOME || page == STUDIO || page == BIOSTATS || page == NOSTR || page == SETTINGS;
+    }
+
     private void goTo(int destination) {
-        if (destination == tab) return;
+        if (destination == tab) {
+            scroll.smoothScrollTo(0, 0);
+            return;
+        }
+        boolean deeper = !isRoot(destination);
+        boolean back = !isRoot(tab) && destination == root;
+        if (!back) scrollPositions[destination] = deeper ? 0 : scrollPositions[destination];
         scrollPositions[tab] = scroll.getScrollY();
         tab = destination;
+        if (!deeper) root = destination;
         scroll.scrollTo(0, 0);
         render();
         int position = scrollPositions[destination];
         scroll.post(() -> {
             if (tab == destination) scroll.scrollTo(0, position);
         });
+        // Sub-pages come from the right and leave to it, the main ones rise a little.
+        body.animate().cancel();
+        body.setAlpha(0);
+        body.setTranslationX(deeper ? dp(36) : back ? -dp(36) : 0);
+        body.setTranslationY(deeper || back ? 0 : dp(14));
+        body.animate().alpha(1).translationX(0).translationY(0).setDuration(240)
+                .setInterpolator(new DecelerateInterpolator(1.8f)).start();
     }
 
     @Override
     public void onBackPressed() {
-        if (tab == EFFECTS) goTo(STUDIO);
+        if (tab != root) goTo(root);
         else if (tab != HOME) goTo(HOME);
         else super.onBackPressed();
     }
 
+    private static String title(int page) {
+        return switch (page) {
+            case SENSORS -> "Sensori";
+            case EFFECTS -> "SpellboundFx";
+            case SETTINGS -> "Impostazioni";
+            case STUDIO -> "Studio";
+            case NOSTR -> "Nostr";
+            case BIOSTATS -> "Biostats";
+            case STORE -> "App per l’orologio";
+            case LINK -> "Orologio";
+            case CALLS -> "Chiamate e dettatura";
+            case NOTIFY -> "Notifiche";
+            case LOOK -> "Aspetto";
+            default -> "SpellboundFit";
+        };
+    }
+
+    /** The bar on top: the page's name, the way back, and how the watch is, on every page. */
+    private void renderTopBar() {
+        topBar.removeAllViews();
+        if (tab != root) {
+            Icon back = new Icon(this, "back", foreground);
+            back.setPadding(0, 0, 0, 0);
+            back.setBackground(ripple(tint, 20));
+            back.setContentDescription("Indietro");
+            back.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            back.setFocusable(true);
+            back.setOnClickListener(v -> onBackPressed());
+            topBar.addView(back, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        } else if (tab == HOME) {
+            Icon mark = new Icon(this, "mark", INK);
+            mark.setBackground(shape(bright, 11));
+            topBar.addView(mark, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        }
+        TextView name = text(title(tab), tab == root && tab != HOME ? 28 : 21, foreground, true);
+        name.setLetterSpacing(-.03f);
+        name.setMaxLines(1);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
+        nameParams.setMarginStart(dp(topBar.getChildCount() > 0 ? 11 : 0));
+        nameParams.setMarginEnd(dp(8));
+        topBar.addView(name, nameParams);
+
+        boolean ready = state == BleWatchClient.State.READY;
+        int battery = telemetry == null ? -1 : telemetry.batteryPct;
+        boolean level = ready && battery >= 0 && battery <= 100;
+        LinearLayout chip = new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(11), 0, dp(12), 0);
+        chip.setBackground(ripple(tint, 17));
+        View dot = new View(this);
+        dot.setBackground(shape(ready ? good() : linking() ? bright : muted, 4));
+        chip.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        TextView value = text(level ? battery + "%" : ready ? "Collegato" : linking() ? "Cerco…" : "Scollegato", 13, foreground, true);
+        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(-2, -2);
+        valueParams.setMarginStart(dp(7));
+        chip.addView(value, valueParams);
+        chip.setContentDescription((ready ? "Orologio collegato" : linking() ? "Collegamento in corso" : "Orologio scollegato")
+                + (level ? ", batteria " + battery + " per cento" : ""));
+        chip.setFocusable(true);
+        chip.setOnClickListener(v -> goTo(LINK));
+        springy(chip);
+        topBar.addView(chip, new LinearLayout.LayoutParams(-2, dp(34)));
+    }
+
+    private boolean linking() {
+        return state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING
+                || state == BleWatchClient.State.FAILED;
+    }
+
+    private int good() {
+        return dark ? 0xFF6EE7A0 : 0xFF247A45;
+    }
+
+    private int danger() {
+        return dark ? 0xFFFF7B7B : 0xFFB3261E;
+    }
+
     private void render() {
+        renderTopBar();
         if (studio != null) studio.updateLink();
         if (tab == STUDIO && studio != null && studio.panel.getParent() == body) return;
         // The charts rebuild themselves when new records arrive or the period changes.
@@ -345,44 +466,39 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         String[] labels = {"Orologio", "Studio", "Biostats", "Nostr", "Impostazioni"};
         for (int i = 0; i < destinations.length; i++) {
             final int destination = destinations[i];
-            boolean active = destination == tab || destination == HOME && (tab == SENSORS || tab == STORE)
-                    || destination == STUDIO && tab == EFFECTS;
+            boolean active = destination == root;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(2), dp(4), dp(2), dp(4));
-            GradientDrawable navFill = new GradientDrawable();
-            navFill.setCornerRadius(dp(13));
-            navFill.setColor(active ? tint : surface);
+            item.setPadding(dp(1), dp(4), dp(1), dp(3));
             item.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000),
-                    navFill, null));
+                    null, shape(Color.WHITE, 18)));
             int color = active ? accent : muted;
-            item.addView(new Icon(icons[i], color), new LinearLayout.LayoutParams(dp(25), dp(25)));
-            TextView label = text(labels[i], 11, color, active);
+            FrameLayout seat = new FrameLayout(this);
+            if (active) seat.setBackground(shape(AppTheme.mix(bright, surface, dark ? .22f : .26f), 15));
+            seat.addView(new Icon(this, icons[i], color), new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+            item.addView(seat, new LinearLayout.LayoutParams(dp(54), dp(30)));
+            TextView label = text(labels[i], 11, active ? foreground : muted, active);
+            // Five names side by side: large text grows them only as far as they fit.
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
+                    11 * Math.min(1.12f, getResources().getConfiguration().fontScale));
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             label.setGravity(Gravity.CENTER);
             label.setMaxLines(1);
-            item.addView(label);
+            add(item, label, 3);
             item.setContentDescription(labels[i]);
             item.setSelected(active);
             item.setFocusable(true);
             item.setOnClickListener(v -> goTo(destination));
-            navigation.addView(item, new LinearLayout.LayoutParams(0, dp(58), 1));
+            navigation.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
         }
         switch (tab) {
             case HOME -> renderWatch();
-            case SENSORS -> {
-                heading("Sensori", "Controlli e capacità dell’orologio");
-                renderSensors();
-            }
+            case SENSORS -> renderSensors();
             case STUDIO -> {
-                heading("Studio", "Progetta il tuo quadrante");
-                add(body, studio().panel, 16);
-                add(body, route("spark", "SpellboundFx", "Anteprima di zap e reazioni", EFFECTS), 12);
+                add(body, studio().panel, 4);
+                add(body, group(row("spark", "SpellboundFx", "Anteprima di zap e reazioni", () -> goTo(EFFECTS))), 12);
             }
-            case EFFECTS -> {
-                heading("SpellboundFx", "Anteprima effetti");
-                renderEffects();
-            }
+            case EFFECTS -> renderEffects();
             case NOSTR -> renderNostr();
             case BIOSTATS -> {
                 if (biostats == null) biostats = new BiostatsPanel(this);
@@ -394,80 +510,161 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 body.addView(store.panel);
                 store.show();
             }
-            case SETTINGS -> {
-                heading("Impostazioni", "Associazione, notifiche, aspetto");
-                renderSettings();
-            }
+            case SETTINGS -> renderSettings();
+            case LINK -> renderLink();
+            case CALLS -> renderCalls();
+            case NOTIFY -> renderNotify();
+            case LOOK -> renderAppearance();
             default -> { }
         }
         if (position != 0) scroll.post(() -> scroll.scrollTo(0, position));
     }
 
-    private void heading(String title, String detail) {
-        TextView headline = text(title, 37, foreground, true);
-        headline.setLetterSpacing(-.052f);
-        body.addView(headline);
-        add(body, text(detail, 14, muted, false), 3);
+    /** Round shaded picture with its name below, as on the watch. */
+    private View shortcut(String icon, String name, Runnable action) {
+        LinearLayout cell = column();
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+        cell.setPadding(0, dp(7), 0, dp(7));
+        cell.addView(disc(icon, 66), new LinearLayout.LayoutParams(dp(66), dp(66)));
+        TextView label = text(name, 13, foreground, false);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(2);
+        add(cell, label, 6);
+        cell.setFocusable(true);
+        cell.setContentDescription(name);
+        cell.setOnClickListener(v -> action.run());
+        springy(cell);
+        return cell;
     }
 
-    private LinearLayout route(String icon, String title, String detail, int destination) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(13), dp(11), dp(13), dp(11));
-        row.setBackground(ripple(surface, 17));
-        Icon tile = new Icon(icon, accent);
-        tile.setBackground(shape(tint, 10));
-        row.addView(tile, new LinearLayout.LayoutParams(dp(39), dp(39)));
-        LinearLayout values = column();
-        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1);
-        textParams.setMarginStart(dp(11));
-        values.addView(text(title, 16, foreground, true));
-        add(values, text(detail, 12, muted, false), 2);
-        row.addView(values, textParams);
-        row.addView(new Icon("arrow", muted), new LinearLayout.LayoutParams(dp(23), dp(23)));
-        row.setFocusable(true);
-        row.setOnClickListener(v -> goTo(destination));
+    private View disc(String icon, int size) {
+        FrameLayout disc = new FrameLayout(this);
+        disc.setBackground(new DiscDrawable(bright, getResources().getDisplayMetrics().density));
+        disc.addView(new Icon(this, icon, Color.WHITE), new FrameLayout.LayoutParams(dp(size * .56f), dp(size * .56f), Gravity.CENTER));
+        return disc;
+    }
+
+    /** Rows in one card, with a hairline between them. */
+    private LinearLayout group(View... rows) {
+        LinearLayout card = column();
+        card.setBackground(shape(surface, 24));
+        card.setClipToOutline(true);
+        for (int i = 0; i < rows.length; i++) {
+            if (i > 0) {
+                View hair = new View(this);
+                hair.setBackgroundColor(AppTheme.mix(line, surface, .6f));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.max(1, dp(.7f)));
+                params.setMarginStart(dp(70));
+                card.addView(hair, params);
+            }
+            card.addView(rows[i], new LinearLayout.LayoutParams(-1, -2));
+        }
+        return card;
+    }
+
+    /** A row that leads somewhere. */
+    private LinearLayout row(String icon, String title, String detail, Runnable action) {
+        return row(icon, title, detail, muted, "arrow", muted, action);
+    }
+
+    /** A row that does something, or only says something when there is nothing left to do. */
+    private LinearLayout act(String icon, String title, String detail, boolean enabled, Runnable action) {
+        LinearLayout row = row(icon, title, detail, muted, null, 0, action);
+        row.setEnabled(enabled);
+        row.setAlpha(enabled ? 1 : .45f);
         return row;
     }
 
+    /** A permission or a download: a check mark once it is there. */
+    private LinearLayout need(String icon, String title, boolean done, String yes, String no, Runnable action) {
+        return row(icon, title, done ? yes : no, done ? muted : accent, done ? "check" : "arrow",
+                done ? good() : accent, done ? null : action);
+    }
+
+    private LinearLayout row(String icon, String title, String detail, int detailColor, String trail, int trailColor, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(15), dp(12), dp(14), dp(12));
+        row.setMinimumHeight(dp(66));
+        row.addView(disc(icon, 42), new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout words = column();
+        words.addView(text(title, 16, foreground, true));
+        TextView small = text(detail, 13, detailColor, false);
+        small.setVisibility(detail.isEmpty() ? View.GONE : View.VISIBLE);
+        add(words, small, 2);
+        row.setTag(small);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMarginStart(dp(13));
+        params.setMarginEnd(dp(8));
+        row.addView(words, params);
+        if (trail != null) row.addView(new Icon(this, trail, trailColor), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        if (action != null) {
+            row.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000),
+                    null, new android.graphics.drawable.ColorDrawable(Color.WHITE)));
+            row.setFocusable(true);
+            row.setOnClickListener(v -> action.run());
+        }
+        return row;
+    }
+
+    /** Gives under the finger and springs back. */
+    private void springy(View view) {
+        view.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> v.animate().scaleX(.93f).scaleY(.93f).setDuration(90)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1).scaleY(1).setDuration(320)
+                        .setInterpolator(new OvershootInterpolator(3.2f)).start();
+                default -> { }
+            }
+            return false;
+        });
+    }
+
     private void renderWatch() {
-        heading("Il tuo orologio", "SpellboundOS");
-        LinearLayout connection = card(0xFF161619, 25);
+        boolean ready = state == BleWatchClient.State.READY;
+        LinearLayout hero = card(0xFF161619, 28);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF1E2025, 0xFF101114, AppTheme.mix(bright, 0xFF101114, .17f)});
-        gradient.setCornerRadius(dp(25));
-        gradient.setStroke(dp(1), AppTheme.mix(bright, 0xFF26272B, .2f));
-        connection.setBackground(gradient);
+                new int[]{0xFF2A2C32, 0xFF17181C, AppTheme.mix(bright, 0xFF101114, .34f)});
+        gradient.setCornerRadius(dp(28));
+        hero.setBackground(gradient);
+        hero.setPadding(dp(20), dp(16), dp(14), dp(16));
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout copy = column();
-        TextView badge = text(state == BleWatchClient.State.READY ? "●  COLLEGATO" : "○  BLUETOOTH", 11,
-                state == BleWatchClient.State.READY ? 0xFF8EE6A7 : AppTheme.mix(bright, Color.WHITE, .6f), true);
-        badge.setLetterSpacing(.09f);
-        copy.addView(badge);
-        TextView model = text("Pixel Watch 3", 27, Color.WHITE, true);
-        model.setLetterSpacing(-.04f);
-        add(copy, model, 7);
-        TextView connectionState = text(status(), 14, 0xFFC8C8CB, false);
-        connectionState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(copy, connectionState, 4);
+        TextView model = text("Pixel Watch 3", 25, Color.WHITE, true);
+        model.setLetterSpacing(-.03f);
+        copy.addView(model);
+        TextView how = text(status(), 14, ready ? 0xFF8EE6A7 : 0xFFD2D2D6, false);
+        how.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(copy, how, 4);
+        int battery = telemetry == null ? -1 : telemetry.batteryPct;
+        if (ready && battery >= 0 && battery <= 100) {
+            TextView level = text(battery + "%", 34, Color.WHITE, true);
+            level.setLetterSpacing(-.04f);
+            add(copy, level, 10);
+            add(copy, text("batteria", 12, 0xFFB9B9BF, false), 0);
+        }
         head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(119), dp(136)));
-        connection.addView(head);
-        boolean busy = state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING;
-        String action = state == BleWatchClient.State.READY ? "Disconnetti"
-                : busy ? "Annulla" : pairing.hasPairing() ? "Connetti" : "Associa orologio";
-        Button primary = primary(action, () -> {
-            if (busy || state == BleWatchClient.State.READY) disconnect();
-            else if (pairing.hasPairing()) ensureBluetooth(false, this::connect);
-            else showPairing();
-        });
-        add(connection, primary, 13);
-        add(body, connection, 17);
+        head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(136), dp(160)));
+        hero.addView(head);
+        if (ready) {
+            hero.setFocusable(true);
+            hero.setOnClickListener(v -> goTo(LINK));
+            springy(hero);
+        } else {
+            boolean busy = linking();
+            add(hero, primary(busy ? "Annulla" : pairing.hasPairing() ? "Connetti" : "Associa orologio", () -> {
+                if (busy) disconnect();
+                else if (pairing.hasPairing()) ensureBluetooth(false, this::connect);
+                else showPairing();
+            }), 12);
+        }
+        add(body, hero, 4);
 
         lastNotificationAccess = notificationAccess();
         if (pairing.hasPairing() && !lastNotificationAccess) {
-            LinearLayout access = card(AppTheme.mix(bright, 0xFF161619, .16f), 22);
+            LinearLayout access = card(AppTheme.mix(bright, 0xFF161619, .16f), 24);
             access.addView(text("Notifiche e Roadstr non arrivano all’orologio", 16, Color.WHITE, true));
             add(access, text("Android ha tolto a SpellboundFit l’accesso alle notifiche (succede dopo ogni "
                     + "reinstallazione). Riattivalo per inoltrare notifiche, indicazioni Roadstr e controlli musicali.",
@@ -476,40 +673,72 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             add(body, access, 12);
         }
 
-        section("Stato");
-        LinearLayout stats = new LinearLayout(this);
-        int battery = telemetry == null ? -1 : telemetry.batteryPct;
-        int heart = telemetry == null ? -1 : telemetry.hrBpm;
-        long steps = telemetry == null ? -1 : telemetry.steps;
-        metric(stats, "Batteria", battery >= 0 && battery <= 100 ? battery + "%" : "—");
-        metric(stats, "Passi", steps >= 0 && steps != 0xFFFFFFFFL ? String.format(Locale.ITALY, "%,d", steps) : "—");
-        metric(stats, "Battito", heart > 0 && heart != 0xFFFF ? heart + " bpm" : "—");
-        add(body, stats, 10);
+        renderToday();
 
-        add(body, route("studio", "Crea un quadrante", "Widget, colori ed effetti nello Studio", STUDIO), 14);
-        add(body, route("apps", "App per l’orologio", "Cerca, installa e aggiorna", STORE), 7);
-        add(body, route("pulse", "Sensori", "Battito, passi, GPS e display", SENSORS), 7);
+        LinearLayout first = new LinearLayout(this), second = new LinearLayout(this);
+        View[] cells = {
+                shortcut("studio", "Quadranti", () -> goTo(STUDIO)),
+                shortcut("apps", "App", () -> goTo(STORE)),
+                shortcut("bell", "Notifiche", () -> goTo(NOTIFY)),
+                shortcut("phone", "Chiamate", () -> goTo(CALLS)),
+                shortcut("pulse", "Sensori", () -> goTo(SENSORS)),
+                shortcut("spark", "Effetti", () -> goTo(EFFECTS)),
+                shortcut("palette", "Aspetto", () -> goTo(LOOK)),
+                shortcut("watch", "Orologio", () -> goTo(LINK))};
+        for (int i = 0; i < cells.length; i++) {
+            (i < 4 ? first : second).addView(cells[i], new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        add(body, first, 16);
+        add(body, second, 8);
+    }
 
-        section("Azioni");
-        LinearLayout actions = card(surface, 22);
-        Button refresh = button("Aggiorna stato", tint, accent);
-        refresh.setEnabled(state == BleWatchClient.State.READY);
-        refresh.setOnClickListener(v -> queryStatus());
-        actions.addView(refresh);
-        Button time = button("Sincronizza ora", surface, accent);
-        time.setEnabled(state == BleWatchClient.State.READY && pendingClock < 0);
-        time.setOnClickListener(v -> {
-            long now = System.currentTimeMillis();
-            int offset = TimeZone.getDefault().getOffset(now) / 60000;
-            int seq = CompanionForegroundService.nextSeq();
-            if (seq >= 0 && send(Protocol.encodeTimeSync(seq, now / 1000, offset))) {
-                pendingClock = seq;
-                timer.postDelayed(clockTimeout, 5000);
-                render();
-            }
-        });
-        add(actions, time, 6);
-        add(body, actions, 10);
+    /** Today's steps and heart rate: live from the watch, else the last ones it sent. */
+    private void renderToday() {
+        ZoneId zone = ZoneId.systemDefault();
+        HealthStore.Snapshot data = HealthStore.get(this).snapshot();
+        HealthStats today = HealthStats.compute(data, HealthStats.Period.DAY, LocalDate.now(zone), zone);
+        long steps = telemetry != null && telemetry.steps >= 0 && telemetry.steps != 0xFFFFFFFFL
+                ? telemetry.steps : today.totalSteps;
+        int heart = telemetry != null && telemetry.hrBpm > 0 && telemetry.hrBpm != 0xFFFF ? telemetry.hrBpm : -1;
+        String when = heart > 0 ? "adesso" : "nessuna misura oggi";
+        if (heart < 0 && !today.dayPoints.isEmpty()) {
+            double[] last = today.dayPoints.get(today.dayPoints.size() - 1);
+            long minutes = Math.round(last[0] * 1440);
+            heart = (int) Math.round(last[1]);
+            when = String.format(Locale.ITALY, "alle %d:%02d", minutes / 60, minutes % 60);
+        }
+        double[] hours = new double[today.buckets];
+        for (int i = 0; i < hours.length; i++) hours[i] = today.steps[i];
+        LinearLayout pair = new LinearLayout(this);
+        today(pair, "steps", "Passi", steps > 0 ? String.format(Locale.ITALY, "%,d", steps) : "—", "oggi", MiniChart.bars(this, hours, accent, tint));
+        today(pair, "bio", "Battito", heart > 0 ? String.valueOf(heart) : "—", heart > 0 ? "bpm · " + when : when,
+                MiniChart.points(this, today.dayPoints, accent, tint));
+        add(body, pair, 12);
+    }
+
+    private void today(LinearLayout pair, String icon, String label, String value, String detail, View chart) {
+        LinearLayout tile = card(surface, 24);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(new Icon(this, icon, accent), new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView name = text(label, 14, muted, true);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, -2, 1);
+        nameParams.setMarginStart(dp(7));
+        head.addView(name, nameParams);
+        tile.addView(head);
+        TextView number = text(value, 30, foreground, true);
+        number.setLetterSpacing(-.03f);
+        number.setMaxLines(1);
+        add(tile, number, 6);
+        add(tile, text(detail, 12, muted, false), 0);
+        add(tile, chart, 10);
+        chart.getLayoutParams().height = dp(34);
+        tile.setFocusable(true);
+        tile.setOnClickListener(v -> goTo(BIOSTATS));
+        springy(tile);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+        params.setMarginEnd(dp(pair.getChildCount() == 0 ? 10 : 0));
+        pair.addView(tile, params);
     }
 
     private void renderSensors() {
@@ -520,7 +749,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         feature(sensors, "Luminosità automatica", Protocol.FEATURE_AUTO_BRIGHTNESS);
         feature(sensors, "Barometro / Altimetro", Protocol.FEATURE_BAROMETER);
         feature(sensors, "Bussola / Magnetometro", Protocol.FEATURE_MAGNETOMETER);
-        add(body, sensors, 18);
+        add(body, sensors, 4);
         section("Posizione");
         LinearLayout location = card(surface, 24);
         feature(location, "GPS dell’orologio", Protocol.FEATURE_GNSS);
@@ -705,7 +934,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     private void renderNostr() {
-        heading("Nostr", "Identità e firma sul telefono");
         String method = identity.method();
         LinearLayout identityCard = card(0xFF161619, 24);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -715,14 +943,29 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         identityCard.setBackground(gradient);
         LinearLayout lead = new LinearLayout(this);
         lead.setGravity(Gravity.CENTER_VERTICAL);
-        Icon signal = new Icon("nostr", bright);
+        Icon signal = new Icon(this, "nostr", bright);
         signal.setBackground(shape(AppTheme.mix(bright, 0xFF161619, .26f), 12));
         lead.addView(signal, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        TextView title = text(method.isEmpty() ? "Collega la tua identità" : identityMethod(method),
-                21, Color.WHITE, true);
+        LinearLayout who = column();
+        if (method.isEmpty()) who.addView(text("Collega la tua identità", 21, Color.WHITE, true));
+        else {
+            identity.refreshName();
+            String npub = identity.npub();
+            String name = identity.name().isEmpty() ? npub.substring(0, Math.min(12, npub.length())) + "…" : identity.name();
+            TextView title = text(name, 23, Color.WHITE, true);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            who.addView(title);
+            String below = identityMethod(method);
+            if (!identity.handle().isEmpty()) below = "@" + identity.handle() + " · " + below;
+            else if (identity.name().isEmpty()) {
+                below += identity.nameLoading() ? " · cerco il nome…" : " · nome non trovato";
+            }
+            add(who, text(below, 14, AppTheme.mix(bright, Color.WHITE, .65f), false), 2);
+        }
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
-        titleParams.setMarginStart(dp(11));
-        lead.addView(title, titleParams);
+        titleParams.setMarginStart(dp(13));
+        lead.addView(who, titleParams);
         identityCard.addView(lead);
         if (method.isEmpty()) {
             add(identityCard, text("Entra con il tuo firmatario o usa una chiave pubblica in sola lettura.",
@@ -731,10 +974,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             amber.setEnabled(!identity.busy());
             add(identityCard, amber, 14);
         } else {
-            TextView publicKey = text(identity.npub(), 13, AppTheme.mix(bright, Color.WHITE, .65f), false);
-            publicKey.setTypeface(Typeface.MONOSPACE);
-            publicKey.setTextIsSelectable(true);
-            add(identityCard, publicKey, 13);
             Button copy = button("Copia npub", AppTheme.mix(bright, 0xFF161619, .24f), AppTheme.mix(bright, Color.WHITE, .22f));
             copy.setOnClickListener(v -> {
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
@@ -743,9 +982,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     if (Build.VERSION.SDK_INT < 33) message("npub copiato.");
                 }
             });
-            add(identityCard, copy, 10);
+            add(identityCard, copy, 14);
         }
-        add(body, identityCard, 17);
+        add(body, identityCard, 4);
         if (identity.busy()) {
             LinearLayout pending = card(surface, 17);
             TextView wait = text("In attesa del firmatario…", 15, foreground, true);
@@ -758,32 +997,28 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
 
         if (method.isEmpty()) {
-            add(body, identityOption("nostr", "Bunker", "Firmatario remoto via NIP‑46",
-                    () -> askIdentity("bunker", "Collega un bunker", "bunker://…",
-                            "Il telefono contatta i relay del firmatario dopo la conferma.")), 12);
-            add(body, identityOption("mark", "Chiave privata", "Importa nsec sul telefono",
-                    () -> askIdentity("nsec", "Importa chiave privata", "nsec1…",
-                            "La chiave viene cifrata sul telefono con Android Keystore.")), 7);
-            add(body, identityOption("watch", "Sola lettura", "Accedi con npub",
-                    () -> askIdentity("npub", "Apri un’identità pubblica", "npub1…",
-                            "Usa il profilo pubblico. La firma è disattivata.")), 7);
+            add(body, group(
+                    act("nostr", "Bunker", "Firmatario remoto via NIP‑46", !identity.busy(),
+                            () -> askIdentity("bunker", "Collega un bunker", "bunker://…",
+                                    "Il telefono contatta i relay del firmatario dopo la conferma.")),
+                    act("key", "Chiave privata", "Importa nsec sul telefono", !identity.busy(),
+                            () -> askIdentity("nsec", "Importa chiave privata", "nsec1…",
+                                    "La chiave viene cifrata sul telefono con Android Keystore.")),
+                    act("person", "Sola lettura", "Accedi con npub", !identity.busy(),
+                            () -> askIdentity("npub", "Apri un’identità pubblica", "npub1…",
+                                    "Usa il profilo pubblico. La firma è disattivata."))), 12);
         } else {
-            LinearLayout actions = card(surface, 20);
-            if (!"npub".equals(method)) {
-                Button verify = button("Verifica firma", tint, accent);
-                verify.setEnabled(!identity.busy());
-                verify.setOnClickListener(v -> identity.checkSignature());
-                actions.addView(verify);
-                add(actions, text(identity.signatureConfirmed() ? "Firma verificata · evento mai pubblicato"
-                        : "Firma una prova locale senza pubblicarla su Nostr.", 13,
-                        identity.signatureConfirmed() ? (dark ? 0xFF8EE6A7 : 0xFF247A45) : muted, false), 7);
+            LinearLayout logout = act("power", "Esci dall’identità Nostr", "Toglie la sessione e le chiavi salvate", true,
+                    () -> new AlertDialog.Builder(this).setTitle("Rimuovere l’identità?")
+                            .setMessage("La sessione e le eventuali chiavi salvate saranno rimosse da SpellboundFit.")
+                            .setNegativeButton("Annulla", null).setPositiveButton("Esci", (dialog, which) -> identity.logout()).show());
+            if ("npub".equals(method)) add(body, group(logout), 12);
+            else {
+                boolean signed = identity.signatureConfirmed();
+                add(body, group(row("key", "Verifica firma", signed ? "Firma verificata · evento mai pubblicato"
+                        : "Firma una prova locale senza pubblicarla su Nostr", signed ? good() : muted, signed ? "check" : "arrow",
+                        signed ? good() : muted, identity.busy() ? null : identity::checkSignature), logout), 12);
             }
-            Button logout = button("Esci dall’identità Nostr", surface, foreground);
-            logout.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Rimuovere l’identità?")
-                    .setMessage("La sessione e le eventuali chiavi salvate saranno rimosse da SpellboundFit.")
-                    .setNegativeButton("Annulla", null).setPositiveButton("Esci", (dialog, which) -> identity.logout()).show());
-            add(actions, logout, "npub".equals(method) ? 0 : 10);
-            add(body, actions, 12);
         }
     }
 
@@ -794,13 +1029,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case "nsec" -> "Chiave locale";
             default -> "Profilo in sola lettura";
         };
-    }
-
-    private LinearLayout identityOption(String icon, String name, String detail, Runnable action) {
-        LinearLayout item = route(icon, name, detail, NOSTR);
-        item.setEnabled(!identity.busy());
-        item.setOnClickListener(v -> action.run());
-        return item;
     }
 
     private void askIdentity(String method, String title, String hint, String explanation) {
@@ -854,111 +1082,154 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     private void renderSettings() {
-        LinearLayout device = card(surface, 24);
-        device.addView(text("Associazione", 19, foreground, true));
-        add(device, text(pairing.hasPairing() ? pairing.address() : "Nessun dispositivo associato",
-                14, muted, false), 6);
-        Button pair = button(pairing.hasPairing() ? "Modifica associazione" : "Associa orologio", tint, accent);
-        pair.setOnClickListener(v -> showPairing());
-        add(device, pair, 14);
-        if (pairing.hasPairing()) {
-            Button forget = button("Rimuovi associazione", surface, accent);
-            forget.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Rimuovere l’associazione?")
-                    .setMessage("La chiave salvata verrà eliminata dal telefono.")
-                    .setNegativeButton("Annulla", null).setPositiveButton("Rimuovi", (dialog, which) -> forget())
-                    .show());
-            add(device, forget, 6);
+        boolean paired = pairing.hasPairing();
+        String sensors = capabilities == null ? (state == BleWatchClient.State.READY ? "In attesa dell’orologio" : "Orologio scollegato")
+                : Integer.bitCount(capabilities.enabled & capabilities.supported) + " attivi su "
+                + Integer.bitCount(capabilities.supported);
+        section("Orologio");
+        add(body, group(
+                row("watch", "Collegamento", paired ? status() : "Nessun orologio associato", () -> goTo(LINK)),
+                row("phone", "Chiamate e dettatura", callsSummary(), () -> goTo(CALLS)),
+                row("pulse", "Sensori", sensors, () -> goTo(SENSORS)),
+                row("apps", "App per l’orologio", "Cerca, installa e aggiorna", () -> goTo(STORE))), 8);
+        section("Telefono");
+        boolean access = notificationAccess();
+        String[] modes = {"Come il sistema", "Chiaro", "Scuro"};
+        add(body, group(
+                row("bell", "Notifiche", access ? "Arrivano all’orologio" : "Manca il permesso di Android",
+                        access ? muted : danger(), "arrow", access ? muted : danger(), () -> goTo(NOTIFY)),
+                row("palette", "Aspetto", modes[AppTheme.mode(this)] + " · " + AppTheme.NAMES[AppTheme.accent(this)],
+                        () -> goTo(LOOK))), 8);
+        section("Progetto");
+        add(body, group(row("spark", "Sostieni SpellboundFit", LIGHTNING_ADDRESS, this::donate)), 8);
+    }
+
+    private String callsSummary() {
+        boolean names = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
+        boolean voice = SpeechModel.supported() ? SpeechModel.installed(this)
+                : checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return (names ? "Nomi dei contatti" : "Solo numeri") + (voice ? " · dettatura pronta" : " · dettatura da attivare");
+    }
+
+    /** The watch itself: the link, its clock, the pairing. */
+    private void renderLink() {
+        boolean ready = state == BleWatchClient.State.READY, paired = pairing.hasPairing();
+        LinearLayout info = card(surface, 24);
+        info.addView(text(paired ? "Pixel Watch 3" : "Nessun orologio associato", 20, foreground, true));
+        TextView how = text(status(), 14, ready ? good() : muted, false);
+        how.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(info, how, 3);
+        if (paired) {
+            add(info, text(pairing.address() + (ready ? " · " + cipher() : ""), 12, muted, false), 6);
         }
-        if (pairing.hasPairing()) {
-            boolean linked = state == BleWatchClient.State.READY;
-            add(device, text("Chiamate e dettatura sull’orologio", 15, foreground, true), 14);
-            add(device, text("Per rispondere e parlare dall’orologio, associa qui: "
-                    + "telefono e orologio mostreranno lo stesso numero.", 13, muted, false), 4);
-            Button calls = button(linked ? "Associa per le chiamate" : "Associa per le chiamate (non connesso)", surface, accent);
-            calls.setEnabled(linked);
-            calls.setOnClickListener(v -> ensureBluetooth(true, () -> {
-                if (!CompanionForegroundService.pairForCalls(this::message)) {
-                    message("L’orologio non è connesso");
-                }
-            }));
-            add(device, calls, 8);
-            boolean names = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-            Button contacts = button(names ? "Contatti: nome di chi chiama consentito"
-                    : "Consenti i contatti (nome di chi chiama)", surface, accent);
-            contacts.setEnabled(!names);
-            contacts.setOnClickListener(v -> requestPermissions(
-                    new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS));
-            add(device, contacts, 8);
-            boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            Button micButton = button(mic ? "Dettatura: microfono consentito" : "Consenti il microfono per la dettatura", surface, accent);
-            micButton.setEnabled(!mic);
-            micButton.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO));
-            if (SpeechModel.supported()) {
-                boolean model = SpeechModel.installed(this);
-                int percent = SpeechModel.progress();
-                Button modelButton = button(model ? "Dettatura: modello vocale pronto"
-                        : percent >= 0 ? "Scarico il modello vocale: " + percent + "%"
-                        : "Scarica il modello vocale (" + SpeechModel.BYTES / 1_000_000 + " MB)", surface, accent);
-                modelButton.setEnabled(!model && percent < 0);
-                modelButton.setOnClickListener(v -> {
-                    modelButton.setEnabled(false);
+        if (ready) {
+            Button off = button("Disconnetti", tint, foreground);
+            off.setOnClickListener(v -> disconnect());
+            add(info, off, 14);
+        } else {
+            add(info, primary(!paired ? "Associa orologio" : linking() ? "Annulla" : "Connetti", () -> {
+                if (!paired) showPairing();
+                else if (linking()) disconnect();
+                else ensureBluetooth(false, this::connect);
+            }), 14);
+        }
+        add(body, info, 4);
+        if (!paired) return;
+        section("Manutenzione");
+        add(body, group(
+                act("refresh", "Aggiorna stato", "Batteria, passi e sensori adesso", ready, this::queryStatus),
+                act("clock", "Sincronizza ora", "Si regola già da sola a ogni collegamento", ready && pendingClock < 0, this::syncClock)), 8);
+        section("Associazione");
+        LinearLayout forget = act("trash", "Rimuovi associazione", "Elimina la chiave salvata sul telefono", true,
+                () -> new AlertDialog.Builder(this).setTitle("Rimuovere l’associazione?")
+                        .setMessage("La chiave salvata verrà eliminata dal telefono.")
+                        .setNegativeButton("Annulla", null).setPositiveButton("Rimuovi", (dialog, which) -> forget())
+                        .show());
+        add(body, group(act("watch", "Associa di nuovo", "Per un altro orologio o per ricominciare", true, this::showPairing), forget), 8);
+    }
+
+    private void syncClock() {
+        long now = System.currentTimeMillis();
+        int offset = TimeZone.getDefault().getOffset(now) / 60000;
+        int seq = CompanionForegroundService.nextSeq();
+        if (seq >= 0 && send(Protocol.encodeTimeSync(seq, now / 1000, offset))) {
+            pendingClock = seq;
+            timer.postDelayed(clockTimeout, 5000);
+            render();
+        }
+    }
+
+    private void renderCalls() {
+        boolean linked = state == BleWatchClient.State.READY;
+        add(body, text("Rispondi alle chiamate e detta i messaggi dall’orologio.", 14, muted, false), 0);
+        LinearLayout calls = act("phone", "Associa per le chiamate", linked
+                ? "Telefono e orologio mostreranno lo stesso numero" : "Prima collega l’orologio", linked,
+                () -> ensureBluetooth(true, () -> {
+                    if (!CompanionForegroundService.pairForCalls(this::message)) message("L’orologio non è connesso");
+                }));
+        LinearLayout contacts = need("person", "Contatti",
+                checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
+                "L’orologio mostra il nome di chi chiama", "Consenti, per vedere il nome di chi chiama",
+                () -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS));
+        if (!SpeechModel.supported()) {
+            add(body, group(calls, contacts, need("mic", "Microfono",
+                    checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                    "Consentito: la dettatura funziona", "Consenti, per dettare dall’orologio",
+                    () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO))), 14);
+            return;
+        }
+        boolean model = SpeechModel.installed(this);
+        int percent = SpeechModel.progress();
+        TextView[] detail = new TextView[1];
+        LinearLayout voice = need("mic", "Dettatura", model, "Modello vocale pronto, senza rete",
+                percent >= 0 ? "Scarico il modello vocale: " + percent + "%"
+                        : "Scarica il modello vocale (" + SpeechModel.BYTES / 1_000_000 + " MB)", () -> {
+                    if (SpeechModel.progress() >= 0) return;
                     SpeechModel.download(this, text -> {
                         message(text);
-                        if (SpeechModel.progress() >= 0) {
-                            modelButton.setText("Scarico il modello vocale: " + SpeechModel.progress() + "%");
-                        } else if (!isDestroyed()) {
-                            render();
-                        }
+                        if (SpeechModel.progress() >= 0) detail[0].setText("Scarico il modello vocale: " + SpeechModel.progress() + "%");
+                        else if (!isDestroyed()) render();
                     });
                 });
-                add(device, modelButton, 8);
-                if (!model) {
-                    add(device, text("Il testo lo scrive il telefono, senza rete. Il modello si scarica una volta sola da Hugging Face (Parakeet di NVIDIA, licenza CC BY 4.0).",
-                            13, muted, false), 4);
-                }
-            } else {
-                add(device, micButton, 8);
-            }
+        detail[0] = (TextView) voice.getTag();
+        add(body, group(calls, contacts, voice), 14);
+        if (!model) {
+            add(body, text("Il testo lo scrive il telefono, senza rete. Il modello si scarica una volta sola da Hugging Face (Parakeet di NVIDIA, licenza CC BY 4.0).",
+                    13, muted, false), 10);
         }
-        add(body, device, 18);
-        LinearLayout bridge = card(surface, 24);
-        bridge.addView(text("Notifiche universali e Roadstr", 19, foreground, true));
-        add(bridge, text("Le notifiche del telefono arrivano sull’orologio. Scegli tu quali app possono mandarle.", 14, muted, false), 6);
-        Button permission = button("Accesso alle notifiche", tint, accent);
-        permission.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-        add(bridge, permission, 14);
-        boolean ready = state == BleWatchClient.State.READY;
-        Button testNotif = button(ready ? "Invia notifica di test" : "Invia notifica di test (non connesso)", surface, accent);
-        testNotif.setEnabled(ready);
-        testNotif.setOnClickListener(v -> {
-            int seq = CompanionForegroundService.nextSeq();
-            if (seq >= 0 && send(Protocol.encodeNotifyPost(seq, 0xFD000001L, System.currentTimeMillis() / 1000L,
-                    "SpellboundFit", "Collegamento attivo", "Notifica di prova dal telefono",
-                    Collections.<String>emptyList()))) {
-                message("Notifica di prova inviata");
-            }
-        });
-        add(bridge, testNotif, 8);
-        Button apps = button("Scegli le app", tint, accent);
-        apps.setOnClickListener(v -> new NotificationAppsDialog(this).show());
-        add(bridge, apps, 8);
-        add(body, bridge, 14);
-        renderAppearance();
-        add(body, donationTile(), 18);
+    }
+
+    private void renderNotify() {
+        boolean ready = state == BleWatchClient.State.READY, access = notificationAccess();
+        lastNotificationAccess = access;
+        add(body, text("Le notifiche del telefono, le indicazioni di Roadstr e la musica arrivano sull’orologio.", 14, muted, false), 0);
+        add(body, group(
+                row("bell", "Accesso alle notifiche", access ? "Consentito" : "Da consentire nelle impostazioni di Android",
+                        access ? muted : danger(), access ? "check" : "arrow", access ? good() : danger(), this::openNotificationAccess),
+                row("apps", "Scegli le app", "Quali possono scrivere all’orologio", () -> new NotificationAppsDialog(this).show()),
+                act("send", "Invia una prova", ready ? "Deve comparire sull’orologio" : "Prima collega l’orologio", ready, this::testNotification)), 14);
+    }
+
+    private void testNotification() {
+        int seq = CompanionForegroundService.nextSeq();
+        if (seq >= 0 && send(Protocol.encodeNotifyPost(seq, 0xFD000001L, System.currentTimeMillis() / 1000L,
+                "SpellboundFit", "Collegamento attivo", "Notifica di prova dal telefono",
+                Collections.<String>emptyList()))) {
+            message("Notifica di prova inviata");
+        }
     }
 
     /** Light, dark or the system's, and the accent: applied by recreating the screen. */
     private void renderAppearance() {
         LinearLayout look = card(surface, 24);
-        look.addView(text("Aspetto", 19, foreground, true));
-        add(look, text("Tema", 13, muted, false), 12);
+        look.addView(text("Tema", 14, muted, true));
         int mode = AppTheme.mode(this);
         add(look, chips(new String[]{"Sistema", "Chiaro", "Scuro"}, mode, which -> {
             if (which == AppTheme.mode(this)) return;
             AppTheme.setMode(this, which);
             recreate();
         }), 6);
-        add(look, text("Colore principale · " + AppTheme.NAMES[AppTheme.accent(this)], 13, muted, false), 16);
+        add(look, text("Colore principale · " + AppTheme.NAMES[AppTheme.accent(this)], 14, muted, true), 20);
         int selected = AppTheme.accent(this);
         for (int rowStart = 0; rowStart < AppTheme.BRIGHT.length; rowStart += 5) {
             LinearLayout row = new LinearLayout(this);
@@ -987,7 +1258,17 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             }
             add(look, row, rowStart == 0 ? 8 : 2);
         }
-        add(body, look, 14);
+        add(body, look, 4);
+        LinearLayout sample = card(surface, 24);
+        sample.addView(text("Anteprima", 14, muted, true));
+        LinearLayout icons = new LinearLayout(this);
+        for (String kind : new String[]{"studio", "bio", "bell", "spark"}) {
+            FrameLayout cell = new FrameLayout(this);
+            cell.addView(disc(kind, 56), new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
+            icons.addView(cell, new LinearLayout.LayoutParams(0, dp(60), 1));
+        }
+        add(sample, icons, 10);
+        add(body, sample, 12);
     }
 
     private GradientDrawable ring(int color) {
@@ -999,49 +1280,30 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     /** Lightning tips to the author: opens a wallet, or copies the address when none is installed. */
-    private LinearLayout donationTile() {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(dp(16), dp(13), dp(16), dp(13));
-        GradientDrawable fill = new GradientDrawable();
-        fill.setColor(surface);
-        fill.setCornerRadius(dp(18));
-        fill.setStroke(dp(1), AppTheme.mix(accent, surface, .45f));
-        tile.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000), fill, null));
-        tile.addView(new Icon("spark", accent), new LinearLayout.LayoutParams(dp(22), dp(22)));
-        LinearLayout copy = column();
-        copy.addView(text("Sostieni SpellboundFit", 14, foreground, true));
-        add(copy, text(LIGHTNING_ADDRESS, 12, muted, false), 2);
-        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, -2, 1);
-        copyParams.setMarginStart(dp(12));
-        tile.addView(copy, copyParams);
-        tile.addView(new Icon("arrow", accent), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        tile.setContentDescription("Sostieni SpellboundFit con Lightning, " + LIGHTNING_ADDRESS);
-        tile.setFocusable(true);
-        tile.setOnClickListener(v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("lightning:" + LIGHTNING_ADDRESS)));
-            } catch (android.content.ActivityNotFoundException noWallet) {
-                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
-                if (clipboard != null) {
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Lightning address", LIGHTNING_ADDRESS));
-                }
-                message("Nessun wallet Lightning: indirizzo " + LIGHTNING_ADDRESS + " copiato");
+    private void donate() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("lightning:" + LIGHTNING_ADDRESS)));
+        } catch (android.content.ActivityNotFoundException noWallet) {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Lightning address", LIGHTNING_ADDRESS));
             }
-        });
-        return tile;
+            message("Nessun wallet Lightning: indirizzo " + LIGHTNING_ADDRESS + " copiato");
+        }
     }
 
     private String status() {
-        switch (state) {
-            case CONNECTING: return "Connessione Bluetooth (servizio attivo)";
-            case AUTHENTICATING: return "Verifica chiavi FIPS 140-3";
-            case READY: return protocolVersion >= 3 ? "Connessione cifrata attiva (v3 FIPS 140-3)"
-                    : protocolVersion == 2 ? "Connessione cifrata attiva (v2 X25519)"
-                    : "Connessione cifrata attiva (v1)";
-            case FAILED: return "Riconnessione automatica in corso…";
-            default: return pairing.hasPairing() ? "Disconnesso" : "Da associare";
-        }
+        return switch (state) {
+            case CONNECTING -> "Mi collego…";
+            case AUTHENTICATING -> "Verifico le chiavi…";
+            case READY -> "Collegato e cifrato";
+            case FAILED -> "Non lo trovo, riprovo da solo";
+            default -> pairing.hasPairing() ? "Scollegato" : "Da associare";
+        };
+    }
+
+    private String cipher() {
+        return protocolVersion >= 3 ? "v3 FIPS 140-3" : protocolVersion == 2 ? "v2 X25519" : "v1";
     }
 
     private BleWatchClient pairClient;
@@ -1248,10 +1510,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void connect() {
         if (!pairing.hasPairing()) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean(LINK_WANTED, true).apply();
         CompanionForegroundService.startConnection(this);
     }
 
     private void disconnect() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean(LINK_WANTED, false).apply();
         CompanionForegroundService.stopConnection(this);
         timer.removeCallbacks(statusTimeout);
         timer.removeCallbacks(clockTimeout);
@@ -1507,7 +1771,6 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(fill);
         drawable.setCornerRadius(dp(radius));
-        if (fill == surface) drawable.setStroke(dp(1), line);
         return drawable;
     }
 
@@ -1551,17 +1814,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     private void section(String title) {
-        add(body, text(title, 19, foreground, true), 22);
-    }
-
-    private void metric(LinearLayout parent, String label, String value) {
-        LinearLayout tile = card(surface, 20);
-        tile.setPadding(dp(10), dp(12), dp(10), dp(12));
-        tile.addView(text(label, 12, muted, false));
-        add(tile, text(value, 16, foreground, true), 5);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
-        params.setMarginEnd(dp(parent.getChildCount() == 2 ? 0 : 8));
-        parent.addView(tile, params);
+        TextView view = text(title, 14, muted, true);
+        if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
+        view.setPadding(dp(6), 0, 0, 0);
+        add(body, view, body.getChildCount() == 0 ? 2 : 20);
     }
 
     void message(String value) {
@@ -1571,6 +1827,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     Button primary(String label, Runnable action) {
         Button button = button(label, bright, INK);
         button.setOnClickListener(v -> action.run());
+        springy(button);
         return button;
     }
 
@@ -1580,104 +1837,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     void styleButton(Button button, int fill, int color) {
-        button.setBackground(ripple(fill, 11));
+        GradientDrawable plate = shape(fill, 16);
+        if (fill == surface) plate.setStroke(dp(1), line); // on a card of the same colour
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x20000000), plate, null));
         button.setTextColor(new ColorStateList(new int[][]{
                 new int[]{-android.R.attr.state_enabled}, new int[]{}},
                 new int[]{muted, color}));
-    }
-
-    private final class Icon extends View {
-        private final String kind;
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-
-        Icon(String kind, int color) {
-            super(MainActivity.this);
-            this.kind = kind;
-            ink.setColor(color);
-            ink.setStrokeWidth(1.7f);
-            ink.setStrokeCap(Paint.Cap.ROUND);
-            ink.setStrokeJoin(Paint.Join.ROUND);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        private void line(Canvas canvas, float x, float y, float x2, float y2) {
-            canvas.drawLine(x, y, x2, y2, ink);
-        }
-
-        private void poly(Canvas canvas, float... points) {
-            path.rewind();
-            path.moveTo(points[0], points[1]);
-            for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i+1]);
-            canvas.drawPath(path, ink);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float size = Math.min(getWidth(), getHeight()) * .82f;
-            canvas.save();
-            canvas.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
-            canvas.scale(size / 24, size / 24);
-            ink.setStyle(Paint.Style.STROKE);
-            switch (kind) {
-                case "mark", "spark" -> {
-                    ink.setStyle(Paint.Style.FILL);
-                    poly(canvas, 14, 2, 5, 13, 11, 13, 9, 22, 20, 10, 13, 10, 14, 2);
-                }
-                case "watch" -> {
-                    canvas.drawCircle(12, 12, 6.7f, ink);
-                    poly(canvas, 8, 6, 9.5f, 2.5f, 14.5f, 2.5f, 16, 6);
-                    poly(canvas, 8, 18, 9.5f, 21.5f, 14.5f, 21.5f, 16, 18);
-                    poly(canvas, 12, 8.6f, 12, 12, 15, 13.6f);
-                    line(canvas, 20.6f, 10.1f, 20.6f, 13);
-                }
-                case "studio" -> {
-                    canvas.drawRoundRect(3, 3, 21, 21, 4, 4, ink);
-                    poly(canvas, 12, 6, 14.4f, 9.6f, 18, 12, 14.4f, 14.4f, 12, 18,
-                            9.6f, 14.4f, 6, 12, 9.6f, 9.6f, 12, 6);
-                }
-                case "nostr" -> {
-                    canvas.drawCircle(12, 4, 2.3f, ink);
-                    canvas.drawCircle(5, 17.5f, 2.5f, ink);
-                    canvas.drawCircle(19, 17.5f, 2.5f, ink);
-                    line(canvas, 10.9f, 6.3f, 6, 15.1f);
-                    line(canvas, 13.1f, 6.3f, 18, 15.1f);
-                    line(canvas, 7.5f, 17.5f, 16.5f, 17.5f);
-                }
-                case "settings" -> {
-                    for (int i = 0; i < 3; i++) {
-                        int y = 6 + i * 6;
-                        int x = i == 1 ? 15 : i == 0 ? 8 : 10;
-                        line(canvas, 3, y, x - 2, y);
-                        line(canvas, x + 2, y, 21, y);
-                        canvas.drawCircle(x, y, 2, ink);
-                    }
-                }
-                case "apps" -> {
-                    for (int i = 0; i < 4; i++) {
-                        float x = i % 2 == 0 ? 3.5f : 13.5f;
-                        float y = i < 2 ? 3.5f : 13.5f;
-                        canvas.drawRoundRect(x, y, x + 7, y + 7, 2, 2, ink);
-                    }
-                }
-                case "pulse" -> poly(canvas, 2, 12, 6, 12, 9, 6, 13, 18, 16, 10, 18, 12, 22, 12);
-                case "bio" -> {
-                    path.rewind();
-                    path.moveTo(12, 20.5f);
-                    path.cubicTo(4, 15, 2.5f, 11, 2.5f, 8.2f);
-                    path.cubicTo(2.5f, 5.2f, 4.8f, 3.2f, 7.4f, 3.2f);
-                    path.cubicTo(9.4f, 3.2f, 11, 4.4f, 12, 6.1f);
-                    path.cubicTo(13, 4.4f, 14.6f, 3.2f, 16.6f, 3.2f);
-                    path.cubicTo(19.2f, 3.2f, 21.5f, 5.2f, 21.5f, 8.2f);
-                    path.cubicTo(21.5f, 11, 20, 15, 12, 20.5f);
-                    canvas.drawPath(path, ink);
-                    poly(canvas, 5.5f, 11, 9, 11, 10.5f, 8.2f, 13, 13.8f, 14.5f, 11, 18.5f, 11);
-                }
-                default -> poly(canvas, 9, 6, 15, 12, 9, 18);
-            }
-            canvas.restore();
-        }
     }
 
     private final class WatchGlyph extends View {

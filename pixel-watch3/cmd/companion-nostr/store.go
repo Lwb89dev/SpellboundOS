@@ -59,8 +59,17 @@ func storeClient() *http.Client {
 	}
 }
 
-// relayEvents asks one relay for everything it stores about watch apps.
-func relayEvents(ctx context.Context, relay string) ([]nostr.Event, error) {
+// appFilters ask for everything a relay stores about watch apps.
+func appFilters() (filters []nostr.Filter) {
+	for _, kind := range []nostr.Kind{watchapps.KindApp, watchapps.KindRelease, watchapps.KindAsset} {
+		filters = append(filters, nostr.Filter{Kinds: []nostr.Kind{kind}, Tags: nostr.TagMap{"f": {watchapps.Platform}}, Limit: 500})
+	}
+	return filters
+}
+
+// relayEvents asks one relay for the stored events that match the filters. The
+// signatures are for the caller to check.
+func relayEvents(ctx context.Context, relay string, filters ...nostr.Filter) ([]nostr.Event, error) {
 	client := storeClient()
 	defer client.CloseIdleConnections()
 	conn, _, err := websocket.Dial(ctx, relay, &websocket.DialOptions{HTTPClient: client})
@@ -69,10 +78,10 @@ func relayEvents(ctx context.Context, relay string) ([]nostr.Event, error) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(256 << 10)
-	const sub = "spellbound-apps"
+	const sub = "spellbound"
 	req := []any{"REQ", sub}
-	for _, kind := range []nostr.Kind{watchapps.KindApp, watchapps.KindRelease, watchapps.KindAsset} {
-		req = append(req, nostr.Filter{Kinds: []nostr.Kind{kind}, Tags: nostr.TagMap{"f": {watchapps.Platform}}, Limit: 500})
+	for _, filter := range filters {
+		req = append(req, filter)
 	}
 	raw, err := json.Marshal(req)
 	if err != nil {
@@ -124,7 +133,7 @@ func listStore(ctx context.Context, relays []string) response {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			events, err := relayEvents(ctx, relay)
+			events, err := relayEvents(ctx, relay, appFilters()...)
 			found[i], failed[i] = events, err != nil
 		}()
 	}

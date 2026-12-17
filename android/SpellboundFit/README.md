@@ -48,6 +48,12 @@ incluse per ARM64, ARMv7, x86_64 e x86.
   con Android Keystore. **Esci** rimuove l’identità e la chiave locale
   dall’app. La prova di firma non pubblica l’evento e le credenziali
   Nostr restano sul telefono.
+- La scheda mostra il **nome** scelto nel profilo Nostr (kind 0), non la
+  `npub`, che si può sempre copiare. Quando la scheda è aperta, al massimo una
+  volta al giorno, l’app lo chiede a tre relay pubblici (`purplepag.es`,
+  `relay.damus.io`, `nos.lol`), che vedono quindi la chiave pubblica e
+  l’indirizzo IP. La firma del profilo viene controllata e il nome resta sul
+  telefono.
 
 ## Studio
 
@@ -159,7 +165,7 @@ Zapstore), le installa, le aggiorna e le rimuove. I relay vengono contattati sol
 quando la schermata è aperta e si possono cambiare. Firme e file sono controllati
 due volte, sul telefono e sull'orologio. Dettagli: `docs/WATCH_APPS.md`.
 
-Dopo un aggiornamento dell'app bisogna premere **Connetti** per ricollegare il watch.
+Quando si apre, l'app si ricollega da sola al watch, a meno che non sia stato scollegato con **Disconnetti**.
 
 ## Notifiche Nostr ed effetti
 

@@ -62,6 +62,10 @@ public final class Protocol {
     public static final int VOICE_TEXT_ERROR = 2;
     public static final int MSG_NAV_UPDATE = 0x30;
     public static final int MSG_NAV_CLEAR = 0x31;
+    /** Watch to phone: whether the map is on its screen (u8), and the scene it holds (u8 1 = one, u16 id). */
+    public static final int MSG_NAV_MAP_WANT = 0x32;
+    /** Phone to watch: the position in a scene, as Roadstr wrote it. */
+    public static final int MSG_NAV_MAP_POS = 0x33;
     public static final int MSG_CALL_STATE = 0x40;
     public static final int MSG_TELEMETRY = 0x50;
     public static final int MSG_MEDIA_STATE = 0x52;
@@ -95,6 +99,8 @@ public final class Protocol {
     public static final int CHUNK_KIND_MAP = 0x23;
     /** A signed app: the event and the module, packed by the native store code. */
     public static final int CHUNK_KIND_APP = 0x25;
+    /** The lines of the small map under the directions. */
+    public static final int CHUNK_KIND_NAV_MAP = 0x26;
     private static final int MAX_TRANSFER = 256 * 1024;
     private static final int MAX_APP_TRANSFER = 4 + 16 * 1024 + 2 * 1024 * 1024;
 
@@ -510,6 +516,27 @@ public final class Protocol {
 
     public static byte[] encodeNavClear(int seq) {
         return encodeFrame(MSG_NAV_CLEAR, seq, null);
+    }
+
+    public static final class NavMapWant {
+        public final boolean on;
+        /** The scene the watch holds, or -1. */
+        public final int scene;
+
+        NavMapWant(boolean on, int scene) {
+            this.on = on;
+            this.scene = scene;
+        }
+    }
+
+    public static NavMapWant decodeNavMapWant(byte[] payload) {
+        if (payload == null || payload.length != 4) throw new IllegalArgumentException("Malformed map request");
+        return new NavMapWant(payload[0] == 1,
+                payload[1] == 1 ? (payload[2] & 0xFF) | (payload[3] & 0xFF) << 8 : -1);
+    }
+
+    public static byte[] encodeNavMapPosition(int seq, byte[] position) {
+        return encodeFrame(MSG_NAV_MAP_POS, seq, position);
     }
 
     public static byte[] encodeCallState(int seq, int callState, String caller, String number) {

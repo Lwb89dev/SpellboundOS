@@ -5857,3 +5857,58 @@ Python suite — this is the first piece of OS code verified at **runtime** here
   2. **Which city or province comes first.**
   3. **Whether to publish Breathe and Tea** as the first apps, signed by the owner, with which signer and relays. It would also be the first real install from a relay.
 - **Next whatever the answers:** the standby drain (13 mA; the LED was not the main cause) and a compact binary map format.
+
+## 2026-12-17 (evening) — Roadstr's map on the watch, through the phone (v76, not booted yet)
+
+- **Decision of the owner:** no Roadstr Lite on the watch (too much for its size and battery). The Roadstr app on the phone guides, and SpellboundFit carries a small map of the surroundings to the watch. This answers questions 1 and 2 of the previous entry.
+- **Watch** (`nav_map.go`): the road screen draws route and streets turned in the direction of travel, with the directions on top. It asks the phone for the map only while it shows it. Each manoeuvre now has its own arrow, where the same icon stood for all of them. Without a map the old screen remains.
+- **Phone** (`RoadstrMapLink.java`): asks Roadstr once a second and passes the bytes on. New messages `0x32` and `0x33`, chunk kind `0x26` ([`docs/NAV_MAP.md`](docs/NAV_MAP.md)).
+- **Roadstr** (its own repository, branch `feature/watch-map`): a provider that answers only SpellboundFit and only during a trip, and a setting that is off by default.
+- **Checks:** `go vet`; full Go suite with `-race`; `tests.test_android_companion`; Roadstr's 1782 unit tests: all pass. Streets of central Rome, downloaded once, went through Roadstr's encoder and the watch's drawing on the PC: 3.9 to 6.1 KB for a map.
+- **Seen on the way:** the public Overpass servers were busy: a 502, a timeout, an error page sent as a good answer, then an answer after 33 s. Roadstr now waits 45 s for it, and the route is drawn meanwhile.
+- **Not tried:** anything on the real devices. The phone needs a Roadstr release signed by its owner. Transfer time, frame time on the watch and battery cost of the map are unknown.
+- **Image:** `gate-e-v76-boot.img`, 40,210,432 bytes, SHA-256 `20343680141355871668f7f2df2a899417eb741c1e7534eefd8f771155b6af03`.
+
+## 2026-12-17 (night) — 144 bpm without a wrist, notification actions as icons (v77 on boot_b)
+
+- **The 144 bpm:** "Measure now" on the cradle at 21:06. The search for a wrist judged only the shape of the signal and let noise pass (0.76, the bar is 0.5), and the screen showed every single estimate. The final verdict was right ("no reliable pulse"). Two automatic windows off the wrist were worse: 19:46 and 20:01 were kept as 58 bpm at a quality of 0.92, probably a lamp's flicker. So was one on 2026-12-15 at 22:49. These three values are still in the history.
+- **Fix:** the mean of PPG channels 10 and 11 tells skin. 85 worn windows stay at 1.5e5–2.1e5 and 1.05e4–2.15e4; every window off the wrist is outside (cradle 2.9e4 / 750). It is checked in the search and again at the end. The live rate appears only when three estimates in a row agree.
+- **Checked on the watch, on the cradle:** in the first search noise scored 0.93, which v75 would have taken for a wrist, and was refused (level 2.93e4 / 760). "Measure now" ended after 5 s with "no wrist".
+- **Not checked:** the new rule on a worn wrist. The limits come from one person's wrist. If worn windows end as "no wrist", their `level=` in `sensors hr-log` says why.
+- **Measuring:** the screen stays on as long as the heart is shown, also for the automatic window, and an X cancels.
+- **Notifications:** the actions are round icons along the bottom edge, up to four; the text has the rest. A long press names an action; one without a known icon shows its first letter. The phone sends only the label, so the icon comes from words in the label (`ui_actions.go`).
+- **Checks:** `go vet`; full Go suite with `-race`: all pass.
+- **Image:** `gate-e-v77-boot.img`, 40,210,432 bytes, SHA-256 `b93bd1be758918f3feac5316d0301afe1e58cf3f706aa5b5c50cac3cd305fd7a`. It also has the map of the previous entry; v76 was never booted.
+- **Seen on the way:** updating the phone app stops its connection until "Connect" is pressed.
+
+## 2026-12-17 (late night) — Apps and settings as a round grid, elastic lists (v78 on boot_b)
+
+- **Grid (`ui_grid.go`):** the launcher and the first page of the settings are round 104 dp icons in two fixed columns, the name below. The whole screen scrolls, title included. Near the round edge an icon shrinks so that the bezel never cuts it; the next row peeks out of the rim.
+- **Look:** grey on top that turns into the user's accent, lit from above, with a reflection, a bright rim and a faint glow below. The accent is as strong as white text allows (contrast checked over the colour cube). High contrast has flat discs with a ring. Each size is rendered once per theme, in the background, then copied.
+- **Order:** apps keep their place. Before, the last three used moved to the front, which in a grid would shuffle every icon. The "Apps as grid" switch is gone. An installed app shows its initial.
+- **Elastic ends (`ui_scroll.go`), in every list:** a fling goes a little past the end and comes back with one small bounce; the rows of the grid spread while pulled. The old spring was never visible, because each layout put the offset back in range at once. Reduced motion has no bounce.
+- **Checks:** `go vet`; full Go suite with `-race`: all pass. On the PC a scrolling frame of the grid costs 0.64 ms, like the notification list (0.64 ms).
+- **Frame rate of the old list on the watch (v77), for comparison:** median gap 16.7 ms (60 Hz), about 7.5 ms of work per frame, paint 5.6 ms.
+- **Frame rate of the grid on the watch (v78):** 58.4 fps in one continuous scroll, one dropped frame in 34, about 5 ms of work per frame, paint 3.5 ms.
+- **Flashed** to `boot_b` after a RAM boot, with the owner's approval; on-device hash `30d7f151…` as expected; the phone authenticated by itself. Way back: `gate-e-v77-boot.img`.
+- **Not checked:** the feel under a finger.
+- **Image:** `gate-e-v78-boot.img`, 40,210,432 bytes, SHA-256 `237b2d37d2e8a2670f4340c0e4dea749e210f94b93eb0c42f1bd9c2c0b948f6c`.
+
+## 2026-12-17 (night) — Companion app redesign, notifications in the middle of the screen (v79 on boot_b)
+
+**Phone app** (`android/SpellboundFit`): a compact top bar with the battery and the link state, a home page with the watch, today's steps and heart rate and eight round shortcuts, settings as grouped rows with their own pages (link, calls and dictation, notifications, appearance). Same shaded discs as on the watch. The app now reconnects to the watch when it opens, unless the user pressed Disconnect.
+
+**Watch notifications** (`pixel-watch3/ui_notes.go`): the pop-up and the opened notification are one block (app badge, app, sender, text) centred on the screen; a text too long for the screen scrolls when opened. The list starts with the newest card in the middle, on cards tinted with the colour of the app; delete all and close are at its end.
+
+- **Checked on the PC:** `go vet`, the whole suite with `-race`, four new notification tests; 0.66 ms per frame of the list in the host benchmark. `tests.test_android_companion` passes.
+- **Checked in an Android emulator with made-up data:** all pages in the dark theme; home also in the light theme, disconnected and on a short screen; home and settings with 1.5x text. The bottom-bar labels were cut at 1.5x; fixed and looked at again.
+- **Checked on the watch (v79):** RAM boot first, then flashed to `boot_b` with the owner's approval. All services running, phone authenticated, no new crash records, on-device hash `3ac37a5cce6c24f27ed5a943a7910d538303db7db84e013fe3b3f34d8cd54fab` as expected. The list with one notification scrolled at about 57 fps (two drags, one late frame in each).
+- **On the phone:** the APK was installed over the old one with the owner's approval; data and notification access kept, it opens without a crash and shows the watch connected.
+- **Not checked:** the app reconnecting by itself when opened after a lost link, a real notification arriving on v79, a long list on the watch.
+- **Image:** `gate-e-v79-boot.img`, 40,210,432 bytes, SHA-256 `0b29a4b197e2fa761112d2688e2d42bbf746400874f6fbe0db88daeb03d61531`. Way back: v78.
+- **APK on the phone:** SHA-256 `f99d341ed6a5832d62f915c16cf11f9b16b9fd30d9f8d6296202cea0d52f12ff`.
+
+**The Nostr page shows the name of the account** instead of the npub, which can still be copied. The app reads the public profile (kind 0) from three public relays, only while the page is open and at most once a day, checks its signature and keeps the name on the phone (`cmd/companion-nostr/profile.go`). The relays see the public key and the IP address.
+
+- **Checked:** new Go tests (forged, stale, missing and odd profiles, dead relays); the whole suite with `-race`; `tests.test_android_companion`; in the emulator the name of a well-known public account arrived from the real relays.
+- **Not checked:** on the phone. This APK (SHA-256 `e4a82f80b45e7cbc8db902b95629755653f1e28a20734c592484d3751fc0fff2`) is not installed there yet.

@@ -127,6 +127,16 @@ public final class SpellboundFitSelfTest {
                 // right
             }
         }
+        Protocol.NavMapWant want = Protocol.decodeNavMapWant(new byte[]{1, 1, 8, (byte) 0xFF});
+        check(want.on && want.scene == 0xFF08, "map request with a scene");
+        want = Protocol.decodeNavMapWant(new byte[]{0, 0, 0, 0});
+        check(!want.on && want.scene == -1, "map request without a scene");
+        try {
+            Protocol.decodeNavMapWant(new byte[]{1});
+            throw new AssertionError("accepted a cut map request");
+        } catch (IllegalArgumentException expected) {
+            // right
+        }
         byte[] big = new byte[300 * 1024];
         check(!Protocol.chunkPayloads(1, Protocol.CHUNK_KIND_APP, big).isEmpty(), "apps may be larger than faces");
         try {
