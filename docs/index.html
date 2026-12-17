@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpellboundOS</title>
+<meta name="description" content="A free Linux system for the Pixel Watch 3, without Google software, with apps published on Nostr.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Cpath d='M16 5a11 11 0 1 1-11 11' fill='none' stroke='%23ff7a1a' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(site/Inter-Regular.subset.ttf)}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(site/Inter-SemiBold.subset.ttf)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171615);--ink:light-dark(#161412,#f3efea);--soft:light-dark(#5d5751,#b0a89f);
+--panel:light-dark(#f4efe9,#24211f);--rule:light-dark(#d9d1c8,#403a35);--hot:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(40px,6vw,88px) max(5vw,20px)}
+.band>*{max-width:1180px;margin-inline:auto}
+h1,h2,h3{font-weight:600;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,5.6vw,68px)}h2{font-size:clamp(28px,3.4vw,42px);margin-bottom:.5em}h3{font-size:20px;line-height:1.25;letter-spacing:-.01em}
+p{margin:0 0 1em;max-width:66ch}
+a{color:inherit;text-decoration-color:var(--hot);text-decoration-thickness:2px;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+img{display:block;max-width:100%;height:auto}
+code,pre{font:14px/1.6 ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace}
+
+.hero{background:var(--hot);color:#161412;overflow:hidden;padding-top:24px;padding-bottom:0}
+.hero a{text-decoration-color:#161412}
+nav,.lead>div:first-child{position:relative;z-index:1}
+nav{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;font-weight:600}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+nav span{margin-right:auto;font-size:19px}
+.lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;padding-top:clamp(28px,4vw,56px)}
+.lead p{font-size:20px;line-height:1.45;margin-top:22px}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 48px}
+.go a{background:#161412;color:#fff;text-decoration:none;font-weight:600;padding:13px 20px;border-radius:99px}
+.go a+a{background:none;color:#161412;box-shadow:inset 0 0 0 2px #161412}
+.hero a:focus-visible{outline-color:#161412}
+.watch{border-radius:50%;background:#000;padding:4.5%;box-shadow:inset 0 0 0 2px #3a3532,inset 0 0 0 7px #0c0b0a}
+.watch img{width:100%;border-radius:50%}
+.wrist{position:relative;align-self:end;margin-bottom:-12%}
+.wrist::before{content:"";position:absolute;left:17%;right:17%;top:-300%;bottom:-40%;background:#e0600a;border-radius:40px}
+.wrist .watch{position:relative;width:88%;margin:0 auto;box-shadow:inset 0 0 0 2px #4a433e,inset 0 0 0 8px #0c0b0a,0 18px 0 -6px #b94a02}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}
+.facts p{color:var(--soft);margin:8px 0 0}
+.screens{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px;margin-top:48px}
+figure{margin:0}figcaption{margin-top:12px;text-align:center;font-size:15px;color:var(--soft)}
+
+.store{background:var(--panel)}
+.path{list-style:none;padding:0;margin-top:36px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.path li{background:var(--bg);border-radius:18px;padding:20px;border:2px solid transparent}
+.path p{font-size:15px;line-height:1.5;margin:8px 0 0;color:var(--soft)}
+.path li.stop{border-color:var(--hot)}
+.path li.past{opacity:.45}
+.try{margin-top:28px}
+.try div{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+button{font:600 15px/1.2 Inter,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--rule);border-radius:99px;padding:12px 17px;min-height:44px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+output{display:block;min-height:5.2em;max-width:72ch}
+output code{display:inline-block;margin-top:4px}
+
+.build{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,72px);align-items:start}
+pre{overflow-x:auto;background:light-dark(#161412,#24211f);color:#f3efea;border-radius:18px;padding:22px;margin:0 0 16px}
+pre b{color:var(--hot);font-weight:400}pre i{color:#a59b91;font-style:normal}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:360px;margin-top:28px}
+.no{background:#161412;color:#f3efea}
+.no .facts p{color:#c2b8ae}
+.state{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}
+.state ul{margin:12px 0 0;padding-left:1.1em}.state li{margin-bottom:.45em}
+footer{border-top:1px solid var(--rule);font-size:15px;color:var(--soft)}
+footer.band{padding-block:32px}
+@media(max-width:900px){.path{grid-template-columns:repeat(2,minmax(0,1fr))}.facts,.state{grid-template-columns:1fr}.build{grid-template-columns:1fr}
+.screens{grid-template-columns:repeat(3,minmax(0,1fr))}.screens figure:nth-child(n+4){display:none}}
+@media(max-width:640px){.lead{grid-template-columns:1fr;gap:8px}.wrist{margin-bottom:-30%}.wrist::before{top:50%}.path{grid-template-columns:1fr}nav span{width:100%}body{font-size:16px}.lead p{font-size:18px}.go{margin-bottom:36px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <nav><span>SpellboundOS</span><a href="#apps">Apps</a><a href="#build">Build one</a><a href="#state">Status</a><a href="https://github.com/Lwb89dev/SpellboundOS">Source</a></nav>
+  <div class="lead">
+    <div>
+      <h1>A free system for the Pixel Watch 3</h1>
+      <p>SpellboundOS replaces Wear OS with a small Linux system that runs without Google software and speaks Nostr. Its apps are single files, signed by the people who write them.</p>
+      <div class="go"><a href="#apps">How apps work</a><a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/docs/PERSISTENT_INSTALL_MANIFEST.md">Install and restore</a></div>
+    </div>
+    <div class="wrist"><div class="watch"><img src="ui/gallery/456/watch-face.png" width="456" height="456" alt="The SpellboundOS watch face"></div></div>
+  </div>
+</header>
+
+<main>
+<section class="band">
+  <h2>What it is</h2>
+  <div class="facts">
+    <div><h3>One program on Linux</h3><p>Screen, touch, sensors, Bluetooth and the interface are a single Go program, running on a Linux 6.6 kernel. No Android underneath.</p></div>
+    <div><h3>Your phone, not an account</h3><p>It pairs with the SpellboundFit app for Android by comparing six digits. Notifications, replies and health data travel over an encrypted Bluetooth link.</p></div>
+    <div><h3>Your key stays with you</h3><p>The Nostr private key never reaches the watch. What needs a signature is signed by your signer on the phone.</p></div>
+  </div>
+  <div class="screens">
+    <figure><div class="watch"><img loading="lazy" src="ui/gallery/456/quick-settings.png" width="456" height="456" alt="Quick Settings with round toggles"></div><figcaption>Quick Settings</figcaption></figure>
+    <figure><div class="watch"><img loading="lazy" src="ui/gallery/456/notification-detail.png" width="456" height="456" alt="A notification in full"></div><figcaption>Notifications</figcaption></figure>
+    <figure><div class="watch"><img loading="lazy" src="ui/gallery/456/launcher.png" width="456" height="456" alt="The list of apps"></div><figcaption>Apps</figcaption></figure>
+    <figure><div class="watch"><img loading="lazy" src="ui/gallery/456/workout-active.png" width="456" height="456" alt="A workout in progress"></div><figcaption>Workouts</figcaption></figure>
+    <figure><div class="watch"><img loading="lazy" src="ui/gallery/456/zap-popup.png" width="456" height="456" alt="A zap received on Nostr"></div><figcaption>Zaps</figcaption></figure>
+  </div>
+</section>
+
+<section class="band store" id="apps">
+  <h2>A store with no owner</h2>
+  <p>Apps are published on Nostr relays with the same events as <a href="https://zapstore.dev">Zapstore</a> (<a href="https://github.com/nostr-protocol/nips/blob/master/82.md">NIP-82</a>). Nobody approves them and nobody can swap them, because the watch itself checks what it installs.</p>
+  <p>The store screen in the phone app is still being written. Until it is ready, an app gets onto a watch over USB.</p>
+  <ol class="path" id="path">
+    <li><h3>The author</h3><p>Builds one WebAssembly file and signs three events with their Nostr key: the app, the release and the file’s SHA-256.</p></li>
+    <li><h3>Relays and file servers</h3><p>Relays carry the events. The file can sit on any server, since its hash says whether it is the right one.</p></li>
+    <li><h3>The phone</h3><p>Shows the apps, downloads the file and passes it on over Bluetooth. The watch does not have to trust it.</p></li>
+    <li><h3>The watch</h3><p>Checks signature, hash, author and rules again, then runs the app in a closed box with only the permissions you saw.</p></li>
+  </ol>
+  <div class="try">
+    <h3>See what happens when something goes wrong</h3>
+    <div id="cases"></div>
+    <output id="told" for="cases">If all is well, the app appears among the others, and Settings lists what it can do.</output>
+  </div>
+</section>
+
+<section class="band" id="build">
+  <div class="build">
+    <div>
+      <h2>Build an app</h2>
+      <p>An app draws on a disc 456 units wide and answers to touch, the crown and a timer. These two are about 2 KB each, and their code is in the repository.</p>
+      <p>Write it in C with one header and stock LLVM. Any language that compiles to plain WebAssembly can call the same functions; only C has been tested so far.</p>
+      <p>Working with a coding agent? Give it the <a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/skills/spellbound-watch-app/SKILL.md">spellbound-watch-app skill</a>. It covers design for a round screen, the code, the checks and publishing.</p>
+      <div class="pair">
+        <figure><div class="watch"><img loading="lazy" src="site/app-breathe.png" width="456" height="456" alt="Breathe, an example app: a disc that grows with the words Breathe in"></div><figcaption>Breathe</figcaption></figure>
+        <figure><div class="watch"><img loading="lazy" src="site/app-tea.png" width="456" height="456" alt="Tea, an example app: a countdown with a ring"></div><figcaption>Tea</figcaption></figure>
+      </div>
+    </div>
+    <div>
+<pre tabindex="0" aria-label="Example app in C"><b>#include "spellbound.h"</b>
+
+static i32 taps;
+
+void sb_start(void) { taps = sb_load_i32("taps", 0); }
+
+void sb_event(i32 kind, i32 a, i32 b) {
+  (void)a; (void)b;
+  if (kind != SB_TAP) return;
+  sb_save_i32("taps", ++taps);
+  sb_redraw();
+}
+
+void sb_frame(void) {
+  char n[12];
+  sb_itoa(n, taps);
+  sb_clear(0x000000ff);
+  sb_puts(228, 228, n, 120, SB_BOLD | SB_CENTER,
+          sb_accent());
+}</pre>
+<pre tabindex="0" aria-label="Commands to build and check an app"><i># compile, add the manifest, check every rule</i>
+sdk/build.sh taps.c module.wasm
+spellbound apps pack module.wasm manifest.json taps.wasm
+spellbound apps check taps.wasm .
+<i># see it as the watch draws it</i>
+spellbound apps shot -do "tap:228,228" taps.wasm out.png</pre>
+      <p><a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/docs/WATCH_APPS.md">Full reference</a> · <a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/sdk/spellbound.h">Every function, in one header</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="band no">
+  <h2>No Google dependencies</h2>
+  <div class="facts">
+    <div><h3>The rule</h3><p>An app cannot use a Google service, library, font or tracker: no Maps, no Firebase, no Analytics, no sign-in. The watch draws the text itself, so an app needs no web font either.</p></div>
+    <div><h3>How it is kept</h3><p>The developer tool searches the code and its dependencies. The watch searches the app again and refuses it, whoever sent it.</p></div>
+    <div><h3>What that cannot do</h3><p>The search finds names, not intentions. Every listing must link its source code, so that anyone can look.</p></div>
+  </div>
+</section>
+
+<section class="band" id="state">
+  <h2>Where it stands</h2>
+  <p>Updated 16 December 2026. This is a project for people who are comfortable with fastboot: it needs an unlocked bootloader, which stays unlocked, and a mistake can cost you the watch.</p>
+  <div class="state">
+    <div><h3>Works on the watch</h3><ul><li>Display, touch, crown, buttons, charging</li><li>Steps and heart rate</li><li>Phone notifications, alarms</li><li>Speaker, microphone, outdoor GNSS fix</li></ul></div>
+    <div><h3>Built, needs real use</h3><ul><li>The app sandbox and its tools: tested on a PC, not yet on the watch</li><li>Dictation, with speech recognised on the phone</li><li>Answering calls from the wrist</li></ul></div>
+    <div><h3>Not there yet</h3><ul><li>The store screen in the phone app</li><li>Position, maps and network for apps</li><li>A walking, cycling and transit navigator that works offline</li><li>Battery life to match Wear OS</li></ul></div>
+  </div>
+</section>
+</main>
+
+<footer class="band"><p>MIT licence. Set in <a href="site/OFL-Inter.txt">Inter</a>. This page loads nothing from other sites and does not track you. SpellboundOS is an independent project, not affiliated with or endorsed by Google. Pixel Watch is a trademark of Google LLC.</p></footer>
+
+<script>
+{
+  // Where each problem is stopped (index in the path) and what the watch really answers.
+  const cases = [
+    ["All is well", -1, "If all is well, the app appears among the others, and Settings lists what it can do.", ""],
+    ["A server swaps the file", 3, "The hash in the signed event does not match the new file. Nothing is installed.", "the file is not the one that was signed"],
+    ["Someone else sends an “update”", 3, "The watch remembers who signed the first version. Another key cannot replace it.", "an app with this id by another author is installed: remove it first"],
+    ["An old version comes back", 3, "A relay could offer an old release with a known flaw. The watch does not go backwards.", "a newer version is installed"],
+    ["The app uses Google Analytics", 0, "The author’s own tool refuses it. If they skip the tool, the watch refuses it too.", "the app uses a Google service or library (\"google-analytics\"): not allowed on this platform"],
+    ["The app never stops computing", 3, "It has half a second to answer. Then it is closed, and the watch carries on.", "the app did not answer in time"],
+    ["A relay hides the app", 1, "This one nobody can prevent: a relay can leave things out, though it cannot change them. Other relays still have it.", ""]
+  ];
+  const steps = [...document.querySelectorAll("#path li")], box = document.getElementById("cases"), told = document.getElementById("told");
+  const buttons = cases.map(([name], i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.id = "case-" + i; b.textContent = name;
+    b.onclick = () => show(i);
+    box.append(b);
+    return b;
+  });
+  const show = i => {
+    const [, at, text, message] = cases[i];
+    buttons.forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+    steps.forEach((s, j) => { s.classList.toggle("stop", j === at); s.classList.toggle("past", at >= 0 && j > at); });
+    told.textContent = text;
+    if (message) {
+      const c = document.createElement("code");
+      c.textContent = message;
+      told.append(document.createElement("br"), c);
+    }
+  };
+  show(0);
+}
+</script>
+</body>
+</html>

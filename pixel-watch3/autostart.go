@@ -50,6 +50,10 @@ var autostartSteps = [][]string{
 	// SoC sleep counters for the battery log, to check that it does sleep.
 	{"diag", "debugfs"},
 	{"diag", "insmod-vendor", "qcom_stats.ko"},
+	// Audio takes about 10 s to start, too long for somebody who wants to
+	// dictate or answer. Last, so the watch is already usable meanwhile; if it
+	// fails, the first dictation or call tries again.
+	{"audio", "warm"},
 }
 
 func autostartEnabled(cmdline string) bool {

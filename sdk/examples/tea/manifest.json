@@ -1,0 +1,9 @@
+{
+  "id": "dev.spellbound.tea",
+  "name": "Tea",
+  "names": {"it": "Tè"},
+  "version": "1.0.0",
+  "api": 1,
+  "permissions": ["vibrate"],
+  "license": "MIT"
+}

@@ -51,9 +51,11 @@ public final class WatchNotificationListener extends NotificationListenerService
         final long at;
         final List<String> actions;
         final long newestMessage;
+        final String title;
 
-        Sent(long at, List<String> actions, long newestMessage) {
+        Sent(long at, List<String> actions, long newestMessage, String title) {
             this.at = at;
+            this.title = title;
             this.actions = actions;
             this.newestMessage = newestMessage;
         }
@@ -284,6 +286,7 @@ public final class WatchNotificationListener extends NotificationListenerService
     }
 
     private static void dismissOnWatch(BleWatchClient client, String key) {
+        sentToWatch.remove(key); // a late re-post of this call must not bring it back
         Long id = notificationIds.get(key);
         if (id != null) client.sendFrame(Protocol.encodeNotifyDismiss(client.nextSeq(), id));
     }
@@ -336,14 +339,22 @@ public final class WatchNotificationListener extends NotificationListenerService
             }
         }
         if (call && !ringing) return; // a call in progress, or dialling out
-        // The dialer re-posts a ringing call: ring the watch once.
-        if (ringing && ringingCalls.posted(sbn.getKey(), true) != RingingCalls.Change.RING) return;
+        // A saved contact's name instead of the number, for calls and missed calls.
+        if (call || Notification.CATEGORY_MISSED_CALL.equals(n.category)) {
+            title = ContactNames.forCall(this, title, extras);
+        }
+        Sent before = sentToWatch.get(sbn.getKey());
+        // The dialer re-posts a ringing call: ring the watch once. A name or a
+        // button that only comes with a later post updates the call silently.
+        boolean sameCall = ringing && ringingCalls.posted(sbn.getKey(), true) != RingingCalls.Change.RING;
+        if (sameCall && (before == null || before.title.equals(title)
+                && before.actions.size() >= Math.min(4, n.actions == null ? 0 : n.actions.length))) return;
         // Media players, downloads and foreground services re-post on every update and
         // would flood the watch. Incoming calls stay: their Answer/Decline work from the watch.
         if (sbn.isOngoing() && !ringing) return;
 
-        Sent before = sentToWatch.get(sbn.getKey());
-        boolean quiet = before != null && !ringing && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0
+        boolean quiet = sameCall
+                || before != null && !ringing && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0
                 && newestMessage(extras) <= before.newestMessage;
 
         long id = notificationIds.computeIfAbsent(sbn.getKey(),
@@ -371,7 +382,7 @@ public final class WatchNotificationListener extends NotificationListenerService
         }
 
         long now = SystemClock.elapsedRealtime();
-        if (quiet && labels.equals(before.actions)) {
+        if (quiet && !sameCall && labels.equals(before.actions)) {
             // Numbers ticking over: the watch gets the latest every few seconds.
             long wait = before.at + QUIET_INTERVAL_MS - now;
             if (wait > 0) {
@@ -396,7 +407,7 @@ public final class WatchNotificationListener extends NotificationListenerService
                         labels, nostr.category, nostr.amountSats, replyMask, quiet);
         boolean sent = client.sendFrame(post.frame);
         if (sent) {
-            sentToWatch.put(sbn.getKey(), new Sent(now, labels, newestMessage(extras)));
+            sentToWatch.put(sbn.getKey(), new Sent(now, labels, newestMessage(extras), title));
             // The rest of a long text follows in its own frames.
             for (byte[] more : Protocol.encodeNotifyMore(client::nextSeq, id, body, post.bodyBytes)) {
                 if (!client.sendFrame(more)) break;

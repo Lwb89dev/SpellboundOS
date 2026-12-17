@@ -105,8 +105,8 @@ func TestDictationStreamsUntilSilence(t *testing.T) {
 	if start != 1 || end != 1 || last[4] != 0 {
 		t.Fatalf("start %d end %d last % x", start, end, last)
 	}
-	// 0.3 s + 1 s + 1.6 s of silence ≈ 145 blocks of 20 ms.
-	if data < 130 || data > 160 {
+	// 1 s + 1.6 s of silence = 130 blocks of 20 ms (the first 0.3 s is dropped).
+	if data < 120 || data > 145 {
 		t.Fatalf("%d data frames", data)
 	}
 	link.mu.Lock()

@@ -377,6 +377,9 @@ const flashlightMaxOn = 5 * time.Minute
 // full brightness while it shows, the configured brightness afterwards. The
 // stored configuration is never touched.
 func (u *WatchUIShell) trackRouteLocked() {
+	if u.rt != nil && u.rt.apps != nil {
+		u.syncAppLocked()
+	}
 	on := u.topRouteLocked() == routeApps+"flashlight"
 	if on == u.flashOn {
 		return

@@ -100,7 +100,8 @@ func TestCallActionsByLabel(t *testing.T) {
 		{[]string{"Rifiuta", "Rispondi"}, 1, 0},
 		{[]string{"Answer", "Decline"}, 0, 1},
 		{[]string{"Hang up"}, -1, 0},
-		{[]string{"Ignora", "Accetta videochiamata"}, 1, -1},
+		{[]string{"Ignora", "Accetta videochiamata"}, 1, 0},
+		{[]string{"Messaggio?", "Rispondi"}, 1, 0}, // one label known: the other button is the other answer
 		{[]string{"A", "B"}, 1, 0}, // unknown words: the dialer's order
 	}
 	for _, c := range cases {

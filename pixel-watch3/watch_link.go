@@ -386,7 +386,7 @@ func (session *watchLink) reply(psk, packet []byte, device watchDevice) ([]byte,
 		session.authenticated = true
 	}
 	if session.version < 2 && frame.kind == msgChunk && len(frame.payload) >= chunkHeaderLen &&
-		frame.payload[2] == chunkKindFace {
+		(frame.payload[2] == chunkKindFace || frame.payload[2] == chunkKindApp) {
 		return session.seal((controlFrame{kind: msgNack, seq: frame.seq}).encode())
 	}
 	return session.seal(dispatchControl(device, frame).encode())

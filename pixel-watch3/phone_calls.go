@@ -33,6 +33,27 @@ type callManager struct {
 	onChange  func(v callView, prev callView)
 	now       func() time.Time
 	warm      func() // readies the audio domain while a call rings
+
+	// The caller as the phone's call notification names it: the app looks the
+	// number up in the contacts, Bluetooth mostly gives the bare number.
+	caller   string
+	callerAt time.Time
+}
+
+// callerNameFor is how long the name in a call notification stands for the
+// call Bluetooth reports (the two come in either order).
+const callerNameFor = 90 * time.Second
+
+// noteCaller takes the name from the phone's notification of a ringing call.
+func (m *callManager) noteCaller(name string) {
+	m.mu.Lock()
+	m.caller, m.callerAt = name, m.now()
+	m.mu.Unlock()
+	m.update(func(v *callView) {
+		if v.State != hfpIdle && v.Name == "" {
+			v.Name = name
+		}
+	})
 }
 
 var phoneCalls = newCallManager()
@@ -102,6 +123,18 @@ func (m *callManager) callState(st hfpCallState, number, name string) {
 		if st == hfpIdle {
 			v.Since = time.Time{}
 			v.Muted, v.Pending = false, false
+		}
+		// The name stays with the call once known; a new call takes it from a
+		// notification that came just before.
+		if name == "" && st != hfpIdle {
+			if v.State != hfpIdle && v.Number == number {
+				name = v.Name
+			} else if at := m.now().Sub(m.callerAt); m.caller != "" && at >= 0 && at < callerNameFor {
+				name = m.caller
+			}
+		}
+		if st == hfpIdle {
+			m.caller = ""
 		}
 		v.State, v.Number, v.Name = st, number, name
 	})

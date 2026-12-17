@@ -7,6 +7,7 @@ require (
 	github.com/btcsuite/btcd/btcec/v2 v2.3.4
 	github.com/coder/websocket v1.8.15
 	github.com/godbus/dbus/v5 v5.2.2
+	github.com/tetratelabs/wazero v1.12.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.47.0
 	golang.org/x/term v0.49.0

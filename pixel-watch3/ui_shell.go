@@ -144,6 +144,9 @@ func (u *WatchUIShell) AlertChanged(phoneID uint32, removed bool) {
 // refreshAlert puts the new content of a notification in its pop-up, if that is
 // what the screen shows, without keeping it there any longer.
 func (u *WatchUIShell) refreshAlert(a CachedAlert) {
+	if a.Category == "call" {
+		phoneCalls.noteCaller(a.Author) // the name came after the number
+	}
 	u.mu.Lock()
 	if ov := &u.overlay; ov.active && a.PhoneID != 0 && ov.alert.PhoneID == a.PhoneID {
 		ov.alert = a
@@ -231,6 +234,8 @@ type WatchUIShell struct {
 	anim          animator
 	arena         *gestureArena
 	modal         *modalSpec
+	app           *runningApp // the installed app on screen, or the last one
+	appDark       bool        // the display is off
 	qs            qsState
 	mixes         map[string]*mixState
 	recent        []string
@@ -403,6 +408,9 @@ func (u *WatchUIShell) SetCall(call CallBanner) {
 }
 
 func (u *WatchUIShell) ShowNotificationOverlay(alert CachedAlert) {
+	if alert.Category == "call" {
+		phoneCalls.noteCaller(alert.Author) // Bluetooth alone mostly gives the number
+	}
 	cfg := defaultOSConfig()
 	if u.rt != nil && u.rt.store != nil {
 		cfg = u.rt.store.Config()
@@ -756,6 +764,7 @@ func (u *WatchUIShell) screenWentOffLocked() {
 	u.navS.transFrom = ""
 	u.cancelModalLocked()
 	u.touchLocked = false
+	u.appDark = true
 	u.qs.brightDrag = false
 	for u.topRouteLocked() == routeApps+"flashlight" {
 		u.popLocked(false)
@@ -777,6 +786,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	u.initConsoleSetup()
 	u.async.Store(true)
 	defer u.async.Store(false)
+	if u.rt != nil && u.rt.apps != nil {
+		go func() { _, _ = u.rt.apps.registry() }() // so the launcher knows them when it opens
+	}
 	_ = u.Render()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
@@ -818,6 +830,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				wasOff = false
 				u.mu.Lock()
 				u.dirty = true
+				u.appDark = false
 				u.lastStep = 0
 				u.mu.Unlock()
 			}
@@ -857,6 +870,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 				u.trackRouteLocked()
 			}
 			flash := u.flashOn
+			appLit := u.appLitLocked()
 			moving := u.stepFrameLocked(u.clk())
 			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
 			clockChanged := minuteKey != u.lastMinute
@@ -874,6 +888,10 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			dictating := voice.Busy()
 			onCall := u.overlay.active && u.overlay.kind == "oncall"
 			awakeModal := u.modal != nil && u.modal.keepAwake
+			// A ringing call keeps the screen lit and the watch awake until it is
+			// answered, declined or gives up (incomingCallTTL): asleep, it would
+			// neither buzz again nor show its two buttons.
+			ringing := u.overlay.active && u.overlay.kind == "incall" && wall.Before(u.overlay.expiresAt)
 			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy || beating || liveChanged || dictating || onCall
 			work := u.takePostLocked() // long presses and finished animations queue hardware work
 			u.mu.Unlock()
@@ -886,11 +904,17 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			if flash && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("flashlight") // the torch screen is the point: it must not dim
 			}
+			if appLit && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("app")
+			}
 			if hrBusy && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("hr-measure") // the wearer watches the countdown and keeps still
 			}
 			if (dictating || callOnWatch() || awakeModal) && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("voice") // speaking to the watch: the screen stays on
+			}
+			if ringing && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("call")
 			}
 			if render {
 				u.lastMinute = minuteKey

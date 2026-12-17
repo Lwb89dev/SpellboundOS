@@ -128,6 +128,9 @@ type nanohubUSF struct {
 	// returns them first.
 	keepSamples bool
 	pending     [][]byte
+	// onChre, when set, gets the CHRE messages of the hub's nanoapp runtime
+	// that arrive at any time, also while request waits for its reply.
+	onChre func([]byte)
 }
 
 const usfMaxPending = 512
@@ -218,6 +221,9 @@ func (u *nanohubUSF) receiveRaw(deadline time.Time) (uint32, []byte, error) {
 			kind, payload = usfUint32(msg, 0), usfVector(msg, 1, 1)
 		}
 		if kind != 0 && payload != nil {
+			if kind != usfRequest && kind != usfReply && kind != usfCompact && u.onChre != nil {
+				u.onChre(payload)
+			}
 			return kind, payload, nil
 		}
 	}

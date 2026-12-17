@@ -86,6 +86,7 @@ const (
 	IconMic
 	IconMicOff
 	IconHangUp
+	IconApps
 	iconCount
 )
 
@@ -158,6 +159,7 @@ var iconDefs = map[IconID][]iprim{
 	IconMicOff: join(rr(9, 2.5, 6, 11, 3), ar(12, 10.5, 6, 90, 270), ln(12, 16.5, 12, 21), ln(8.5, 21, 15.5, 21), ln(4, 3, 20, 21)),
 	// The handset turned down: hang up.
 	IconHangUp:         join(fp(2.5, 13.5, 5, 10, 12, 8.6, 19, 10, 21.5, 13.5, 19.5, 16.2, 16, 14.6, 16, 12.4, 12, 11.9, 8, 12.4, 8, 14.6, 4.5, 16.2)),
+	IconApps:           join(rr(4, 4, 6.6, 6.6, 1.8), rr(13.4, 4, 6.6, 6.6, 1.8), rr(4, 13.4, 6.6, 6.6, 1.8), ln(16.7, 13.6, 16.7, 19.8), ln(13.6, 16.7, 19.8, 16.7)),
 	IconSettings:       join(ci(12, 12, 3), ci(12, 12, 7.2), rays(12, 12, 8.6, 10.6, 8, 0)),
 	IconBluetooth:      join(path(6.5, 7.5, 17.5, 16.5, 12, 21.5, 12, 2.5, 17.5, 7.5, 6.5, 16.5)),
 	IconCompanion:      join(rr(7, 2.5, 10, 19, 2.5), ln(10.5, 18, 13.5, 18)),

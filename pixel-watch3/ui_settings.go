@@ -49,6 +49,7 @@ func init() {
 		{"settings/battery", "set.battery", IconBattery, (*sceneCtx).pageBattery, nil},
 		{"settings/input", "set.input", IconTouchLock, (*sceneCtx).pageInput, nil},
 		{"settings/tiles", "set.tiles", IconWatchFaces, (*sceneCtx).pageTiles, nil},
+		{"settings/apps", "set.apps", IconApps, (*sceneCtx).pageApps, func(c *sceneCtx) bool { return len(c.installedApps()) > 0 }},
 		{"settings/location", "set.location", IconGPS, (*sceneCtx).pageSensors, func(c *sceneCtx) bool { return c.d.sensors.SupportedMask != 0 }},
 		{"settings/storage", "set.storage", IconStorage, (*sceneCtx).pageStorage, nil},
 		{"settings/privacy", "set.privacy", IconPrivacy, (*sceneCtx).pagePrivacy, nil},
@@ -74,6 +75,9 @@ func (c *sceneCtx) settingsScene(route string) *uiScene {
 	}
 	if route == "settings/accent" {
 		return c.accentScene()
+	}
+	if strings.HasPrefix(route, routeAppInfo) && c.u.rt != nil {
+		return c.appInfoScene(route)
 	}
 	if route == routePair {
 		return c.pairScene()

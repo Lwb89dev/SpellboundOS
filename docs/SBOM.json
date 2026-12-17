@@ -33,7 +33,7 @@
         },
         {
           "name": "android_companion_permissions",
-          "value": "android.permission.ACCESS_FINE_LOCATION,android.permission.BLUETOOTH,android.permission.BLUETOOTH_ADMIN,android.permission.BLUETOOTH_CONNECT,android.permission.BLUETOOTH_SCAN,android.permission.FOREGROUND_SERVICE,android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,android.permission.FOREGROUND_SERVICE_MICROPHONE,android.permission.INTERNET,android.permission.POST_NOTIFICATIONS,android.permission.RECORD_AUDIO"
+          "value": "android.permission.ACCESS_FINE_LOCATION,android.permission.BLUETOOTH,android.permission.BLUETOOTH_ADMIN,android.permission.BLUETOOTH_CONNECT,android.permission.BLUETOOTH_SCAN,android.permission.FOREGROUND_SERVICE,android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE,android.permission.FOREGROUND_SERVICE_MICROPHONE,android.permission.INTERNET,android.permission.POST_NOTIFICATIONS,android.permission.READ_CONTACTS,android.permission.RECORD_AUDIO"
         }
       ]
     }
@@ -160,6 +160,13 @@
     },
     {
       "type": "library",
+      "name": "github.com/tetratelabs/wazero",
+      "version": "v1.12.0",
+      "purl": "pkg:golang/github.com/tetratelabs/wazero@v1.12.0",
+      "scope": "required"
+    },
+    {
+      "type": "library",
       "name": "github.com/tidwall/gjson",
       "version": "v1.18.0",
       "purl": "pkg:golang/github.com/tidwall/gjson@v1.18.0",
@@ -238,19 +245,19 @@
     },
     {
       "type": "machine-learning-model",
-      "name": "whisper-small-q5_1",
-      "version": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "name": "parakeet-tdt-0.6b-v3-q4_k",
+      "version": "35156454d1a39de06863303dd209fd2bed6ee079",
       "description": "Speech model downloaded by the owner from the app's settings, not shipped in the APK",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+          "content": "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e"
         }
       ],
       "licenses": [
         {
           "license": {
-            "id": "MIT"
+            "id": "CC-BY-4.0"
           }
         }
       ],

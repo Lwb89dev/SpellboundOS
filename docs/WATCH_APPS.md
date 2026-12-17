@@ -1,0 +1,144 @@
+# Watch apps
+
+Anyone can write an app for SpellboundOS, sign it with their Nostr key and
+publish it on relays. There is no store owner and no account. This page is the
+reference; [the skill](../skills/spellbound-watch-app/SKILL.md) is the
+step-by-step guide for an agent (or a person) who builds one.
+
+**Status (2026-12-16): foundations.** The package format, the checks, the
+sandbox, the watch's screens and the developer tool exist and have tests. The
+store screen in the phone app (browse, install, publish) is not written yet, so
+today an app reaches a watch only through the USB console.
+
+## The pieces
+
+| Piece | Where |
+| --- | --- |
+| Package format, checks, NIP-82 events, sandbox, installed apps | `pixel-watch3/watchapps/` |
+| Screen, touch, crown, Settings → Apps | `pixel-watch3/ui_apps.go` |
+| `apps` command: the watch's console and the developer tool | `pixel-watch3/app_cmd.go` |
+| What an app can call (the reference) | `sdk/spellbound.h` |
+| Example | `sdk/examples/breathe/` |
+
+## An app is one file
+
+A WebAssembly module of at most 2 MiB with its manifest inside, in the custom
+section `spellbound.manifest`. NIP-82 asks for one installable file per asset
+and refuses generic archives, so there is no zip. The SHA-256 the author signs
+covers code, manifest and pictures together.
+
+```json
+{
+  "id": "com.example.tides",
+  "name": "Tides",
+  "names": {"it": "Maree"},
+  "version": "1.0.0",
+  "api": 1,
+  "permissions": ["vibrate"],
+  "license": "MIT"
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `id` | Reverse domain, lower case, 2 to 8 parts. It never changes: it is how updates find the app |
+| `name`, `names` | 1 to 30 characters; `names` holds translations by two-letter language code |
+| `version` | SemVer. The watch refuses to go back to an older one |
+| `api` | The oldest API level that can run the app. Today: 1 |
+| `permissions` | Only what the app uses: one that is missing or not used fails the check |
+| `license` | SPDX identifier |
+
+An unknown field is an error. The module may import only from `spellbound` (no
+WASI), must export its memory as `memory` and a function `sb_frame`.
+
+## No Google dependencies
+
+An app must not need Google: no Google service (Maps, Fonts, Firebase,
+Analytics, YouTube, sign-in, Gemini), no Google library, no Google-hosted file,
+font or model. SpellboundOS runs on a Google watch without Google software, and
+an app that brings it back would undo that for its user.
+
+`apps check` looks for known Google names in the module and, given the source
+directory, in the dependency lists and the code. The watch repeats the check on
+the module before it installs. The check finds names, not intentions: passing it
+is necessary, not sufficient. An app may still say the word "Google" in its text.
+
+## The sandbox
+
+The module runs in [wazero](https://wazero.io) (Apache 2.0, pure Go), compiled
+to ARM64 on the watch. Every app has its own memory, its own thread of execution
+and nothing else: no files, no network, no sensors beyond its permissions, no
+other app's data.
+
+| Limit | Value | What happens |
+| --- | --- | --- |
+| Start | 5 s | the app is stopped, the reason is shown |
+| One event or one frame | 500 ms | same |
+| Memory | 16 MiB | growing fails |
+| One frame | 4000 commands, 16 screens of painted pixels, 32 KiB of text | stopped |
+| Frames | 30 a second | later requests wait |
+| Storage | 256 KiB, keys up to 64 bytes | `kv_set` returns 0 |
+| Screen kept on | 30 minutes after the last touch | the screen goes dark |
+
+An app runs only while it is on screen. When the screen goes dark or something
+covers it, the app gets `SB_PAUSE` and its timers stop; when its screen closes
+it ends. There are no background apps: the battery is too small.
+
+The shell keeps for itself: a swipe from left to right (back), a pull from the
+top edge (Quick Settings), both buttons, notifications and calls. No app can
+stop the wearer from leaving.
+
+Permissions of API level 1: `vibrate`, `stay_lit`, `steps`, `heart_rate`.
+**Not available yet:** position, maps, dictation, network or phone data,
+background work, watch-face complications.
+
+## Publishing: NIP-82, like Zapstore
+
+The same three events [Zapstore](https://zapstore.dev) uses
+([NIP-82](https://github.com/nostr-protocol/nips/blob/master/82.md)):
+
+| Kind | What | Main tags |
+| --- | --- | --- |
+| 32267 | the app | `d` = id, `name`, `summary`, `icon`, `image`, `repository`, `license`, `f` |
+| 30063 | a release | `d` = id@version, `i`, `version`, `c` = channel, `e` = asset ids |
+| 3063 | the file | `i`, `x` = SHA-256, `version`, `m` = `application/wasm`, `f`, `size`, `url` |
+
+The platform tag `f` is `spellboundos-wasm32`. Relays carry the events; the file
+itself sits on any HTTPS or Blossom server, and it does not matter which: the
+hash in the signed event decides whether it is the right file. One thing is
+stricter than NIP-82: the source `repository` is required.
+
+**What the watch verifies itself**, whoever brings the app: the event's id and
+signature, the file's hash, that event and manifest agree, every rule on this
+page, and that an update comes from the **same author** as the installed app
+(trust on first install). A phone or a relay that lies can withhold an app, but
+it cannot change one.
+
+**What nobody verifies:** that an app does what its description says, and that
+the first author you install from is who you think. Look at the author's profile
+and the source code.
+
+## The developer tool
+
+`make pixel-watch3-host` builds `build/pixel-watch3/spellbound` (Linux, needs
+Go). It is the watch's own code, so what passes here passes there.
+
+```text
+spellbound apps pack <module.wasm> <manifest.json> <app.wasm>   put the manifest in and check
+spellbound apps check <app.wasm> [source directory]             every rule, and Google in the source
+spellbound apps shot [-size 456|408] [-lang en] [-do "<steps>"] <app.wasm> <out.png>
+spellbound apps events <app.wasm> <listing.json> <npub> <dir>   the three unsigned events
+spellbound apps verify <app.wasm> <dir>                         the same three, signed
+spellbound apps bundle <app.wasm> <signed asset.json> <out>     what the phone will send to the watch
+spellbound apps bundle -dev-key <file> <app.wasm> <out>         same, signed with a test key
+```
+
+On the watch's console: `apps list`, `open <id>`, `close`, `remove <id>`,
+`info <file>`; `load <base64>` (repeated) and `install` bring in a bundle.
+
+## Transfer to the watch
+
+Chunks of kind `0x25` inside the encrypted companion session, protocol v2 or
+later: 4 bytes little-endian length of the signed 3063 event, the event as JSON,
+the module. The watch answers the last chunk only after it has verified and
+installed the app.

@@ -3,8 +3,8 @@ package dev.spellboundfit.service;
 import java.util.Arrays;
 
 /**
- * Tells speech from a silent or steady recording. Whisper always writes
- * something: for a quiet room it makes up a word, or a whole sentence.
+ * Tells speech from a silent or steady recording. A recognizer may
+ * write something anyway: for a quiet room it makes up a word, or a whole sentence.
  */
 public final class SpeechGate {
     private static final int BLOCK = 1600; // 100 ms at 16 kHz

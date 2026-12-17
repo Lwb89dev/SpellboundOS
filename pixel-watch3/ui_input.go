@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"dev.spellboundfit/watch/watchapps"
 )
 
 // Input handling for the shell: pointer events go through the gesture arena,
@@ -452,6 +454,10 @@ func (u *WatchUIShell) crownLocked(ev WatchInputEvent) {
 			u.scrollSeen = u.clk()
 			return
 		}
+		if l.sc.app && l.ox == 0 && l.oy == 0 {
+			u.sendAppLocked(watchapps.EvCrown, u.appUnits(px), 0)
+			return
+		}
 		if l.sc.opaque {
 			return
 		}
@@ -463,7 +469,10 @@ func (u *WatchUIShell) crownLocked(ev WatchInputEvent) {
 type uiSink struct{ u *WatchUIShell }
 
 func (s *uiSink) hasLongPress(g *gesture) bool {
-	return s.u.gx.item != nil && s.u.gx.item.long != nil && s.u.gx.item.enabled
+	if s.u.gx.item == nil {
+		return s.u.gx.sc != nil && s.u.gx.sc.app
+	}
+	return s.u.gx.item.long != nil && s.u.gx.item.enabled
 }
 
 func (s *uiSink) pressed(g *gesture, down bool) {
@@ -483,6 +492,8 @@ func (s *uiSink) tap(g *gesture) {
 		u.sliderSetLocked(it, g.x, true)
 	case it != nil && it.tap != nil:
 		u.queueLocked(it.tap)
+	case it == nil && u.gx.sc != nil && u.gx.sc.app:
+		u.sendAppLocked(watchapps.EvTap, u.appUnits(float64(g.x)), u.appUnits(float64(g.y)))
 	case it == nil && u.modal != nil && u.gx.layer == "modal":
 		u.cancelModalLocked() // a tap outside the dialog cancels it
 	}
@@ -490,6 +501,10 @@ func (s *uiSink) tap(g *gesture) {
 }
 
 func (s *uiSink) longPress(g *gesture) {
+	if u := s.u; u.gx.item == nil && u.gx.sc != nil && u.gx.sc.app {
+		u.sendAppLocked(watchapps.EvLongPress, u.appUnits(float64(g.x)), u.appUnits(float64(g.y)))
+		return
+	}
 	if it := s.u.gx.item; it != nil && it.long != nil {
 		s.u.queueLocked(it.long)
 		if s.u.rt != nil && s.u.rt.haptics != nil {
@@ -555,10 +570,16 @@ func (s *uiSink) claim(g *gesture) gOwner {
 			if dx > 0 {
 				return ownPage // swipe back
 			}
+			if u.gx.sc != nil && u.gx.sc.app {
+				return ownApp
+			}
 			return ownNone
 		}
 		if dy > 0 && g.y0 < m.dp(56) {
 			return ownShade
+		}
+		if u.gx.sc != nil && u.gx.sc.app {
+			return ownApp
 		}
 		if scr != nil {
 			return ownScroll
@@ -635,6 +656,10 @@ func (s *uiSink) dragMove(g *gesture) {
 			sc.dragBy(float64(g.y - u.gx.lastY))
 			u.scrollSeen = u.clk()
 		}
+	case ownApp:
+		// Differences of rounded positions: the steps add up to the whole way.
+		at := func(px int) float64 { return math.Round(u.appUnits(float64(px))) }
+		u.sendAppLocked(watchapps.EvDrag, at(g.x)-at(u.gx.lastX), at(g.y)-at(u.gx.lastY))
 	case ownSlider:
 		if it := u.gx.item; it != nil {
 			u.sliderSetLocked(it, g.x, false)
@@ -673,6 +698,8 @@ func (s *uiSink) dragEnd(g *gesture) {
 			sc.endDrag(g.vy)
 			u.scrollSeen = u.clk()
 		}
+	case ownApp:
+		u.sendAppLocked(watchapps.EvDragEnd, u.appUnits(g.vx), u.appUnits(g.vy))
 	case ownSlider:
 		if it := u.gx.item; it != nil {
 			u.sliderSetLocked(it, g.x, true)
@@ -723,6 +750,8 @@ func m4(w int) int { return w / 4 }
 func (s *uiSink) cancelled(g *gesture) {
 	u := s.u
 	switch g.owner {
+	case ownApp:
+		u.sendAppLocked(watchapps.EvDragEnd, 0, 0)
 	case ownScroll:
 		if u.gx.scroll != nil {
 			u.gx.scroll.endDrag(0)
