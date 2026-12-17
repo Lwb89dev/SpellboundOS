@@ -380,6 +380,7 @@ func (u *WatchUIShell) trackRouteLocked() {
 	if u.rt != nil && u.rt.apps != nil {
 		u.syncAppLocked()
 	}
+	u.syncNavMapLocked()
 	on := u.topRouteLocked() == routeApps+"flashlight"
 	if on == u.flashOn {
 		return

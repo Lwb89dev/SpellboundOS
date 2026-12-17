@@ -169,7 +169,25 @@ var gallerySteps = []gallerySetup{
 	{"roadstr-navigation", func(fx *uiFix) {
 		fx.ui.SetNav(NavBanner{Active: true, Maneuver: "right", DistanceM: 150, ETAMin: 6, Street: "Via Roma", NextStreet: "Corso Italia"})
 	}},
+	{"roadstr-map", func(fx *uiFix) {
+		fx.open("road")
+		b := &osWatchBridge{rt: fx.rt}
+		_ = fx.ui.setNavScene(navTestScene(1, 320))
+		pos, _ := decodeNavPosition(navPosBytes(1, 0, 0, 0, 1240, 14, 100))
+		_ = b.navMapPosition(pos)
+	}},
+	{"roadstr-map-turned", func(fx *uiFix) {
+		fx.open("road")
+		fx.ui.SetNav(NavBanner{Active: true, Maneuver: "roundabout", RoundaboutExit: 2, DistanceM: 60, Street: "Viale della Libertà e della Repubblica"})
+		b := &osWatchBridge{rt: fx.rt}
+		_ = fx.ui.setNavScene(navTestScene(2, 1000))
+		pos, _ := decodeNavPosition(navPosBytes(2, 180, 300, 80, 23600, 31, 1240))
+		_ = b.navMapPosition(pos)
+	}},
 	{"roadstr-reports", func(fx *uiFix) {
+		fx.ui.mu.Lock()
+		fx.ui.navMap = navMapState{}
+		fx.ui.mu.Unlock()
 		fx.ui.SetNav(NavBanner{})
 		fx.open("road")
 	}},
@@ -247,6 +265,20 @@ var gallerySteps = []gallerySetup{
 		fx.open("alerts")
 		fx.tapItem(fmt.Sprintf("notif-%d", galleryWhatsApp.Timestamp.UnixNano()))
 		fx.scrollToItem("notif-act-1")
+	}},
+	{"notification-three-actions", func(fx *uiFix) {
+		a := galleryWhatsApp
+		a.Timestamp, a.Actions = a.Timestamp.Add(2*time.Second), []string{"Rispondi", "Segna come letto", "Silenzia"}
+		_ = fx.rt.store.AppendAlert(a)
+		fx.open("alerts")
+		fx.tapItem(fmt.Sprintf("notif-%d", a.Timestamp.UnixNano()))
+	}},
+	{"notification-four-actions", func(fx *uiFix) {
+		a := galleryWhatsApp
+		a.Timestamp, a.Actions, a.ReplyMask = a.Timestamp.Add(3*time.Second), []string{"Archivia", "Elimina", "Apri", "Qwerty"}, 0
+		_ = fx.rt.store.AppendAlert(a)
+		fx.open("alerts")
+		fx.tapItem(fmt.Sprintf("notif-%d", a.Timestamp.UnixNano()))
 	}},
 	{"quick-replies", func(fx *uiFix) {
 		_ = fx.rt.store.AppendAlert(galleryWhatsApp)

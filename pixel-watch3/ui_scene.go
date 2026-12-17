@@ -25,6 +25,7 @@ type frameData struct {
 	hasFace  bool
 	aod      bool // the display is in its dimmed always-on state
 	nav      NavBanner
+	navMap   *navMapView
 	roads    []RoadSummary
 	storage  *StorageReport
 }
@@ -41,6 +42,7 @@ type uiScene struct {
 	chrome    func(dc *drawCtx, ox, oy int) // background content drawn first
 	opaque    bool                          // fill the circle with the background colour first
 	indicator bool
+	noFades   bool // the items fade by themselves near the ends
 	keepGoing bool // something on this scene animates every frame (spinner, seconds)
 	// swipeAway, when set, makes a horizontal swipe anywhere on the scene
 	// throw the whole scene away (a notification shown in full).
@@ -91,8 +93,13 @@ func (c *sceneCtx) backPill(act func()) *uiItem {
 // listScene builds a scrollable screen: a title, a virtualised list inside the
 // viewport, edge fades, and optionally the back pill.
 func (c *sceneCtx) listScene(id, title string, back bool, build func(b *listBuilder)) *uiScene {
+	return c.listSceneIn(id, title, back, c.viewport(), build)
+}
+
+// listSceneIn is listScene with its own viewport.
+func (c *sceneCtx) listSceneIn(id, title string, back bool, vp Rect, build func(b *listBuilder)) *uiScene {
 	sc := &uiScene{id: id, title: title, opaque: true, indicator: true}
-	sc.vp = c.viewport()
+	sc.vp = vp
 	sc.sc = c.u.navS.scroller(id)
 	var b *listBuilder
 	for pass := 0; pass < 2; pass++ {
@@ -157,7 +164,7 @@ func drawScene(dc *drawCtx, sc *uiScene, ox, oy int, showIndicator uint8) {
 			drawItem(&inner, it)
 		}
 		t = time.Now()
-		if !sc.vp.Empty() && sc.sc != nil && sc.scMax > 0 {
+		if !sc.vp.Empty() && sc.sc != nil && sc.scMax > 0 && !sc.noFades {
 			drawEdgeFades(dc, sc)
 		}
 		t = since(phFades, t)

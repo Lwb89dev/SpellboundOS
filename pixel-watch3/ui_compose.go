@@ -419,7 +419,19 @@ func (u *WatchUIShell) themeFor(cfg OSConfig) Theme {
 		return u.theme
 	}
 	u.themeSig, u.themeOK = sig, true
-	return *themeFromConfig(cfg)
+	th := *themeFromConfig(cfg)
+	if u.async.Load() {
+		u.warmGridLocked(th)
+	}
+	return th
+}
+
+// warmGridLocked prepares the shaded icons of a theme in the background; a
+// newer theme makes the one under way stop.
+func (u *WatchUIShell) warmGridLocked(th Theme) {
+	w, h := u.displaySizeLocked()
+	gen := u.gridWarm.Add(1)
+	go warmGrid(newMetrics(w, h, th.TextScale), th, func() bool { return u.gridWarm.Load() != gen })
 }
 
 // ---- toast -----------------------------------------------------------------

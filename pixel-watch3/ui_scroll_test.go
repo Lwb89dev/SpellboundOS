@@ -42,22 +42,105 @@ func TestScrollerDragFlingAndLimits(t *testing.T) {
 	if frames == 0 || frames >= 600 || s.off <= 0 || s.off > 600 {
 		t.Fatalf("fling frames=%d off=%v", frames, s.off)
 	}
-	// A hard fling at the end stops there without bouncing past it.
-	s.off = 590
-	s.beginDrag()
-	s.endDrag(-4000)
-	for i := 0; i < 60; i++ {
-		s.step(1.0 / 60)
-		if s.off > 600 || s.off < 0 {
-			t.Fatalf("fling left the range: %v", s.off)
-		}
-	}
 	// Touching the list stops inertia at once.
 	s.off = 100
 	s.endDrag(-2000)
 	s.beginDrag()
 	if s.moving() || s.vel != 0 {
 		t.Fatal("beginDrag did not stop the fling")
+	}
+}
+
+// A fling that reaches an end goes a little past it, comes back with one small
+// bounce and rests exactly at the end, on the same curve at any frame rate.
+func TestScrollerBouncesAtTheEnds(t *testing.T) {
+	run := func(fps float64, calm bool) (peak, dip, rest, secs float64) {
+		s := &scroller{calm: calm}
+		s.setMax(600)
+		s.off = 590
+		s.beginDrag()
+		s.endDrag(-4000)
+		dip = 600
+		for i := 0; i < int(3*fps); i++ {
+			moving := s.step(1 / fps)
+			s.setMax(600) // as every layout does: it must not cut the bounce
+			if s.off > peak {
+				peak, dip = s.off, s.off
+			}
+			dip = math.Min(dip, s.off)
+			if !moving {
+				secs = float64(i) / fps
+				break
+			}
+		}
+		return peak, dip, s.off, secs
+	}
+	peak, dip, rest, secs := run(60, false)
+	if peak < 620 || peak > 600+scrollOverscrollPx {
+		t.Errorf("went to %.1f, want a visible stretch inside the band", peak)
+	}
+	if dip > 599 || dip < 585 {
+		t.Errorf("came back to %.1f, want one small bounce below 600", dip)
+	}
+	if rest != 600 || secs > 0.8 || secs == 0 {
+		t.Errorf("rest at %.1f after %.2f s", rest, secs)
+	}
+	if p30, _, _, _ := run(30, false); math.Abs(p30-peak) > 8 {
+		t.Errorf("peak %.1f at 30 fps, %.1f at 60", p30, peak)
+	}
+	if peak, _, rest, _ := run(60, true); peak != 600 || rest != 600 {
+		t.Errorf("reduced motion: peak %.1f, rest %.1f", peak, rest)
+	}
+}
+
+// Letting go inside the band returns smoothly, a frame at a time, and a flick
+// back towards the content scrolls instead of being held at the end.
+func TestScrollerReleaseInsideTheBand(t *testing.T) {
+	s := &scroller{}
+	s.setMax(600)
+	s.beginDrag()
+	s.dragBy(120)
+	start := s.off
+	if start > -20 || start < -scrollOverscrollPx {
+		t.Fatalf("stretched to %.1f", start)
+	}
+	s.endDrag(0)
+	s.setMax(600)
+	s.step(1.0 / 60)
+	if s.off <= start || s.off > start/2 {
+		t.Fatalf("one frame went from %.1f to %.1f", start, s.off)
+	}
+	for i := 0; i < 120 && s.step(1.0/60); i++ {
+	}
+	if s.off != 0 || s.moving() {
+		t.Fatalf("rest at %.1f", s.off)
+	}
+	s.beginDrag()
+	s.dragBy(120)
+	s.endDrag(-1500)
+	for i := 0; i < 600 && s.step(1.0/60); i++ {
+		s.setMax(600)
+	}
+	if s.off < 200 {
+		t.Fatalf("a flick out of the band stopped at %.1f", s.off)
+	}
+}
+
+// A list that fits on the screen never leaves its place for longer than a pull.
+func TestScrollerWithNothingToScroll(t *testing.T) {
+	s := &scroller{}
+	s.setMax(0)
+	s.beginDrag()
+	s.dragBy(-300)
+	s.endDrag(-3000)
+	for i := 0; i < 300 && s.step(1.0/60); i++ {
+		s.setMax(0)
+		if s.off < 0 || s.off > scrollOverscrollPx {
+			t.Fatalf("offset %.1f", s.off)
+		}
+	}
+	if s.off != 0 {
+		t.Fatalf("rest at %.1f", s.off)
 	}
 }
 

@@ -197,8 +197,8 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 				// A window runs: the heart takes the screen and beats at the
 				// rate it measures.
 				markHeartBeating(now)
-				drawBigHeart(dc, cx, m.H/2, c.dp(270), look)
-				caption(dc, c.dp(372), heartCaption(c.lang))
+				drawBigHeart(dc, cx, c.dp(206), c.dp(232), look)
+				caption(dc, c.dp(322), heartCaption(c.lang))
 				return
 			}
 			switch {
@@ -214,7 +214,10 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 		if !d.sensors.HasHeartRate && !on && !heartMeasuring() {
 			empty(IconHeartRate, c.t("tile.nodata"), c.t("tile.hr.hint"))
 		}
-		if on && !heartMeasuring() {
+		if heartMeasuring() {
+			d := c.dp(56)
+			sc.items = append(sc.items, c.hrStopButton("tile-hr-stop", Rect{cx - d/2, c.dp(364), d, d}))
+		} else if on {
 			sc.items = append(sc.items, c.hrNowButton("tile-hr-now", m.FitRect(m.H-c.dp(176), c.dp(66), c.dp(34))))
 		}
 	case "media":
@@ -247,8 +250,8 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 		sc.chrome = func(dc *drawCtx, ox, oy int) {
 			c.tileTitle(dc, c.t("tile.navigation"))
 			if nav.Active {
-				dc.p.Icon(IconNavigation, Rect{cx - c.dp(28), c.dp(110), c.dp(56), c.dp(56)}, th.Accent, 255, false)
-				big(dc, c.dp(172), fmt.Sprintf("%d m", nav.DistanceM), th.TextPrimary)
+				dc.drawManeuver(nav.Maneuver, nav.RoundaboutExit, Rect{cx - c.dp(28), c.dp(110), c.dp(56), c.dp(56)}, th.Accent)
+				big(dc, c.dp(172), navDistance(nav.DistanceM), th.TextPrimary)
 				caption(dc, c.dp(244), strings.Title(nav.Maneuver))
 			}
 		}
@@ -459,59 +462,7 @@ func (c *sceneCtx) notificationScene() *uiScene {
 		}
 		u.navS.sheetRoute = "" // it was dismissed meanwhile
 	}
-	alerts := c.d.alerts
-	sc := c.listScene("notif", c.t("notif.title"), false, func(b *listBuilder) {
-		if len(alerts) == 0 {
-			b.row(c.dp(200), func(r Rect) *uiItem {
-				return &uiItem{kind: kEmpty, r: r, icon: IconNotifications, label: c.t("notif.empty"), sub: c.t("notif.empty.hint")}
-			})
-			return
-		}
-		// Newest first, grouped by source so a burst from one client reads as a block.
-		for i := len(alerts) - 1; i >= 0; i-- {
-			a := alerts[i]
-			ic, _ := alertIcon(a.Category)
-			// Wrap for the narrowest row (the one at the top of the list), so the
-			// text fits wherever the card is scrolled to.
-			narrow := c.m.FitRect(c.dp(92), c.dp(60), c.dp(10)).Inset(c.dp(6)).W - 2*c.dp(16)
-			lines := c.m.Wrap(tsBody, nonEmpty(a.Summary, a.Author), narrow, 2)
-			h := c.dp(16+34+6) + (len(lines)+1)*c.m.LineHeight(tsBody) + c.dp(14) // +1: the headline
-			ts := a.Timestamp
-			b.row(h, func(r Rect) *uiItem {
-				it := &uiItem{
-					id: fmt.Sprintf("notif-%d", ts.UnixNano()), kind: kCard, r: r, enabled: true, icon: ic,
-					col: c.alertAccent(a.Category), label: "", sub: nonEmpty(a.SourceClient, a.Source, "Nostr"),
-					value: ago(c.lang, ts, c.d.now), lines: append([]string{c.alertTitle(a)}, lines...),
-				}
-				it.label = "title"
-				if it.id == u.navS.dismissID {
-					it.r = it.r.Offset(int(u.navS.dismissDX), 0)
-				}
-				it.tap = func() { u.with(func() { u.navS.sheetRoute = fmt.Sprintf(routeNotifFmt, ts.UnixNano()) }) }
-				it.dismiss = func() { u.dismissAlert(ts) }
-				return it
-			})
-			b.gap(8)
-		}
-		b.gap(4)
-		b.row(c.dp(60), func(r Rect) *uiItem {
-			return &uiItem{id: "notif-clear", kind: kButton, r: r, enabled: true, small: true, icon: IconTrash, label: c.t("notif.clear"),
-				tap: func() {
-					u.with(func() {
-						u.showModalLocked(&modalSpec{title: c.t("notif.clear.title"), body: c.t("notif.clear.body"), confirm: c.t("notif.clear"), cancel: c.t("common.cancel"), danger: true,
-							onConfirm: func() {
-								if u.rt != nil && u.rt.store != nil {
-									_ = u.rt.store.ClearAlerts()
-								}
-								u.with(func() { u.dirty = true })
-							}})
-					})
-				}}
-		})
-	})
-	sc.items = append(sc.items, &uiItem{id: "notif-close", kind: kIconBtn, fixed: true, enabled: true, icon: IconChevronDown,
-		r: Rect{c.m.W/2 - c.dp(26), c.m.H - c.dp(66), c.dp(52), c.dp(48)}, tap: func() { u.with(func() { u.closeSheetLocked(true) }) }})
-	return sc
+	return c.notificationListScene()
 }
 
 // dismissAlert removes one alert from the cache (swipe away).
@@ -524,52 +475,33 @@ func (u *WatchUIShell) dismissAlert(ts time.Time) {
 
 // notificationDetailScene shows one alert in full: wrapped, UTF-8, with the
 // actions its origin supports (a phone notification's own actions and quick
-// replies, a like for a Nostr event). A sideways swipe anywhere throws it
-// away; the side button goes back to the list.
+// replies, a like for a Nostr event) as round buttons along the bottom. A
+// sideways swipe anywhere throws it away; the side button goes back to the list.
 func (c *sceneCtx) notificationDetailScene(a CachedAlert) *uiScene {
-	u, m := c.u, c.m
-	sc := c.listScene("notif-detail", c.alertTitle(a), false, func(b *listBuilder) {
-		meta := joinNonEmpty(" · ", overlayAppName(c.lang, a), ago(c.lang, a.Timestamp, c.d.now))
-		b.row(c.dp(34), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: meta} })
-		if a.Author != "" && a.Author != overlayAppName(c.lang, a) && a.Author != c.alertTitle(a) {
-			for _, ln := range m.Wrap(tsLabel, a.Author, m.FitRect(c.dp(110), c.dp(40), c.dp(30)).W, 2) {
-				ln := ln
-				b.row(c.dp(40), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: ln} })
+	u := c.u
+	var actions []*uiItem
+	if a.PhoneID != 0 {
+		for i, label := range a.Actions {
+			reply := a.isReplyAction(i)
+			it := &uiItem{id: fmt.Sprintf("notif-act-%d", i), primary: reply, icon: actionIcon(label, reply), label: label,
+				tap: func() { u.runAlertAction(a, i) }}
+			if first := []rune(strings.TrimSpace(label)); it.icon == IconNone && len(first) > 0 {
+				it.value = strings.ToUpper(string(first[0]))
 			}
+			actions = append(actions, it)
 		}
-		if a.Category == "zap" && a.VerificationStatus != "" {
-			b.row(c.dp(46), func(r Rect) *uiItem {
-				return &uiItem{kind: kChip, r: Rect{r.CX() - c.dp(80), r.Y + c.dp(4), c.dp(160), c.dp(36)}, icon: IconPrivacy, label: a.VerificationStatus, on: a.VerificationStatus == "verified"}
-			})
-		}
-		w := m.FitRect(c.dp(150), c.dp(40), c.dp(30)).W
-		for _, ln := range m.Wrap(tsBody, a.Summary, w, 0) {
-			ln := ln
-			b.row(m.LineHeight(tsBody), func(r Rect) *uiItem { return &uiItem{kind: kText, r: r, label: ln} })
-		}
-		b.gap(10)
-		if a.PhoneID != 0 {
-			for i, label := range a.Actions {
-				i, label := i, label
-				icon, primary := IconChevronRight, false
-				if a.isReplyAction(i) {
-					icon, primary = IconComment, true
-				}
-				b.row(c.dp(64), func(r Rect) *uiItem {
-					return &uiItem{id: fmt.Sprintf("notif-act-%d", i), kind: kButton, primary: primary, enabled: true, r: r, icon: icon, label: label,
-						tap: func() { u.runAlertAction(a, i) }}
-				})
-				b.gap(8)
-			}
-		}
-		if a.EventID != "" && a.AuthorHex != "" && u.rt != nil && u.rt.outbox != nil {
-			b.row(c.dp(64), func(r Rect) *uiItem {
-				return &uiItem{id: "notif-like", kind: kButton, primary: true, enabled: true, r: r, icon: IconHeart, label: c.t("notif.like.action"),
-					tap: func() { u.likeAlert(a) }}
-			})
-		}
-		b.gap(30) // the last line can be scrolled clear of the round bottom
-	})
+	}
+	if a.EventID != "" && a.AuthorHex != "" && u.rt != nil && u.rt.outbox != nil {
+		actions = append(actions, &uiItem{id: "notif-like", primary: true, icon: IconHeart, label: c.t("notif.like.action"), tap: func() { u.likeAlert(a) }})
+	}
+	rects, bottom := c.arcRow(len(actions))
+	sc := c.noteDetail(a, bottom)
+	for i, it := range actions {
+		it.kind, it.fixed, it.enabled, it.r = kIconBtn, true, true, rects[i]
+		name := it.label
+		it.long = func() { u.with(func() { u.toastLocked(name, false) }) }
+		sc.items = append(sc.items, it)
+	}
 	sc.swipeAway = func() {
 		u.dismissAlert(a.Timestamp)
 		u.with(func() { u.navS.sheetRoute = "" })
@@ -773,91 +705,17 @@ func (c *sceneCtx) launcherApps() []launcherApp {
 	return apps
 }
 
+// launcherScene shows every app as a round icon, always in the same place.
 func (c *sceneCtx) launcherScene() *uiScene {
 	u := c.u
-	apps := c.launcherApps()
-	open := func(a launcherApp) func() {
-		return func() {
-			u.with(func() {
-				u.pushLocked(a.route, true)
-				u.touchRecent(a.id)
-			})
+	var cells []gridCell
+	for _, a := range c.launcherApps() {
+		if a.show(c) {
+			cells = append(cells, gridCell{id: "app-" + a.id, icon: a.icon, label: c.t(a.label), letter: strings.HasPrefix(a.id, "x-"),
+				tap: func() { u.with(func() { u.pushLocked(a.route, true) }) }})
 		}
 	}
-	return c.listScene("launcher", c.t("launcher.title"), false, func(b *listBuilder) {
-		// Recently used first, then the rest in their fixed order; nothing is hidden.
-		ordered := u.orderedApps(apps)
-		for _, a := range ordered {
-			if a.show != nil && !a.show(c) {
-				continue
-			}
-			a := a
-			if c.d.cfg.LauncherGrid {
-				continue
-			}
-			b.row(c.dp(72), func(r Rect) *uiItem {
-				return &uiItem{id: "app-" + a.id, kind: kRow, r: r, enabled: true, icon: a.icon, label: c.t(a.label), trail: trChevron, tap: open(a)}
-			})
-			b.gap(8)
-		}
-		if c.d.cfg.LauncherGrid {
-			var vis []launcherApp
-			for _, a := range ordered {
-				if a.show == nil || a.show(c) {
-					vis = append(vis, a)
-				}
-			}
-			for i := 0; i < len(vis); i += 2 {
-				a := vis[i]
-				var other *launcherApp
-				if i+1 < len(vis) {
-					o := vis[i+1]
-					other = &o
-				}
-				mk := func(a launcherApp) func(Rect) *uiItem {
-					return func(r Rect) *uiItem {
-						return &uiItem{id: "app-" + a.id, kind: kTile, action: true, enabled: true, r: r, icon: a.icon, label: c.t(a.label), tap: open(a)}
-					}
-				}
-				var right func(Rect) *uiItem
-				if other != nil {
-					right = mk(*other)
-				}
-				b.pair(c.dp(92), 10, mk(a), right)
-				b.gap(10)
-			}
-		}
-	})
-}
-
-// orderedApps puts recently used apps first (most recent first), then the rest.
-func (u *WatchUIShell) orderedApps(apps []launcherApp) []launcherApp {
-	var out []launcherApp
-	seen := map[string]bool{}
-	for _, id := range u.recent {
-		for _, a := range apps {
-			if a.id == id && !seen[id] {
-				out = append(out, a)
-				seen[id] = true
-			}
-		}
-	}
-	for _, a := range apps {
-		if !seen[a.id] {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-func (u *WatchUIShell) touchRecent(id string) {
-	rest := []string{id}
-	for _, r := range u.recent {
-		if r != id && len(rest) < 3 {
-			rest = append(rest, r)
-		}
-	}
-	u.recent = rest
+	return c.gridScene("launcher", c.t("launcher.title"), false, cells)
 }
 
 // ---- apps ------------------------------------------------------------------
@@ -1026,25 +884,25 @@ func (c *sceneCtx) roadScene() *uiScene {
 			}
 		})
 	}
+	if c.d.navMap != nil {
+		return c.navMapScene(c.d.navMap)
+	}
 	sc := &uiScene{id: "app/road", opaque: true}
 	sc.chrome = func(dc *drawCtx, ox, oy int) {
 		cx := m.W / 2
 		arrow := c.dp(96)
-		dc.p.Icon(IconNavigation, Rect{cx - arrow/2, c.dp(46), arrow, arrow}, th.Accent, 255, false)
-		dc.p.TextAligned(dc.m, Rect{0, c.dp(150), m.W, c.dp(70)}, fmt.Sprintf("%d m", nav.DistanceM), tsDisplay, th.TextPrimary, AlignCenter)
+		dc.drawManeuver(nav.Maneuver, nav.RoundaboutExit, Rect{cx - arrow/2, c.dp(46), arrow, arrow}, th.Accent)
+		dc.p.TextAligned(dc.m, Rect{0, c.dp(150), m.W, c.dp(70)}, navDistance(nav.DistanceM), tsDisplay, th.TextPrimary, AlignCenter)
 		r := m.FitRect(c.dp(222), c.dp(36), c.dp(26))
 		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsLabel, nonEmpty(nav.Street, strings.Title(nav.Maneuver)), r.W), tsLabel, th.TextPrimary, AlignCenter)
 		if nav.NextStreet != "" {
 			r = m.FitRect(c.dp(258), c.dp(30), c.dp(26))
 			dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsBody, c.t("road.next")+" "+nav.NextStreet, r.W), tsBody, th.TextSecondary, AlignCenter)
 		}
-		eta := fmt.Sprintf(c.t("road.eta"), nav.ETAMin)
-		gps := c.t("workout.gps.none")
-		if c.d.sensors.HasGNSSFix {
-			gps = fmt.Sprintf(c.t("workout.gps.fix"), c.d.sensors.GNSSSatellites)
+		if nav.ETAMin > 0 { // the phone guides: the watch's own GPS says nothing here
+			r = m.FitRect(c.dp(296), c.dp(28), c.dp(40))
+			dc.p.TextAligned(dc.m, r, fmt.Sprintf(c.t("road.eta"), nav.ETAMin), tsSmall, th.TextDisabled, AlignCenter)
 		}
-		r = m.FitRect(c.dp(296), c.dp(28), c.dp(40))
-		dc.p.TextAligned(dc.m, r, joinNonEmpty(" · ", eta, gps, c.t("road.offline")), tsSmall, th.TextDisabled, AlignCenter)
 	}
 	sc.items = append(sc.items, c.backPill(func() { u.backAction() }))
 	return sc
@@ -1126,7 +984,9 @@ func (c *sceneCtx) healthScene() *uiScene {
 		}
 		measuring := heartMeasuring()
 		if measuring {
-			b.row(c.dp(270), func(r Rect) *uiItem { return &uiItem{kind: kHeart, r: r, sub: heartCaption(c.lang)} })
+			b.row(c.dp(206), func(r Rect) *uiItem { return &uiItem{kind: kHeart, r: r, sub: heartCaption(c.lang)} })
+			b.gap(6)
+			b.row(c.dp(56), func(r Rect) *uiItem { return c.hrStopButton("health-hr-stop", r) })
 		} else {
 			b.row(c.dp(80), func(r Rect) *uiItem {
 				return &uiItem{kind: kRow, r: r, icon: IconHeartRate, label: hr, sub: hrSub}
@@ -1242,6 +1102,13 @@ func (c *sceneCtx) hrNowButton(id string, r Rect) *uiItem {
 				u.with(func() {})
 			}
 		}}
+}
+
+// hrStopButton ends the running measurement: it may have been started by mistake.
+func (c *sceneCtx) hrStopButton(id string, r Rect) *uiItem {
+	u := c.u
+	return &uiItem{id: id, kind: kIconBtn, enabled: true, icon: IconClose, r: r,
+		tap: func() { hrNowCancel(); u.with(func() { u.dirty = true }) }}
 }
 
 // hrNowText is what the wearer is told when a requested measurement ends.

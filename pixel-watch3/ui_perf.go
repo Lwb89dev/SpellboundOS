@@ -150,8 +150,11 @@ const (
 	phIndicator
 	phScratch // clearing and blitting a layer that is moving
 	phItem0   // one phase per item kind from here on
-	phCount   = phItem0 + 16
+	phCount   = phItem0 + paintItemKinds
 )
+
+// paintItemKinds is how many item kinds have a phase of their own.
+const paintItemKinds = 24
 
 var phaseNames = [phCount]string{phScrim: "scrim", phBackground: "background", phChrome: "chrome", phFades: "edge fades",
 	phFixed: "fixed items", phIndicator: "scroll bar", phScratch: "scratch+blit",
@@ -160,7 +163,9 @@ var phaseNames = [phCount]string{phScrim: "scrim", phBackground: "background", p
 	phItem0 + paintPhase(kCard): "item card", phItem0 + paintPhase(kSwatch): "item swatch", phItem0 + paintPhase(kChip): "item chip",
 	phItem0 + paintPhase(kHeader): "item header", phItem0 + paintPhase(kDivider): "item divider", phItem0 + paintPhase(kProgress): "item progress",
 	phItem0 + paintPhase(kEmpty): "item empty", phItem0 + paintPhase(kHandle): "item handle", phItem0 + paintPhase(kPreview): "item preview",
-	phItem0 + paintPhase(kDisplay): "item display"}
+	phItem0 + paintPhase(kDisplay): "item display", phItem0 + paintPhase(kHeart): "item heart",
+	phItem0 + paintPhase(kApp): "item app", phItem0 + paintPhase(kTitle): "item title", phItem0 + paintPhase(kNote): "item note",
+	phItem0 + paintPhase(kLine): "item line", phItem0 + paintPhase(kBadge): "item badge"}
 
 var paintProf struct {
 	ns [phCount]atomic.Int64

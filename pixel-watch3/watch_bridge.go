@@ -474,6 +474,15 @@ func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if done != nil && done.Kind == chunkKindNavMap {
+		if b.rt == nil || b.rt.ui == nil {
+			return nil, errors.New("map screen unavailable")
+		}
+		if err := b.rt.ui.setNavScene(done.Data); err != nil {
+			return nil, err
+		}
+		return encodeChunkAck(tid, next, true), nil // every few hundred metres: not worth an event
+	}
 	if done != nil && b.rt != nil && b.rt.bus != nil {
 		b.rt.bus.Publish(OSEvent{
 			Topic:  "companion",

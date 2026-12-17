@@ -54,7 +54,6 @@ type OSConfig struct {
 	Language        string   `json:"language,omitempty"`       // "en" (default) or "it"
 	PhoneLanguage   string   `json:"phone_language,omitempty"` // the last one the app sent
 	CrownMode       string   `json:"crown_mode,omitempty"`
-	LauncherGrid    bool     `json:"launcher_grid,omitempty"`
 	TilesOff        []string `json:"tiles_off,omitempty"`
 	DoNotDisturb    bool     `json:"dnd,omitempty"`
 	BatterySaver    bool     `json:"battery_saver,omitempty"`

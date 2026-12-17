@@ -34,8 +34,11 @@ reset the arena. See `ui_gestures_test.go`.
   90 ms before lifting releases with zero velocity (no accidental fling).
 * Fling decays exponentially (rate 3.4 s⁻¹), stops below 14 px/s, capped at
   4200 px/s.
-* Rubber band: up to 28 dp beyond the ends with a resistance curve; springs
-  back at 16 s⁻¹.
+* Rubber band: up to 64 px beyond the ends with a resistance curve. A damped
+  spring (17 s⁻¹, damping 0.62) brings the content back with one small bounce,
+  and a fling that reaches an end carries up to 1500 px/s into the band. The
+  spring is computed in closed form, so it is the same at any frame rate.
+  Reduced motion: no bounce, a fling stops at the end.
 * Content that shrinks (a notification is dismissed) re-clamps without a jump.
 
 ## Edge zones
