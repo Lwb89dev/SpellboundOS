@@ -26,6 +26,7 @@ const (
 	ownShade                 // pulling the Quick Settings shade
 	ownNotif                 // pulling the notification centre
 	ownDismiss               // horizontal swipe on a dismissable card
+	ownApp                   // an installed app follows the finger
 	ownIgnore                // swallowed: woke the screen, touch lock, modal
 )
 

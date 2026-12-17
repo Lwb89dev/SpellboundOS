@@ -11,11 +11,11 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Speech to text inside the app: whisper.cpp with the model the owner
+ * Speech to text inside the app: NVIDIA's Parakeet, run by whisper.cpp, with the model the owner
  * downloaded (SpeechModel). Nothing leaves the phone. The model takes about
- * 400 MB of memory while loaded, so it goes two minutes after the last use.
+ * 500 MB of memory while loaded, so it goes two minutes after the last use.
  */
-final class WhisperEngine {
+final class SpeechEngine {
     private static final String TAG = "SpellboundFit";
     private static final long KEEP_MS = 120_000;
     /** More threads land on the slow cores, and the fast ones wait for them. */
@@ -28,14 +28,14 @@ final class WhisperEngine {
         return t;
     });
     private static final Handler main = new Handler(Looper.getMainLooper());
-    private static final Runnable release = () -> worker.execute(WhisperEngine::free);
+    private static final Runnable release = () -> worker.execute(SpeechEngine::free);
     private static long handle; // worker thread only
 
-    private WhisperEngine() {}
+    private SpeechEngine() {}
 
     private static boolean load() {
         try {
-            System.loadLibrary("spellbound_whisper");
+            System.loadLibrary("spellbound_speech");
             return nativeSupported();
         } catch (UnsatisfiedLinkError error) {
             return false; // built for arm64 only
@@ -57,13 +57,13 @@ final class WhisperEngine {
     }
 
     /** Hands done the text ("" when nothing was said, null on failure), on the main thread. */
-    static void transcribe(Context context, short[] pcm, String language, Consumer<String> done) {
+    static void transcribe(Context context, short[] pcm, Consumer<String> done) {
         main.removeCallbacks(release);
         worker.execute(() -> {
             String text = null;
             if (open(context)) {
                 long start = System.nanoTime();
-                byte[] utf8 = nativeTranscribe(handle, pcm, language, THREADS);
+                byte[] utf8 = nativeTranscribe(handle, pcm, THREADS);
                 if (utf8 != null) text = tidy(new String(utf8, StandardCharsets.UTF_8));
                 Log.i(TAG, "Speech: " + pcm.length / 16 + " ms of audio in "
                         + (System.nanoTime() - start) / 1_000_000 + " ms");
@@ -97,5 +97,5 @@ final class WhisperEngine {
     private static native boolean nativeSupported();
     private static native long nativeLoad(String path);
     private static native void nativeFree(long handle);
-    private static native byte[] nativeTranscribe(long handle, short[] pcm, String language, int threads);
+    private static native byte[] nativeTranscribe(long handle, short[] pcm, int threads);
 }

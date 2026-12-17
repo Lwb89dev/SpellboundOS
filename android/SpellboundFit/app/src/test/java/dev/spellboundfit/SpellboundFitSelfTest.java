@@ -13,6 +13,7 @@ import dev.spellboundfit.roadstr.RoadstrParser;
 import dev.spellboundfit.runstr.RunstrImportBridge;
 import dev.spellboundfit.service.AppFilter;
 import dev.spellboundfit.service.NostrNotificationClassifier;
+import dev.spellboundfit.service.CallerNumber;
 import dev.spellboundfit.service.RingingCalls;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -76,6 +77,10 @@ public final class SpellboundFitSelfTest {
         AppFilter one = none.with("com.example.chat", true);
         check(one.allows("com.example.chat") && !one.allows("com.example.signer"), "only the chosen app");
         check(!all.allows("") && !all.allows(null), "no package, no notification");
+
+        check(CallerNumber.looksLikeNumber("+39 055 123-4567") && CallerNumber.looksLikeNumber("\u2066(055) 1234567\u2069"), "a number is a number");
+        check(!CallerNumber.looksLikeNumber("Anna 2") && !CallerNumber.looksLikeNumber("") && !CallerNumber.looksLikeNumber("+-"), "a name is not");
+        check(CallerNumber.clean("\u2066+39 (055) 123-4567\u2069").equals("+390551234567"), "the number alone");
 
         RingingCalls calls = new RingingCalls();
         check(calls.posted("chat", false) == RingingCalls.Change.NONE, "a message is not a call");

@@ -198,18 +198,41 @@ func (p *Painter) FillRoundRect(r Rect, rad int, col RGB, alpha uint8) {
 
 // FillCircle fills an antialiased disc centred on (cx, cy).
 func (p *Painter) FillCircle(cx, cy, r float64, col RGB, alpha uint8) {
-	y0, y1 := int(math.Floor(cy-r-1)), int(math.Ceil(cy+r+1))
+	y0, y1 := p.rows(cy-r-1, cy+r+1)
 	for y := y0; y <= y1; y++ {
 		dy := float64(y) + 0.5 - cy
-		for x := int(math.Floor(cx - r - 1)); x <= int(math.Ceil(cx+r+1)); x++ {
-			dx := float64(x) + 0.5 - cx
-			d := math.Sqrt(dx*dx+dy*dy) - r
-			if d > 0.5 {
-				continue
+		x0, x1 := p.cols(cx-r-1, cx+r+1)
+		// Inside this stretch every pixel is fully covered: one span.
+		if in := r - 0.5; math.Abs(dy) < in {
+			half := math.Sqrt(in*in - dy*dy)
+			a, b := int(math.Ceil(cx-half-0.5))+1, int(math.Floor(cx+half-0.5))-1
+			if b >= a {
+				p.hspan(y, a, b+1, col, alpha)
+				p.discRow(x0, min(a-1, x1), y, cx, dy, r, col, alpha)
+				x0 = max(b+1, x0)
 			}
+		}
+		p.discRow(x0, x1, y, cx, dy, r, col, alpha)
+	}
+}
+
+func (p *Painter) discRow(x0, x1, y int, cx, dy, r float64, col RGB, alpha uint8) {
+	for x := x0; x <= x1; x++ {
+		dx := float64(x) + 0.5 - cx
+		if d := math.Sqrt(dx*dx+dy*dy) - r; d <= 0.5 {
 			p.blend(x, y, col, covToAlpha(0.5-d, alpha))
 		}
 	}
+}
+
+// rows and cols turn a range of coordinates into pixels (both ends included),
+// cut to the clip: a shape far larger than the screen costs no more than it.
+func (p *Painter) rows(lo, hi float64) (int, int) {
+	return int(math.Floor(math.Max(lo, float64(p.clip.Y)))), int(math.Ceil(math.Min(hi, float64(p.clip.Bottom()-1))))
+}
+
+func (p *Painter) cols(lo, hi float64) (int, int) {
+	return int(math.Floor(math.Max(lo, float64(p.clip.X)))), int(math.Ceil(math.Min(hi, float64(p.clip.Right()-1))))
 }
 
 // StrokeRing draws an antialiased annulus centred on (cx, cy) whose outer
@@ -245,7 +268,8 @@ func (p *Painter) StrokeRing(cx, cy, outerR, thick float64, from, to float64, co
 		g := reach + 1.5
 		bx0, bx1, by0, by1 = bx0-g, bx1+g, by0-g, by1+g
 	}
-	for y := int(math.Floor(math.Max(cy-outerR-1, by0))); y <= int(math.Ceil(math.Min(cy+outerR+1, by1))); y++ {
+	y0, y1 := p.rows(math.Max(cy-outerR-1, by0), math.Min(cy+outerR+1, by1))
+	for y := y0; y <= y1; y++ {
 		dy := float64(y) + 0.5 - cy
 		if math.Abs(dy) > outer+1 {
 			continue
@@ -256,7 +280,8 @@ func (p *Painter) StrokeRing(cx, cy, outerR, thick float64, from, to float64, co
 			xi = math.Sqrt(inner*inner-dy*dy) - 1
 		}
 		stretch := func(lo, hi float64) { // dx from lo to hi, as pixel columns
-			for x := int(math.Floor(math.Max(cx+lo-0.5, bx0))); x <= int(math.Ceil(math.Min(cx+hi-0.5, bx1))); x++ {
+			x0, x1 := p.cols(math.Max(cx+lo-0.5, bx0), math.Min(cx+hi-0.5, bx1))
+			for x := x0; x <= x1; x++ {
 				p.ringPixel(x, y, cx, cy, dy, rc, thick, a0, a1, full, col, alpha)
 			}
 		}
@@ -306,8 +331,10 @@ func (p *Painter) Line(x0, y0, x1, y1, width float64, col RGB, alpha uint8) {
 	minY, maxY := math.Min(y0, y1)-hw-1, math.Max(y0, y1)+hw+1
 	vx, vy := x1-x0, y1-y0
 	l2 := vx*vx + vy*vy
-	for y := int(math.Floor(minY)); y <= int(math.Ceil(maxY)); y++ {
-		for x := int(math.Floor(minX)); x <= int(math.Ceil(maxX)); x++ {
+	firstY, lastY := p.rows(minY, maxY)
+	firstX, lastX := p.cols(minX, maxX)
+	for y := firstY; y <= lastY; y++ {
+		for x := firstX; x <= lastX; x++ {
 			px, py := float64(x)+0.5-x0, float64(y)+0.5-y0
 			t := 0.0
 			if l2 > 0 {

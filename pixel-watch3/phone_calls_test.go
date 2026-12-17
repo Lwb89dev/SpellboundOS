@@ -96,3 +96,29 @@ func TestCallAudioAnswersEachPacket(t *testing.T) {
 		t.Fatal("stream left open")
 	}
 }
+
+// Bluetooth gives the number, the phone's notification the name: whichever
+// comes first, the call shows the name.
+func TestCallTakesTheNameFromTheNotification(t *testing.T) {
+	m := newCallManager()
+	m.warm = func() {}
+	m.hfpConnected(true)
+	m.noteCaller("Anna")
+	m.callState(hfpIncoming, "+39 1", "")
+	if v := m.View(); v.Name != "Anna" {
+		t.Fatalf("notification first: %+v", v)
+	}
+	m.callState(hfpActive, "+39 1", "")
+	if v := m.View(); v.Name != "Anna" {
+		t.Fatalf("lost when answered: %+v", v)
+	}
+	m.callState(hfpIdle, "", "")
+	m.callState(hfpIncoming, "+39 2", "")
+	if v := m.View(); v.Name != "" {
+		t.Fatalf("the last caller's name on a new call: %+v", v)
+	}
+	m.noteCaller("Bruno")
+	if v := m.View(); v.Name != "Bruno" {
+		t.Fatalf("notification second: %+v", v)
+	}
+}

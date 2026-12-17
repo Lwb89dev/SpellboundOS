@@ -756,7 +756,7 @@ type launcherApp struct {
 
 func (c *sceneCtx) launcherApps() []launcherApp {
 	always := func(*sceneCtx) bool { return true }
-	return []launcherApp{
+	apps := []launcherApp{
 		{"clock", "app.clock", IconClock, routeApps + "clock", always},
 		{"workout", "app.workouts", IconWorkout, routeApps + "workout", always},
 		{"health", "app.health", IconHeartRate, routeApps + "health", always},
@@ -766,6 +766,11 @@ func (c *sceneCtx) launcherApps() []launcherApp {
 		{"flashlight", "app.flashlight", IconFlashlight, routeApps + "flashlight", func(c *sceneCtx) bool { return c.u.rt != nil && c.u.rt.power != nil }},
 		{"settings", "app.settings", IconSettings, routeSettings, always},
 	}
+	for _, in := range c.installedApps() {
+		// A name is not a key of the string table, and tr returns it as it is.
+		apps = append(apps, launcherApp{"x-" + in.Manifest.ID, in.Manifest.DisplayName(c.lang), IconApps, routeUserApp + in.Manifest.ID, always})
+	}
+	return apps
 }
 
 func (c *sceneCtx) launcherScene() *uiScene {

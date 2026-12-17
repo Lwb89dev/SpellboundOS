@@ -81,6 +81,8 @@ func (u *WatchUIShell) sceneForRoute(c *sceneCtx, route string) *uiScene {
 		return c.facesScene()
 	case route == routeApps+"flashlight":
 		return c.flashlightScene()
+	case strings.HasPrefix(route, routeUserApp) && u.rt != nil && u.rt.apps != nil:
+		return c.userAppScene(strings.TrimPrefix(route, routeUserApp))
 	}
 	// Unknown route: never strand the user on a blank screen.
 	return c.listScene("unknown", c.t("common.unavailable"), true, func(b *listBuilder) {})

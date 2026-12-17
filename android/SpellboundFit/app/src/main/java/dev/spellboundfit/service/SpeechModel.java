@@ -17,15 +17,17 @@ import java.security.MessageDigest;
 import java.util.function.Consumer;
 
 /**
- * The speech model: Whisper "small", multilingual, 5-bit. It is too big for
+ * The speech model: NVIDIA Parakeet TDT 0.6B v3 (25 European languages, CC BY 4.0),
+ * 4-bit. On Italian speech it makes about half the mistakes of Whisper
+ * "small", the first one used here, in less time. It is too big for
  * the APK, so the owner downloads it once, on a tap. The file is pinned by
  * revision and SHA-256, and a broken download goes on from where it stopped.
  */
 public final class SpeechModel {
-    public static final long BYTES = 190_085_487L;
-    static final String SHA256 = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
-    private static final String SOURCE = "https://huggingface.co/ggerganov/whisper.cpp/resolve/"
-            + "5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin";
+    public static final long BYTES = 415_611_879L;
+    static final String SHA256 = "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e";
+    private static final String SOURCE = "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/"
+            + "35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_k.bin";
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile int progress = -1; // percent while downloading
@@ -33,12 +35,12 @@ public final class SpeechModel {
     private SpeechModel() {}
 
     static File file(Context context) {
-        return new File(context.getNoBackupFilesDir(), "whisper-small-q5_1.bin");
+        return new File(context.getNoBackupFilesDir(), "parakeet-tdt-0.6b-v3-q4_k.bin");
     }
 
     /** Whether dictation can run on this phone once the model is there. */
     public static boolean supported() {
-        return WhisperEngine.supported();
+        return SpeechEngine.supported();
     }
 
     /** The file gets its name only after the checksum, so the size is enough here. */
@@ -108,6 +110,8 @@ public final class SpeechModel {
             throw new GeneralSecurityException("checksum");
         }
         if (!part.renameTo(file(context))) throw new IOException("cannot install");
+        File old = new File(context.getNoBackupFilesDir(), "whisper-small-q5_1.bin"); // the first model
+        if (old.exists() && !old.delete()) Log.w("SpellboundFit", "Old speech model not removed");
     }
 
     private static String sha256(File f) throws IOException, GeneralSecurityException {

@@ -1,0 +1,7 @@
+{
+  "summary": "A countdown that keeps its time when closed",
+  "description": "Slide for the minutes, tap to start. The end is remembered, so the time is right when you come back. It vibrates only while it is open.",
+  "release_notes": "First version.",
+  "repository": "https://github.com/Lwb89dev/SpellboundOS",
+  "tags": ["timer"]
+}

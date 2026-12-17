@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -36,12 +38,15 @@ const (
 	// pairing window, so the app can bond for calls (bt_classic.go).
 	msgCallsPair = 0x84
 
-	voiceRate         = 16000
-	voiceBlock        = voiceRate / 50 // 20 ms
-	voiceCodecIMA     = 1
-	voiceMaxListen    = 30 * time.Second
-	voiceNoSpeech     = 8 * time.Second // nothing said at all: stop
-	voiceEndSilence   = 1600 * time.Millisecond
+	voiceRate       = 16000
+	voiceBlock      = voiceRate / 50 // 20 ms
+	voiceCodecIMA   = 1
+	voiceMaxListen  = 30 * time.Second
+	voiceNoSpeech   = 8 * time.Second // nothing said at all: stop
+	voiceEndSilence = 1600 * time.Millisecond
+	// voiceSettle is dropped from the start: the microphone opens with a click
+	// (peak 1200-2400), louder than a voice at arm's length.
+	voiceSettle       = 300 * time.Millisecond
 	voiceAnswerWithin = 25 * time.Second // after the end, the final text (the phone takes about 5 s)
 )
 
@@ -236,11 +241,19 @@ func (d *dictation) run(ctx context.Context, session uint32, stop chan struct{},
 	var seq uint16
 	start := time.Now()
 	vad := newVoiceActivity()
+	var hp highPass100
+	var gain voiceGain
+	settle := int(voiceSettle.Seconds() * voiceRate)
+	why := "stopped"
+	defer func() {
+		voiceLog("dictation over: %s after %s; %s", why, time.Since(start).Truncate(10*time.Millisecond), vad)
+	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-stop:
+			why = "done"
 			goto done
 		default:
 		}
@@ -248,6 +261,7 @@ func (d *dictation) run(ctx context.Context, session uint32, stop chan struct{},
 			if ctx.Err() != nil {
 				return
 			}
+			why = "microphone: " + err.Error()
 			d.fail(session, "dict.err.mic")
 			return
 		}
@@ -255,10 +269,18 @@ func (d *dictation) run(ctx context.Context, session uint32, stop chan struct{},
 		block = dec.process(pcm, block)
 		for len(block) >= voiceBlock {
 			chunk := block[:voiceBlock]
+			hp.process(chunk)
+			if settle > 0 {
+				settle -= voiceBlock
+				block = append(block[:0], block[voiceBlock:]...)
+				continue
+			}
 			level := vad.feed(chunk)
+			gain.process(chunk)
 			payload := encodeVoiceData(session, seq, &st, chunk)
 			seq++
 			if err := send(msgVoiceData, payload); err != nil {
+				why = "phone away"
 				d.fail(session, "notif.phone.away")
 				return
 			}
@@ -271,10 +293,17 @@ func (d *dictation) run(ctx context.Context, session uint32, stop chan struct{},
 			d.changed()
 		}
 		elapsed := time.Since(start)
-		if elapsed >= voiceMaxListen || (!vad.heard && elapsed >= voiceNoSpeech) ||
-			(vad.heard && vad.silentFor >= voiceEndSilence) {
-			goto done
+		switch {
+		case elapsed >= voiceMaxListen:
+			why = "time is up"
+		case !vad.heard && elapsed >= voiceNoSpeech:
+			why = "no speech"
+		case vad.heard && vad.silentFor >= voiceEndSilence:
+			why = "silence"
+		default:
+			continue
 		}
+		goto done
 	}
 done:
 	_ = mic.Close()
@@ -402,37 +431,121 @@ func encodeVoiceText(session uint32, flags uint8, text string) []byte {
 	return append(out, truncateUTF8(text, maxReplyBytes)...)
 }
 
-// voiceActivity follows the loudness of the blocks against the room's noise:
-// speech is a block clearly above the noise floor.
-type voiceActivity struct {
-	floor     float64
-	heard     bool
-	silentFor time.Duration
+// voiceLog writes why a dictation ended and how loud it was, never its words.
+// Set by the runtime.
+var voiceLog = func(format string, args ...any) {}
+
+// highPass100 takes the microphone's offset (it needs a second or two to
+// settle) and the rumble of the wrist away: a second-order Butterworth
+// high-pass at 100 Hz for 16 kHz speech.
+type highPass100 struct{ x1, x2, y1, y2 float64 }
+
+func (f *highPass100) process(s []int16) {
+	const b0, b1, b2, a1, a2 = 0.97261390, -1.94522780, 0.97261390, -1.94447766, 0.94597794
+	for i, v := range s {
+		x := float64(v)
+		y := b0*x + b1*f.x1 + b2*f.x2 - a1*f.y1 - a2*f.y2
+		f.x1, f.x2, f.y1, f.y2 = x, f.x1, y, f.y1
+		s[i] = clamp16(y)
+	}
 }
 
-func newVoiceActivity() *voiceActivity { return &voiceActivity{floor: 200} }
+// voiceGain brings a quiet voice up to a useful level before ADPCM and the
+// recogniser: the peak follows loud blocks at once and fades slowly.
+type voiceGain struct{ peak, gain float64 }
 
-// feed takes one 20 ms block and returns its level for the meter (0..1).
+const (
+	voiceGainTarget = 12000
+	voiceGainMax    = 12
+)
+
+func (g *voiceGain) process(s []int16) {
+	top := 0.0
+	for _, v := range s {
+		top = max(top, math.Abs(float64(v)))
+	}
+	g.peak = max(top, g.peak*0.995) // halves in about 3 s
+	want := max(1, min(voiceGainMax, voiceGainTarget/max(g.peak, 1)))
+	from := g.gain
+	if from == 0 || want < from {
+		from = want // never clip the block that got louder
+	}
+	for i, v := range s {
+		k := from + (want-from)*float64(i+1)/float64(len(s))
+		s[i] = clamp16(float64(v) * k)
+	}
+	g.gain = want
+}
+
+// voiceActivity tells speech from the room by loudness: a block well above
+// the quietest part of the last two seconds. A click or a knock is short, so
+// only a run of loud blocks counts.
+type voiceActivity struct {
+	heard     bool
+	silentFor time.Duration
+
+	recent [100]float64 // RMS of the last 2 s of blocks, a quiet room to begin with
+	voiced [100]int     // how many blocks each of them added to loud
+	n      int
+	run    int     // loud blocks in a row
+	loud   int     // loud blocks of the last 2 s that came in runs
+	floor  float64 // the room
+	top    float64 // the loudest block
+}
+
+const (
+	voiceMinRMS     = 70.0 // about -53 dBFS: below it nothing is speech
+	voiceOverRoom   = 2.5  // and this many times the room
+	voiceRunBlocks  = 3    // 60 ms in a row: a syllable, not a click
+	voiceHeardAfter = 10   // 200 ms of such blocks in 2 s: somebody is speaking
+	voiceQuietRoom  = 45.0 // about -57 dBFS, the owner's room on 2026-12-15
+)
+
+func newVoiceActivity() *voiceActivity {
+	v := &voiceActivity{}
+	for i := range v.recent {
+		v.recent[i] = voiceQuietRoom // so one who speaks at once is heard
+	}
+	return v
+}
+
+func (v *voiceActivity) String() string {
+	return fmt.Sprintf("heard=%v voice=%dms in the last 2 s, room=%.0f loudest=%.0f", v.heard, v.loud*20, v.floor, v.top)
+}
+
+// feed takes one 20 ms block (after the high-pass) and returns its level for
+// the meter (0..1).
 func (v *voiceActivity) feed(block []int16) float64 {
 	sum := 0.0
 	for _, s := range block {
 		sum += float64(s) * float64(s)
 	}
 	rms := math.Sqrt(sum / float64(max(1, len(block))))
-	speech := rms > max(600, 3.5*v.floor)
-	if speech {
-		v.heard = true
-		v.silentFor = 0
-	} else {
-		v.silentFor += 20 * time.Millisecond
-		// The floor follows quiet blocks quickly down and slowly up.
-		if rms < v.floor {
-			v.floor = 0.8*v.floor + 0.2*rms
-		} else {
-			v.floor = 0.98*v.floor + 0.02*rms
+	at := v.n % len(v.recent)
+	v.n++
+	v.recent[at] = rms
+	v.loud -= v.voiced[at]
+	v.voiced[at] = 0
+	seen := append([]float64(nil), v.recent[:]...)
+	sort.Float64s(seen)
+	v.floor = seen[len(seen)/10] // the pauses between words, not their vowels
+	v.top = max(v.top, rms)
+	v.silentFor += 20 * time.Millisecond
+	if rms > max(voiceMinRMS, voiceOverRoom*v.floor) {
+		v.run++
+		if v.run >= voiceRunBlocks {
+			v.voiced[at] = 1
+			if v.run == voiceRunBlocks {
+				v.voiced[at] = voiceRunBlocks // the blocks that led here count too
+			}
+			v.loud += v.voiced[at]
+			v.silentFor = 0
 		}
+	} else {
+		v.run = 0
 	}
-	// -50 dBFS → 0, -10 dBFS → 1.
+	v.heard = v.heard || v.loud >= voiceHeardAfter
+	// -60 dBFS → 0, -25 dBFS → 1.
 	db := 20 * math.Log10(max(rms, 1)/32768)
-	return max(0, min(1, (db+50)/40))
+	return max(0, min(1, (db+60)/35))
 }

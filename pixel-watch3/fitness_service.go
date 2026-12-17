@@ -425,6 +425,12 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	}
 	defer sess.close()
 
+	// The stock nanoapps go before anything of ours starts; what they leave
+	// on is looked for a little later, and again after every window.
+	unloadStockNanoapps(sess, logf)
+	hubCheckAt := bootTime().Add(hubCheckDelay)
+	var hubOn string
+
 	var stepID, tiltID, gazeID uint32
 	// tiltRetryAt is the boot time before which the tilt sensor is not
 	// subscribed again after a refusal or after it reported too fast.
@@ -486,6 +492,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				logf("warn", "heart-rate window: stop of sampling %d took %s (%v)", id, took.Truncate(time.Millisecond), err)
 			}
 		}
+		hubCheckAt = bootTime().Add(hubCheckDelay)
 		logf("info", "heart-rate %s ended %s after its start; stopping took %s", what,
 			began.Sub(winStart).Truncate(time.Millisecond), bootTime().Sub(began).Truncate(time.Millisecond))
 	}
@@ -658,6 +665,17 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			}
 		}
 		steps.tick(now, false)
+		if win == nil && !hubCheckAt.IsZero() && !boot.Before(hubCheckAt) {
+			hubCheckAt = time.Time{}
+			on, err := stopOrphanSamplings(sess, logf)
+			switch {
+			case err != nil:
+				logf("warn", "hub: check of the active sensors: %v", err)
+			case on != hubOn:
+				hubOn = on
+				logf("info", "hub: sensors on (period/latency): %s", on)
+			}
+		}
 
 		deadline := now.Add(time.Second)
 		if win != nil {

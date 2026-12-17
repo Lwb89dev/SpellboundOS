@@ -20,10 +20,10 @@ import (
 // the MCU's, behind the TDM-LPAIF_RXTX-TX-PRIMARY backend, switched on with
 // the mixer controls "DMIC_MCU …" from vendor mixer_paths (path mcu-mic-on).
 //
-// Nothing of this runs at boot: the ADSP audio domain, the modem it needs
-// and the FastRPC loader are brought up the first time something wants
-// sound (a dictation, a call), and stay up until the next boot. Bringing
-// them up takes about ten seconds, so a ringing call starts it at once.
+// The ADSP audio domain, the modem it needs and the FastRPC loader take about
+// ten seconds to come up, so the autostart does it ("audio warm") and they
+// stay up until the next boot. The microphone itself is off until a stream
+// opens. If the boot step failed, the first dictation or call tries again.
 
 const (
 	audioProbePath  = "/stock-agm-probe"

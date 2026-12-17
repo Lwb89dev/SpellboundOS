@@ -1,7 +1,7 @@
-# The on-phone speech recogniser: whisper.cpp (MIT), pinned and fetched by
+# The on-phone speech recogniser: the Parakeet part of whisper.cpp (MIT), pinned and fetched by
 # build_apk.py, behind a small JNI layer. One self-contained library.
 cmake_minimum_required(VERSION 3.22)
-project(spellbound_whisper C CXX)
+project(spellbound_speech C CXX)
 
 # Plain set() wins over the options of whisper.cpp and ggml.
 set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
@@ -18,7 +18,7 @@ set(WHISPER_BUILD_EXAMPLES OFF)
 set(WHISPER_BUILD_SERVER OFF)
 add_subdirectory("${WHISPER_SRC}" whisper.cpp EXCLUDE_FROM_ALL)
 
-add_library(spellbound_whisper SHARED whisper_jni.cpp)
-target_link_libraries(spellbound_whisper PRIVATE whisper)
-target_compile_options(spellbound_whisper PRIVATE -Wall -Wextra -fvisibility=hidden)
-target_link_options(spellbound_whisper PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,max-page-size=16384 -s)
+add_library(spellbound_speech SHARED speech_jni.cpp)
+target_link_libraries(spellbound_speech PRIVATE parakeet)
+target_compile_options(spellbound_speech PRIVATE -Wall -Wextra -fvisibility=hidden)
+target_link_options(spellbound_speech PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,max-page-size=16384 -s)

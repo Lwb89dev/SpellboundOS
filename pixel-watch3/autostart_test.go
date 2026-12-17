@@ -3,8 +3,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -104,5 +106,34 @@ func TestAutostartLoadsVibratorAndReprobesHaptics(t *testing.T) {
 	}
 	if mount < 0 || motor <= mount || reinit <= motor {
 		t.Fatalf("want vendor mount (%d) < cs40l26 load (%d) < haptics reinit (%d)", mount, motor, reinit)
+	}
+}
+
+// Audio comes last: it needs the vendor mount, and nothing must wait for it.
+func TestAutostartWarmsAudioLast(t *testing.T) {
+	if last := strings.Join(autostartSteps[len(autostartSteps)-1], " "); last != "audio warm" {
+		t.Fatalf("last step is %q", last)
+	}
+}
+
+func TestAudioWarmReportsAFailureAndTriesAgain(t *testing.T) {
+	old := watchAudio
+	defer func() { watchAudio = old }()
+	watchAudio = newAudioStack()
+	tries := 0
+	watchAudio.bringUp = func(context.Context) error {
+		if tries++; tries == 1 {
+			return errors.New("no sound card")
+		}
+		return nil
+	}
+	if err := runAudioCommand(io.Discard, []string{"warm"}); err == nil {
+		t.Fatal("the failure is hidden")
+	}
+	if err := runAudioCommand(io.Discard, []string{"warm"}); err != nil || tries != 2 {
+		t.Fatalf("err=%v tries=%d", err, tries)
+	}
+	if err := runAudioCommand(io.Discard, []string{"warm"}); err != nil || tries != 2 {
+		t.Fatalf("ready audio brought up again: err=%v tries=%d", err, tries)
 	}
 }

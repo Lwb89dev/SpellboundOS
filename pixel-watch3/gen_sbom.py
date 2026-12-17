@@ -77,11 +77,11 @@ def main() -> int:
             },
             {
                 "type": "machine-learning-model",
-                "name": "whisper-small-q5_1",
-                "version": "5359861c739e955e79d9a303bcbc70fb988958b1",
+                "name": "parakeet-tdt-0.6b-v3-q4_k",
+                "version": "35156454d1a39de06863303dd209fd2bed6ee079",
                 "description": "Speech model downloaded by the owner from the app's settings, not shipped in the APK",
-                "hashes": [{"alg": "SHA-256", "content": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"}],
-                "licenses": [{"license": {"id": "MIT"}}],
+                "hashes": [{"alg": "SHA-256", "content": "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e"}],
+                "licenses": [{"license": {"id": "CC-BY-4.0"}}],
                 "scope": "optional",
             },
             {

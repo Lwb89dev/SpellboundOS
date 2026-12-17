@@ -57,6 +57,7 @@ type osRuntime struct {
 	sync     *NostrSyncService
 	ipc      *IPCServer
 	console  *consoleGuard
+	apps     *watchApps  // installed apps
 	pairing  *pairingHub // the owner's pairing window for a phone
 
 	// powerCtl restarts or powers off the watch for the power menu. It is only
@@ -170,10 +171,12 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.quota = newStorageQuotaManager(defaultStateDir, 0, 0)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
+	rt.apps = &watchApps{rt: rt}
 	rt.ui = newWatchUIShell(rt)
 	rt.ui.boost = newCPUBooster(cpufreqDir)
 	// Voice: dictation and calls report to the screen; audio logs to the ring.
 	watchAudio.logs = rt.logs
+	voiceLog = func(format string, args ...any) { rt.logs.Log("info", "dictation", format, args...) }
 	rt.ui.installCallHooks(phoneCalls)
 	callsPairRequest = rt.requestCallsPairing
 	ui := rt.ui
@@ -591,6 +594,11 @@ func registerCoreServices(rt *osRuntime) {
 }
 
 func run(out io.Writer, args []string) error {
+	if len(args) > 1 && args[0] == "apps" {
+		if tool, ok := appTools[args[1]]; ok {
+			return tool(out, args[2:]) // a developer's PC: nothing of the watch is needed
+		}
+	}
 	return runWithRuntime(out, args, newOSRuntime(context.Background(), ""))
 }
 
@@ -608,12 +616,14 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintln(out, "signer status | pair <bunker://...> | clear | connect | ping | pubkey | sync status | now | relay list|add|remove|health")
 		fmt.Fprintln(out, "diag hardware [--json] | diag partitions | diag save [path]")
 		fmt.Fprintln(out, "haptics status | mute | unmute | play <pattern> [sats] | net status | net wifi ...")
-		fmt.Fprintln(out, "audio status | mic-test [seconds] [mic|call] | helper-log | calls status | on | off | pair | forget")
+		fmt.Fprintln(out, "audio status | warm | mic-test [seconds] [mic|call] | helper-log | calls status | on | off | pair | forget")
 		fmt.Fprintln(out, "clock status | sync [host:port] | rtc | alarm list|add|remove|toggle | timer ... | stopwatch ...")
 		fmt.Fprintln(out, "media status | mode | scan | library | play | pause | next | prev | seek | speed | sleep | bookmark")
 		fmt.Fprintln(out, "workout status | start | pause | resume | finish | list | export | delete | health status | summary | delete-all")
 		fmt.Fprintln(out, "nav status | poi [query] | route <region> <from> <to> [walking|cycling|hiking] | render <ppm>")
 		fmt.Fprintln(out, "update status | abort | storage status | cleanup")
+		fmt.Fprintln(out, "apps list | info <file> | open <id> | close | remove <id> | load <base64> | install")
+		fmt.Fprintln(out, "apps (on a PC) pack | check | shot | events | verify | bundle: docs/WATCH_APPS.md")
 		fmt.Fprintln(out, "privacy status | console status | console setup | console pin set <passphrase> | console pin clear | unlock <passphrase> | lock")
 		fmt.Fprintln(out, "outbox list | react <id> <pub> [g] | reply <id> <pub> <txt> | vote <id> <still|gone> | flush | clear")
 		fmt.Fprintln(out, "sensors status | sample | thermal status | sample | boot status | mark-healthy | pet | crashes | usb status | setup | teardown")
@@ -623,6 +633,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return nil
 	}
 	switch args[0] {
+	case "apps":
+		return runAppsCommand(out, args[1:], rt)
 	case "audio":
 		return runAudioCommand(out, args[1:])
 	case "calls":

@@ -72,18 +72,26 @@ func (a CachedAlert) callActions() (answer, decline int) {
 		switch {
 		case containsAny(low, "answer", "rispondi", "accept", "accetta", "antworten", "répondre", "responder", "contestar"):
 			answer = i
-		case containsAny(low, "decline", "rifiuta", "reject", "hang up", "riaggancia", "termina", "end call", "ablehnen", "refuser", "rechazar"):
+		case containsAny(low, "decline", "rifiuta", "ignora", "ignore", "dismiss", "reject", "hang up", "riaggancia", "termina", "end call", "ablehnen", "refuser", "rechazar"):
 			decline = i
 		}
 	}
-	plain := 0
+	var plain []int
 	for i := range a.Actions {
 		if !a.isReplyAction(i) {
-			plain++
+			plain = append(plain, i)
 		}
 	}
-	if answer < 0 && decline < 0 && plain == 2 {
-		decline, answer = 0, 1
+	if len(plain) == 2 {
+		// One label known: the other button is the other answer.
+		switch {
+		case answer < 0 && decline < 0:
+			decline, answer = plain[0], plain[1]
+		case answer < 0:
+			answer = plain[0] + plain[1] - decline
+		case decline < 0:
+			decline = plain[0] + plain[1] - answer
+		}
 	}
 	return answer, decline
 }

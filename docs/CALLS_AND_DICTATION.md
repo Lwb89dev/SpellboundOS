@@ -4,13 +4,17 @@ Two features need the watch's own audio: answering a call and talking
 through the watch, and dictating a reply to a notification. This page
 describes how both are built and what is still unverified. The microphone, the
 speaker and the echo canceller work on the watch (2026-12-15, flashed with
-v70). Dictation does not work yet from end to end, and no call has been taken.
+v70). Dictation works (2026-12-16), and a ringing call shows the contact's
+name; answering one on the watch has not been confirmed.
 
-## Audio on demand (`audio_stack.go`, `tools/stock_agm_probe.c`)
+## The audio domain (`audio_stack.go`, `tools/stock_agm_probe.c`)
 
-The audio domain (modem online, ADSP modules, AGM) costs power and about
-10 s to start, so it is not part of the autostart. `watchAudio.Ensure`
-brings it up the first time a feature needs it:
+The audio domain (modem online, ADSP modules, AGM) takes about 10 s to start.
+Since v72 the last autostart step, `audio warm`, does it at boot, so dictation
+only waits for the microphone graph (about 1 s). The microphone stays off
+until a stream opens. What the idle DSP costs in standby is not measured yet.
+If the boot step fails, `watchAudio.Ensure` tries again the first time a
+feature needs audio. The steps:
 
 1. Modem and shared memory modules, pd-mapper and rmtfs.
 2. `diag h6-audio`.
@@ -56,8 +60,8 @@ recognition.
    - 8 s with no speech at all;
    - 30 s in total.
 5. The phone writes the text itself, when the app's speech model is installed
-   (Settings → "Scarica il modello vocale", 190 MB, once): whisper.cpp on the
-   phone, no network, about 4–5 s after the end on a Pixel 10. The text comes
+   (Settings → "Scarica il modello vocale", 416 MB, once): NVIDIA's Parakeet
+   TDT 0.6B v3 through whisper.cpp, on the phone, no network. The text comes
    all at once. Silent audio is not given to it, because it would make words up.
 
    Without the model, the phone feeds the audio to Android's `SpeechRecognizer` through a pipe
@@ -79,10 +83,22 @@ Transcribro, Sayboard and WhisperIME do not take audio from another app
 (`EXTRA_AUDIO_SOURCE`). A phone with neither answers `no-model`, and the watch
 says to get the model in the app.
 
-**Open (v70).** The microphone clicks when it opens; the speech detector takes
-the click for speech and ends the dictation after 1.6 s of silence. Its fixed
-threshold is also too high for a voice at arm's length. Next steps in
-`PROGRESS.md`, 2026-12-15.
+**Why Parakeet (2026-12-16).** 27 Italian sentences by 10 readers
+(Multilingual LibriSpeech, old literature and some Dante, so the numbers are
+high for everybody), as recorded and after a simulation of the watch's path
+(quiet voice, room noise, high-pass, gain, ADPCM). Word error rate:
+
+| Model | Size | Clean | Watch path | Watch path, quieter voice |
+|---|---|---|---|---|
+| Whisper small q5_1 (v70) | 190 MB | 23.2% | 25.1% | 33.6% |
+| Whisper small, beam search | 190 MB | 20.4% | 24.2% | not run |
+| Parakeet v3 q4_k (used) | 416 MB | 12.6% | 15.1% | 22.2% |
+| Parakeet v3 q8_0 | 669 MB | 11.3% | 15.6% | 21.0% |
+
+On the Pixel 10 a sentence of 12–16 s takes 0.9–1.1 s once the model is in memory
+(it loads in 0.7 s while the wearer speaks), against 4–5 s for Whisper. The decoder must run on
+one thread (`SPEECH_THREADS` in `build_apk.py`). Real speech from the watch's
+microphone has not been through this comparison.
 
 With Android's recognizer, dictation needs the **microphone permission**, because
 Android checks it for the recogniser even when the audio comes from a

@@ -45,6 +45,7 @@ type uiScene struct {
 	// swipeAway, when set, makes a horizontal swipe anywhere on the scene
 	// throw the whole scene away (a notification shown in full).
 	swipeAway func()
+	app       bool // an installed app draws this scene and gets its touches
 
 	// Scroll position as of the layout pass. Painting runs outside the UI lock,
 	// so it reads this copy and never the live scroller.

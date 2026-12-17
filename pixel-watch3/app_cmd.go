@@ -1,0 +1,457 @@
+//go:build linux
+
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"fiatjaf.com/nostr"
+
+	"dev.spellboundfit/watch/watchapps"
+)
+
+// The "apps" command. On the watch it manages the installed apps; on a PC the
+// same binary is the developer's tool, so an app that passes there passes here.
+
+var appTools = map[string]func(io.Writer, []string) error{
+	"pack": appPack, "check": appCheck, "shot": appShot, "events": appEvents,
+	"verify": appVerify, "bundle": appBundle, "info": appInfo,
+}
+
+var sideload struct { // pieces of a bundle typed on the console
+	sync.Mutex
+	data []byte
+}
+
+func runAppsCommand(out io.Writer, args []string, rt *osRuntime) error {
+	if len(args) == 0 {
+		args = []string{"list"}
+	}
+	if tool, ok := appTools[args[0]]; ok {
+		return tool(out, args[1:])
+	}
+	if rt == nil || rt.ui == nil || rt.apps == nil {
+		return errors.New("apps unavailable")
+	}
+	reg, err := rt.apps.registry()
+	if err != nil {
+		return err
+	}
+	switch {
+	case args[0] == "list" && len(args) == 1:
+		for _, in := range reg.List() {
+			fmt.Fprintf(out, "%s %s %q %d KiB by %s %v\n", in.Manifest.ID, in.Manifest.Version, in.Manifest.Name, (in.Bytes+1023)>>10, in.Author.Hex()[:16], in.Manifest.Permissions)
+		}
+		fmt.Fprintf(out, "%d installed\n", len(reg.List()))
+		return nil
+	case args[0] == "open" && len(args) == 2:
+		if _, ok := reg.Get(args[1]); !ok {
+			return fmt.Errorf("app %q is not installed", args[1])
+		}
+		rt.ui.with(func() {
+			rt.ui.goHomeLocked()
+			rt.ui.pushLocked(routeUserApp+args[1], false)
+		})
+		return nil
+	case args[0] == "close" && len(args) == 1:
+		rt.ui.with(rt.ui.goHomeLocked)
+		return nil
+	case args[0] == "remove" && len(args) == 2:
+		rt.ui.closeApp(args[1])
+		return reg.Remove(args[1])
+	case args[0] == "load" && len(args) == 2:
+		part, err := base64.StdEncoding.DecodeString(args[1])
+		if err != nil {
+			return err
+		}
+		sideload.Lock()
+		defer sideload.Unlock()
+		if len(sideload.data)+len(part) > watchapps.MaxBundleBytes {
+			sideload.data = nil
+			return errors.New("too large: start again")
+		}
+		sideload.data = append(sideload.data, part...)
+		fmt.Fprintf(out, "%d bytes\n", len(sideload.data))
+		return nil
+	case args[0] == "install" && len(args) == 1:
+		sideload.Lock()
+		bundle := sideload.data
+		sideload.data = nil
+		sideload.Unlock()
+		in, err := rt.ui.installApp(bundle)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "installed %s %s\n", in.Manifest.ID, in.Manifest.Version)
+		return nil
+	}
+	return errors.New("usage: apps list | info <file> | open <id> | close | remove <id> | load <base64> | install")
+}
+
+// ---- developer tool -------------------------------------------------------------
+
+func readJSON(path string, into any) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func describeApp(out io.Writer, m *watchapps.Manifest, size int) {
+	fmt.Fprintf(out, "%s %s %q, API %d, %s, %d bytes, permissions %v\n", m.ID, m.Version, m.Name, m.API, m.License, size, m.Permissions)
+}
+
+func appPack(out io.Writer, args []string) error {
+	if len(args) != 3 {
+		return errors.New("usage: apps pack <module.wasm> <manifest.json> <app.wasm>")
+	}
+	raw, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	manifest, err := os.ReadFile(args[1])
+	if err != nil {
+		return err
+	}
+	app, err := watchapps.Pack(raw, manifest)
+	if err != nil {
+		return err
+	}
+	m, err := watchapps.Check(app)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(args[2], app, 0o644); err != nil {
+		return err
+	}
+	describeApp(out, m, len(app))
+	return nil
+}
+
+func appCheck(out io.Writer, args []string) error {
+	if len(args) < 1 || len(args) > 2 {
+		return errors.New("usage: apps check <app.wasm> [source directory]")
+	}
+	app, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	m, err := watchapps.Check(app)
+	if err != nil {
+		return err
+	}
+	describeApp(out, m, len(app))
+	if len(args) == 2 {
+		if err := watchapps.CheckSource(args[1]); err != nil {
+			return err
+		}
+		fmt.Fprintln(out, "source: no Google dependency")
+	}
+	fmt.Fprintln(out, "OK")
+	return nil
+}
+
+func appInfo(out io.Writer, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: apps info <app.wasm>")
+	}
+	app, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	m, err := watchapps.ManifestOf(app)
+	if err == nil {
+		describeApp(out, m, len(app))
+	}
+	return err
+}
+
+// appEvents writes the three unsigned NIP-82 events of a release.
+func appEvents(out io.Writer, args []string) error {
+	if len(args) != 4 {
+		return errors.New("usage: apps events <app.wasm> <listing.json> <npub or hex> <output directory>")
+	}
+	app, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	var listing watchapps.Listing
+	if err := readJSON(args[1], &listing); err != nil {
+		return err
+	}
+	author, err := parseAuthor(args[2])
+	if err != nil {
+		return err
+	}
+	a, r, f, err := watchapps.Events(app, listing, author, nostr.Now())
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(args[3], 0o755); err != nil {
+		return err
+	}
+	for _, e := range []struct {
+		name string
+		ev   nostr.Event
+	}{{"app", a}, {"release", r}, {"asset", f}} {
+		path := filepath.Join(args[3], e.name+".json")
+		if err := os.WriteFile(path, []byte(e.ev.String()+"\n"), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s: kind %d, id %s\n", path, e.ev.Kind, e.ev.ID.Hex())
+	}
+	fmt.Fprintln(out, "Sign the three without changing anything else, or their ids no longer match.")
+	return nil
+}
+
+func appVerify(out io.Writer, args []string) error {
+	if len(args) != 2 {
+		return errors.New("usage: apps verify <app.wasm> <directory with the signed app.json, release.json, asset.json>")
+	}
+	app, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	var evs [3]nostr.Event
+	for i, name := range []string{"app", "release", "asset"} {
+		raw, err := os.ReadFile(filepath.Join(args[1], name+".json"))
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &evs[i]); err != nil {
+			return fmt.Errorf("%s.json: %w", name, err)
+		}
+	}
+	if err := watchapps.VerifyRelease(evs[0], evs[1], evs[2]); err != nil {
+		return err
+	}
+	if _, err := watchapps.VerifyAsset(evs[2], app); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "OK: signed by", evs[0].PubKey.Hex())
+	return nil
+}
+
+// appBundle makes the file the phone sends to the watch. With -dev-key it also
+// signs, with a key that is only for trying apps on one's own watch.
+func appBundle(out io.Writer, args []string) error {
+	fl := flag.NewFlagSet("bundle", flag.ContinueOnError)
+	fl.SetOutput(out)
+	devKey := fl.String("dev-key", "", "sign with the test key in this file, made if missing")
+	if err := fl.Parse(args); err != nil {
+		return err
+	}
+	args = fl.Args()
+	if len(args) != map[bool]int{true: 2, false: 3}[*devKey != ""] {
+		return errors.New("usage: apps bundle <app.wasm> <signed asset.json> <out.bundle> | apps bundle -dev-key <file> <app.wasm> <out.bundle>")
+	}
+	app, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	var asset nostr.Event
+	if *devKey == "" {
+		raw, err := os.ReadFile(args[1])
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &asset); err != nil {
+			return err
+		}
+	} else {
+		key, err := loadDevKey(*devKey)
+		if err != nil {
+			return err
+		}
+		listing := watchapps.Listing{Summary: "Development build", Description: "Development build", Repository: "https://example.org/development", URLs: []string{"https://example.org/app.wasm"}}
+		if _, _, asset, err = watchapps.Events(app, listing, key.Public(), nostr.Now()); err != nil {
+			return err
+		}
+		if err := asset.Sign(key); err != nil {
+			return err
+		}
+	}
+	if _, err := watchapps.VerifyAsset(asset, app); err != nil {
+		return err
+	}
+	bundle := watchapps.EncodeBundle(asset, app)
+	if err := os.WriteFile(args[len(args)-1], bundle, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%d bytes, author %s\n", len(bundle), asset.PubKey.Hex())
+	return nil
+}
+
+func loadDevKey(path string) (nostr.SecretKey, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		key := nostr.Generate()
+		return key, os.WriteFile(path, []byte(key.Hex()+"\n"), 0o600)
+	}
+	if err != nil {
+		return nostr.SecretKey{}, err
+	}
+	key, err := nostr.SecretKeyFromHex(strings.TrimSpace(string(raw)))
+	if err != nil {
+		return key, errors.New("the development key file is damaged") // never echo it
+	}
+	return key, nil
+}
+
+// ---- screenshots ------------------------------------------------------------------
+
+// toolHost stands in for the watch on a PC, with values that never change.
+type toolHost struct {
+	out   io.Writer
+	lang  string
+	size  int
+	start time.Time
+}
+
+func (h *toolHost) NowMillis() int64 {
+	return time.Date(2026, 1, 15, 9, 9, 0, 0, time.UTC).Add(time.Since(h.start)).UnixMilli()
+}
+func (h *toolHost) UTCOffsetMinutes() int { return 60 }
+func (h *toolHost) Language() string      { return h.lang }
+func (h *toolHost) Accent() uint32        { return 0xff7a1aff }
+func (h *toolHost) Battery() int          { return 76 }
+func (h *toolHost) Steps() int            { return 6240 }
+func (h *toolHost) HeartRate() int        { return 72 }
+func (h *toolHost) Vibrate(kind int)      { fmt.Fprintf(h.out, "vibrate %d\n", kind) }
+func (h *toolHost) StayLit(seconds int)   { fmt.Fprintf(h.out, "stay_lit %d\n", seconds) }
+func (h *toolHost) Log(text string)       { fmt.Fprintf(h.out, "log %q\n", text) }
+func (h *toolHost) Random(b []byte) {
+	for i := range b {
+		b[i] = byte(i*73 + 41) // the same every time: screenshots can be compared
+	}
+}
+func (h *toolHost) TextWidth(size, style int, text string) float32 {
+	m := newMetrics(h.size, h.size, 1)
+	return float32(m.TextWidth(appTextStyle(size, uint8(style)), text)) * watchapps.ScreenUnits / float32(h.size)
+}
+
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(b)
+}
+
+const shotUsage = `usage: apps shot [-size 456|408] [-lang en] [-do "<steps>"] <app.wasm> <out.png>
+steps, in order: tap:x,y hold:x,y drag:dx,dy fling:vx,vy crown:n wait:ms pause resume`
+
+// appShot runs an app, plays a script of events and saves the last frame.
+func appShot(out io.Writer, args []string) error {
+	fl := flag.NewFlagSet("shot", flag.ContinueOnError)
+	fl.SetOutput(io.Discard)
+	size := fl.Int("size", 456, "")
+	lang := fl.String("lang", "en", "")
+	steps := fl.String("do", "", "")
+	if err := fl.Parse(args); err != nil || fl.NArg() != 2 || *size < 200 || *size > 1024 {
+		return errors.New(shotUsage)
+	}
+	app, err := os.ReadFile(fl.Arg(0))
+	if err != nil {
+		return err
+	}
+	if _, err := watchapps.Check(app); err != nil {
+		return err
+	}
+	kv, _ := watchapps.NewStore("", nil)
+	a, err := watchapps.Start(app, &toolHost{out: &lockedWriter{w: out}, lang: *lang, size: *size, start: time.Now()}, kv, nil)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	for t := time.Now(); a.Frame() == nil && !a.Ended() && time.Since(t) < 10*time.Second; {
+		time.Sleep(time.Millisecond)
+	}
+	for _, step := range strings.Fields(*steps) {
+		name, rest, _ := strings.Cut(step, ":")
+		var v [2]int
+		if rest != "" {
+			for i, n := range strings.SplitN(rest, ",", 2) {
+				if v[i], err = strconv.Atoi(n); err != nil {
+					return fmt.Errorf("step %q: %w", step, err)
+				}
+			}
+		}
+		if name == "wait" {
+			time.Sleep(time.Duration(v[0]) * time.Millisecond)
+			continue
+		}
+		kind, ok := map[string]int32{"tap": watchapps.EvTap, "hold": watchapps.EvLongPress, "drag": watchapps.EvDrag, "fling": watchapps.EvDragEnd,
+			"crown": watchapps.EvCrown, "pause": watchapps.EvPause, "resume": watchapps.EvResume}[name]
+		if !ok {
+			return errors.New(shotUsage)
+		}
+		a.Send(watchapps.Event{Kind: kind, A: int32(v[0]), B: int32(v[1])})
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond) // the frame after the last step
+	if a.Err() != nil {
+		return a.Err()
+	}
+	ops := a.Frame()
+	if ops == nil {
+		return errors.New("the app drew nothing")
+	}
+	c := newCanvas(*size, *size)
+	drawApp(&drawCtx{p: newPainter(c), m: newMetrics(*size, *size, 1)}, ops, 0, 0)
+	if err := writePNG(fl.Arg(1), c); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s: %d drawing commands\n", fl.Arg(1), len(ops))
+	return nil
+}
+
+// canvasToImage copies a Canvas into an image.RGBA so it can be written as PNG.
+func canvasToImage(c *Canvas) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, c.Width, c.Height))
+	for i, o := 0, 0; i < len(c.Pixels); i, o = i+3, o+4 {
+		img.Pix[o] = c.Pixels[i]
+		img.Pix[o+1] = c.Pixels[i+1]
+		img.Pix[o+2] = c.Pixels[i+2]
+		img.Pix[o+3] = 0xFF
+	}
+	return img
+}
+
+func writePNG(path string, c *Canvas) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := png.Encode(f, canvasToImage(c)); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}

@@ -465,6 +465,15 @@ func (b *osWatchBridge) receiveChunk(payload []byte) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if done != nil && done.Kind == chunkKindApp {
+		if b.rt == nil || b.rt.ui == nil || b.rt.apps == nil {
+			return nil, errors.New("app installation unavailable")
+		}
+		// The signature and every rule are checked here, not only on the phone.
+		if _, err := b.rt.ui.installApp(done.Data); err != nil {
+			return nil, err
+		}
+	}
 	if done != nil && b.rt != nil && b.rt.bus != nil {
 		b.rt.bus.Publish(OSEvent{
 			Topic:  "companion",

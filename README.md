@@ -9,10 +9,10 @@ Wi-Fi/`wpa_supplicant` network monitor, Linux IIO sensors, thermal guard,
 watchdog/boot-health tracker and system health), plus a NIP-46 remote signer
 client, offline action outbox and encrypted BLE companion bridge.
 
-**Status (2026-12-15):** SpellboundOS runs from flash on a real Pixel Watch 3
+**Status (2026-12-16):** SpellboundOS runs from flash on a real Pixel Watch 3
 (`boot_b` and `userdata` only; the stock Wear OS image can be restored, see the
 install manifest) on a Linux 6.6 kernel with the stock Qualcomm vendor modules.
-Image v70 is on the watch; the battery percentage comes from the stock
+Image v72 is on the watch; the battery percentage comes from the stock
 Qualcomm gauge program run under SpellboundOS. Display, touch, the crown and side button, charging,
 steps, heart rate and phone notifications over BLE work on the device; the
 speaker is audible and GNSS gets a fix outdoors. The phone pairs by comparing a
@@ -41,7 +41,8 @@ console is a root shell unless a passphrase is set. Details:
 [Install and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·
 [Hardware support](docs/HARDWARE_SUPPORT_MATRIX.md) ·
 [Bootloader lock](docs/BOOTLOADER_LOCK.md) · [Pairing](docs/PAIRING.md) ·
-[Android companion](android/SpellboundFit/README.md) · [Project goals](GOAL.md) ·
+[Android companion](android/SpellboundFit/README.md) ·
+[Watch apps](docs/WATCH_APPS.md) · [Project goals](GOAL.md) ·
 [Work log](PROGRESS.md)
 
 ```sh
@@ -57,6 +58,9 @@ python3 pixel-watch3/preflight.py
 | --- | --- |
 | `pixel-watch3/` | SpellboundOS for the Pixel Watch 3: the Go PID 1 userspace, kernel configs and the build and flash scripts |
 | `android/SpellboundFit/` | The Android companion (pairing, notifications, Roadstr, watch-face Studio) |
+| `sdk/` | What a watch app can call (`spellbound.h`), the build script and two example apps |
+| `skills/spellbound-watch-app/` | Instructions for a coding agent that builds a watch app; no Google dependencies |
+| `docs/index.html`, `docs/site/` | The project's web page |
 | `docs/` | Roadmap, install and recovery, security (threat model, audit, bootloader lock), protocol and UI documents |
 | `build/` | Generated images and logs (not in Git) |
 | `analysis/`, `kernel/`, `firmware/`, `companion/` | The Amazfit Bip 6 work (on hold) |

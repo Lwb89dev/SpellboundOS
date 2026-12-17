@@ -29,7 +29,7 @@ import dev.spellboundfit.protocol.Protocol;
  * Speech to text for the watch. The watch has a microphone but no recognizer:
  * it streams 16 kHz ADPCM to the phone.
  *
- * With the app's own model installed (SpeechModel), whisper.cpp writes the
+ * With the app's own model installed (SpeechModel), Parakeet writes the
  * text when the wearer stops speaking, on the phone, on any Android.
  *
  * Without it, the phone's recognizer listens through a pipe (Android 13+) and
@@ -62,7 +62,7 @@ final class VoiceDictation {
 
     void onStart(Protocol.VoiceStart start) {
         cancel();
-        if (start.codec == Protocol.VOICE_CODEC_IMA && start.sampleRate == 16000 && WhisperEngine.ready(context)) {
+        if (start.codec == Protocol.VOICE_CODEC_IMA && start.sampleRate == 16000 && SpeechEngine.ready(context)) {
             current = new LocalSession(start);
             return;
         }
@@ -92,7 +92,7 @@ final class VoiceDictation {
 
     /** No recognizer on this phone: the app's own model would do, where it can run. */
     private static String missing() {
-        return WhisperEngine.supported() ? "no-model" : "unavailable";
+        return SpeechEngine.supported() ? "no-model" : "unavailable";
     }
 
     void onData(Protocol.VoiceData data) {
@@ -145,11 +145,11 @@ final class VoiceDictation {
         abstract void finish();
     }
 
-    /** whisper.cpp in the app: the text comes once the wearer has finished. */
+    /** The app's own recognizer: the text comes once the wearer has finished. */
     private final class LocalSession extends Dictation {
         LocalSession(Protocol.VoiceStart start) {
             super(start);
-            WhisperEngine.warm(context);
+            SpeechEngine.warm(context);
         }
 
         @Override
@@ -168,8 +168,7 @@ final class VoiceDictation {
                 reply(start.session, Protocol.VOICE_TEXT_FINAL, ""); // "Nothing was heard"
                 return;
             }
-            String language = start.language.split("-", 2)[0];
-            WhisperEngine.transcribe(context, all, language, text -> {
+            SpeechEngine.transcribe(context, all, text -> {
                 if (current != this) return; // cancelled meanwhile
                 current = null;
                 if (text == null) {

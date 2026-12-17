@@ -5,8 +5,11 @@ package main
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"sync"
+
+	"dev.spellboundfit/watch/watchapps"
 )
 
 const (
@@ -19,6 +22,8 @@ const (
 	// A transfer is announced by its first chunk, so without a cap a peer could
 	// open 65536 of them and have the watch hold 256 KiB for each.
 	maxActiveTransfers = 4
+
+	chunkKindApp = 0x25 // a signed app (watchapps.EncodeBundle), up to 2 MiB
 )
 
 // ChunkTransfer holds a completed reassembled multi-chunk payload (watch face, GPX, map, etc.).
@@ -95,9 +100,13 @@ func (r *ChunkReassembler) FeedChunk(payload []byte) (uint16, *ChunkTransfer, er
 	if index != asm.expected {
 		return asm.expected, nil, errors.New("out-of-order chunk")
 	}
-	if len(asm.buf)+len(data) > maxTransferBytes {
+	limit := maxTransferBytes
+	if kind == chunkKindApp {
+		limit = watchapps.MaxBundleBytes
+	}
+	if len(asm.buf)+len(data) > limit {
 		delete(r.active, transferID)
-		return 0, nil, errors.New("chunk transfer exceeds 256 KiB limit")
+		return 0, nil, fmt.Errorf("chunk transfer exceeds %d KiB limit", limit>>10)
 	}
 	asm.buf = append(asm.buf, data...)
 	asm.expected++
