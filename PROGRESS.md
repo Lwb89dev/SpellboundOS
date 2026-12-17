@@ -5906,9 +5906,10 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **On the phone:** the APK was installed over the old one with the owner's approval; data and notification access kept, it opens without a crash and shows the watch connected.
 - **Not checked:** the app reconnecting by itself when opened after a lost link, a real notification arriving on v79, a long list on the watch.
 - **Image:** `gate-e-v79-boot.img`, 40,210,432 bytes, SHA-256 `0b29a4b197e2fa761112d2688e2d42bbf746400874f6fbe0db88daeb03d61531`. Way back: v78.
-- **APK on the phone:** SHA-256 `f99d341ed6a5832d62f915c16cf11f9b16b9fd30d9f8d6296202cea0d52f12ff`.
+- **First APK on the phone, replaced the same evening (see below):** SHA-256 `f99d341ed6a5832d62f915c16cf11f9b16b9fd30d9f8d6296202cea0d52f12ff`.
 
 **The Nostr page shows the name of the account** instead of the npub, which can still be copied. The app reads the public profile (kind 0) from three public relays, only while the page is open and at most once a day, checks its signature and keeps the name on the phone (`cmd/companion-nostr/profile.go`). The relays see the public key and the IP address.
 
 - **Checked:** new Go tests (forged, stale, missing and odd profiles, dead relays); the whole suite with `-race`; `tests.test_android_companion`; in the emulator the name of a well-known public account arrived from the real relays.
-- **Not checked:** on the phone. This APK (SHA-256 `e4a82f80b45e7cbc8db902b95629755653f1e28a20734c592484d3751fc0fff2`) is not installed there yet.
+- **On the phone:** this APK (SHA-256 `e4a82f80b45e7cbc8db902b95629755653f1e28a20734c592484d3751fc0fff2`) was installed with the owner's approval. No crash, notification access kept, and the watch was connected again within seconds of the update without pressing "Connect".
+- **Not checked:** the name of the owner's own account on the phone.
