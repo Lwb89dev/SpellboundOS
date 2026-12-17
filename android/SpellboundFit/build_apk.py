@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Build and sign a real installable SpellboundFit-debug.apk using Android SDK build-tools.
+"""Build and sign an installable SpellboundFit APK, debug or --release, using Android SDK build-tools.
 
 Runs offline (once whisper.cpp is in build/android/whisper) using aapt2, javac, d8, zipalign, keytool and apksigner.
 """
 import argparse
 import ast
+import getpass
 import hashlib
 import re
 from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -82,8 +84,8 @@ def find_sdk_tools(sdk_root: str) -> dict[str, str]:
     return tools
 
 
-def run_checked(cmd: list[str]) -> str:
-    res = subprocess.run(cmd, capture_output=True, text=True)
+def run_checked(cmd: list[str], env: dict[str, str] | None = None) -> str:
+    res = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if res.returncode != 0:
         raise RuntimeError(f'Command failed ({res.returncode}): {" ".join(cmd)}\n{res.stdout}\n{res.stderr}')
     return res.stdout
@@ -190,14 +192,38 @@ def build_speech_library(project_dir: str, sdk_root: str, output: str) -> list[t
     return [(str(target), f'lib/arm64-v8a/{target.name}')]
 
 
-def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
-    tools = find_sdk_tools(sdk_root)
-    app_main = os.path.join(project_dir, 'app', 'src', 'main')
-    manifest = os.path.join(app_main, 'AndroidManifest.xml')
-    res_dir = os.path.join(app_main, 'res')
-    java_dir = os.path.join(app_main, 'java')
+def app_version(project_dir: str) -> tuple[str, str]:
+    """Version code and name, written once in app/build.gradle."""
+    gradle = (Path(project_dir) / 'app' / 'build.gradle').read_text()
+    code = re.search(r'^\s*versionCode (\d+)$', gradle, re.M)
+    name = re.search(r'^\s*versionName "([^"]+)"$', gradle, re.M)
+    if not code or not name:
+        raise RuntimeError('versionCode or versionName missing in app/build.gradle')
+    return code[1], name[1]
 
-    os.makedirs(os.path.dirname(os.path.abspath(out_apk)), exist_ok=True)
+
+# The release key lives outside the repository. Its certificate is public: an
+# APK signed with any other key could not update the installed app.
+RELEASE_ALIAS = 'spellboundfit'
+RELEASE_CERT_SHA256 = 'd9401071e134c34d3d7d2dceb09f6f28c3201936412a56d60eebb50da181bce0'
+PASSWORD_ENV = 'SPELLBOUNDFIT_KEYSTORE_PASSWORD'
+
+
+def release_signing(project_dir: str) -> tuple[str, str]:
+    """The release keystore and its password, from the environment or typed in."""
+    default = Path(project_dir).resolve().parents[2] / 'keystores' / 'spellboundfit' / 'spellboundfit-release.jks'
+    keystore = Path(os.environ.get('SPELLBOUNDFIT_KEYSTORE') or default)
+    if not keystore.is_file():
+        raise FileNotFoundError(f'Release keystore not found: {keystore} (set SPELLBOUNDFIT_KEYSTORE)')
+    password = os.environ.get(PASSWORD_ENV)
+    if not password and sys.stdin.isatty():
+        password = getpass.getpass('Release keystore password: ')
+    if not password:
+        raise RuntimeError(f'The release keystore needs its password in {PASSWORD_ENV}')
+    return str(keystore), password
+
+
+def debug_signing(tools: dict[str, str], out_apk: str) -> tuple[str, str]:
     keystore = os.path.join(os.path.dirname(os.path.abspath(out_apk)), 'debug.keystore')
     if not os.path.exists(keystore):
         run_checked([
@@ -208,6 +234,33 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
             '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
             '-dname', 'CN=SpellboundFit Debug,O=SpellboundOS,C=IT',
         ])
+    return keystore, 'android'
+
+
+def check_release(tools: dict[str, str], apk: str, badging: str) -> None:
+    """Refuse a release that could not be handed out."""
+    certs = run_checked([tools['apksigner'], 'verify', '--print-certs', apk])
+    if re.findall(r'certificate SHA-256 digest: (\w+)', certs) != [RELEASE_CERT_SHA256]:
+        raise RuntimeError('not signed with the release key')
+    if 'application-debuggable' in badging:
+        raise RuntimeError('a release must not be debuggable')
+    home = str(Path.home()).encode()
+    with zipfile.ZipFile(apk) as zf:
+        for name in zf.namelist():
+            if home in zf.read(name):
+                raise RuntimeError(f'{name} carries the path of the home directory')
+
+
+def build_apk(project_dir: str, out_apk: str, sdk_root: str, release: bool = False) -> str:
+    tools = find_sdk_tools(sdk_root)
+    version_code, version_name = app_version(project_dir)
+    app_main = os.path.join(project_dir, 'app', 'src', 'main')
+    manifest = os.path.join(app_main, 'AndroidManifest.xml')
+    res_dir = os.path.join(app_main, 'res')
+    java_dir = os.path.join(app_main, 'java')
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_apk)), exist_ok=True)
+    keystore, password = release_signing(project_dir) if release else debug_signing(tools, out_apk)
 
     with tempfile.TemporaryDirectory() as tmp:
         libraries = build_nostr_libraries(project_dir, sdk_root, os.path.join(tmp, 'nostr-libs'))
@@ -248,8 +301,8 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
             '-A', assets_dir,
             '--min-sdk-version', '26',
             '--target-sdk-version', '35',
-            '--version-code', '3',
-            '--version-name', '0.3.0',
+            '--version-code', version_code,
+            '--version-name', version_name,
             '-o', unaligned_apk,
             res_zip,
         ])
@@ -288,32 +341,43 @@ def build_debug_apk(project_dir: str, out_apk: str, sdk_root: str) -> str:
 
         # 6. Zipalign + sign with apksigner
         run_checked([tools['zipalign'], '-f', '-p', '4', unaligned_apk, aligned_apk])
+        # The password goes through the environment: arguments are visible to other users.
+        signed_apk = os.path.join(tmp, 'signed.apk')
         run_checked([
             tools['apksigner'], 'sign',
             '--ks', keystore,
-            '--ks-pass', 'pass:android',
-            '--key-pass', 'pass:android',
-            '--ks-key-alias', 'spellbounddebug',
-            '--out', out_apk,
+            '--ks-pass', f'env:{PASSWORD_ENV}',
+            '--key-pass', f'env:{PASSWORD_ENV}',
+            '--ks-key-alias', RELEASE_ALIAS if release else 'spellbounddebug',
+            '--out', signed_apk,
             aligned_apk,
-        ])
+        ], env={**os.environ, PASSWORD_ENV: password})
 
         # 7. Verify signature & manifest metadata
-        run_checked([tools['apksigner'], 'verify', '--verbose', out_apk])
-        badging = run_checked([tools['aapt2'], 'dump', 'badging', out_apk])
+        run_checked([tools['apksigner'], 'verify', '--verbose', signed_apk])
+        badging = run_checked([tools['aapt2'], 'dump', 'badging', signed_apk])
+        if release:
+            check_release(tools, signed_apk, badging)
+        shutil.copyfile(signed_apk, out_apk)
         return badging
 
 
 def main() -> None:
     root = os.path.dirname(os.path.abspath(__file__))
-    parser = argparse.ArgumentParser(description='Build signed SpellboundFit-debug.apk')
+    parser = argparse.ArgumentParser(description='Build a signed SpellboundFit APK')
     parser.add_argument('--sdk', default=os.environ.get('ANDROID_HOME', os.path.expanduser('~/Android/Sdk')))
-    parser.add_argument('--out', default=os.path.join(root, '..', '..', 'build', 'android', 'SpellboundFit-debug.apk'))
+    parser.add_argument('--release', action='store_true',
+                        help=f'Sign with the release key; its password comes from {PASSWORD_ENV} or is asked for')
+    parser.add_argument('--out', help='Default: build/android/SpellboundFit-debug.apk or SpellboundFit-<version>.apk')
     parser.add_argument('--native-only', action='store_true',
                         help='Write JNI libraries to --out instead of an APK')
     parser.add_argument('--face-font', action='store_true',
                         help='Write the shared bitmap font to the asset directory at --out')
     args = parser.parse_args()
+
+    if args.out is None:
+        name = f'SpellboundFit-{app_version(root)[1]}.apk' if args.release else 'SpellboundFit-debug.apk'
+        args.out = os.path.join(root, '..', '..', 'build', 'android', name)
 
     if args.face_font:
         stage_face_font(root, args.out)
@@ -324,7 +388,7 @@ def main() -> None:
         build_speech_library(root, args.sdk, args.out)
         return
 
-    badging = build_debug_apk(root, args.out, args.sdk)
+    badging = build_apk(root, args.out, args.sdk, args.release)
     print(f'BUILT AND VERIFIED: {os.path.abspath(args.out)}')
     for line in badging.splitlines()[:6]:
         print(' ', line)

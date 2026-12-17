@@ -11,13 +11,30 @@ android {
         applicationId "dev.spellboundfit"
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName "0.3.0"
+        // build_apk.py reads these two. The code only ever grows, also when the name starts again.
+        versionCode 4
+        versionName "0.1.0"
+    }
+
+    // The release key lives outside the repository and its password is never written in it.
+    def releaseKeystore = file(System.getenv('SPELLBOUNDFIT_KEYSTORE')
+            ?: "${rootDir}/../../../keystores/spellboundfit/spellboundfit-release.jks")
+    def releasePassword = System.getenv('SPELLBOUNDFIT_KEYSTORE_PASSWORD')
+    signingConfigs {
+        if (releasePassword) {
+            release {
+                storeFile releaseKeystore
+                storePassword releasePassword
+                keyAlias 'spellboundfit'
+                keyPassword releasePassword
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            signingConfig releasePassword ? signingConfigs.release : null // unsigned without the password
         }
     }
 

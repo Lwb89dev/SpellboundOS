@@ -11,7 +11,7 @@ OBJS := $(BOOT_OBJS) $(addprefix $(BUILD)/,trap_vector.o main.o trap.o timer.o s
 
 -include $(wildcard $(BUILD)/*.d)
 
-.PHONY: all qemu test test-host sim-demo android-apk clean fx-test fx-demo
+.PHONY: all qemu test test-host sim-demo android-apk android-release clean fx-test fx-demo
 all: $(BUILD)/spellbound.elf $(BUILD)/spellbound.bin
 
 GO ?= go
@@ -405,6 +405,10 @@ fx-demo:
 
 android-apk:
 	python3 android/SpellboundFit/build_apk.py --out build/android/SpellboundFit-debug.apk
+
+# Signed with the release key, which is outside the repository (android/SpellboundFit/README.md).
+android-release:
+	python3 android/SpellboundFit/build_apk.py --release
 
 clean:
 	rm -rf $(BUILD) build/host build/sim-screenshots build/android build/fx
