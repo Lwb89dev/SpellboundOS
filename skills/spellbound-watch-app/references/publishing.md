@@ -4,9 +4,9 @@ Contents: [try it on your watch](#try-it-on-your-watch) ·
 [the listing](#the-listing) · [the file](#the-file) · [the events](#the-events) ·
 [sign](#sign) · [send](#send) · [updates](#updates) · [what can go wrong](#what-can-go-wrong)
 
-**State of things (2026-12-16):** the store screen of the phone app is not
-written yet. The formats below are final enough to publish with, but nobody can
-install from a relay until that screen exists. Say so to the user.
+**State of things (2026-12-17):** the phone app has a store screen that reads the
+relays and installs. No app has been published yet, so the first one is also the
+first real test of the whole path. Say so to the user.
 
 ## Try it on your watch
 
@@ -92,9 +92,9 @@ treat it as exposed.
 
 Show the user what will go out and where, and wait for a clear yes: the file
 first, then asset, release, app, so that nobody sees a release without its file.
-Relays: the user's own write relays, plus a relay for apps such as
-`wss://relay.zapstore.dev` if it accepts them (not tried yet with this platform
-tag; a relay may refuse). Afterwards read the three events back from a relay, and
+Relays: the phone app looks on `wss://relay.zapstore.dev`, `wss://relay.damus.io`
+and `wss://nos.lol` unless its owner changed the list, so at least one of these
+must have the events (publishing there is not tried yet; a relay may refuse). Afterwards read the three events back from a relay, and
 download the file and compare its hash.
 
 ## Updates

@@ -85,7 +85,7 @@ func (m *Manifest) Validate() error {
 		return fmt.Errorf("manifest: id %q is not a lower-case reverse domain like com.example.app", m.ID)
 	case !validName(m.Name):
 		return errors.New("manifest: name must be 1 to 30 printable characters")
-	case !semVer.MatchString(m.Version):
+	case len(m.Version) > 64 || !semVer.MatchString(m.Version):
 		return fmt.Errorf("manifest: version %q is not SemVer (1.2.3 or 1.2.3-beta.1)", m.Version)
 	case m.API < 1:
 		return errors.New("manifest: api must be 1 or more")

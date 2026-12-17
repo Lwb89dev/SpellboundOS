@@ -164,6 +164,16 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 		if out, ok := healthQueryReply(frame.payload); ok {
 			reply.kind, reply.payload = msgHealthRecords, out
 		}
+	case msgAppsQuery:
+		if apps, ok := device.(watchAppsSink); ok && len(frame.payload) == 1 {
+			if out, err := apps.installedApp(int(frame.payload[0])); err == nil {
+				reply.kind, reply.payload = msgAppsEntry, out
+			}
+		}
+	case msgAppRemove:
+		if apps, ok := device.(watchAppsSink); ok && apps.removeApp(string(frame.payload)) == nil {
+			reply.kind = msgAck
+		}
 	case msgChunk:
 		if cs, ok := device.(watchChunkSink); ok {
 			if ackPayload, err := cs.receiveChunk(frame.payload); err == nil {

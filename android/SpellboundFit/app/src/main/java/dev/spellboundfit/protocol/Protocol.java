@@ -69,6 +69,9 @@ public final class Protocol {
     /** Phone asks for health records from a number on; the watch answers MSG_HEALTH_RECORDS. */
     public static final int MSG_HEALTH_QUERY = 0x54;
     public static final int MSG_HEALTH_RECORDS = 0x55;
+    public static final int MSG_APPS_QUERY = 0x56;
+    public static final int MSG_APPS_ENTRY = 0x57;
+    public static final int MSG_APP_REMOVE = 0x58;
     public static final int HEALTH_KIND_HEART_RATE = 1;
     public static final int HEALTH_KIND_STEPS = 2;
     public static final int MSG_DEVICE_QUERY = 0x60;
@@ -90,6 +93,10 @@ public final class Protocol {
     public static final int CHUNK_KIND_MEDIA = 0x21;
     public static final int CHUNK_KIND_WORKOUT = 0x22;
     public static final int CHUNK_KIND_MAP = 0x23;
+    /** A signed app: the event and the module, packed by the native store code. */
+    public static final int CHUNK_KIND_APP = 0x25;
+    private static final int MAX_TRANSFER = 256 * 1024;
+    private static final int MAX_APP_TRANSFER = 4 + 16 * 1024 + 2 * 1024 * 1024;
 
     public static final int MEDIA_STATE_STOPPED = 0;
     public static final int MEDIA_STATE_PLAYING = 1;
@@ -254,6 +261,55 @@ public final class Protocol {
             values[i] = buf.getShort() & 0xFFFF;
         }
         return new HealthBatch(more, first, total, times, kinds, values);
+    }
+
+    /** One reply to MSG_APPS_QUERY: the app at an index, or only the count when there is none. */
+    public static final class AppEntry {
+        public final int count;
+        public final int index;
+        public final String author; // public key in hex, null past the end of the list
+        public final String id;
+        public final String version;
+        public final String name; // empty if the watch could not send it
+
+        AppEntry(int count, int index, String author, String id, String version, String name) {
+            this.count = count;
+            this.index = index;
+            this.author = author;
+            this.id = id;
+            this.version = version;
+            this.name = name;
+        }
+    }
+
+    public static byte[] encodeAppsQuery(int seq, int index) {
+        return encodeFrame(MSG_APPS_QUERY, seq, new byte[]{(byte) index});
+    }
+
+    public static byte[] encodeAppRemove(int seq, String id) {
+        return encodeFrame(MSG_APP_REMOVE, seq, id.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static AppEntry decodeAppEntry(byte[] payload) {
+        if (payload == null || payload.length < 2) throw new IllegalArgumentException("Short app entry");
+        ByteBuffer buf = ByteBuffer.wrap(payload);
+        int count = buf.get() & 0xFF;
+        int index = buf.get() & 0xFF;
+        if (!buf.hasRemaining()) return new AppEntry(count, index, null, null, null, null);
+        try {
+            StringBuilder author = new StringBuilder(64);
+            for (int i = 0; i < 32; i++) author.append(String.format("%02x", buf.get()));
+            String[] texts = new String[3];
+            for (int i = 0; i < texts.length; i++) {
+                byte[] raw = new byte[buf.get() & 0xFF];
+                buf.get(raw);
+                texts[i] = new String(raw, StandardCharsets.UTF_8);
+            }
+            if (buf.hasRemaining() || index >= count) throw new IllegalArgumentException("Malformed app entry");
+            return new AppEntry(count, index, author.toString(), texts[0], texts[1], texts[2]);
+        } catch (java.nio.BufferUnderflowException cut) {
+            throw new IllegalArgumentException("Malformed app entry", cut);
+        }
     }
 
     public static long crc32(byte[] data, int off, int len) {
@@ -643,8 +699,9 @@ public final class Protocol {
     }
 
     public static List<byte[]> chunkPayloads(int transferId, int kind, byte[] data) {
-        if (data == null || data.length == 0 || data.length > 256 * 1024) {
-            throw new IllegalArgumentException("Chunk transfer data must be 1..262144 bytes");
+        int limit = kind == CHUNK_KIND_APP ? MAX_APP_TRANSFER : MAX_TRANSFER;
+        if (data == null || data.length == 0 || data.length > limit) {
+            throw new IllegalArgumentException("Chunk transfer data must be 1.." + limit + " bytes");
         }
         long dataCrc = crc32(data, 0, data.length);
         int total = (data.length + MAX_CHUNK_DATA - 1) / MAX_CHUNK_DATA;

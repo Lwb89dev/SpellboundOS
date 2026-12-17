@@ -15,6 +15,7 @@ import dev.spellboundfit.service.AppFilter;
 import dev.spellboundfit.service.NostrNotificationClassifier;
 import dev.spellboundfit.service.CallerNumber;
 import dev.spellboundfit.service.RingingCalls;
+import dev.spellboundfit.store.AppState;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -94,7 +95,50 @@ public final class SpellboundFitSelfTest {
         check(calls.posted("dialer", true) == RingingCalls.Change.RING, "the next call rings again");
     }
 
+    private static void storeChecks() {
+        String mine = "ab".repeat(32);
+        check(AppState.of(null, null, "1.0.0", mine) == AppState.MISSING, "app not on the watch");
+        check(AppState.of("1.9.0", mine, "1.10.0", mine) == AppState.UPDATE, "1.10 is newer than 1.9");
+        check(AppState.of("1.0.0-beta.2", mine, "1.0.0", mine) == AppState.UPDATE, "a release follows its beta");
+        check(AppState.of("1.0.0", mine.toUpperCase(), "1.0.0", mine) == AppState.CURRENT, "same version");
+        check(AppState.of("2.0.0", mine, "1.0.0", mine) == AppState.NEWER_ON_WATCH, "never offer a downgrade");
+        check(AppState.of("1.0.0", "cd".repeat(32), "2.0.0", mine) == AppState.OTHER_AUTHOR, "another author is no update");
+
+        byte[] id = "org.example.a".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+        raw.write(2);
+        raw.write(1);
+        for (int i = 0; i < 32; i++) raw.write(0xAB);
+        raw.write(id.length);
+        raw.write(id, 0, id.length);
+        raw.write(5);
+        raw.write("1.2.3".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 5);
+        raw.write(1);
+        raw.write('A');
+        Protocol.AppEntry entry = Protocol.decodeAppEntry(raw.toByteArray());
+        check(entry.count == 2 && entry.index == 1 && entry.author.equals(mine) && entry.id.equals("org.example.a")
+                && entry.version.equals("1.2.3") && entry.name.equals("A"), "app entry");
+        check(Protocol.decodeAppEntry(new byte[]{0, 0}).id == null, "no apps on the watch");
+        for (int cut = 3; cut < raw.size(); cut++) {
+            try {
+                Protocol.decodeAppEntry(java.util.Arrays.copyOf(raw.toByteArray(), cut));
+                throw new AssertionError("accepted an app entry cut at " + cut);
+            } catch (IllegalArgumentException expected) {
+                // right
+            }
+        }
+        byte[] big = new byte[300 * 1024];
+        check(!Protocol.chunkPayloads(1, Protocol.CHUNK_KIND_APP, big).isEmpty(), "apps may be larger than faces");
+        try {
+            Protocol.chunkPayloads(1, Protocol.CHUNK_KIND_WATCH_FACE, big);
+            throw new AssertionError("face limit");
+        } catch (IllegalArgumentException expected) {
+            // right
+        }
+    }
+
     private static void runUnitChecks() {
+        storeChecks();
         runLocatorChecks();
         runNotificationChecks();
         // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)

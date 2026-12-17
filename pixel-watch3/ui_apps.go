@@ -206,6 +206,15 @@ func (u *WatchUIShell) appLitLocked() bool {
 // sendAppLocked passes an event to the app on screen.
 func (u *WatchUIShell) sendAppLocked(kind int, a, b float64) {
 	if r := u.app; r != nil && !r.closing && r.app != nil {
+		if r.paused && u.appDark && !u.screenIsOff() {
+			// The touch that lit the screen comes before the loop has seen the
+			// light: the app must wake first, or what it asks for is ignored.
+			u.appDark = false
+			u.syncAppLocked()
+		}
+		if r.paused {
+			return
+		}
 		r.touched = u.clk()
 		r.app.Send(watchapps.Event{Kind: int32(kind), A: int32(math.Round(a)), B: int32(math.Round(b))})
 	}
@@ -543,4 +552,69 @@ func (u *WatchUIShell) installApp(bundle []byte) (watchapps.Installed, error) {
 		u.toastLocked(fmt.Sprintf(tr(u.langLocked(), "app.x.installed"), in.Manifest.DisplayName(u.langLocked())), false)
 	})
 	return in, nil
+}
+
+// ---- the phone's store --------------------------------------------------------
+
+const (
+	// msgAppsQuery (phone to watch): u8 index of an installed app, by name.
+	// msgAppsEntry answers it: u8 how many there are, u8 the index, and if there
+	// is such an app its author's key (32 bytes), id, version and name, each text
+	// with its length in front (u8). A name that does not fit is left empty.
+	msgAppsQuery = 0x56
+	msgAppsEntry = 0x57
+	// msgAppRemove (phone to watch): the id of the app to remove, with its data.
+	msgAppRemove = 0x58
+)
+
+// watchAppsSink is a device with installable apps.
+type watchAppsSink interface {
+	installedApp(index int) ([]byte, error)
+	removeApp(id string) error
+}
+
+func (b *osWatchBridge) appRegistry() (*watchapps.Registry, error) {
+	if b.rt == nil || b.rt.ui == nil || b.rt.apps == nil {
+		return nil, errors.New("apps unavailable")
+	}
+	return b.rt.apps.registry()
+}
+
+func (b *osWatchBridge) installedApp(index int) ([]byte, error) {
+	reg, err := b.appRegistry()
+	if err != nil {
+		return nil, err
+	}
+	list := reg.List()
+	out := []byte{byte(len(list)), byte(index)}
+	if index >= len(list) {
+		return out, nil
+	}
+	in := list[index]
+	out = append(out, in.Author[:]...)
+	name := in.Manifest.DisplayName(b.rt.ui.langSnapshot())
+	for _, s := range []string{in.Manifest.ID, in.Manifest.Version, name} {
+		if len(out)+1+len(s) > maxPayload {
+			s = ""
+		}
+		out = append(append(out, byte(len(s))), s...)
+	}
+	return out, nil
+}
+
+func (b *osWatchBridge) removeApp(id string) error {
+	reg, err := b.appRegistry()
+	if err != nil {
+		return err
+	}
+	if _, ok := reg.Get(id); !ok {
+		return fmt.Errorf("app %q is not installed", id)
+	}
+	b.rt.ui.closeApp(id)
+	if err := reg.Remove(id); err != nil {
+		return err
+	}
+	b.rt.logs.Log("info", "apps", "removed %s from the phone", id)
+	b.rt.ui.requestDirty()
+	return nil
 }
