@@ -5846,5 +5846,14 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Not tried:** an install from a relay to the watch, because nothing is published. On a PC the path from relay to bundle is tested, with servers that fail or send a wrong file, and with forged events.
 - **Night with v72 (off USB, 23:02–07:56):** 13.2 mA on average, 98.9% asleep, against 14.1 mA the night before with the LED on. So the sensor fix of v71 saves little; the bulk of the standby drain is elsewhere.
 - **Checks:** `go vet`; full Go suite with `-race`; `tests.test_android_companion`: all pass.
-- **Image:** `gate-e-v75-boot.img`, 40,210,432 bytes, SHA-256 `6152cdd1533670ae0f07b5f1aaa0e0e6b3a4d64d1801b6c1fb23813fbb152a49`. Not flashed: `boot_b` still has v72.
+- **Image:** `gate-e-v75-boot.img`, 40,210,432 bytes, SHA-256 `6152cdd1533670ae0f07b5f1aaa0e0e6b3a4d64d1801b6c1fb23813fbb152a49`. Written to `boot_b` the same afternoon (next entry).
 - **Roadstr Lite, next:** the routing engine in `roadstr_lite.go` works on a test graph, but its map format is JSON with a map per node and rebuilds the graph for every route. A city needs a compact binary format with an index, and something that makes the maps.
+
+## 2026-12-17 (afternoon) — v75 on boot_b, and what waits for the owner
+
+- **Flashed** on the owner's word, after the RAM boot of the same file. The partition read back on the watch matches the image followed by the stock tail (`13c1eed9…`). Booted from flash: all services up, the phone authenticated by itself. Way back: flash `gate-e-v72-boot.img`.
+- **Open questions, to be decided by the owner:**
+  1. **Where Roadstr Lite's maps come from.** (a) Ready packages per area, made on a PC from OpenStreetMap with public transport timetables where they are public; the phone downloads the whole area, so the host learns the area and not the destination. Recommended. (b) The phone asks an OpenStreetMap server directly: any place at once, but the server sees the area of interest and there is no public transport.
+  2. **Which city or province comes first.**
+  3. **Whether to publish Breathe and Tea** as the first apps, signed by the owner, with which signer and relays. It would also be the first real install from a relay.
+- **Next whatever the answers:** the standby drain (13 mA; the LED was not the main cause) and a compact binary map format.
