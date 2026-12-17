@@ -5791,3 +5791,47 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Checks:** `go vet`, `go test -race ./...`: everything passes except five tests that already failed before this work (`TestAndroid*`: the Java peer is compiled with plain `javac` and `SpellboundFitSelfTest` now needs `health/HealthStore.java`, which imports the Android SDK; added with v65, not touched here).
 - **Not verified:** the black-screen fix on a wrist (the race needs a press at the moment of a resume; the log will say: `panel dark=` warnings and `Panel out of step` in `power status`); a day on 15 min windows; measure now with a wrist; the bench (not run: it needs a night off the cradle).
 - **Next:** flash v66 on the owner's word; one night of `power bench start 45 2` on a desk to split the 16 mA floor between the hub and the rest; a start rule for windows (only after a still stretch) since 57 of 61 were wasted; a better stand-in estimate for the percentage when the daemon is stale.
+
+## 2026-12-16 — The green LED and the night drain: the stock nanoapps in the sensor hub (v71, RAM only)
+
+- **Owner report:** drains too much at night; the green LED on the back never goes off; calls arrive without a usable notification; the microphone does not dictate.
+- **Night in the log (v70, off the wrist, 23:23–07:43):** 446 → 329 mAh, about 14 mA, with the SoC asleep 99.2% of the time. Our own heart-rate service had the PPG off from 23:04 to 08:23, so something else kept it on.
+- **Cause of the LED, read from the hub's own tables:** the MCU firmware holds CHRE with 35 stock nanoapps. They start when the USF registry is marked loaded, which our fitness service does. `FitbitAlgolib`, `ExerciseTracking`, `CardioLoad` and `PpgFoundation` ask for `HeartRate` every second: PPG, PPG controller and skin response at 25 Hz all the time, on the cradle too. `ImuCal`, `Elevation` and `ActivityRecognition` keep accelerometer (100 Hz), gyroscope (50 Hz), magnetometer and barometer on.
+- **Fix:** when a USF session opens, the fitness service unloads every nanoapp except `GazeApp` (wrist raise) and `BlackBoxApp` (passive). The hub's heart-rate algorithm does not let go of its samplings even then, so 5 s later, and 5 s after every heart-rate window, those left over are stopped by id. All of this is in the hub's RAM: nothing is written, and a hub restart brings the nanoapps back.
+- **Measured on v71 from RAM, on the cradle:** 32 of 35 nanoapps unloaded (one id is in the firmware twice and its second copy is refused). The optical front end ran 8.4 s after boot, then only for our own 45 s window (44.5 s), and stopped. The gyroscope stops by itself about two minutes later. What stays on is the accelerometer (50 Hz), step counter, tilt, gaze and off-body.
+- **Not measured yet:** the current saved (needs a night off USB), heart rate and wrist raise on a wrist with the nanoapps gone.
+- **New commands:** `diag usf-stats list | get all | get <table>` (the hub's tables; `sampling_config` says who samples what), `diag usf-stop <id>...`, `diag chre list | dump | unload <app id>...`. The stock `usf_stats` tool is killed in our runtime, so the protocol was read from `libusf.so`.
+- **Slip during the work:** the first version of `usf-stats get` sent message 30, which is the reset request, and cleared the hub's counters once. `ResetRows` touches only counter columns; the sensors kept working. Fixed, and a test forbids that number.
+- **Calls:** the log shows the screen going dark 5 s into the ring, after which the watch could suspend: no second buzz, no buttons. It now stays awake while the call rings (60 s at most). The caller's name comes from the phone's contacts (`READ_CONTACTS`). Not tried with a real call yet.
+- **Microphone:** the speech detector took the opening click for speech and its level was too high for this microphone. Rewritten (high-pass, automatic gain, threshold relative to the room), checked on synthetic sound only. During the first test on real sound the watch left the USB at 19:36 and did not come back; not known yet whether it was lifted off the cradle or hung.
+- **Checks:** `go vet`; full suite with `-race`: only the five `TestAndroid*` that failed before still fail.
+- **Correction, same evening:** the watch left the USB because the cradle came off by accident; it had not hung. The owner confirmed that a call arrives and shows the contact's name, and that dictation works, but starts after 10 s and gets words wrong.
+
+## 2026-12-16 (evening) — Audio ready at boot, Parakeet instead of Whisper (v72)
+
+- **Audio at boot:** new last autostart step `audio warm`; it brings the audio domain up without opening the microphone. A failed step is tried again by the first dictation or call.
+- **Recognizer:** NVIDIA Parakeet TDT 0.6B v3 (4-bit, 416 MB, CC BY 4.0) replaces Whisper small in the app. It runs on the phone through the same pinned whisper.cpp sources, so there is no new dependency. On 27 real Italian sentences it makes about half the mistakes, and on the Pixel 10 a sentence takes about 1 s instead of 4–5. Table in `docs/CALLS_AND_DICTATION.md`. The owner must download the new model once from the app; the old one is deleted then.
+- **Renamed:** `WhisperEngine` → `SpeechEngine`, `whisper/` → `speech/`, `libspellbound_whisper.so` → `libspellbound_speech.so`.
+- **On the watch:** booted from RAM (all services up, `audio warm` 6.8 s, the microphone then opens in 0.16–0.25 s), then written to `boot_b`; the partition read back matches the image. Way back: `gate-e-v70-boot.img`.
+- **Seen at boot, not fixed:** `wifi.json … does not authenticate`. Probable cause: the sealing key comes from whichever hardware identifier files are readable, and one of them can be missing this early. Wi-Fi is not used today.
+- **Not done:** the standby cost of the idle audio DSP and the recognizer on the watch's real microphone are unmeasured.
+- **Checks:** `go vet`; full Go suite: only the five `TestAndroid*` that failed before fail; `tests.test_android_companion` passes (3 tests, run through `mise x go@1.27.5`); APK built and installed on the Pixel 10. Image `gate-e-v72-boot.img`, SHA-256 `26b90b962a0de944aa4ab1dda0720035f574bdc2f1235e39c8a31b9d76dfeda1`.
+- **Asked by the owner, next:** a store in the app over Nostr relays, to publish and download watch apps; Roadstr Lite as a standalone navigator (2D maps, fully offline, downloaded through the app and kept only on the watch, destination by dictation, position from the watch's GNSS; walking, cycling and public transport, no cars). The watch has no runtime for third-party apps yet. Dictation needs the phone, so a destination cannot be dictated with the watch alone as things stand.
+
+## 2026-12-16 (night) — Foundations of the app store: sandbox, package, tools, skill, web page (v73, not booted yet)
+
+- **Asked by the owner:** the basis for wazero and for a store that works like zapstore.dev; a detailed skill for agents that build the apps, with no Google dependencies allowed; a web page for GitHub Pages.
+- **Package and events** (`pixel-watch3/watchapps/`): an app is one WebAssembly module with its manifest in a custom section, published with the NIP-82 events 32267, 30063 and 3063, platform `spellboundos-wasm32`. The watch itself checks signature, hash, author (the first one installed is kept), version (never backwards), permissions and Google names.
+- **Sandbox:** wazero v1.12.0 (new dependency, Apache 2.0, approved by the owner). No WASI: an app can only call the functions of `sdk/spellbound.h`. Limits on time, memory, drawing and storage. It stops while the screen is dark.
+- **On the watch:** apps in the launcher, touch, drags, crown, Settings → Apps with removal, `apps` on the console, Bluetooth chunk kind `0x25`.
+- **Tool for developers:** the same binary on a PC: `apps pack | check | shot | events | verify | bundle`. Two example apps, Breathe and Tea, about 2.4 KB each. Tea was written by following the skill.
+- **Faster drawing:** `FillCircle` fills whole rows, and shapes larger than the screen no longer cost more than the screen. A test compares it with the pixel-by-pixel definition.
+- **Documents:** `docs/WATCH_APPS.md`, `skills/spellbound-watch-app/`, `docs/index.html` (loads nothing from other sites).
+- **Checks:** `go vet`; full suite with `-race`: only the five `TestAndroid*` that failed before fail. Sandbox tests also pass as an ARM64 binary under QEMU. Hostile modules (endless loop, recursion, memory, addresses outside, flood of drawing) end alone.
+- **Not done:** nothing of this has run on the watch; speed and battery cost there are unknown. Missing: the store screen in the phone app (browse, download, publish), position, maps and network for apps, Rust and Zig never tried.
+- **Image:** `gate-e-v73-boot.img`, 40,210,432 bytes, SHA-256 `229cd9105c0cc7012eacb378439cd6bd705628a72ebc3f866798fdc3213e81fd`.
+
+## 2026-12-17 — The five failing `TestAndroid*` tests
+
+- **Cause:** their lists of Java sources, copied four times, had not followed the self-test: classes added to it were missing and it no longer compiled. `javac` now finds the classes by itself (`buildPhonePeer` in `watch_link_test.go`), so there is no list to keep. They need the Android SDK's `android.jar` and are skipped without it.
+- **Checks:** `go vet`; full Go suite with `-race`: everything passes; `tests.test_android_companion` passes.
