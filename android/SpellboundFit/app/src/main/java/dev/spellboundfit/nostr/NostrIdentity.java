@@ -60,7 +60,7 @@ public final class NostrIdentity {
     private native void cancel(long id);
 
     @SuppressWarnings("unused") // Invoked on the native worker by the JNI bridge.
-    private boolean isCallActive(long id) { return activeCall == id; }
+    private boolean isCallActive(long id) { return id < 0 || activeCall == id; }
 
     @SuppressWarnings("unused") // Invoked on the native worker by the JNI bridge.
     private void onSignerAuthorization(long id, String url) {
@@ -160,6 +160,19 @@ public final class NostrIdentity {
         reply.getString("event");
         signatureConfirmed = true;
         message.accept("Firma Nostr verificata. Evento di prova non pubblicato.");
+    }
+
+    /**
+     * A question to the native code that has nothing to do with the owner's identity: the store of
+     * watch apps. It blocks, so never call it on the main thread. Null if it could not be asked.
+     */
+    public JSONObject ask(JSONObject request) {
+        byte[] output = process(-NEXT_CALL.incrementAndGet(), request.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            return output == null ? null : new JSONObject(new String(output, StandardCharsets.UTF_8));
+        } catch (JSONException broken) {
+            return null;
+        }
     }
 
     private interface Result { void accept(JSONObject reply) throws Exception; }

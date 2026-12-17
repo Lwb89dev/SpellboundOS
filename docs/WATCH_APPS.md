@@ -5,10 +5,12 @@ publish it on relays. There is no store owner and no account. This page is the
 reference; [the skill](../skills/spellbound-watch-app/SKILL.md) is the
 step-by-step guide for an agent (or a person) who builds one.
 
-**Status (2026-12-16): foundations.** The package format, the checks, the
-sandbox, the watch's screens and the developer tool exist and have tests. The
-store screen in the phone app (browse, install, publish) is not written yet, so
-today an app reaches a watch only through the USB console.
+**Status (2026-12-17).** Apps run on the watch: the two examples draw 30 frames
+a second, and an animation that never stops takes about 60% of one core, so
+draw only when something changes. The phone app has a store screen that searches
+relays, installs, updates and removes. Nobody has published an app for this
+platform yet, so an install from a public relay is untried; the path from relay
+to signed bundle is tested on a PC. Publishing is done with the developer tool.
 
 ## The pieces
 
@@ -142,3 +144,19 @@ Chunks of kind `0x25` inside the encrypted companion session, protocol v2 or
 later: 4 bytes little-endian length of the signed 3063 event, the event as JSON,
 the module. The watch answers the last chunk only after it has verified and
 installed the app.
+
+`0x56` (u8 index) asks for an installed app. `0x57` answers: u8 how many there
+are, u8 index, and if there is such an app the author's key (32 bytes), id,
+version and name, each with a u8 length. `0x58` (the id) removes an app and its
+data.
+
+## The store screen
+
+In the phone app: Orologio, then «App per l’orologio». The phone asks its relays (one to five,
+the owner can change them) only while this screen is open, with the tag `f` of
+this platform. It drops events with a wrong signature, releases that do not
+belong together, apps that use a Google service, and anything without source
+code or a download address. Two authors with the same id are shown as two apps.
+Before it sends an app to the watch it downloads the file, checks it against the
+signed hash, and shows the permissions. Icons and pictures are not loaded: that
+would tell their servers who is looking.

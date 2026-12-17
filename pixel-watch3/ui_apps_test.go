@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"hash/crc32"
 	"math"
@@ -177,6 +178,23 @@ func TestAppRestsInTheDark(t *testing.T) {
 	}
 }
 
+// The touch that lights the screen reaches the app before the loop sees the light.
+func TestAppWakesBeforeTheTouchThatLitTheScreen(t *testing.T) {
+	fx := openProbe(t)
+	fx.ui.mu.Lock()
+	fx.ui.screenWentOffLocked()
+	fx.ui.sendAppLocked(watchapps.EvTap, 33, 44)
+	paused, dark := fx.ui.app.paused, fx.ui.appDark
+	fx.ui.mu.Unlock()
+	if paused || dark {
+		t.Fatalf("paused=%v dark=%v", paused, dark)
+	}
+	fx.leaveApp()
+	if a, b := fx.stored("tap_x"), fx.stored("tap_y"); a != 33 || b != 44 {
+		t.Fatalf("tap at %d,%d", a, b)
+	}
+}
+
 func TestAppThatExitsOrCrashes(t *testing.T) {
 	fx := openProbe(t)
 	fx.ui.with(func() { fx.ui.sendAppLocked(watchapps.EvTap, 7, 0) })
@@ -274,5 +292,36 @@ func TestOtherScreensStartNoApp(t *testing.T) {
 		if fx.ui.app != nil {
 			t.Fatalf("%s started %q", name, fx.ui.app.id)
 		}
+	}
+}
+
+func TestPhoneListsAndRemovesApps(t *testing.T) {
+	fx := openProbe(t)
+	bridge := newOSWatchBridge(fx.rt, false)
+	ask := func(kind byte, payload []byte) controlFrame {
+		return dispatchControl(bridge, controlFrame{kind: kind, seq: 5, payload: payload})
+	}
+	in := func() watchapps.Installed { reg, _ := fx.rt.apps.registry(); a, _ := reg.Get(probeID); return a }()
+	got := ask(msgAppsQuery, []byte{0})
+	want := append([]byte{1, 0}, in.Author[:]...)
+	want = append(append(want, byte(len(probeID))), probeID...)
+	want = append(append(want, 5), "1.0.0"...)
+	want = append(append(want, 5), "Probe"...)
+	if got.kind != msgAppsEntry || got.seq != 5 || !bytes.Equal(got.payload, want) {
+		t.Fatalf("%+v", got)
+	}
+	if got := ask(msgAppsQuery, []byte{1}); got.kind != msgAppsEntry || !bytes.Equal(got.payload, []byte{1, 1}) {
+		t.Fatalf("past the end: %+v", got)
+	}
+	for _, id := range []string{"", "../apps", "org.example.none"} {
+		if got := ask(msgAppRemove, []byte(id)); got.kind != msgNack {
+			t.Fatalf("removed %q", id)
+		}
+	}
+	if got := ask(msgAppRemove, []byte(probeID)); got.kind != msgAck { // while it runs
+		t.Fatalf("%+v", got)
+	}
+	if got := ask(msgAppsQuery, []byte{0}); !bytes.Equal(got.payload, []byte{0, 0}) || fx.snap().Route != "" {
+		t.Fatalf("still there: %+v route %q", got, fx.snap().Route)
 	}
 }

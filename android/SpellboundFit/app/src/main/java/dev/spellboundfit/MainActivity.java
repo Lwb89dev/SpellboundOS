@@ -84,6 +84,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int STUDIO = 4;
     private static final int NOSTR = 5;
     private static final int BIOSTATS = 6;
+    private static final int STORE = 7;
     private static final String LIGHTNING_ADDRESS = "lwb89@blink.sv";
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
 
@@ -104,8 +105,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
-    private final int[] scrollPositions = new int[7];
+    private final int[] scrollPositions = new int[8];
     private BiostatsPanel biostats;
+    private StorePanel store;
     private NostrIdentity identity;
     private FaceStudio studio;
     private byte[] restoredExport;
@@ -327,6 +329,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         if (tab == STUDIO && studio != null && studio.panel.getParent() == body) return;
         // The charts rebuild themselves when new records arrive or the period changes.
         if (tab == BIOSTATS && biostats != null && biostats.panel.getParent() == body) return;
+        if (tab == STORE && store != null && store.panel.getParent() == body) {
+            store.linkChanged();
+            return;
+        }
         if (tab == EFFECTS && effectsPanel != null && effectsPanel.getParent() == body) {
             rebuildEffectControls();
             return;
@@ -339,7 +345,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         String[] labels = {"Orologio", "Studio", "Biostats", "Nostr", "Impostazioni"};
         for (int i = 0; i < destinations.length; i++) {
             final int destination = destinations[i];
-            boolean active = destination == tab || destination == HOME && tab == SENSORS
+            boolean active = destination == tab || destination == HOME && (tab == SENSORS || tab == STORE)
                     || destination == STUDIO && tab == EFFECTS;
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
@@ -382,6 +388,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 if (biostats == null) biostats = new BiostatsPanel(this);
                 biostats.show();
                 body.addView(biostats.panel);
+            }
+            case STORE -> {
+                if (store == null) store = new StorePanel(this);
+                body.addView(store.panel);
+                store.show();
             }
             case SETTINGS -> {
                 heading("Impostazioni", "Associazione, notifiche, aspetto");
@@ -476,6 +487,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, stats, 10);
 
         add(body, route("studio", "Crea un quadrante", "Widget, colori ed effetti nello Studio", STUDIO), 14);
+        add(body, route("apps", "App per l’orologio", "Cerca, installa e aggiorna", STORE), 7);
         add(body, route("pulse", "Sensori", "Battito, passi, GPS e display", SENSORS), 7);
 
         section("Azioni");
@@ -1469,6 +1481,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         });
     }
 
+    /** The native Nostr code; its ask() serves the store too. */
+    NostrIdentity nostr() {
+        return identity;
+    }
+
     int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -1635,6 +1652,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                         line(canvas, 3, y, x - 2, y);
                         line(canvas, x + 2, y, 21, y);
                         canvas.drawCircle(x, y, 2, ink);
+                    }
+                }
+                case "apps" -> {
+                    for (int i = 0; i < 4; i++) {
+                        float x = i % 2 == 0 ? 3.5f : 13.5f;
+                        float y = i < 2 ? 3.5f : 13.5f;
+                        canvas.drawRoundRect(x, y, x + 7, y + 7, 2, 2, ink);
                     }
                 }
                 case "pulse" -> poly(canvas, 2, 12, 6, 12, 9, 6, 13, 18, 16, 10, 18, 12, 22, 12);

@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.TimeZone;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Resilient Foreground Service that owns the encrypted BLE link to SpellboundOS
@@ -94,18 +95,22 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private FaceTransfer face;
     private int faceId;
     private byte[] lastMediaState;
-    private final Runnable faceTimeout = () -> finishFace("Conferma non ricevuta. Controlla la watch face prima di riprovare.");
+    private final Runnable faceTimeout = () -> finishFace("Conferma non ricevuta. Controlla l’orologio prima di riprovare.");
 
     private static final class FaceTransfer {
         final int id;
         final List<byte[]> chunks;
         final Consumer<String> result;
+        final String refused;      // what to say if the watch does not accept it
+        final IntConsumer progress; // percent
         int index;
         int seq;
 
-        FaceTransfer(int id, byte[] image, Consumer<String> result) {
+        FaceTransfer(int id, int kind, byte[] data, String refused, IntConsumer progress, Consumer<String> result) {
             this.id = id;
-            this.chunks = Protocol.chunkPayloads(id, Protocol.CHUNK_KIND_WATCH_FACE, image);
+            this.chunks = Protocol.chunkPayloads(id, kind, data);
+            this.refused = refused;
+            this.progress = progress;
             this.result = result;
         }
     }
@@ -121,18 +126,113 @@ public final class CompanionForegroundService extends Service implements BleWatc
             onResult.accept("Connetti un orologio compatibile con le watch face.");
             return;
         }
-        if (svc.face != null) {
+        svc.startTransfer(Protocol.CHUNK_KIND_WATCH_FACE, data, "L’orologio ha rifiutato la watch face.",
+                percent -> {}, onResult);
+    }
+
+    private void startTransfer(int kind, byte[] data, String refused, IntConsumer progress, Consumer<String> onResult) {
+        if (face != null) {
             onResult.accept("È già in corso un trasferimento.");
             return;
         }
-        svc.face = new FaceTransfer(++svc.faceId & 0xFFFF, data, onResult);
-        svc.sendFaceChunk();
+        face = new FaceTransfer(++faceId & 0xFFFF, kind, data, refused, progress, onResult);
+        sendFaceChunk();
+    }
+
+    // ---- watch apps: the store screen talks to the watch through these, on the main thread ----
+
+    public static boolean canInstallApps() {
+        CompanionForegroundService svc = instance;
+        return svc != null && svc.client != null && latestState == BleWatchClient.State.READY && latestProtoVersion >= 2;
+    }
+
+    /** Sends a signed app. The watch checks it again before it says yes. onResult hears null, or what went wrong. */
+    public static void installApp(byte[] bundle, IntConsumer progress, Consumer<String> onResult) {
+        if (!canInstallApps()) {
+            onResult.accept("Connetti l’orologio per installare l’app.");
+            return;
+        }
+        instance.startTransfer(Protocol.CHUNK_KIND_APP, bundle, "L’orologio ha rifiutato l’app.", progress, onResult);
+    }
+
+    private static final long APPS_TIMEOUT_MS = 8000;
+    private int appsSeq = -1;
+    private List<Protocol.AppEntry> appsFound;
+    private Consumer<List<Protocol.AppEntry>> appsResult;
+    private int removeSeq = -1;
+    private Consumer<Boolean> removeResult;
+    private final Runnable appsTimeout = () -> finishApps(false);
+    private final Runnable removeTimeout = () -> finishRemove(false);
+
+    /** Asks the watch which apps it has. onResult hears null if it cannot say (not connected, or an older system). */
+    public static void listApps(Consumer<List<Protocol.AppEntry>> onResult) {
+        if (!canInstallApps() || instance.appsResult != null) {
+            onResult.accept(null);
+            return;
+        }
+        instance.appsFound = new java.util.ArrayList<>();
+        instance.appsResult = onResult;
+        instance.queryApp(0);
+    }
+
+    private void queryApp(int index) {
+        appsSeq = client.nextSeq();
+        if (client.sendFrame(Protocol.encodeAppsQuery(appsSeq, index))) handler.postDelayed(appsTimeout, APPS_TIMEOUT_MS);
+        else finishApps(false);
+    }
+
+    private void finishApps(boolean complete) {
+        Consumer<List<Protocol.AppEntry>> result = appsResult;
+        List<Protocol.AppEntry> found = appsFound;
+        appsSeq = -1;
+        appsResult = null;
+        appsFound = null;
+        handler.removeCallbacks(appsTimeout);
+        if (result != null) result.accept(complete ? found : null);
+    }
+
+    @Override
+    public void onAppEntry(int seq, Protocol.AppEntry entry) {
+        handler.post(() -> {
+            if (seq != appsSeq || client == null) return;
+            handler.removeCallbacks(appsTimeout);
+            if (entry.id != null) appsFound.add(entry);
+            int next = entry.index + 1;
+            if (entry.id == null || next >= entry.count) finishApps(true);
+            else queryApp(next);
+        });
+    }
+
+    /** Removes an app and what it saved. onResult hears whether the watch did it. */
+    public static void removeApp(String id, Consumer<Boolean> onResult) {
+        CompanionForegroundService svc = instance;
+        if (!canInstallApps() || svc.removeResult != null) {
+            onResult.accept(false);
+            return;
+        }
+        svc.removeResult = onResult;
+        svc.removeSeq = svc.client.nextSeq();
+        if (svc.client.sendFrame(Protocol.encodeAppRemove(svc.removeSeq, id))) {
+            svc.handler.postDelayed(svc.removeTimeout, APPS_TIMEOUT_MS);
+        } else {
+            svc.finishRemove(false);
+        }
+    }
+
+    private void finishRemove(boolean done) {
+        Consumer<Boolean> result = removeResult;
+        removeSeq = -1;
+        removeResult = null;
+        handler.removeCallbacks(removeTimeout);
+        if (result != null) result.accept(done);
     }
 
     private void sendFaceChunk() {
         face.seq = client.nextSeq();
         byte[] frame = Protocol.encodeFrame(Protocol.MSG_CHUNK, face.seq, face.chunks.get(face.index));
-        if (client.sendFrame(frame)) handler.postDelayed(faceTimeout, 8000);
+        // The last answer comes after the watch has checked and stored everything.
+        long wait = face.index == face.chunks.size() - 1 ? 25_000 : 8000;
+        if (client.sendFrame(frame)) handler.postDelayed(faceTimeout, wait);
         else finishFace("Trasferimento interrotto. Riconnetti l’orologio e riprova.");
     }
 
@@ -156,7 +256,10 @@ public final class CompanionForegroundService extends Service implements BleWatc
             handler.removeCallbacks(faceTimeout);
             if (last) finishFace(null);
             else {
+                int before = face.index * 100 / face.chunks.size();
                 face.index = next;
+                int percent = next * 100 / face.chunks.size();
+                if (percent != before) face.progress.accept(percent);
                 sendFaceChunk();
             }
         });
@@ -505,6 +608,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
         if (voice != null) voice.cancel();
         lastMediaState = null;
         finishFace("Collegamento interrotto durante il trasferimento.");
+        finishApps(false);
+        finishRemove(false);
         WatchNotificationListener.attachClient(null);
         if (client != null) {
             client.setListener(null);
@@ -552,6 +657,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 HealthStore store = HealthStore.get(this);
                 healthWriter.execute(store::save); // keep what a cut-short sync brought
                 finishFace("Collegamento interrotto durante il trasferimento.");
+                finishApps(false);
+                finishRemove(false);
                 WatchNotificationListener.attachClient(null);
                 latestTelemetry = null;
                 latestCapabilities = null;
@@ -614,7 +721,15 @@ public final class CompanionForegroundService extends Service implements BleWatc
     public void onReply(int seq, boolean accepted) {
         handler.post(() -> {
             if (!accepted && face != null && face.seq == seq) {
-                finishFace("L’orologio ha rifiutato la watch face.");
+                finishFace(face.refused);
+                return;
+            }
+            if (seq == appsSeq && !accepted) {
+                finishApps(false);
+                return;
+            }
+            if (seq == removeSeq) {
+                finishRemove(accepted);
                 return;
             }
             if (seq == callsPairSeq) {

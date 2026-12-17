@@ -5835,3 +5835,16 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 
 - **Cause:** their lists of Java sources, copied four times, had not followed the self-test: classes added to it were missing and it no longer compiled. `javac` now finds the classes by itself (`buildPhonePeer` in `watch_link_test.go`), so there is no list to keep. They need the Android SDK's `android.jar` and are skipped without it.
 - **Checks:** `go vet`; full Go suite with `-race`: everything passes; `tests.test_android_companion` passes.
+
+## 2026-12-17 — Apps on the watch, and the store screen in the phone app (v75, RAM only)
+
+- **v73 booted from RAM:** Breathe and Tea installed over the console and opened. Breathe draws 29–30 frames a second; while it animates the system takes about 63% of one core, against 4% on the home screen. Apps survive a reboot.
+- **Bug found and fixed:** the touch that lit a dark screen reached the app before the app had woken, so its `stay_lit` was ignored and the screen went dark after 5 s. The app now wakes first. Checked on the watch: lit for the whole 9.7 s of the test.
+- **Store screen** (`StorePanel.java`, `cmd/companion-nostr/store.go`, `watchapps/catalog.go`): search, details, install with the permissions shown first, update, removal, list of relays. The checks are the watch's own code, so phone and watch cannot disagree.
+- **New messages:** `0x56`/`0x57` list the installed apps, `0x58` removes one; chunk kind `0x25` is sent by the phone.
+- **Tried on the real devices:** the three default relays answered (no app exists for this platform yet); the phone listed the watch's apps by name and removed one.
+- **Not tried:** an install from a relay to the watch, because nothing is published. On a PC the path from relay to bundle is tested, with servers that fail or send a wrong file, and with forged events.
+- **Night with v72 (off USB, 23:02–07:56):** 13.2 mA on average, 98.9% asleep, against 14.1 mA the night before with the LED on. So the sensor fix of v71 saves little; the bulk of the standby drain is elsewhere.
+- **Checks:** `go vet`; full Go suite with `-race`; `tests.test_android_companion`: all pass.
+- **Image:** `gate-e-v75-boot.img`, 40,210,432 bytes, SHA-256 `6152cdd1533670ae0f07b5f1aaa0e0e6b3a4d64d1801b6c1fb23813fbb152a49`. Not flashed: `boot_b` still has v72.
+- **Roadstr Lite, next:** the routing engine in `roadstr_lite.go` works on a test graph, but its map format is JSON with a map per node and rebuilds the graph for every route. A city needs a compact binary format with an index, and something that makes the maps.

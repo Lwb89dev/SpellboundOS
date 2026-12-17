@@ -152,6 +152,13 @@ Il servizio in primo piano riprova il collegamento ogni 15 s mentre l'app è in 
 - **Kratos** (`dev.spellboundfit.kratos`): le schede dell'allenamento arrivano con i loro pulsanti; gli aggiornamenti della stessa scheda sono silenziosi.
 - **Roadstr**: vibra solo una nuova istruzione; la distanza si aggiorna in silenzio.
 
+## App per l'orologio
+
+Orologio → **App per l'orologio** cerca le app pubblicate su Nostr (NIP-82, come
+Zapstore), le installa, le aggiorna e le rimuove. I relay vengono contattati solo
+quando la schermata è aperta e si possono cambiare. Firme e file sono controllati
+due volte, sul telefono e sull'orologio. Dettagli: `docs/WATCH_APPS.md`.
+
 Dopo un aggiornamento dell'app bisogna premere **Connetti** per ricollegare il watch.
 
 ## Notifiche Nostr ed effetti

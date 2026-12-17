@@ -21,6 +21,7 @@ type request struct {
 	Value     string          `json:"value"`
 	Event     string          `json:"event"`
 	Session   json.RawMessage `json:"session"`
+	Relays    []string        `json:"relays"`
 }
 
 type response struct {
@@ -29,6 +30,7 @@ type response struct {
 	Session json.RawMessage `json:"session,omitempty"`
 	Event   string          `json:"event,omitempty"`
 	Error   string          `json:"error,omitempty"`
+	Store   any             `json:"store,omitempty"` // storeList or storeFile
 }
 
 type bunkerSession struct {
@@ -192,6 +194,10 @@ func run(ctx context.Context, req request, auth func(string)) response {
 		return response{Error: "invalid_secret"}
 	case "connect":
 		return connect(ctx, value, auth)
+	case "store_list":
+		return listStore(ctx, req.Relays)
+	case "store_fetch":
+		return fetchApp(ctx, req.Event)
 	case "verify", "sign_local", "sign_remote":
 		draft, err := parseChallenge(req.Event)
 		if err != nil {
