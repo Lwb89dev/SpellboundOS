@@ -34,9 +34,9 @@ type Offer struct {
 // maxOffers bounds the list: a relay can send any number of apps.
 const maxOffers = 500
 
-// shownText makes a stranger's text safe to show: no control characters, no
+// ShownText makes a stranger's text safe to show: no control characters, no
 // text-direction overrides, limited length.
-func shownText(s string, limit int, lines bool) string {
+func ShownText(s string, limit int, lines bool) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case r == '\n' && lines:
@@ -153,19 +153,19 @@ func offer(app, release, asset nostr.Event) (*Offer, error) {
 	}
 	var tags []string
 	for _, t := range all(app.Tags, "t") {
-		if t = shownText(t, 30, false); t != "" && len(tags) < 8 {
+		if t = ShownText(t, 30, false); t != "" && len(tags) < 8 {
 			tags = append(tags, t)
 		}
 	}
 	return &Offer{
 		ID: id, Name: name, Version: version, Bytes: size, Tags: tags,
-		Summary:     shownText(first(app.Tags, "summary"), 160, false),
-		Description: shownText(app.Content, 4000, true),
-		Notes:       shownText(release.Content, 2000, true),
+		Summary:     ShownText(first(app.Tags, "summary"), 160, false),
+		Description: ShownText(app.Content, 4000, true),
+		Notes:       ShownText(release.Content, 2000, true),
 		Author:      nip19.EncodeNpub(app.PubKey),
 		Pubkey:      app.PubKey.Hex(),
 		Repository:  first(app.Tags, "repository"),
-		License:     shownText(first(app.Tags, "license"), 64, false),
+		License:     ShownText(first(app.Tags, "license"), 64, false),
 		Published:   int64(release.CreatedAt),
 		Asset:       asset.String(),
 	}, nil

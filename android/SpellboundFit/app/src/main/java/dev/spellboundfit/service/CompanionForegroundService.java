@@ -32,6 +32,7 @@ import dev.spellboundfit.health.HealthStore;
 import dev.spellboundfit.media.MediaSessionBridge;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
+import dev.spellboundfit.roadstr.RoadstrMapLink;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -79,6 +80,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private PairingStore pairing;
     private BleWatchClient client;
     private VoiceDictation voice;
+    private RoadstrMapLink navMap;
     /** Pair for calls: the watch's answer to MSG_CALLS_PAIR, then the Classic bonding. */
     private int callsPairSeq = -1;
     private Consumer<String> callsStatus;
@@ -410,6 +412,15 @@ public final class CompanionForegroundService extends Service implements BleWatc
         voice = new VoiceDictation(this, handler,
                 frame -> { if (client != null) client.sendFrame(frame); },
                 () -> client != null ? client.nextSeq() : 0);
+        navMap = new RoadstrMapLink(this, handler, new RoadstrMapLink.Link() {
+            @Override public boolean busy() { return face != null; }
+            @Override public int nextSeq() { return client != null ? client.nextSeq() : 0; }
+            @Override public boolean sendFrame(byte[] frame) { return client != null && client.sendFrame(frame); }
+            @Override public void sendScene(byte[] scene, Consumer<String> done) {
+                if (client == null) done.accept("offline");
+                else startTransfer(Protocol.CHUNK_KIND_NAV_MAP, scene, "refused", percent -> {}, done);
+            }
+        });
         ensureNotificationChannel();
     }
 
@@ -445,6 +456,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         stopSearch();
         if (callsBonding != null) callsBonding.cancel();
         closeLink();
+        navMap.close();
         if (instance == this) instance = null;
         super.onDestroy();
     }
@@ -606,6 +618,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private void closeLink() {
         handler.removeCallbacks(linkRefreshTask);
         if (voice != null) voice.cancel();
+        navMap.stop();
         lastMediaState = null;
         finishFace("Collegamento interrotto durante il trasferimento.");
         finishApps(false);
@@ -656,6 +669,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
             } else {
                 HealthStore store = HealthStore.get(this);
                 healthWriter.execute(store::save); // keep what a cut-short sync brought
+                navMap.stop();
                 finishFace("Collegamento interrotto durante il trasferimento.");
                 finishApps(false);
                 finishRemove(false);
@@ -720,6 +734,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     @Override
     public void onReply(int seq, boolean accepted) {
         handler.post(() -> {
+            if (!accepted) navMap.onRefused(seq);
             if (!accepted && face != null && face.seq == seq) {
                 finishFace(face.refused);
                 return;
@@ -750,6 +765,13 @@ public final class CompanionForegroundService extends Service implements BleWatc
             }
             Observer obs = observer;
             if (obs != null) obs.onServiceReply(seq, accepted);
+        });
+    }
+
+    @Override
+    public void onNavMapWant(Protocol.NavMapWant want) {
+        handler.post(() -> {
+            if (client != null && latestState == BleWatchClient.State.READY) navMap.onWatchWants(want);
         });
     }
 

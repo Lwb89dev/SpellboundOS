@@ -47,6 +47,7 @@ public final class BleWatchClient {
         default void onMediaCommand(Protocol.MediaCommandEvent event) {}
         default void onHealthRecords(int seq, Protocol.HealthBatch batch) {}
         default void onAppEntry(int seq, Protocol.AppEntry entry) {}
+        default void onNavMapWant(Protocol.NavMapWant want) {}
         default void onVoiceStart(Protocol.VoiceStart start) {}
         default void onVoiceData(Protocol.VoiceData data) {}
         default void onVoiceEnd(long session, int reason) {}
@@ -349,6 +350,9 @@ public final class BleWatchClient {
                             break;
                         case Protocol.MSG_APPS_ENTRY:
                             listener.onAppEntry(frame.seq, Protocol.decodeAppEntry(frame.payload));
+                            break;
+                        case Protocol.MSG_NAV_MAP_WANT:
+                            listener.onNavMapWant(Protocol.decodeNavMapWant(frame.payload));
                             break;
                         case Protocol.MSG_VOICE_START:
                             listener.onVoiceStart(Protocol.decodeVoiceStart(frame.payload));

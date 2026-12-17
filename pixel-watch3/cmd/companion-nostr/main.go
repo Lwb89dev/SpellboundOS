@@ -31,6 +31,7 @@ type response struct {
 	Event   string          `json:"event,omitempty"`
 	Error   string          `json:"error,omitempty"`
 	Store   any             `json:"store,omitempty"` // storeList or storeFile
+	Profile *profile        `json:"profile,omitempty"`
 }
 
 type bunkerSession struct {
@@ -194,6 +195,8 @@ func run(ctx context.Context, req request, auth func(string)) response {
 		return response{Error: "invalid_secret"}
 	case "connect":
 		return connect(ctx, value, auth)
+	case "profile":
+		return findProfile(ctx, value, req.Relays)
 	case "store_list":
 		return listStore(ctx, req.Relays)
 	case "store_fetch":

@@ -52,15 +52,10 @@ final class BiostatsPanel {
         if (anchor.isAfter(today)) anchor = today;
         HealthStats stats = HealthStats.compute(data, period, anchor, zone);
 
-        TextView headline = app.text("Biostats", 37, app.foreground, true);
-        headline.setLetterSpacing(-.052f);
-        panel.addView(headline);
-        app.add(panel, app.text("Battito e passi dall’orologio · cifrati sul telefono", 14, app.muted, false), 3);
-
         app.add(panel, app.chips(PERIOD_NAMES, period.ordinal(), which -> {
             period = Period.values()[which];
             rebuild();
-        }), 16);
+        }), 4);
         app.add(panel, navigator(stats, today), 10);
 
         if (store.error() != null) {
