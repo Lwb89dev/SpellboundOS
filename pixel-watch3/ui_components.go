@@ -33,6 +33,11 @@ const (
 	kPreview                  // live preview block
 	kDisplay                  // big centred value with a caption (label over sub)
 	kHeart                    // the live heart of a running measurement, value (label) and caption (sub)
+	kApp                      // a round shaded icon with its name under it (launcher, settings)
+	kTitle                    // a screen title that scrolls with the content
+	kNote                     // notification card in the list
+	kLine                     // one centred line of text in its own style (ts, col)
+	kBadge                    // round badge of the app a notification came from
 )
 
 // tileState is the life cycle of a toggle: confirmed on or off, a request in
@@ -82,6 +87,12 @@ type uiItem struct {
 	auto     bool // slider in adaptive mode
 
 	trackL, trackR int // slider track extent
+
+	ts        TextStyle // kLine
+	dim       uint8     // how far an item has faded near the edge, 0 = not at all
+	trailText string    // kNote: how long ago
+
+	disc discLook // kApp: size and opacity at this scroll position
 
 	fixed bool // does not scroll with the list
 
@@ -218,7 +229,7 @@ func (dc *drawCtx) fill(base, pressed RGB, isPressed bool) RGB {
 }
 
 func drawItem(dc *drawCtx, it *uiItem) {
-	if it.kind < 16 {
+	if it.kind < paintItemKinds {
 		defer since(phItem0+paintPhase(it.kind), time.Now())
 	}
 	pressed := dc.pressed != "" && dc.pressed == it.id
@@ -235,7 +246,11 @@ func drawItem(dc *drawCtx, it *uiItem) {
 			}
 			break
 		}
-		dc.text(it.r, it.label, tsBody, dc.th.TextSecondary, AlignCenter)
+		ink := dc.th.TextSecondary
+		if it.primary { // the text itself, not a note about it
+			ink = dc.th.TextPrimary
+		}
+		dc.text(it.r, it.label, tsBody, ink, AlignCenter)
 	case kHeader:
 		dc.text(it.r.Inset(dc.m.dp(8)), it.label, tsCaption, dc.th.TextSecondary, AlignLeft)
 	case kDivider:
@@ -270,6 +285,16 @@ func drawItem(dc *drawCtx, it *uiItem) {
 		top := Rect{it.r.X, it.r.Y, it.r.W, it.r.H * 2 / 3}
 		dc.text(top, it.label, tsDisplay, dc.th.TextPrimary, AlignCenter)
 		dc.text(Rect{it.r.X, top.Bottom(), it.r.W, it.r.H - top.H}, it.sub, tsBody, dc.th.TextSecondary, AlignCenter)
+	case kApp:
+		drawGridApp(dc, it)
+	case kNote:
+		drawNote(dc, it, pressed)
+	case kLine:
+		drawLine(dc, it)
+	case kBadge:
+		drawBadge(dc, it)
+	case kTitle:
+		dc.text(it.r, dc.m.Ellipsize(tsLabel, it.label, it.r.W), tsLabel, dc.th.TextPrimary, AlignCenter)
 	case kHeart:
 		now := heartNow()
 		look := liveHeartLook(dc.th, now)
@@ -337,6 +362,10 @@ func drawIconButton(dc *drawCtx, it *uiItem, pressed bool) {
 	d := min(it.r.W, it.r.H)
 	r := Rect{it.r.CX() - d/2, it.r.CY() - d/2, d, d}
 	dc.p.FillRoundRect(r, d/2, dc.fill(fill, pfill, pressed && it.enabled), 255)
+	if it.icon == IconNone && it.value != "" { // no picture for it: its first letter
+		dc.text(r, it.value, tsLabel, ink, AlignCenter)
+		return
+	}
 	sz := d * 11 / 20
 	dc.p.Icon(it.icon, Rect{r.CX() - sz/2, r.CY() - sz/2, sz, sz}, ink, 255, it.selected)
 }

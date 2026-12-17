@@ -56,9 +56,12 @@ in [ui/gallery](ui/gallery/README.md).
 | `kButton` | Pill action | primary (accent), neutral (surface), danger |
 | `kIconBtn` | Round icon | back pill, media transport |
 | `kTile` | Quick Settings toggle/action | five states: on, off, pending, unavailable, error |
-| `kRow` | Settings / launcher row | icon badge, title, subtitle, switch or chevron or value |
+| `kApp` | Launcher and settings home (`ui_grid.go`) | round disc, grey shading into the accent, name below; two fixed columns; shrinks near the round edge; discs are rendered once per size and theme, then copied |
+| `kRow` | Settings row | icon badge, title, subtitle, switch or chevron or value |
 | `kSlider` | Brightness, hue, saturation | thumb + track, coalesced updates |
-| `kCard` | Notification card | source badge, age, headline, body (max 2 lines), unread dot |
+| `kCard` | Plain card (Roadstr reports) | source badge, age, headline, body (max 2 lines), unread dot |
+| `kNote` | Notification in the list | card tinted with the colour of the app, round badge, app, age, headline, body (max 2 lines); narrower and fainter near the edge |
+| `kBadge`, `kLine` | Notification block (pop-up and opened notification) | badge, app, sender, text, centred on the screen; a long text scrolls when opened |
 | `kSwatch` | Accent colour | selected = ring + check |
 | `kChip` | Status | battery, link, DND |
 | `kProgress` | Linear progress | media position |

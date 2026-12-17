@@ -163,6 +163,14 @@ func ppgFrames(n int, seed int64, led func(i int, ch int) float64, ambient func(
 	return out
 }
 
+// onSkin gives frames the level of channels 10 and 11 read on a worn watch.
+func onSkin(frames [][]float32) [][]float32 {
+	for _, f := range frames {
+		f[10], f[11] = f[10]+1.8e5, f[11]+1.5e4
+	}
+	return frames
+}
+
 func feedBurst(w *hrWindowState, frames [][]float32) {
 	base := time.Now()
 	for i, f := range frames {
@@ -192,14 +200,14 @@ func TestWristVerdictFromTheFirstBurst(t *testing.T) {
 	// A wrist: a 72 bpm pulse, 300 counts on the LED channels.
 	pulse := func(i int, ch int) float64 { return 300 * math.Sin(2*math.Pi*1.2*float64(i)/25) }
 	wrist := &hrWindowState{}
-	feedBurst(wrist, ppgFrames(95, 3, pulse, still))
+	feedBurst(wrist, onSkin(ppgFrames(95, 3, pulse, still)))
 	if found, enough, detail := wrist.wristVerdict(); !found || !enough {
 		t.Fatalf("wrist: found=%v enough=%v (%s)", found, enough, detail)
 	}
 
 	// Too little data for a verdict, whatever it looks like.
 	short := &hrWindowState{}
-	feedBurst(short, ppgFrames(hrProbeMinSamples-1, 4, pulse, still))
+	feedBurst(short, onSkin(ppgFrames(hrProbeMinSamples-1, 4, pulse, still)))
 	if found, enough, _ := short.wristVerdict(); found || enough {
 		t.Fatalf("short: found=%v enough=%v", found, enough)
 	}
@@ -241,14 +249,14 @@ func TestWristVerdictIgnoresDriftAndSettling(t *testing.T) {
 		return 2000*math.Exp(-float64(i)/25/1.5) + 150*math.Sin(2*math.Pi*1.2*float64(i)/25)
 	}
 	w := &hrWindowState{}
-	feedBurst(w, ppgFrames(95, 40, both, still))
+	feedBurst(w, onSkin(ppgFrames(95, 40, both, still)))
 	if found, _, detail := w.wristVerdict(); !found {
 		t.Fatalf("a pulse on a settling level was missed: %s", detail)
 	}
 	// Weak pulses: 100 counts over 45 counts of noise is found, every time.
 	for seed := int64(50); seed < 70; seed++ {
 		w := &hrWindowState{}
-		feedBurst(w, ppgFrames(95, seed, func(i, ch int) float64 { return 100 * math.Sin(2*math.Pi*1.2*float64(i)/25) }, still))
+		feedBurst(w, onSkin(ppgFrames(95, seed, func(i, ch int) float64 { return 100 * math.Sin(2*math.Pi*1.2*float64(i)/25) }, still)))
 		if found, _, detail := w.wristVerdict(); !found {
 			t.Fatalf("a 100-count pulse missed (seed %d): %s", seed, detail)
 		}
@@ -400,5 +408,61 @@ func TestHRWindowVerdict(t *testing.T) {
 	}
 	if _, ok, why := hrWindowVerdict([]float64{70, 71}, 0.9, 0); ok || why != "" {
 		t.Fatalf("a miss: %v %q", ok, why)
+	}
+}
+
+// Levels of real windows (mean of channels 10 and 11). The cradle of
+// 2026-12-17 21:06 showed 144 bpm; the two beside a lamp were kept as 58 bpm.
+func TestOnlySkinCountsAsAWrist(t *testing.T) {
+	pulse := func(i, ch int) float64 { return 300 * math.Sin(2*math.Pi*2.4*float64(i)/25) }
+	still := func(int) float64 { return 0 }
+	for _, c := range []struct {
+		name     string
+		l10, l11 float32
+		worn     bool
+	}{
+		{"worn, lowest", 1.54e5, 1.05e4, true}, {"worn, usual", 1.85e5, 1.6e4, true}, {"worn, highest", 2.08e5, 2.15e4, true},
+		{"cradle", 2.97e4, 770, false}, {"desk", 1.06e5, 7.52e4, false}, {"desk 2", 1.53e5, 1.05e5, false},
+		{"lamp", 3.86e3, 3.46e3, false}, {"night", 9.76e4, 7.2e4, false},
+	} {
+		frames := ppgFrames(95, 7, pulse, still)
+		for _, f := range frames {
+			f[10], f[11] = c.l10, c.l11
+		}
+		w := &hrWindowState{}
+		feedBurst(w, frames)
+		found, enough, detail := w.wristVerdict()
+		if found != c.worn || enough != c.worn {
+			t.Errorf("%s: found=%v enough=%v (%s)", c.name, found, enough, detail)
+		}
+
+		// The verdict at the end holds too: the watch may come off meanwhile.
+		resetHRNow(t)
+		hrNowAsk(time.Unix(100, 0))
+		hrNowBegin(time.Unix(101, 0), hrWindowNow)
+		w.quality, w.estimates = 0.92, nil
+		for i := 0; i < 30; i++ {
+			w.estimates = append(w.estimates, 58)
+		}
+		finishHRWindow(nil, w)
+		want := hrNowNoWrist
+		if c.worn {
+			want = hrNowOK
+		}
+		if v := hrNowSnapshot(time.Unix(130, 0)); v.Outcome != want {
+			t.Errorf("%s: told %+v", c.name, v)
+		}
+	}
+}
+
+func TestTheLiveRateWaitsForEstimatesThatAgree(t *testing.T) {
+	for _, c := range []struct {
+		in     []float64
+		want   float64
+		steady bool
+	}{{nil, 0, false}, {[]float64{144}, 0, false}, {[]float64{70, 144, 71}, 0, false}, {[]float64{144, 70, 74, 71}, 71, true}} {
+		if got, ok := hrSteady(c.in); ok != c.steady || ok && got != c.want {
+			t.Errorf("%v: %v %v", c.in, got, ok)
+		}
 	}
 }

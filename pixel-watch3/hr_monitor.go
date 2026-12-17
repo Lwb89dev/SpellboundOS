@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -145,6 +146,37 @@ func ppgWristEvidence(chans [][]float64) wristEvidence {
 	}
 	ev.found = ev.channel >= 0 && ev.smooth >= hrWristSmooth
 	return ev
+}
+
+// The level of channels 10 and 11 tells skin from anything else. In 85 windows
+// worn on 2026-12-16 and 17 their means stayed at 1.5e5 to 2.1e5 and 1.05e4 to
+// 2.15e4. On the cradle they were 2.8e4 to 3.0e4 and 720 to 770; off the wrist
+// channel 11 was 7.2e4 to 1.05e5, or both 3.5e3 to 3.9e3 near a lamp. A lamp
+// flickers so regularly that such windows passed for 58 bpm at a quality of
+// 0.92: the shape of the signal alone does not tell. The limits sit midway, on
+// a logarithmic scale.
+const (
+	hrSkinMin10 = 7e4
+	hrSkinMin11 = 6e3
+	hrSkinMax11 = 4e4
+	// hrSkinSamples is how much of the end of the data is read (1 s at 25 Hz):
+	// the LEDs have settled by then.
+	hrSkinSamples = 25
+)
+
+// ppgSkinLevel reads the last n samples. ok is true also when the channels are
+// missing: no evidence against a wrist.
+func ppgSkinLevel(chans [][]float64, n int) (ok bool, l10, l11 float64) {
+	if len(chans) < 12 || len(chans[10]) == 0 || len(chans[11]) == 0 {
+		return true, 0, 0
+	}
+	median := func(x []float64) float64 {
+		s := append([]float64(nil), x[max(0, len(x)-n):]...)
+		sort.Float64s(s)
+		return s[len(s)/2]
+	}
+	l10, l11 = median(chans[10]), median(chans[11])
+	return l10 >= hrSkinMin10 && l11 >= hrSkinMin11 && l11 <= hrSkinMax11, l10, l11
 }
 
 // hrRest is whether the sensor is resting because the last search found no
@@ -316,6 +348,20 @@ func hrNowAsk(boot time.Time) bool {
 	return true
 }
 
+// hrCancel asks the fitness service to end the window that runs, if any.
+var hrCancel atomic.Bool
+
+// hrNowCancel drops the measurement on screen: no value, no message.
+func hrNowCancel() {
+	hrNow.Lock()
+	if hrNow.phase != hrNowDone {
+		hrNow.phase = hrNowIdle
+	}
+	hrNow.Unlock()
+	hrCancel.Store(true)
+	hrLiveEnd() // the screen does not wait for the sensor
+}
+
 // hrNowWanted says whether somebody is waiting for a window to finish.
 func hrNowWanted() bool {
 	hrNow.Lock()
@@ -458,6 +504,17 @@ func hrLiveSnapshot() hrLiveView {
 	return v
 }
 
+// hrSteady is the rate to show while a window runs: the middle of the last
+// three estimates, once they agree. A single one can be anything.
+func hrSteady(estimates []float64) (float64, bool) {
+	if len(estimates) < 3 {
+		return 0, false
+	}
+	last := append([]float64(nil), estimates[len(estimates)-3:]...)
+	sort.Float64s(last)
+	return last[1], last[2]-last[0] <= hrGoodSpread
+}
+
 // hrStatus is the last measurement, for `sensors hr`.
 var hrStatus struct {
 	sync.Mutex
@@ -573,7 +630,9 @@ func (w *hrWindowState) addAt(now time.Time, values []float32) {
 		w.estimates = append(w.estimates, bpm)
 		w.quality = q
 		w.channels = append(w.channels, ch)
-		hrLiveEstimate(bpm)
+		if live, steady := hrSteady(w.estimates); steady {
+			hrLiveEstimate(live)
+		}
 	}
 }
 
@@ -640,11 +699,14 @@ func (w *hrWindowState) wristVerdict() (found, enough bool, detail string) {
 	if w.obdSeen {
 		obd = fmt.Sprintf("%.0f", w.obd)
 	}
-	detail = fmt.Sprintf("samples=%d smooth=%.2f ch=%d raw=%.2f offbody=%s", w.ppg.samples, ev.smooth, ev.channel, ev.raw, obd)
+	skin, l10, l11 := ppgSkinLevel(w.ppg.chans, hrSkinSamples)
+	detail = fmt.Sprintf("samples=%d smooth=%.2f ch=%d raw=%.2f offbody=%s level=%.3g/%.3g", w.ppg.samples, ev.smooth, ev.channel, ev.raw, obd, l10, l11)
 	if w.obdSeen && w.obd >= 0.5 {
 		return true, true, detail
 	}
-	return ev.found, ev.enough, detail
+	// A pulse at the wrong level: look on until hrProbeLate, the LEDs may still
+	// be settling.
+	return ev.found && skin, ev.enough && (skin || !ev.found), detail
 }
 
 // setProbe keeps the evidence of the search, so the window's log line carries it.
@@ -741,6 +803,10 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	}
 	bpm, ok, reason := hrWindowVerdict(w.estimates, w.quality, steps)
 	measured := ok || reason != ""
+	skin, l10, l11 := ppgSkinLevel(w.ppg.chans, ppgMaxSamples)
+	if !skin { // whatever pulsed, it was not a wrist
+		ok, measured = false, false
+	}
 	n, q, samples := len(w.estimates), w.quality, w.ppg.samples
 	stats := ppgChannelStats(w.ppg.chans)
 	chans := fmt.Sprint(w.channels)
@@ -778,6 +844,9 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 			reason, bpm, n, q, samples, steps, chans, stats)
 	} else {
 		line = fmt.Sprintf("no reliable pulse (estimates=%d samples=%d); watch off the wrist? %s", n, samples, stats)
+	}
+	if !skin {
+		line += fmt.Sprintf(" | not skin: level=%.3g/%.3g", l10, l11)
 	}
 	if probe != "" {
 		line += " | wrist search: " + probe
@@ -818,6 +887,10 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 		requestHRWindow(next, hrBenchNone)
 	}
 	// Last, so a screen that sees the result also sees the value.
+	if !skin {
+		hrNowFinish(hrNowNoWrist, 0)
+		return
+	}
 	hrNowFinish(hrNowOutcomeFor(ok, measured, reason), bpm)
 }
 

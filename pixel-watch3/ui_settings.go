@@ -60,18 +60,19 @@ func init() {
 
 func (c *sceneCtx) settingsScene(route string) *uiScene {
 	if route == routeSettings {
-		return c.listScene(route, c.t("app.settings"), true, func(b *listBuilder) {
-			for _, pg := range settingsPages {
-				if pg.show != nil && !pg.show(c) {
-					continue
-				}
-				pg := pg
-				b.row(c.dp(72), func(r Rect) *uiItem {
-					return c.navItem(pg.route, pg.icon, c.t(pg.title), "", r)
-				})
-				b.gap(8)
+		var cells []gridCell
+		for _, pg := range settingsPages {
+			if pg.show != nil && !pg.show(c) {
+				continue
 			}
-		})
+			name := c.t(pg.title + ".short") // under an icon there is room for a word
+			if name == pg.title+".short" {
+				name = c.t(pg.title)
+			}
+			cells = append(cells, gridCell{id: "nav-" + pg.route, icon: pg.icon, label: name,
+				tap: func() { c.u.with(func() { c.u.pushLocked(pg.route, true) }) }})
+		}
+		return c.gridScene(route, c.t("app.settings"), true, cells)
 	}
 	if route == "settings/accent" {
 		return c.accentScene()
@@ -262,8 +263,6 @@ func (c *sceneCtx) pageAppearance(b *listBuilder) {
 		next := nextLanguage(lang)
 		u.setConfig(func(cf *OSConfig) { cf.Language = next }, nil)
 	})
-	c.switchRow(b, "set-grid", IconWatchFaces, c.t("set.launchergrid"), "", d.cfg.LauncherGrid,
-		func(cf *OSConfig, on bool) { cf.LauncherGrid = on }, nil)
 	b.row(c.dp(76), func(r Rect) *uiItem {
 		return &uiItem{id: "set-resetlook", kind: kButton, r: r, enabled: true, small: true, icon: IconRestart, label: c.t("set.resetlook"),
 			tap: func() {

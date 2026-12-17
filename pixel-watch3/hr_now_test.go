@@ -153,3 +153,30 @@ func TestMeasureNowShowsInTheStatusLine(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+// The X takes the heart off the screen at once and leaves no result behind.
+func TestMeasurementCanBeCancelled(t *testing.T) {
+	resetHRNow(t)
+	defer hrCancel.Store(false)
+	fx := newUIFixture(t, 456)
+	_ = fx.rt.sensors.SetFeature(sensorFeatureHR, true)
+	hrNowAsk(bootTime())
+	hrNowBegin(bootTime(), hrWindowNow)
+	hrLiveBegin()
+	defer hrLiveEnd()
+	fx.open("tile2")
+	if _, _, ok := fx.find("tile-hr-now"); ok {
+		t.Fatal("Measure now is offered while a measurement runs")
+	}
+	fx.tapItem("tile-hr-stop")
+	if heartMeasuring() || !hrCancel.Load() {
+		t.Fatal("still measuring after the X")
+	}
+	hrNowFinish(hrNowWeak, 0) // the sensor stops a moment later
+	if v := hrNowSnapshot(bootTime()); v.Phase != hrNowIdle || v.Seq != 0 {
+		t.Fatalf("a cancelled measurement left %+v", v)
+	}
+	if _, _, ok := fx.find("tile-hr-stop"); ok {
+		t.Fatal("the X stays")
+	}
+}

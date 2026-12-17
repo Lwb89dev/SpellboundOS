@@ -213,6 +213,7 @@ type WatchUIShell struct {
 	toastUntil  time.Time
 	toastDanger bool
 	nav         NavBanner
+	navMap      navMapState
 	roadReports []RoadSummary
 	call        CallBanner
 	dirty       bool
@@ -227,6 +228,7 @@ type WatchUIShell struct {
 	// Design system and navigation.
 	theme         Theme
 	themeSig      themeSig
+	gridWarm      atomic.Uint32 // counts the themes whose icons were prepared
 	themeOK       bool
 	data          *frameData
 	layers        []uiLayer
@@ -238,7 +240,6 @@ type WatchUIShell struct {
 	appDark       bool        // the display is off
 	qs            qsState
 	mixes         map[string]*mixState
-	recent        []string
 	touchLocked   bool
 	pressedID     string
 	post          []func() // work to run after mu is released
@@ -538,6 +539,7 @@ func (u *WatchUIShell) HandleBusEvent(ev OSEvent) {
 		}
 		nav.DistanceM = uint32FromAny(ev.Payload["distance_m"])
 		nav.ETAMin = uint16(uint32FromAny(ev.Payload["eta_min"]))
+		nav.RoundaboutExit, _ = ev.Payload["roundabout_exit"].(uint8)
 		u.SetNav(nav)
 	case "call":
 		cb := CallBanner{State: ev.Type}
@@ -662,7 +664,7 @@ func (u *WatchUIShell) collect(prev *frameData, full bool) *frameData {
 // refreshDataLocked renews the in-memory parts of the frame data.
 func (u *WatchUIShell) refreshDataLocked() {
 	u.data = u.collect(u.data, false)
-	u.data.nav = u.nav
+	u.data.nav, u.data.navMap = u.nav, u.navMapLocked()
 	u.data.roads = u.roadReports
 	u.data.hasFace = u.face != nil
 	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
@@ -691,6 +693,7 @@ func (u *WatchUIShell) stepFrameLocked(now uiTime) (moving bool) {
 		moving = true
 	}
 	for _, s := range u.navS.scrolls {
+		s.calm = u.theme.ReducedMotion
 		if s.step(dt) || s.moving() {
 			moving = true
 			u.scrollSeen = now
@@ -725,7 +728,7 @@ func (u *WatchUIShell) settleLocked() {
 		case math.Abs(s.vel) > scrollStopSpeed:
 			s.off += s.vel / scrollFriction // where the fling would have come to rest
 		}
-		s.vel, s.gliding = 0, false
+		s.vel, s.gliding, s.spring = 0, false, 0
 		s.off = clampF(s.off, 0, s.max)
 	}
 	u.navS.transFrom = ""
@@ -790,6 +793,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 		go func() { _, _ = u.rt.apps.registry() }() // so the launcher knows them when it opens
 	}
 	_ = u.Render()
+	u.mu.Lock()
+	u.warmGridLocked(u.theme)
+	u.mu.Unlock()
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	lastFitness := ""
@@ -871,6 +877,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			}
 			flash := u.flashOn
 			appLit := u.appLitLocked()
+			mapLit := u.navMapLitLocked()
 			moving := u.stepFrameLocked(u.clk())
 			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
 			clockChanged := minuteKey != u.lastMinute
@@ -907,8 +914,12 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			if appLit && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("app")
 			}
-			if hrBusy && u.rt != nil && u.rt.power != nil {
-				u.rt.power.NotifyActivity("hr-measure") // the wearer watches the countdown and keeps still
+			if mapLit && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("nav-map") // long enough for the phone's map to arrive and be read
+			}
+			// Also for the automatic window, as long as its heart is being looked at.
+			if (hrBusy || beating) && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("hr-measure") // the wearer watches and keeps still
 			}
 			if (dictating || callOnWatch() || awakeModal) && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("voice") // speaking to the watch: the screen stays on
@@ -958,7 +969,7 @@ func (u *WatchUIShell) Render() error {
 	t1 := time.Now()
 	u.mu.Lock()
 	u.data = fresh
-	u.data.nav = u.nav
+	u.data.nav, u.data.navMap = u.nav, u.navMapLocked()
 	u.data.roads = u.roadReports
 	u.data.hasFace = u.face != nil
 	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
@@ -1091,6 +1102,9 @@ func drawOverlay(dc *drawCtx, ov uiOverlay) {
 	if w := float64(m.W); w > 0 {
 		fade = uint8(255 * max(0.25, 1-absF(ov.dx)/w))
 	}
+	if !ov.alert.Timestamp.IsZero() && ov.kind != "call" {
+		_, _, accent = alertBadge(th, dc.lang, ov.alert)
+	}
 	p.StrokeRing(m.CX+float64(dx), m.CY, m.R-float64(m.dp(4)), float64(m.dp(8)), 0, 1, accent, fade, false)
 	if ov.alert.Timestamp.IsZero() || ov.kind == "call" {
 		// A call banner: icon, state and caller.
@@ -1105,24 +1119,14 @@ func drawOverlay(dc *drawCtx, ov uiOverlay) {
 		return
 	}
 	a := ov.alert
-	isz := m.dp(34)
-	p.Icon(icon, Rect{m.W/2 - isz/2 + dx, m.dp(30), isz, isz}, accent, fade, false)
-	y := m.dp(68)
-	app := overlayAppName(dc.lang, a)
-	if app != "" {
-		r := m.FitRect(y, m.LineHeight(tsSmall), m.dp(28)).Offset(dx, 0)
-		p.TextAligned(m, r, m.Ellipsize(tsSmall, app, r.W), tsSmall, accent, AlignCenter)
-		y += m.LineHeight(tsSmall) + m.dp(4)
-	}
-	head, body := overlayHeadline(dc.lang, a)
-	bottom := m.H - m.dp(40)
-	for _, ln := range wrapInCircle(m, tsTitle, head, y, y+2*m.LineHeight(tsTitle), m.dp(24)) {
-		p.TextAligned(m, ln.r.Offset(dx, 0), ln.text, tsTitle, th.TextPrimary, AlignCenter)
-		y = ln.r.Y + ln.r.H
-	}
-	y += m.dp(6)
-	for _, ln := range wrapInCircle(m, tsBody, body, y, bottom, m.dp(22)) {
-		p.TextAligned(m, ln.r.Offset(dx, 0), ln.text, tsBody, th.TextSecondary, AlignCenter)
+	n := noteText{meta: overlayAppName(dc.lang, a)}
+	n.icon, n.letter, n.col = alertBadge(th, dc.lang, a)
+	n.head, n.body = overlayHeadline(dc.lang, a)
+	items, _ := noteBlock(m, n, m.dp(28), m.H-m.dp(30))
+	for _, it := range items {
+		it.r = it.r.Offset(dx, 0)
+		it.dim = 255 - fade
+		drawItem(dc, it)
 	}
 }
 

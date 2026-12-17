@@ -455,7 +455,6 @@ func TestSettingsPagesChangeRealState(t *testing.T) {
 	step("settings/appearance", "set-contrast", func(c OSConfig) bool { return c.HighContrast }, "high contrast")
 	step("settings/appearance", "set-motion", func(c OSConfig) bool { return c.UIReducedMotion }, "reduced motion")
 	step("settings/appearance", "set-12h", func(c OSConfig) bool { return c.Clock12h }, "12 hour")
-	step("settings/appearance", "set-grid", func(c OSConfig) bool { return c.LauncherGrid }, "launcher grid")
 	step("settings/appearance", "set-language", func(c OSConfig) bool { return c.Language == "it" }, "language")
 	step("settings/input", "set-crown", func(c OSConfig) bool { return c.CrownMode == crownLow }, "crown mode")
 	step("settings/notifications", "set-fx", func(c OSConfig) bool { return c.FxDisabled }, "fx")
@@ -484,7 +483,7 @@ func TestSettingsPagesChangeRealState(t *testing.T) {
 	}
 }
 
-func TestLauncherOrdersRecentFirstAndOpensApps(t *testing.T) {
+func TestLauncherOpensAppsAndKeepsTheirPlaces(t *testing.T) {
 	fx := newUIFixture(t, 408)
 	fx.button("crown", false)
 	fx.scrollToItem("app-settings")
@@ -498,10 +497,8 @@ func TestLauncherOrdersRecentFirstAndOpensApps(t *testing.T) {
 		t.Fatalf("two backs should reach home, got %+v", s)
 	}
 	fx.button("crown", false)
-	_, y1, ok1 := fx.find("app-settings")
-	_, y2, ok2 := fx.find("app-clock")
-	if !ok1 || !ok2 || y1 >= y2 {
-		t.Fatalf("most recent app should lead the launcher (settings y=%d, clock y=%d)", y1, y2)
+	if items, _ := gridItems(fx, "launcher"); items[0].id != "app-clock" {
+		t.Fatalf("an app that was used moved: the first is %s", items[0].id)
 	}
 }
 

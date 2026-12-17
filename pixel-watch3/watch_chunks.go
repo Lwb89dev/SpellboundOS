@@ -103,6 +103,8 @@ func (r *ChunkReassembler) FeedChunk(payload []byte) (uint16, *ChunkTransfer, er
 	limit := maxTransferBytes
 	if kind == chunkKindApp {
 		limit = watchapps.MaxBundleBytes
+	} else if kind == chunkKindNavMap {
+		limit = maxNavMapBytes
 	}
 	if len(asm.buf)+len(data) > limit {
 		delete(r.active, transferID)

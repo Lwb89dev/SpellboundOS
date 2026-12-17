@@ -148,6 +148,12 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 				reply.kind = msgAck
 			}
 		}
+	case msgNavMapPos:
+		if pos, err := decodeNavPosition(frame.payload); err == nil {
+			if sink, ok := device.(watchNavMapSink); ok && sink.navMapPosition(pos) == nil {
+				reply.kind = msgAck
+			}
+		}
 	case msgCallState:
 		if call, err := decodeCallState(frame.payload); err == nil {
 			if sink, ok := device.(watchEventSink); !ok || sink.updateCall(call) == nil {

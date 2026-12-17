@@ -23,7 +23,8 @@ themselves; they ask the controller to push, pop, open a sheet or go Home.
                    └────────────────────────┘
 
  Crown press from Home → Launcher → Clock, Workouts, Health, Music,
- Roadstr, Watch faces, Flashlight, Settings, Power
+ Roadstr, Watch faces, Flashlight, Settings, then installed apps, always in
+ the same order
  Crown held → Workouts: every exercise type, one tap to start.
 ```
 

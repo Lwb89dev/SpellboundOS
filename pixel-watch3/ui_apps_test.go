@@ -109,7 +109,8 @@ func TestInstalledAppOpensFromTheLauncher(t *testing.T) {
 	if _, err := fx.ui.installApp(probeBundle(t, nostr.Generate(), "1.0.0")); err != nil {
 		t.Fatal(err)
 	}
-	fx.ui.with(func() { fx.ui.pushLocked(routeLauncher, false); fx.ui.touchRecent("x-" + probeID) }) // first in the list
+	fx.ui.with(func() { fx.ui.pushLocked(routeLauncher, false) })
+	fx.scrollToItem("app-x-" + probeID)
 	x, y, ok := fx.find("app-x-" + probeID)
 	if !ok {
 		t.Fatal("not in the launcher")

@@ -196,6 +196,45 @@ func (p *Painter) FillRoundRect(r Rect, rad int, col RGB, alpha uint8) {
 	}
 }
 
+// FillRoundRectV is FillRoundRect with a colour that changes from top to bottom.
+func (p *Painter) FillRoundRectV(r Rect, rad int, top, bottom RGB) {
+	if r.Empty() {
+		return
+	}
+	rad = min(rad, min(r.W, r.H)/2)
+	fr := float64(rad)
+	for y := max(r.Y, p.clip.Y); y < min(r.Bottom(), p.clip.Bottom()); y++ {
+		col := mixRGB(top, bottom, float64(y-r.Y)/float64(r.H))
+		dyTop, dyBot := y-r.Y, r.Bottom()-1-y
+		if dyTop >= rad && dyBot >= rad {
+			p.hspan(y, r.X, r.Right(), col, 255)
+			continue
+		}
+		// Corner band: the middle is solid, the two rad-wide ends follow the arc.
+		p.hspan(y, r.X+rad, r.Right()-rad, col, 255)
+		ccy := float64(r.Y) + fr
+		if dyTop >= rad {
+			ccy = float64(r.Bottom()) - fr
+		}
+		dy := float64(y) + 0.5 - ccy
+		for i := 0; i < rad; i++ {
+			// Left and right corner; a full circle (W == 2*rad) has both centres in
+			// the same place, so the side is chosen by index, never by position.
+			for side := 0; side < 2; side++ {
+				cx, x := float64(r.X)+fr, r.X+i
+				if side == 1 {
+					cx, x = float64(r.Right())-fr, r.Right()-1-i
+				}
+				dx := float64(x) + 0.5 - cx
+				d := math.Sqrt(dx*dx+dy*dy) - fr
+				if d <= 0.5 {
+					p.blend(x, y, col, covToAlpha(0.5-d, 255))
+				}
+			}
+		}
+	}
+}
+
 // FillCircle fills an antialiased disc centred on (cx, cy).
 func (p *Painter) FillCircle(cx, cy, r float64, col RGB, alpha uint8) {
 	y0, y1 := p.rows(cy-r-1, cy+r+1)

@@ -413,7 +413,6 @@ func (u *WatchUIShell) buttonLocked(ev WatchInputEvent) {
 		case ev.LongPress:
 			u.goHomeLocked()
 			u.pushLocked(routeApps+"workout", true) // held: the exercise menu
-			u.touchRecent("workout")
 		case u.topRouteLocked() != "" || u.navS.sheet != sheetNone || u.navS.page != 0:
 			u.goHomeLocked()
 		default:

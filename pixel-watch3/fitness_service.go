@@ -539,6 +539,15 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			return true, nil
 		}
 		now, boot := time.Now(), bootTime()
+		if hrCancel.Swap(false) && (win != nil || hrBenchRun == hrBenchNow) {
+			if win != nil {
+				hrLiveEnd()
+				stopWindow("window, cancelled by the wearer,")
+			}
+			win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
+			hrEndAt.Store(0)
+			setNextHR(boot.Add(hrInterval))
+		}
 		switch stepsOn := fitnessFeatureOn(rt, sensorFeatureSteps); {
 		case stepsOn && stepID == 0:
 			id, err := sess.start("step counter", 2)
