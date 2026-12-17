@@ -2,3 +2,13 @@ firmware/
 __pycache__/
 build/
 HANDOFF_CLAUDE.md
+
+# Secrets and signing keys
+.env
+.env.*
+*.env
+!.env.example
+*.jks
+*.keystore
+*.p12
+key.properties

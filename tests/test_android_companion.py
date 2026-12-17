@@ -131,7 +131,7 @@ class AndroidCompanionTest(unittest.TestCase):
                         self.assertEqual(apk.read('assets/fx/' + script), src.read(),
                                          f'{script} must be the shared fx file')
             # Bunker uses phone-side networking, while the effects preview stays local.
-            self.assertRegex(res.stdout, r"name='dev.spellboundfit' versionCode='3'")
+            self.assertRegex(res.stdout, r"name='dev.spellboundfit' versionCode='4' versionName='0\.1\.0'")
             with zipfile.ZipFile(apk_path) as apk:
                 self.assertEqual(len(apk.read('assets/face/font.bin')), 95 * 7)
                 for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'):
@@ -140,6 +140,24 @@ class AndroidCompanionTest(unittest.TestCase):
                                     'java', 'dev', 'spellboundfit', 'MainActivity.java')
             with open(activity, encoding='utf-8') as file:
                 self.assertIn('web.setBlockNetworkLoads(true)', file.read())
+
+    def test_release_needs_its_own_key(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        script = os.path.join(root, 'android', 'SpellboundFit', 'build_apk.py')
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, 'release.apk')
+            env = {k: v for k, v in os.environ.items() if not k.startswith('SPELLBOUNDFIT_')}
+            missing = os.path.join(tmp, 'none.jks')
+            empty = os.path.join(tmp, 'empty.jks')
+            open(empty, 'wb').close()
+            for keystore, message in ((missing, 'Release keystore not found'), (empty, 'needs its password')):
+                res = subprocess.run(['python3', script, '--release', '--out', out], capture_output=True, text=True,
+                                     stdin=subprocess.DEVNULL, env={**env, 'SPELLBOUNDFIT_KEYSTORE': keystore})
+                if 'Missing' in res.stderr or 'Required tool' in res.stderr:
+                    self.skipTest('Android SDK not available')
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn(message, res.stderr)
+            self.assertEqual(sorted(os.listdir(tmp)), ['empty.jks'])
 
     def test_effects_page_runs_the_real_engine(self):
         node = shutil.which('node')

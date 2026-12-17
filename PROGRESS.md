@@ -5913,3 +5913,13 @@ Python suite — this is the first piece of OS code verified at **runtime** here
 - **Checked:** new Go tests (forged, stale, missing and odd profiles, dead relays); the whole suite with `-race`; `tests.test_android_companion`; in the emulator the name of a well-known public account arrived from the real relays.
 - **On the phone:** this APK (SHA-256 `e4a82f80b45e7cbc8db902b95629755653f1e28a20734c592484d3751fc0fff2`) was installed with the owner's approval. No crash, notification access kept, and the watch was connected again within seconds of the update without pressing "Connect".
 - **Not checked:** the name of the owner's own account on the phone.
+
+## 2026-12-17 (late night) — Release key and SpellboundFit 0.1.0 for Android
+
+- **Release key:** created outside the repository, RSA 4096, certificate SHA-256 `d9401071e134c34d3d7d2dceb09f6f28c3201936412a56d60eebb50da181bce0`. `make android-release` signs with it; the password is asked for or comes from the environment. Gradle's `assembleRelease` is set up for the same key.
+- **Version:** the owner restarts the name at 0.1.0 (it was 0.3.0). The version code goes on, from 3 to 4. Both are written only in `app/build.gradle`.
+- **Found on the way:** the speech library carried the build folder of whoever compiled it, home directory included. The paths are now relative, and a release with such a path is refused.
+- **Checks:** `tests.test_android_companion`, with a new test for a missing key or password; signature, certificate and alignment checked apart from the script; the APK installs and starts in an x86_64 emulator; Gradle's `signingReport` shows the release key.
+- **Not checked:** a full `assembleRelease`; this APK on the phone, where the debug-signed app must be uninstalled first.
+- **APK:** `build/android/SpellboundFit-0.1.0.apk`, 18,662,846 bytes, SHA-256 `b406c838663ddb9b06e043ab333e66b51dd446011c7ed69a1108720a6f37aec3`.
+- `.gitignore` now covers `.env` and its variants, keystores and `key.properties`.

@@ -31,6 +31,25 @@ esistenti. La build Gradle `assembleDebug` usa le stesse sorgenti Go, gli
 stessi asset e la configurazione di firma Gradle. Le librerie Nostr sono
 incluse per ARM64, ARMv7, x86_64 e x86.
 
+### APK di release
+
+```sh
+make android-release
+```
+
+Crea `build/android/SpellboundFit-<versione>.apk`, firmato con la chiave di
+release. La chiave sta fuori dal repo: per default in
+`../keystores/spellboundfit/spellboundfit-release.jks`, o dove indica
+`SPELLBOUNDFIT_KEYSTORE`. La password viene chiesta nel terminale, oppure letta
+da `SPELLBOUNDFIT_KEYSTORE_PASSWORD`; non va scritta in nessun file del repo.
+La build si ferma se il certificato non è quello di release, se l’APK è
+debuggable o se contiene il percorso della home di chi compila. Anche Gradle
+(`assembleRelease`) firma con quella chiave quando la variabile con la password
+è impostata. La versione si cambia solo in `app/build.gradle`.
+
+Debug e release hanno firme diverse: per passare dall’una all’altra l’app va
+disinstallata, perdendo dati, accesso Nostr e associazione con il watch.
+
 ## Identità Nostr
 
 - **Amber** richiede la chiave pubblica tramite NIP-55. Il controllo di firma

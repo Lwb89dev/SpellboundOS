@@ -16,6 +16,8 @@ set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16")
 set(WHISPER_BUILD_TESTS OFF)
 set(WHISPER_BUILD_EXAMPLES OFF)
 set(WHISPER_BUILD_SERVER OFF)
+# Assertions carry file names: keep the folders of whoever builds it out of the APK.
+add_compile_options("-ffile-prefix-map=${WHISPER_SRC}/=" "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=")
 add_subdirectory("${WHISPER_SRC}" whisper.cpp EXCLUDE_FROM_ALL)
 
 add_library(spellbound_speech SHARED speech_jni.cpp)
