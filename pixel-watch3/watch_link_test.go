@@ -17,6 +17,40 @@ type testWatch struct {
 	enabled byte
 }
 
+// buildPhonePeer compiles the phone's self-test, which plays the phone's side of
+// the link, and returns the java program and the classes to run it with. javac
+// finds the app's classes by itself; some of them name Android types, so it needs
+// the SDK's android.jar, but the self-test runs none of that code.
+func buildPhonePeer(t *testing.T) (java, classes string) {
+	t.Helper()
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("JDK unavailable")
+	}
+	if java, err = exec.LookPath("java"); err != nil {
+		t.Skip("JVM unavailable")
+	}
+	sdk := os.Getenv("ANDROID_HOME")
+	if sdk == "" {
+		home, _ := os.UserHomeDir()
+		sdk = filepath.Join(home, "Android", "Sdk")
+	}
+	androidJar := filepath.Join(sdk, "platforms", "android-35", "android.jar")
+	if _, err := os.Stat(androidJar); err != nil {
+		t.Skip("Android SDK unavailable")
+	}
+	const src = "../android/SpellboundFit/app/src/"
+	classes = t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, javac, "-cp", androidJar, "-sourcepath", src+"main/java", "-d", classes,
+		src+"test/java/dev/spellboundfit/SpellboundFitSelfTest.java").CombinedOutput()
+	if err != nil {
+		t.Fatalf("compile phone peer: %v\n%s", err, output)
+	}
+	return java, classes
+}
+
 func (device *testWatch) status() watchStatus {
 	return watchStatus{supported: 4, enabled: device.enabled, battery: 87}
 }
@@ -35,39 +69,9 @@ func (_ *testWatch) setTime(_ int64) error {
 }
 
 func TestAndroidWatchControl(t *testing.T) {
-	javac, err := exec.LookPath("javac")
-	if err != nil {
-		t.Skip("JDK unavailable")
-	}
-	java, err := exec.LookPath("java")
-	if err != nil {
-		t.Skip("JVM unavailable")
-	}
-	classes := t.TempDir()
-	main := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
-	test := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
-	sources := []string{"-d", classes, test}
-	for _, source := range []string{
-		"protocol/Protocol.java",
-		"protocol/SecureLink.java",
-		"protocol/X25519.java",
-		"protocol/Records.java",
-		"protocol/PairingHandshake.java",
-		"ble/WatchLocator.java",
-		"roadstr/RoadstrParser.java",
-		"runstr/RunstrImportBridge.java",
-		"media/MediaSessionSelector.java",
-		"nostr/NostrEventModel.java",
-		"nostr/NostrClientRegistry.java",
-		"service/NostrNotificationClassifier.java",
-	} {
-		sources = append(sources, filepath.Join(main, source))
-	}
+	java, classes := buildPhonePeer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
-		t.Fatalf("compile phone peer: %v\n%s", err, output)
-	}
 	phone := exec.CommandContext(ctx, java, "-cp", classes, "dev.spellboundfit.SpellboundFitSelfTest", "--watch-control")
 	var stderr bytes.Buffer
 	phone.Stderr = &stderr
@@ -150,39 +154,9 @@ func TestPairingVault(t *testing.T) {
 }
 
 func TestAndroidWatchProtocolV2X25519AndChunks(t *testing.T) {
-	javac, err := exec.LookPath("javac")
-	if err != nil {
-		t.Skip("JDK unavailable")
-	}
-	java, err := exec.LookPath("java")
-	if err != nil {
-		t.Skip("JVM unavailable")
-	}
-	classes := t.TempDir()
-	mainDir := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
-	testSrc := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
-	sources := []string{"-d", classes, testSrc}
-	for _, source := range []string{
-		"protocol/Protocol.java",
-		"protocol/SecureLink.java",
-		"protocol/X25519.java",
-		"protocol/Records.java",
-		"protocol/PairingHandshake.java",
-		"ble/WatchLocator.java",
-		"roadstr/RoadstrParser.java",
-		"runstr/RunstrImportBridge.java",
-		"media/MediaSessionSelector.java",
-		"nostr/NostrEventModel.java",
-		"nostr/NostrClientRegistry.java",
-		"service/NostrNotificationClassifier.java",
-	} {
-		sources = append(sources, filepath.Join(mainDir, source))
-	}
+	java, classes := buildPhonePeer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
-		t.Fatalf("compile phone peer v2: %v\n%s", err, output)
-	}
 
 	rt := newOSRuntime(ctx, "")
 	rt.store = newStateStore(t.TempDir(), "", rt.logs)
@@ -272,39 +246,9 @@ func TestAndroidWatchProtocolV3FIPSP256AESGCM(t *testing.T) {
 		t.Fatal("expected fipsOnly link to reject v1 hello")
 	}
 
-	javac, err := exec.LookPath("javac")
-	if err != nil {
-		t.Skip("JDK unavailable")
-	}
-	java, err := exec.LookPath("java")
-	if err != nil {
-		t.Skip("JVM unavailable")
-	}
-	classes := t.TempDir()
-	mainDir := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
-	testSrc := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
-	sources := []string{"-d", classes, testSrc}
-	for _, src := range []string{
-		"protocol/Protocol.java",
-		"protocol/SecureLink.java",
-		"protocol/X25519.java",
-		"protocol/Records.java",
-		"protocol/PairingHandshake.java",
-		"ble/WatchLocator.java",
-		"roadstr/RoadstrParser.java",
-		"runstr/RunstrImportBridge.java",
-		"media/MediaSessionSelector.java",
-		"nostr/NostrEventModel.java",
-		"nostr/NostrClientRegistry.java",
-		"service/NostrNotificationClassifier.java",
-	} {
-		sources = append(sources, filepath.Join(mainDir, src))
-	}
+	java, classes := buildPhonePeer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
-		t.Fatalf("compile Java FIPS peer: %v\n%s", err, output)
-	}
 
 	rt := newOSRuntime(ctx, t.TempDir())
 	rt.sensors = newSensorManager(rt, t.TempDir())
@@ -369,42 +313,13 @@ func TestAndroidWatchProtocolV3FIPSP256AESGCM(t *testing.T) {
 // runPairingPeer starts the phone's pairing peer (Java) and returns streams to it.
 func runPairingPeer(t *testing.T) (toPhone io.WriteCloser, fromPhone io.Reader, wait func() error, stderr *bytes.Buffer) {
 	t.Helper()
-	javac, err := exec.LookPath("javac")
-	if err != nil {
-		t.Skip("JDK unavailable")
-	}
-	java, err := exec.LookPath("java")
-	if err != nil {
-		t.Skip("JVM unavailable")
-	}
-	classes := t.TempDir()
-	main := "../android/SpellboundFit/app/src/main/java/dev/spellboundfit"
-	test := "../android/SpellboundFit/app/src/test/java/dev/spellboundfit/SpellboundFitSelfTest.java"
-	sources := []string{"-d", classes, test}
-	for _, source := range []string{
-		"protocol/Protocol.java",
-		"protocol/SecureLink.java",
-		"protocol/X25519.java",
-		"protocol/Records.java",
-		"protocol/PairingHandshake.java",
-		"ble/WatchLocator.java",
-		"roadstr/RoadstrParser.java",
-		"runstr/RunstrImportBridge.java",
-		"media/MediaSessionSelector.java",
-		"nostr/NostrEventModel.java",
-		"nostr/NostrClientRegistry.java",
-		"service/NostrNotificationClassifier.java",
-	} {
-		sources = append(sources, filepath.Join(main, source))
-	}
+	java, classes := buildPhonePeer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	if output, err := exec.CommandContext(ctx, javac, sources...).CombinedOutput(); err != nil {
-		t.Fatalf("compile phone peer: %v\n%s", err, output)
-	}
 	phone := exec.CommandContext(ctx, java, "-cp", classes, "dev.spellboundfit.SpellboundFitSelfTest", "--pair-watch")
 	stderr = &bytes.Buffer{}
 	phone.Stderr = stderr
+	var err error
 	toPhone, err = phone.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
