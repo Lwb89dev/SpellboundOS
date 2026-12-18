@@ -1,0 +1,429 @@
+common.cancel	Zrušiť
+common.unavailable	Nedostupné
+state.on	Zap.
+state.off	Vyp.
+state.na	–
+time.now	teraz
+time.min	min
+time.h	h
+time.d	d
+home.queued	Akcie v poradí: %d
+launcher.title	Aplikácie
+app.clock	Hodiny
+app.alarms	Budíky
+app.workouts	Cvičenie
+app.health	Zdravie
+app.music	Hudba
+app.roadstr	Roadstr
+app.faces	Ciferníky
+app.flashlight	Baterka
+app.settings	Nastavenia
+qs.haptics	Vibrácie
+qs.dnd	Nerušiť
+qs.autobright	Automatický jas
+qs.saver	Úspora
+qs.autosleep	Autom. spánok
+qs.gps	GPS
+qs.touchlock	Zamknúť dotyk
+qs.flashlight	Baterka
+qs.power	Napájanie
+qs.failed	chyba
+qs.brightfail	Jas sa neuložil
+qs.phone	Telefón
+qs.nophone	Bez telefónu
+qs.gps.off.title	Vypnúť GPS?
+qs.gps.off.body	Prebieha cvičenie a prišlo by o trasu.
+qs.gps.off.confirm	Vypnúť
+qs.autosleep.off.title	Nechať hodinky hore?
+qs.autosleep.off.body	Bez automatického spánku sa batéria vybíja asi dvakrát rýchlejšie. Po hodine sa sám znova zapne.
+qs.autosleep.off.confirm	Nechať hore
+touchlock.on	Dotyk zamknutý
+touchlock.off	Dotyk odomknutý
+touchlock.how	Odomkni podržaním tlačidla
+flashlight.hint	Ťuknutím zhasneš
+flashlight.timeout	Baterka zhasnutá
+power.title	Napájanie
+power.restart	Reštartovať
+power.off	Vypnúť
+power.restart.title	Reštartovať?
+power.restart.body	Hodinky sa teraz reštartujú.
+power.off.title	Vypnúť?
+power.off.body	Hodinky sa vypnú.
+power.unavailable	Tu nedostupné
+notif.title	Upozornenia
+notif.empty	Žiadne upozornenia
+notif.verified	overené
+notif.empty.hint	Tu sa objavia zapy, lajky a odpovede.
+notif.clear	Vymazať všetko
+notif.clear.title	Vymazať všetko?
+notif.clear.body	Všetky upozornenia zmiznú z hodiniek.
+notif.reply.title	Rýchla odpoveď
+hrlive.measuring	Meriam…
+rhythm.title	Srdcový rytmus
+common.off	Vypnuté
+set.rhythm	Nepravidelný rytmus
+set.rhythm.sub	Varovanie, merané v pokoji
+set.hr.high	Vysoký tep
+set.hr.low	Nízky tep
+set.heart.note	Varovanie príde, až keď sa v pokoji zhodne viacero meraní. Nie je to diagnóza a nerozpozná infarkt.
+dict.button	Diktovať
+dict.title	Diktovať
+dict.preparing	Spúšťam mikrofón…
+dict.listening	Teraz hovor
+dict.writing	Píšem…
+dict.done	Hotovo
+dict.send	Odoslať
+dict.retry	Znova
+dict.err.mic	Mikrofón sa nespustil
+dict.err.nothing	Nič nebolo počuť
+dict.err.timeout	Telefón neodpovedal
+dict.err.recognizer	Rozpoznanie reči v telefóne zlyhalo
+dict.err.model	Stiahni hlasový model v aplikácii v telefóne
+dict.err.permission	Povoľ SpellboundFit mikrofón v telefóne
+dict.err.busy	Diktovanie už prebieha
+set.calls	Hovory
+set.calls.on	Na hodinkách
+set.calls.sub	Prijmi a hovor tu
+calls.phone	Telefón
+calls.status.none	Spárovať
+calls.status.pairing	Párujem…
+calls.status.ready	Pripravené
+calls.status.linking	Pripájam
+calls.status.away	Nepripojené
+calls.forget	Zabudnúť telefón
+calls.note	Spáruj v aplikácii SpellboundFit (Spárovať pre hovory) alebo v nastaveniach Bluetooth telefónu. Zvuk ide do hodiniek len pri hovoroch prijatých na hodinkách.
+calls.pair.hint	Viditeľné 3 minúty: spáruj z telefónu
+calls.pair.title	Spárovať pre hovory
+calls.pair.body	Ukazuje telefón %03d %03d?
+calls.pair.yes	Áno, spárovať
+calls.paired	Spárované pre hovory
+calls.pair.failed	Párovanie zlyhalo
+calls.app	Telefón
+calls.on.watch	Hovor · hodinky
+calls.on.phone	Hovor · telefón
+calls.moving	Prenášam zvuk sem…
+calls.answered.watch	Prijaté na hodinkách
+notif.reply.sent	Odpoveď odoslaná
+notif.sent	Odoslané do telefónu
+notif.action.failed	Neodoslané: otvor v telefóne
+notif.phone.away	Telefón nepripojený
+call.incoming	Prichádzajúci hovor
+call.unknown	Neznáme číslo
+call.on.phone	Prijmi na telefóne
+call.answered	Zvuk v telefóne: nespárované pre hovory
+call.declined	Hovor odmietnutý
+notif.zap	Zap
+notif.like	Lajk
+notif.comment	Odpoveď
+notif.mention	Zmienka
+notif.generic	Upozornenie
+notif.like.action	Tiež lajknúť
+notif.like.queued	Lajk v poradí
+notif.like.failed	Nešlo zaradiť
+tile.activity	Aktivita
+tile.heart	Tep
+tile.media	Médiá
+tile.workout	Cvičenie
+tile.navigation	Navigácia
+tile.battery	Batéria
+tile.alarm	Budík
+tile.nodata	Zatiaľ žiadne údaje
+tile.steps.hint	Zapni krokomer v Nastaveniach.
+tile.steps.today	kroky dnes
+tile.hr.hint	Zapni snímač tepu v Nastaveniach.
+tile.bpm	bpm
+tile.workout.open	Otvoriť cvičenie
+tile.road.open	Otvoriť Roadstr
+tile.clock.open	Otvoriť hodiny
+tile.battery.charging	Nabíja sa
+tile.battery.discharging	Na batérii
+tile.battery.saver	Úspora zapnutá
+tile.alarm.none	Žiadny budík
+tile.alarm.hint	Tu uvidíš budíky hodiniek.
+media.none	Nič nehrá
+media.none.hint	Spusti prehrávanie v telefóne.
+media.source.phone	Telefón
+media.unavailable	Médiá nedostupné
+workout.pause	Pauza
+workout.resume	Pokračovať
+workout.paused	Pozastavené
+workout.finish	Ukončiť
+workout.keep	Pokračovať
+workout.finish.title	Ukončiť cvičenie?
+workout.finish.body	Uloží sa do hodiniek.
+workout.saved	Cvičenie uložené
+workout.error	Chyba cvičenia
+workout.gps.none	GPS: bez signálu
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Vonku
+workout.group.indoor	Kardio vnútri
+workout.group.studio	Posilňovňa a štúdio
+workout.group.water	Voda
+workout.group.snow	Sneh a ľad
+workout.group.sport	Lopta a raketa
+workout.group.other	Ostatné
+workout.all_apps	Všetky aplikácie
+road.idle	Žiadna navigácia
+road.idle.hint	Tu uvidíš trasu z telefónu.
+road.next	potom
+road.eta	V cieli o %d min
+road.score	skóre %+d
+road.still	Stále tam
+road.gone	Už nie je
+road.vote.failed	Hlas zlyhal
+road.voted.still	Hlas: stále tam
+road.voted.gone	Hlas: už nie je
+alarm.none	Žiadne budíky
+alarm.none.hint	Tu je zoznam budíkov hodiniek.
+health.hr.none	Zatiaľ žiadne meranie
+health.hr.recent	posledné meranie
+hrnow.button	Odmerať teraz
+hrnow.searching	Hľadám zápästie…
+hrnow.nowrist	Zápästie sa nenašlo
+hrnow.still	Nehýb sa, znova
+hrnow.weak	Slabý signál
+hrnow.busy	Snímač je obsadený
+hrnow.ok	%d bpm
+health.steps.none	Krokomer vypnutý
+health.sensors	Snímač tepu
+health.sensor.on	Zap.
+health.sensor.off	Vyp.
+faces.default	Vstavaný ciferník
+faces.default.sub	Vo farbe zvýraznenia
+faces.custom	Nainštalovaný ciferník
+faces.custom.sub	Z aplikácie v telefóne
+faces.none	Žiadny iný ciferník
+faces.none.hint	Pošli ho z aplikácie.
+faces.reset	Použiť vstavaný
+faces.reset.title	Použiť vstavaný ciferník?
+faces.reset.body	Nainštalovaný ciferník sa odstráni.
+faces.reset.done	Vstavaný ciferník aktívny
+settings.savefail	Nešlo uložiť
+set.display	Displej
+set.appearance	Vzhľad
+set.sound	Zvuk a vibrácie
+set.sound.short	Zvuk
+set.notifications	Upozornenia
+set.battery	Batéria
+set.input	Tlačidlá a korunka
+set.input.short	Tlačidlá
+set.tiles	Dlaždice
+set.location	Snímače
+app.x.installed	Nainštalované: %s
+app.x.loading	Otváram…
+app.x.missing	Aplikácia nie je nainštalovaná
+app.x.slow	Aplikácia prestala odpovedať
+app.x.stopped	Aplikácia prestala fungovať
+set.apps	Aplikácie
+set.apps.none	Žiadne aplikácie
+set.apps.version	Verzia
+set.apps.size	Veľkosť
+set.apps.can	Môže:
+set.apps.author	Vydal
+set.apps.remove	Odstrániť
+set.apps.remove.body	%s a všetko, čo uložila, sa vymaže.
+set.apps.removed	Aplikácia odstránená
+perm.none	kresliť na displej, nič iné
+perm.vibrate	vibrovať
+perm.stay_lit	nechať displej svietiť
+perm.steps	čítať tvoje kroky
+perm.heart_rate	čítať tvoj tep
+set.storage	Úložisko
+set.privacy	Súkromie
+set.about	O hodinkách
+set.pair	Spárovať telefón
+set.pair.short	Telefón
+pair.intro	Otvor v telefóne SpellboundFit a ťukni na „Spárovať hodinky“.
+pair.start	Začať párovanie
+pair.waiting	Čakám na telefón…
+pair.time	zostáva %d:%02d
+pair.compare	Rovnaké číslo v telefóne?
+pair.same	Rovnaké
+pair.differ	Iné
+pair.cancel	Zastaviť
+pair.accepted	Čakám, kým telefón potvrdí…
+pair.done	Telefón spárovaný
+pair.done.sub	Starý kľúč už neplatí.
+pair.again	Spárovať ďalší
+pair.fail	Nespárované
+pair.why.timeout	Čas vypršal.
+pair.why.rejected	Čísla sa nezhodovali.
+pair.why.phone	Telefón to prerušil.
+pair.why.proof	Telefón nepreukázal kľúč.
+pair.why.attempts	Priveľa pokusov.
+pair.why.storage	Kľúč sa nepodarilo uložiť.
+set.timeout	Zhasnutie displeja
+timeout.short	Krátke
+timeout.normal	Normálne
+timeout.long	Dlhé
+timeout.verylong	Veľmi dlhé
+set.autosleep.sub	Hlboký spánok v nečinnosti
+set.display.note	Kratší čas šetrí najviac batérie.
+set.accent	Farba zvýraznenia
+set.accent.reset	Späť na oranžovú
+set.preview	Ukážka
+set.textsize	Veľkosť textu
+set.contrast	Vysoký kontrast
+set.contrast.sub	Silnejší text a okraje
+set.reducedmotion	Menej pohybu
+set.reducedmotion.sub	Bez posuvných animácií
+set.clock12h	12-hodinový čas
+set.language	Jazyk
+set.resetlook	Obnoviť vzhľad
+set.resetlook.title	Obnoviť vzhľad?
+set.resetlook.body	Farba, veľkosť textu a kontrast sa vrátia na predvolené.
+set.haptics.sub	Vibrovať pri upozornení
+set.haptics.test	Vyskúšať vibrácie
+set.haptics.level	Sila vibrácií
+set.sound.note	Tieto hodinky nemajú reproduktor, zvuk teda nie je.
+set.dnd.sub	Ukladať bez zobrazenia
+set.fx	SpellboundFx
+set.fx.on	Animácie
+set.fx.sub	Zapy, lajky, odpovede
+set.fx.reduced	Pokojnejšie efekty
+set.fx.noflash	Bez zábleskov
+set.fx.noscale	Zapy rovnako veľké
+set.fx.noscale.sub	Nehľadieť na sumu
+set.fx.hideamount	Skryť sumu zapu
+set.fx.hideamount.sub	Ukázať len „Zap“
+set.battery.level	Úroveň
+set.battery.state	Stav
+set.saver.sub	Obmedzí jas
+set.suspendcharge	Spánok pri nabíjaní
+set.suspendcharge.sub	Hlboký spánok na nabíjačke
+set.crown	Posun korunkou
+crown.off	Vyp.
+crown.low	Nízky
+crown.normal	Normálny
+crown.high	Vysoký
+set.crown.note	Posúva len zoznamy. Predvolene vypnuté.
+set.buttons.note	Bočné: späť, podržať: domov. Korunka: domov alebo aplikácie.
+set.tiles.note	Potiahni po ciferníku doľava a uvidíš dlaždice.
+set.hr	Snímač tepu
+set.steps	Krokomer
+set.gps.state	GPS
+set.sensors.note	Vypnuté snímače nemerajú a šetria batériu.
+set.storage.used	Použité
+set.storage.budget	Limit
+set.privacy.network	Priama sieť
+set.privacy.on	Povolená
+set.privacy.off	Vyp.
+set.privacy.console	USB konzola
+set.privacy.console.open	Otvorená
+set.privacy.console.locked	Zamknutá
+set.privacy.note	Žiadne sledovanie, žiadne reklamy. Údaje zostávajú v hodinkách.
+set.about.os	Systém
+set.about.display	Displej
+set.about.backlight	Podsvietenie
+set.about.theme	Motív
+set.about.font	Písmo
+set.about.note	Písma Inter a Noto Sans CJK: SIL Open Font License.
+date.days	ne,po,ut,st,št,pi,so
+date.months	jan,feb,mar,apr,máj,jún,júl,aug,sep,okt,nov,dec
+date.format	{w} {d}. {m}
+quick.1	Áno
+quick.2	Nie
+quick.3	Zavolám ti späť
+quick.4	Som na ceste
+quick.5	Vďaka!
+quick.6	Teraz nemôžem, napíšem neskôr
+rhythm.alert.title	Nepravidelný srdcový rytmus
+rhythm.alert.body	V %d z %d meraní počas %d minút bol tvoj tep nepravidelný, ako sa môže stať pri fibrilácii predsiení. Nie je to diagnóza: porozprávaj sa s lekárom, ktorý to overí pomocou EKG. Pri bolesti na hrudi, dýchavičnosti, mdlobe alebo náhlej slabosti hneď volaj 112.
+rate.high.title	Vysoký tep v pokoji
+rate.low.title	Nízky tep
+rate.high.body	Tvoj tep bol nad %d bpm najmenej %d min, kým si sa nehýbal/a (posledný %.0f, krajný %.0f bpm). Nie je to diagnóza. Ak ti nie je dobre, bolí ťa na hrudi, zle sa ti dýcha alebo sa ti točí hlava, volaj 112.
+rate.low.body	Tvoj tep bol pod %d bpm najmenej %d min, kým si sa nehýbal/a (posledný %.0f, krajný %.0f bpm). Nie je to diagnóza. Ak ti nie je dobre, bolí ťa na hrudi, zle sa ti dýcha alebo sa ti točí hlava, volaj 112.
+rhythm.last	Posledný: %s · nepravidelné %d z %d za 48 h
+rhythm.checking	overujem
+rhythm.regular	pravidelný
+rhythm.irregular	nepravidelný
+rhythm.ectopy	údery navyše
+road.cat.police	Polícia
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Zápcha
+road.cat.accident	Nehoda
+road.cat.road_closure	Uzavretá cesta
+road.cat.construction	Práce na ceste
+road.cat.hazard	Nebezpečenstvo
+road.cat.road_condition	Zlá cesta
+road.cat.pothole	Výtlk
+road.cat.fog	Hmla
+road.cat.ice	Poľadovica
+road.cat.animal	Zviera
+road.cat.police_station	Policajná stanica
+road.cat.surveillance_camera	Kamera
+road.cat.other	Iné
+nav.straight	Rovno
+nav.left	Odboč vľavo
+nav.right	Odboč vpravo
+nav.slight-left	Drž sa vľavo
+nav.slight-right	Drž sa vpravo
+nav.sharp-left	Ostro vľavo
+nav.sharp-right	Ostro vpravo
+nav.uturn	Otoč sa
+nav.roundabout	Kruhový objazd
+nav.arrive	Si v cieli
+accent.0	Oranžová Outkast
+accent.1	Jantár Bitcoin
+accent.2	Západ slnka
+accent.3	Zlatá
+accent.4	Les
+accent.5	Smaragd
+accent.6	Mäta
+accent.7	Azúrová
+accent.8	Ľadovec
+accent.9	Elektrická modrá
+accent.10	Indigo
+accent.11	Fialová
+accent.12	Levanduľa
+accent.13	Ružová Mialuna
+accent.14	Karmínová
+accent.15	Monochromatická
+accent.custom	Vlastné
+sport.walking	Chôdza
+sport.running	Beh
+sport.trail_running	Beh v teréne
+sport.hiking	Turistika
+sport.nordic_walking	Nordic walking
+sport.cycling	Bicykel
+sport.mountain_biking	Horský bicykel
+sport.inline_skating	Inline korčule
+sport.climbing	Lezenie
+sport.indoor_running	Bežecký pás
+sport.indoor_cycling	Stacionárny bicykel
+sport.elliptical	Eliptický trenažér
+sport.rowing_machine	Veslársky trenažér
+sport.stair_climbing	Schody
+sport.jump_rope	Švihadlo
+sport.strength	Sila
+sport.hiit	HIIT
+sport.functional	Funkčný tréning
+sport.core	Stred tela
+sport.yoga	Joga
+sport.pilates	Pilates
+sport.stretching	Strečing
+sport.dance	Tanec
+sport.boxing	Box
+sport.martial_arts	Bojové umenia
+sport.swimming_pool	Plávanie v bazéne
+sport.open_water	Plávanie vo voľnej vode
+sport.rowing	Veslovanie
+sport.kayaking	Kajak
+sport.paddleboarding	Paddleboard
+sport.surfing	Surfing
+sport.skiing	Lyžovanie
+sport.cross_country_skiing	Bežky
+sport.snowboarding	Snowboard
+sport.ice_skating	Korčuľovanie
+sport.football	Futbal
+sport.basketball	Basketbal
+sport.volleyball	Volejbal
+sport.tennis	Tenis
+sport.padel	Padel
+sport.badminton	Bedminton
+sport.table_tennis	Stolný tenis
+sport.golf	Golf
+sport.rugby	Ragby
+sport.baseball	Bejzbal
+sport.general	Všeobecné
+sport.custom	Vlastné

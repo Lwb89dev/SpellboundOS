@@ -28,6 +28,7 @@ const (
 	routeApps       = "app/" // app/workout, app/media, app/road, app/clock, app/health, app/faces, app/flashlight
 	routePower      = "power"
 	routePair       = "settings/pair"
+	routeLanguage   = "settings/language"
 	routeNotifFmt   = "detail:%d"     // sheet-internal route for one notification
 	routeReplyFmt   = "reply:%d:%d"   // quick replies to action %d of a notification
 	routeDictateFmt = "dictate:%d:%d" // dictating a reply to action %d of a notification

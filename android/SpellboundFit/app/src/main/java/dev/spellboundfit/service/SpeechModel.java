@@ -1,5 +1,6 @@
 package dev.spellboundfit.service;
 
+import dev.spellboundfit.R;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -26,8 +27,7 @@ import java.util.function.Consumer;
 public final class SpeechModel {
     public static final long BYTES = 415_611_879L;
     static final String SHA256 = "8b205b8b39c6535e153de6fb11c51db46125d45c4f16ba496fe41a0fe71b885e";
-    private static final String SOURCE = "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/"
-            + "35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_k.bin";
+    private static final String SOURCE = "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_k.bin";
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile int progress = -1; // percent while downloading
@@ -62,10 +62,10 @@ public final class SpeechModel {
             String end;
             try {
                 fetch(app, status);
-                end = "Modello vocale pronto: puoi dettare dall’orologio";
+                end = app.getString(R.string.model_done);
             } catch (IOException | GeneralSecurityException error) {
                 Log.w("SpellboundFit", "Speech model not downloaded: " + error.getClass().getSimpleName());
-                end = "Modello vocale non scaricato: riprova, riparte da dove era arrivato";
+                end = app.getString(R.string.model_failed);
             }
             progress = -1;
             String message = end;
@@ -96,7 +96,7 @@ public final class SpeechModel {
                         int percent = (int) (have * 100 / BYTES);
                         if (percent != progress) {
                             progress = percent;
-                            if (percent % 10 == 0) main.post(() -> status.accept("Modello vocale: " + percent + "%"));
+                            if (percent % 10 == 0) main.post(() -> status.accept(context.getString(R.string.model_loading, percent)));
                         }
                     }
                 }

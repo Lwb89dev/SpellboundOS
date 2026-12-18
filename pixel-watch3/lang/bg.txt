@@ -1,0 +1,429 @@
+common.cancel	Отказ
+common.unavailable	Не е налично
+state.on	Вкл.
+state.off	Изкл.
+state.na	–
+time.now	сега
+time.min	мин
+time.h	ч
+time.d	д
+home.queued	Действия на опашка: %d
+launcher.title	Приложения
+app.clock	Часовник
+app.alarms	Аларми
+app.workouts	Тренировки
+app.health	Здраве
+app.music	Музика
+app.roadstr	Roadstr
+app.faces	Циферблати
+app.flashlight	Фенерче
+app.settings	Настройки
+qs.haptics	Вибрация
+qs.dnd	Не безпокойте
+qs.autobright	Автояркост
+qs.saver	Икономия
+qs.autosleep	Автосън
+qs.gps	GPS
+qs.touchlock	Заключи допира
+qs.flashlight	Фенерче
+qs.power	Захранване
+qs.failed	неуспех
+qs.brightfail	Яркостта не е запазена
+qs.phone	Телефон
+qs.nophone	Няма телефон
+qs.gps.off.title	Изключване на GPS?
+qs.gps.off.body	Тече тренировка и маршрутът ѝ ще се загуби.
+qs.gps.off.confirm	Изключи
+qs.autosleep.off.title	Часовникът да остане буден?
+qs.autosleep.off.body	Без автосън батерията пада около два пъти по-бързо. Той се включва сам след един час.
+qs.autosleep.off.confirm	Остави буден
+touchlock.on	Допирът е заключен
+touchlock.off	Допирът е отключен
+touchlock.how	Задръжте бутон, за да отключите
+flashlight.hint	Докоснете, за да изключите
+flashlight.timeout	Фенерчето е изключено
+power.title	Захранване
+power.restart	Рестарт
+power.off	Изключи
+power.restart.title	Рестартиране?
+power.restart.body	Часовникът се рестартира сега.
+power.off.title	Изключване?
+power.off.body	Часовникът се изключва.
+power.unavailable	Не е налично тук
+notif.title	Известия
+notif.empty	Няма известия
+notif.verified	проверено
+notif.empty.hint	Тук се появяват зап, харесвания и отговори.
+notif.clear	Изчисти всички
+notif.clear.title	Изчистване на всички?
+notif.clear.body	Всички известия се премахват от часовника.
+notif.reply.title	Бърз отговор
+hrlive.measuring	Измерване…
+rhythm.title	Сърдечен ритъм
+common.off	Изкл.
+set.rhythm	Неравномерен ритъм
+set.rhythm.sub	Сигнал, проверка в покой
+set.hr.high	Висок пулс
+set.hr.low	Нисък пулс
+set.heart.note	Сигналите идват само когато няколко измервания в покой съвпадат. Те не са диагноза и не откриват инфаркт.
+dict.button	Диктовка
+dict.title	Диктовка
+dict.preparing	Включване на микрофона…
+dict.listening	Говорете
+dict.writing	Записване…
+dict.done	Готово
+dict.send	Изпрати
+dict.retry	Отново
+dict.err.mic	Микрофонът не се включи
+dict.err.nothing	Нищо не се чу
+dict.err.timeout	Телефонът не отговори
+dict.err.recognizer	Телефонът не разпозна речта
+dict.err.model	Изтеглете гласовия модел в приложението на телефона
+dict.err.permission	Разрешете микрофона за SpellboundFit на телефона
+dict.err.busy	Вече тече диктовка
+set.calls	Обаждания
+set.calls.on	На часовника
+set.calls.sub	Отговаряйте и говорете тук
+calls.phone	Телефон
+calls.status.none	Сдвои
+calls.status.pairing	Сдвояване…
+calls.status.ready	Готово
+calls.status.linking	Свързване
+calls.status.away	Не е свързан
+calls.forget	Забрави телефона
+calls.note	Сдвоете от приложението SpellboundFit („Сдвояване за обаждания“) или от настройките за Bluetooth на телефона. Гласът идва на часовника само при обаждания, приети на часовника.
+calls.pair.hint	Видим 3 минути: сдвоете от телефона
+calls.pair.title	Сдвояване за обаждания
+calls.pair.body	Телефонът показва ли %03d %03d?
+calls.pair.yes	Да, сдвои
+calls.paired	Сдвоени за обаждания
+calls.pair.failed	Сдвояването не успя
+calls.app	Телефон
+calls.on.watch	Разговор · часовник
+calls.on.phone	Разговор · телефон
+calls.moving	Гласът идва тук…
+calls.answered.watch	Прието на часовника
+notif.reply.sent	Отговорът е изпратен
+notif.sent	Изпратено към телефона
+notif.action.failed	Не е изпратено: отворете го на телефона
+notif.phone.away	Телефонът не е свързан
+call.incoming	Входящо обаждане
+call.unknown	Непознат номер
+call.on.phone	Отговорете на телефона
+call.answered	Гласът е на телефона: не са сдвоени за обаждания
+call.declined	Обаждането е отказано
+notif.zap	Zap
+notif.like	Харесване
+notif.comment	Отговор
+notif.mention	Споменаване
+notif.generic	Известие
+notif.like.action	Харесай в отговор
+notif.like.queued	Харесването е на опашка
+notif.like.failed	Не се добави в опашката
+tile.activity	Активност
+tile.heart	Пулс
+tile.media	Медия
+tile.workout	Тренировка
+tile.navigation	Навигация
+tile.battery	Батерия
+tile.alarm	Аларма
+tile.nodata	Още няма данни
+tile.steps.hint	Включете крачкомера в Настройки.
+tile.steps.today	крачки днес
+tile.hr.hint	Включете сензора за пулс в Настройки.
+tile.bpm	уд/мин
+tile.workout.open	Отвори тренировки
+tile.road.open	Отвори Roadstr
+tile.clock.open	Отвори часовника
+tile.battery.charging	Зарежда се
+tile.battery.discharging	На батерия
+tile.battery.saver	Икономията е включена
+tile.alarm.none	Няма аларма
+tile.alarm.hint	Тук се виждат алармите от часовника.
+media.none	Нищо не свири
+media.none.hint	Пуснете възпроизвеждане на телефона.
+media.source.phone	Телефон
+media.unavailable	Медията не е налична
+workout.pause	Пауза
+workout.resume	Продължи
+workout.paused	На пауза
+workout.finish	Край
+workout.keep	Продължи още
+workout.finish.title	Край на тренировката?
+workout.finish.body	Тя се запазва на часовника.
+workout.saved	Тренировката е запазена
+workout.error	Грешка в тренировката
+workout.gps.none	GPS: няма сигнал
+workout.gps.fix	GPS: %d сат.
+workout.group.outdoor	На открито
+workout.group.indoor	Кардио на закрито
+workout.group.studio	Зала и студио
+workout.group.water	Вода
+workout.group.snow	Сняг и лед
+workout.group.sport	Игри с топка и ракета
+workout.group.other	Друго
+workout.all_apps	Всички приложения
+road.idle	Няма навигация
+road.idle.hint	Тук се появяват указанията от телефона.
+road.next	след това
+road.eta	Пристигане след %d мин
+road.score	оценка %+d
+road.still	Още е там
+road.gone	Няма го
+road.vote.failed	Гласът не мина
+road.voted.still	Гласувано: още е там
+road.voted.gone	Гласувано: няма го
+alarm.none	Няма аларми
+alarm.none.hint	Тук се изброяват алармите, зададени на часовника.
+health.hr.none	Още няма измерване
+health.hr.recent	последно измерване
+hrnow.button	Измери сега
+hrnow.searching	Търсене на китката…
+hrnow.nowrist	Няма китка
+hrnow.still	Не мърдайте, пак
+hrnow.weak	Слаб сигнал
+hrnow.busy	Сензорът е зает
+hrnow.ok	%d уд/мин
+health.steps.none	Крачкомерът е изключен
+health.sensors	Сензор за пулс
+health.sensor.on	Вкл.
+health.sensor.off	Изкл.
+faces.default	Вграден циферблат
+faces.default.sub	Следва акцентния цвят
+faces.custom	Инсталиран циферблат
+faces.custom.sub	От приложението на телефона
+faces.none	Няма собствен циферблат
+faces.none.hint	Изпратете един от приложението на телефона.
+faces.reset	Вграденият
+faces.reset.title	Вграденият циферблат?
+faces.reset.body	Инсталираният циферблат се премахва.
+faces.reset.done	Вграденият циферблат е активен
+settings.savefail	Не се запази
+set.display	Екран
+set.appearance	Външен вид
+set.sound	Звук и вибрация
+set.sound.short	Звук
+set.notifications	Известия
+set.battery	Батерия
+set.input	Бутони и колелце
+set.input.short	Бутони
+set.tiles	Плочки
+set.location	Сензори
+app.x.installed	%s е инсталирано
+app.x.loading	Отваряне…
+app.x.missing	Приложението не е инсталирано
+app.x.slow	Приложението спря да отговаря
+app.x.stopped	Приложението спря да работи
+set.apps	Приложения
+set.apps.none	Няма инсталирани приложения
+set.apps.version	Версия
+set.apps.size	Размер
+set.apps.can	Може да:
+set.apps.author	Публикувано от
+set.apps.remove	Премахни
+set.apps.remove.body	%s и всичко, което е запазило, ще бъдат изтрити.
+set.apps.removed	Приложението е премахнато
+perm.none	рисува на екрана, нищо друго
+perm.vibrate	вибрира
+perm.stay_lit	държи екрана включен
+perm.steps	чете крачките ви
+perm.heart_rate	чете пулса ви
+set.storage	Памет
+set.privacy	Поверителност
+set.about	Информация
+set.pair	Сдвои телефон
+set.pair.short	Телефон
+pair.intro	Отворете SpellboundFit на телефона и докоснете „Сдвояване на часовник“.
+pair.start	Започни сдвояване
+pair.waiting	Чака се телефонът…
+pair.time	Остават %d:%02d
+pair.compare	Същото число на телефона?
+pair.same	Същото
+pair.differ	Различно
+pair.cancel	Спри
+pair.accepted	Чака се потвърждение от телефона…
+pair.done	Телефонът е сдвоен
+pair.done.sub	Старият ключ вече не работи.
+pair.again	Сдвои друг
+pair.fail	Не е сдвоен
+pair.why.timeout	Времето изтече.
+pair.why.rejected	Числата не съвпаднаха.
+pair.why.phone	Телефонът го спря.
+pair.why.proof	Телефонът не доказа ключа.
+pair.why.attempts	Твърде много опити.
+pair.why.storage	Ключът не се запази.
+set.timeout	Изгасване на екрана
+timeout.short	Кратко
+timeout.normal	Нормално
+timeout.long	Дълго
+timeout.verylong	Много дълго
+set.autosleep.sub	Дълбок сън при бездействие
+set.display.note	Краткото време пести най-много батерия.
+set.accent	Акцентен цвят
+set.accent.reset	Върни оранжевия
+set.preview	Преглед
+set.textsize	Размер на текста
+set.contrast	Висок контраст
+set.contrast.sub	По-ясни текст и рамки
+set.reducedmotion	По-малко движение
+set.reducedmotion.sub	Без плъзгащи анимации
+set.clock12h	12-часов формат
+set.language	Език
+set.resetlook	Нулирай външния вид
+set.resetlook.title	Нулиране на външния вид?
+set.resetlook.body	Акцентът, размерът на текста и контрастът се връщат по подразбиране.
+set.haptics.sub	Вибрация при известия
+set.haptics.test	Пробна вибрация
+set.haptics.level	Сила на вибрацията
+set.sound.note	Часовникът няма високоговорител, затова няма звук.
+set.dnd.sub	Известията остават, без изскачане и вибрация
+set.fx	SpellboundFx
+set.fx.on	Анимации
+set.fx.sub	Ефекти за зап, харесване и отговор
+set.fx.reduced	По-спокойни ефекти
+set.fx.noflash	Без проблясъци
+set.fx.noscale	Всички зап еднакво големи
+set.fx.noscale.sub	Без значение от сумата
+set.fx.hideamount	Скрий сумата на зап
+set.fx.hideamount.sub	Показвай само „Zap“
+set.battery.level	Ниво
+set.battery.state	Състояние
+set.saver.sub	Ограничава яркостта
+set.suspendcharge	Сън при зареждане
+set.suspendcharge.sub	Дълбок сън на зарядното
+set.crown	Превъртане с колелцето
+crown.off	Изкл.
+crown.low	Слабо
+crown.normal	Нормално
+crown.high	Силно
+set.crown.note	Превърта само списъци. По подразбиране е изключено.
+set.buttons.note	Страничен: назад, задръжте за начало. Колелце: начало или приложения.
+set.tiles.note	Плъзнете наляво по циферблата, за да видите плочките.
+set.hr	Сензор за пулс
+set.steps	Крачкомер
+set.gps.state	GPS
+set.sensors.note	Изключените сензори не мерят и пестят батерия.
+set.storage.used	Заето
+set.storage.budget	Лимит
+set.privacy.network	Пряка мрежа
+set.privacy.on	Разрешена
+set.privacy.off	Изкл.
+set.privacy.console	USB конзола
+set.privacy.console.open	Отворена
+set.privacy.console.locked	Заключена
+set.privacy.note	Без проследяване и реклами. Данните остават на часовника.
+set.about.os	Система
+set.about.display	Екран
+set.about.backlight	Подсветка
+set.about.theme	Тема
+set.about.font	Шрифт
+set.about.note	Шрифтове Inter и Noto Sans CJK: SIL Open Font License.
+date.days	нд,пн,вт,ср,чт,пт,сб
+date.months	яну,фев,мар,апр,май,юни,юли,авг,сеп,окт,ное,дек
+date.format	{w} {d} {m}
+quick.1	Да
+quick.2	Не
+quick.3	Ще ти се обадя
+quick.4	Идвам
+quick.5	Благодаря!
+quick.6	Зает съм, ще пиша по-късно
+rhythm.alert.title	Неравномерен сърдечен ритъм
+rhythm.alert.body	В %d от %d измервания за %d минути пулсът ви беше неравномерен, както може да се случи при предсърдно мъждене. Това не е диагноза: говорете с лекар, който може да провери с ЕКГ. Ако имате болка в гърдите, задух, припадък или внезапна слабост, обадете се веднага на спешна помощ.
+rate.high.title	Висок пулс в покой
+rate.low.title	Нисък пулс
+rate.high.body	Пулсът ви беше над %d уд/мин поне %d минути, докато бяхте неподвижни (последно %.0f, крайно %.0f уд/мин). Това не е диагноза. Ако не се чувствате добре, имате болка в гърдите, задух или световъртеж, обадете се на спешна помощ.
+rate.low.body	Пулсът ви беше под %d уд/мин поне %d минути, докато бяхте неподвижни (последно %.0f, крайно %.0f уд/мин). Това не е диагноза. Ако не се чувствате добре, имате болка в гърдите, задух или световъртеж, обадете се на спешна помощ.
+rhythm.last	Последно: %s · %d неравномерни от %d за 48 ч
+rhythm.checking	проверка
+rhythm.regular	равномерен
+rhythm.irregular	неравномерен
+rhythm.ectopy	извънредни удари
+road.cat.police	Полиция
+road.cat.speed_camera	Камера за скорост
+road.cat.traffic_jam	Задръстване
+road.cat.accident	Катастрофа
+road.cat.road_closure	Затворен път
+road.cat.construction	Ремонт на пътя
+road.cat.hazard	Опасност
+road.cat.road_condition	Лош път
+road.cat.pothole	Дупка
+road.cat.fog	Мъгла
+road.cat.ice	Поледица
+road.cat.animal	Животно
+road.cat.police_station	Полицейски участък
+road.cat.surveillance_camera	Камера за наблюдение
+road.cat.other	Друго
+nav.straight	Направо
+nav.left	Завийте наляво
+nav.right	Завийте надясно
+nav.slight-left	Дръжте наляво
+nav.slight-right	Дръжте надясно
+nav.sharp-left	Рязко наляво
+nav.sharp-right	Рязко надясно
+nav.uturn	Обърнете
+nav.roundabout	Кръгово движение
+nav.arrive	Пристигнахте
+accent.0	Оранжево Outkast
+accent.1	Кехлибар Bitcoin
+accent.2	Залез
+accent.3	Злато
+accent.4	Гора
+accent.5	Изумруд
+accent.6	Мента
+accent.7	Циан
+accent.8	Ледник
+accent.9	Електриково синьо
+accent.10	Индиго
+accent.11	Виолетово
+accent.12	Лавандула
+accent.13	Розово Mialuna
+accent.14	Пурпурно
+accent.15	Монохромно
+accent.custom	Собствен
+sport.walking	Ходене
+sport.running	Бягане
+sport.trail_running	Планинско бягане
+sport.hiking	Туризъм
+sport.nordic_walking	Скандинавско ходене
+sport.cycling	Колоездене
+sport.mountain_biking	Планинско колоездене
+sport.inline_skating	Ролери
+sport.climbing	Катерене
+sport.indoor_running	Бягаща пътека
+sport.indoor_cycling	Колоездене на закрито
+sport.elliptical	Елиптичен тренажор
+sport.rowing_machine	Гребен тренажор
+sport.stair_climbing	Стълби
+sport.jump_rope	Въже за скачане
+sport.strength	Сила
+sport.hiit	HIIT
+sport.functional	Функционална тренировка
+sport.core	Коремни и гръб
+sport.yoga	Йога
+sport.pilates	Пилатес
+sport.stretching	Разтягане
+sport.dance	Танци
+sport.boxing	Бокс
+sport.martial_arts	Бойни изкуства
+sport.swimming_pool	Плуване в басейн
+sport.open_water	Открити води
+sport.rowing	Гребане
+sport.kayaking	Каяк
+sport.paddleboarding	Падълборд
+sport.surfing	Сърф
+sport.skiing	Ски
+sport.cross_country_skiing	Ски бягане
+sport.snowboarding	Сноуборд
+sport.ice_skating	Кънки
+sport.football	Футбол
+sport.basketball	Баскетбол
+sport.volleyball	Волейбол
+sport.tennis	Тенис
+sport.padel	Падел
+sport.badminton	Бадминтон
+sport.table_tennis	Тенис на маса
+sport.golf	Голф
+sport.rugby	Ръгби
+sport.baseball	Бейзбол
+sport.general	Обща
+sport.custom	Собствена

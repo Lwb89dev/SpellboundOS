@@ -138,7 +138,7 @@ final class HealthChart extends View {
 
     private static String tick(double v) {
         if (v >= 10000) return Math.round(v / 1000) + "k";
-        if (v >= 1000 && v % 1000 != 0) return String.format(java.util.Locale.ITALY, "%.1fk", v / 1000);
+        if (v >= 1000 && v % 1000 != 0) return String.format(java.util.Locale.getDefault(), "%.1fk", v / 1000);
         if (v >= 1000) return Math.round(v / 1000) + "k";
         return String.valueOf(Math.round(v));
     }

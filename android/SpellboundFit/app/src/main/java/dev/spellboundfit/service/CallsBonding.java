@@ -1,5 +1,6 @@
 package dev.spellboundfit.service;
 
+import dev.spellboundfit.R;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
@@ -36,7 +37,7 @@ final class CallsBonding {
     private boolean bonding;
     private boolean finished;
 
-    private final Runnable timeout = () -> finish("Tempo scaduto: l’orologio non è stato trovato");
+    private final Runnable timeout = this::timedOut;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -45,26 +46,26 @@ final class CallsBonding {
             String action = intent.getAction();
             try {
                 if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
-                    if (!found && !finished) finish("Orologio non trovato: è acceso e con «Chiamate sul watch» attivo?");
+                    if (!found && !finished) finish(context.getString(R.string.bond_not_found));
                     return;
                 }
                 if (device == null || !address.equalsIgnoreCase(device.getAddress())) return;
                 if (BluetoothDevice.ACTION_FOUND.equals(action) && !found) {
                     found = true;
                     adapter.cancelDiscovery();
-                    status.accept("Orologio trovato: conferma lo stesso numero su telefono e orologio");
+                    status.accept(context.getString(R.string.bond_found));
                     bonding = bondClassic(device);
-                    if (!bonding) finish("Il telefono non ha avviato l’associazione");
+                    if (!bonding) finish(context.getString(R.string.bond_not_started));
                 } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)) {
                     int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
                     if (state == BluetoothDevice.BOND_BONDED) {
-                        finish("Associato per le chiamate");
+                        finish(context.getString(R.string.bond_done));
                     } else if (state == BluetoothDevice.BOND_NONE && bonding) {
-                        finish("Associazione per le chiamate non riuscita");
+                        finish(context.getString(R.string.bond_failed));
                     }
                 }
             } catch (SecurityException error) {
-                finish("Autorizzazione Bluetooth mancante");
+                finish(context.getString(R.string.bond_permission));
             }
         }
     };
@@ -79,12 +80,16 @@ final class CallsBonding {
         this.done = done;
     }
 
+    private void timedOut() {
+        finish(context.getString(R.string.bond_timeout));
+    }
+
     void start() {
         try {
             BluetoothDevice device = adapter.getRemoteDevice(address);
             if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
                 finished = true;
-                status.accept("Già associato per le chiamate");
+                status.accept(context.getString(R.string.bond_already));
                 done.run();
                 return;
             }
@@ -100,10 +105,10 @@ final class CallsBonding {
                 context.registerReceiver(receiver, filter);
             }
             main.postDelayed(timeout, TIMEOUT_MS);
-            status.accept("Cerco l’orologio…");
-            if (!adapter.startDiscovery()) finish("La ricerca Bluetooth non è partita");
+            status.accept(context.getString(R.string.bond_searching));
+            if (!adapter.startDiscovery()) finish(context.getString(R.string.bond_no_search));
         } catch (SecurityException | IllegalArgumentException error) {
-            finish("Autorizzazione Bluetooth mancante");
+            finish(context.getString(R.string.bond_permission));
         }
     }
 

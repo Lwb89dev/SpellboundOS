@@ -1,5 +1,6 @@
 package dev.spellboundfit.service;
 
+import dev.spellboundfit.R;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -97,18 +98,18 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private FaceTransfer face;
     private int faceId;
     private byte[] lastMediaState;
-    private final Runnable faceTimeout = () -> finishFace("Conferma non ricevuta. Controlla l’orologio prima di riprovare.");
+    private final Runnable faceTimeout = () -> finishFace(R.string.tx_unconfirmed);
 
     private static final class FaceTransfer {
         final int id;
         final List<byte[]> chunks;
-        final Consumer<String> result;
-        final String refused;      // what to say if the watch does not accept it
+        final IntConsumer result;
+        final int refused;      // what to say if the watch does not accept it
         final IntConsumer progress; // percent
         int index;
         int seq;
 
-        FaceTransfer(int id, int kind, byte[] data, String refused, IntConsumer progress, Consumer<String> result) {
+        FaceTransfer(int id, int kind, byte[] data, int refused, IntConsumer progress, IntConsumer result) {
             this.id = id;
             this.chunks = Protocol.chunkPayloads(id, kind, data);
             this.refused = refused;
@@ -122,19 +123,20 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 latestCapabilities != null && (latestCapabilities.supported & Protocol.CAPABILITY_WATCH_FACE) != 0;
     }
 
-    public static void installFace(byte[] data, Consumer<String> onResult) {
+    /** onResult hears 0, or the text (a string resource) of what went wrong. */
+    public static void installFace(byte[] data, IntConsumer onResult) {
         CompanionForegroundService svc = instance;
         if (svc == null || !canInstallFace() || svc.client == null) {
-            onResult.accept("Connetti un orologio compatibile con le watch face.");
+            onResult.accept(R.string.tx_face_connect);
             return;
         }
-        svc.startTransfer(Protocol.CHUNK_KIND_WATCH_FACE, data, "L’orologio ha rifiutato la watch face.",
+        svc.startTransfer(Protocol.CHUNK_KIND_WATCH_FACE, data, R.string.tx_face_refused,
                 percent -> {}, onResult);
     }
 
-    private void startTransfer(int kind, byte[] data, String refused, IntConsumer progress, Consumer<String> onResult) {
+    private void startTransfer(int kind, byte[] data, int refused, IntConsumer progress, IntConsumer onResult) {
         if (face != null) {
-            onResult.accept("È già in corso un trasferimento.");
+            onResult.accept(R.string.tx_busy);
             return;
         }
         face = new FaceTransfer(++faceId & 0xFFFF, kind, data, refused, progress, onResult);
@@ -148,13 +150,13 @@ public final class CompanionForegroundService extends Service implements BleWatc
         return svc != null && svc.client != null && latestState == BleWatchClient.State.READY && latestProtoVersion >= 2;
     }
 
-    /** Sends a signed app. The watch checks it again before it says yes. onResult hears null, or what went wrong. */
-    public static void installApp(byte[] bundle, IntConsumer progress, Consumer<String> onResult) {
+    /** Sends a signed app. The watch checks it again before it says yes. onResult is as in installFace. */
+    public static void installApp(byte[] bundle, IntConsumer progress, IntConsumer onResult) {
         if (!canInstallApps()) {
-            onResult.accept("Connetti l’orologio per installare l’app.");
+            onResult.accept(R.string.tx_app_connect);
             return;
         }
-        instance.startTransfer(Protocol.CHUNK_KIND_APP, bundle, "L’orologio ha rifiutato l’app.", progress, onResult);
+        instance.startTransfer(Protocol.CHUNK_KIND_APP, bundle, R.string.tx_app_refused, progress, onResult);
     }
 
     private static final long APPS_TIMEOUT_MS = 8000;
@@ -235,10 +237,10 @@ public final class CompanionForegroundService extends Service implements BleWatc
         // The last answer comes after the watch has checked and stored everything.
         long wait = face.index == face.chunks.size() - 1 ? 25_000 : 8000;
         if (client.sendFrame(frame)) handler.postDelayed(faceTimeout, wait);
-        else finishFace("Trasferimento interrotto. Riconnetti l’orologio e riprova.");
+        else finishFace(R.string.tx_broken);
     }
 
-    private void finishFace(String error) {
+    private void finishFace(int error) {
         FaceTransfer transfer = face;
         face = null;
         handler.removeCallbacks(faceTimeout);
@@ -252,11 +254,11 @@ public final class CompanionForegroundService extends Service implements BleWatc
             int next = face.index + 1;
             boolean last = next == face.chunks.size();
             if (ack.nextExpected != next || ack.complete != last) {
-                finishFace("Conferma non valida dall’orologio.");
+                finishFace(R.string.tx_bad_ack);
                 return;
             }
             handler.removeCallbacks(faceTimeout);
-            if (last) finishFace(null);
+            if (last) finishFace(0);
             else {
                 int before = face.index * 100 / face.chunks.size();
                 face.index = next;
@@ -416,9 +418,9 @@ public final class CompanionForegroundService extends Service implements BleWatc
             @Override public boolean busy() { return face != null; }
             @Override public int nextSeq() { return client != null ? client.nextSeq() : 0; }
             @Override public boolean sendFrame(byte[] frame) { return client != null && client.sendFrame(frame); }
-            @Override public void sendScene(byte[] scene, Consumer<String> done) {
-                if (client == null) done.accept("offline");
-                else startTransfer(Protocol.CHUNK_KIND_NAV_MAP, scene, "refused", percent -> {}, done);
+            @Override public void sendScene(byte[] scene, Consumer<Boolean> done) {
+                if (client == null) done.accept(false);
+                else startTransfer(Protocol.CHUNK_KIND_NAV_MAP, scene, R.string.tx_broken, percent -> {}, error -> done.accept(error == 0));
             }
         });
         ensureNotificationChannel();
@@ -444,7 +446,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         reconnectAttempt = 0;
         directFailures = 0;
         triedAddresses.clear();
-        promoteForeground("Connessione a SpellboundOS…");
+        promoteForeground(getString(R.string.sv_connecting));
         openLink();
         return START_STICKY;
     }
@@ -484,7 +486,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 return;
             }
             if (WatchLocator.shouldSearch(directFailures) && canScan() && startSearch(adapter)) {
-                updateNotification("Ricerca dell’orologio…");
+                updateNotification(getString(R.string.sv_searching));
                 return;
             }
             connectTo(adapter, pairing.address(), null);
@@ -597,7 +599,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
             return;
         }
         boolean saved = address.equals(WatchLocator.normalize(pairing.address()));
-        updateNotification(saved ? "Connessione a SpellboundOS…" : "Orologio trovato, verifica della chiave…");
+        updateNotification(saved ? getString(R.string.sv_connecting) : getString(R.string.sv_checking));
         connectTo(adapter, address, saved ? null : address);
     }
 
@@ -611,7 +613,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         try {
             pairing.rebind(address);
         } catch (GeneralSecurityException | IOException | IllegalArgumentException error) {
-            updateNotification("Orologio trovato ma non salvato: associa di nuovo");
+            updateNotification(getString(R.string.sv_not_saved));
         }
     }
 
@@ -620,7 +622,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         if (voice != null) voice.cancel();
         navMap.stop();
         lastMediaState = null;
-        finishFace("Collegamento interrotto durante il trasferimento.");
+        finishFace(R.string.tx_broken);
         finishApps(false);
         finishRemove(false);
         WatchNotificationListener.attachClient(null);
@@ -635,7 +637,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         if (!wantConnected) return;
         long delay = BACKOFF_MS[Math.min(reconnectAttempt, BACKOFF_MS.length - 1)];
         reconnectAttempt++;
-        updateNotification("In attesa dell’orologio (riconnessione tra " + (delay / 1000L) + "s)");
+        updateNotification(getString(R.string.sv_waiting, delay / 1000L));
         handler.removeCallbacks(reconnectTask);
         handler.postDelayed(reconnectTask, delay);
     }
@@ -657,12 +659,12 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 WatchNotificationListener.attachClient(client);
                 String protoTag = latestProtoVersion >= 3 ? "v3 FIPS 140-3"
                         : latestProtoVersion == 2 ? "v2 X25519" : "v1";
-                updateNotification("SpellboundOS connesso (" + protoTag + ")");
+                updateNotification(getString(R.string.sv_connected, protoTag));
                 // Automatically sync time (with local timezone) and query watch capabilities.
                 long nowMs = System.currentTimeMillis();
                 int tzMin = TimeZone.getDefault().getOffset(nowMs) / 60000;
                 client.sendFrame(Protocol.encodeTimeSync(client.nextSeq(), nowMs / 1000L, tzMin));
-                sendLanguage(getResources().getConfiguration());
+                sendLanguage();
                 client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
                 publishMediaState();
                 handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
@@ -670,7 +672,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 HealthStore store = HealthStore.get(this);
                 healthWriter.execute(store::save); // keep what a cut-short sync brought
                 navMap.stop();
-                finishFace("Collegamento interrotto durante il trasferimento.");
+                finishFace(R.string.tx_broken);
                 finishApps(false);
                 finishRemove(false);
                 WatchNotificationListener.attachClient(null);
@@ -692,7 +694,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                         }
                     }
                 } else if (state == BleWatchClient.State.CONNECTING || state == BleWatchClient.State.AUTHENTICATING) {
-                    updateNotification("Connessione cifrata a SpellboundOS…");
+                    updateNotification(getString(R.string.sv_encrypting));
                 }
             }
             notifyObserverState();
@@ -719,16 +721,15 @@ public final class CompanionForegroundService extends Service implements BleWatc
     }
 
     /** The watch follows the language the app is shown in. */
-    private void sendLanguage(Configuration config) {
-        if (client == null || latestState != BleWatchClient.State.READY || config.getLocales().isEmpty()) return;
-        String code = config.getLocales().get(0).getLanguage();
-        if (code.length() == 2) client.sendFrame(Protocol.encodeLanguage(client.nextSeq(), code));
+    private void sendLanguage() {
+        if (client == null || latestState != BleWatchClient.State.READY) return;
+        client.sendFrame(Protocol.encodeLanguage(client.nextSeq(), getString(R.string.language)));
     }
 
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        sendLanguage(config);
+        sendLanguage();
     }
 
     @Override
@@ -752,7 +753,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 if (accepted) {
                     beginCallsBonding();
                 } else {
-                    callsStatusMessage("Attiva «Chiamate sul watch» nelle impostazioni dell’orologio");
+                    callsStatusMessage(getString(R.string.bond_turn_on));
                 }
                 return;
             }
@@ -820,13 +821,13 @@ public final class CompanionForegroundService extends Service implements BleWatc
         BluetoothManager mgr = getSystemService(BluetoothManager.class);
         BluetoothAdapter adapter = mgr == null ? null : mgr.getAdapter();
         if (adapter == null || !pairing.hasPairing() || !canScan()) {
-            callsStatusMessage("Serve l’autorizzazione «Dispositivi nelle vicinanze»");
+            callsStatusMessage(getString(R.string.bond_nearby));
             return;
         }
         handler.removeCallbacks(reconnectTask);
         closeLink();
         latestState = BleWatchClient.State.IDLE;
-        updateNotification("Associazione per le chiamate…");
+        updateNotification(getString(R.string.bond_pairing));
         Observer obs = observer;
         if (obs != null) obs.onServiceStateChanged(latestState, 0);
         callsBonding = new CallsBonding(this, handler, adapter, pairing.address(), this::callsStatusMessage, () -> {
@@ -865,8 +866,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private void ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID, "Connessione SpellboundOS", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Mantiene attivo il collegamento Bluetooth cifrato con l’orologio.");
+                    CHANNEL_ID, getString(R.string.sv_channel), NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription(getString(R.string.sv_channel_text));
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
         }

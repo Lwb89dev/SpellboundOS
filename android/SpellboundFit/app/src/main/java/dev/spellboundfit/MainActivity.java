@@ -226,7 +226,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         try {
             pairing.migrate();
         } catch (GeneralSecurityException | IOException error) {
-            message("Impossibile trasferire la chiave nell’archivio cifrato.");
+            message(getString(R.string.key_migrate_failed));
         }
         render();
         if (restored == null) resumeLink();
@@ -365,19 +365,19 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         else super.onBackPressed();
     }
 
-    private static String title(int page) {
+    private String title(int page) {
         return switch (page) {
-            case SENSORS -> "Sensori";
+            case SENSORS -> getString(R.string.page_sensors);
             case EFFECTS -> "SpellboundFx";
-            case SETTINGS -> "Impostazioni";
+            case SETTINGS -> getString(R.string.tab_settings);
             case STUDIO -> "Studio";
             case NOSTR -> "Nostr";
             case BIOSTATS -> "Biostats";
-            case STORE -> "App per l’orologio";
-            case LINK -> "Orologio";
-            case CALLS -> "Chiamate e dettatura";
-            case NOTIFY -> "Notifiche";
-            case LOOK -> "Aspetto";
+            case STORE -> getString(R.string.page_apps);
+            case LINK -> getString(R.string.tab_watch);
+            case CALLS -> getString(R.string.page_calls);
+            case NOTIFY -> getString(R.string.page_notifications);
+            case LOOK -> getString(R.string.page_look);
             default -> "SpellboundFit";
         };
     }
@@ -389,7 +389,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             Icon back = new Icon(this, "back", foreground);
             back.setPadding(0, 0, 0, 0);
             back.setBackground(ripple(tint, 20));
-            back.setContentDescription("Indietro");
+            back.setContentDescription(getString(R.string.back));
             back.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             back.setFocusable(true);
             back.setOnClickListener(v -> onBackPressed());
@@ -419,12 +419,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         View dot = new View(this);
         dot.setBackground(shape(ready ? good() : linking() ? bright : muted, 4));
         chip.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
-        TextView value = text(level ? battery + "%" : ready ? "Collegato" : linking() ? "Cerco…" : "Scollegato", 13, foreground, true);
+        TextView value = text(level ? battery + "%" : ready ? getString(R.string.chip_on) : linking() ? getString(R.string.chip_search) : getString(R.string.chip_off), 13, foreground, true);
         LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(-2, -2);
         valueParams.setMarginStart(dp(7));
         chip.addView(value, valueParams);
-        chip.setContentDescription((ready ? "Orologio collegato" : linking() ? "Collegamento in corso" : "Orologio scollegato")
-                + (level ? ", batteria " + battery + " per cento" : ""));
+        chip.setContentDescription((ready ? getString(R.string.chip_on_long) : linking() ? getString(R.string.chip_search_long) : getString(R.string.chip_off_long))
+                + (level ? ", " + getString(R.string.battery_percent, battery) : ""));
         chip.setFocusable(true);
         chip.setOnClickListener(v -> goTo(LINK));
         springy(chip);
@@ -463,7 +463,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         navigation.removeAllViews();
         int[] destinations = {HOME, STUDIO, BIOSTATS, NOSTR, SETTINGS};
         String[] icons = {"watch", "studio", "bio", "nostr", "settings"};
-        String[] labels = {"Orologio", "Studio", "Biostats", "Nostr", "Impostazioni"};
+        String[] labels = {getString(R.string.tab_watch), "Studio", "Biostats", "Nostr", getString(R.string.tab_settings)};
         for (int i = 0; i < destinations.length; i++) {
             final int destination = destinations[i];
             boolean active = destination == root;
@@ -496,7 +496,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case SENSORS -> renderSensors();
             case STUDIO -> {
                 add(body, studio().panel, 4);
-                add(body, group(row("spark", "SpellboundFx", "Anteprima di zap e reazioni", () -> goTo(EFFECTS))), 12);
+                add(body, group(row("spark", "SpellboundFx", getString(R.string.effects_row), () -> goTo(EFFECTS))), 12);
             }
             case EFFECTS -> renderEffects();
             case NOSTR -> renderNostr();
@@ -643,7 +643,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             TextView level = text(battery + "%", 34, Color.WHITE, true);
             level.setLetterSpacing(-.04f);
             add(copy, level, 10);
-            add(copy, text("batteria", 12, 0xFFB9B9BF, false), 0);
+            add(copy, text(getString(R.string.battery), 12, 0xFFB9B9BF, false), 0);
         }
         head.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(new WatchGlyph(), new LinearLayout.LayoutParams(dp(136), dp(160)));
@@ -654,7 +654,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             springy(hero);
         } else {
             boolean busy = linking();
-            add(hero, primary(busy ? "Annulla" : pairing.hasPairing() ? "Connetti" : "Associa orologio", () -> {
+            add(hero, primary(busy ? getString(R.string.cancel) : pairing.hasPairing() ? getString(R.string.connect) : getString(R.string.pair_watch), () -> {
                 if (busy) disconnect();
                 else if (pairing.hasPairing()) ensureBluetooth(false, this::connect);
                 else showPairing();
@@ -665,11 +665,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         lastNotificationAccess = notificationAccess();
         if (pairing.hasPairing() && !lastNotificationAccess) {
             LinearLayout access = card(AppTheme.mix(bright, 0xFF161619, .16f), 24);
-            access.addView(text("Notifiche e Roadstr non arrivano all’orologio", 16, Color.WHITE, true));
-            add(access, text("Android ha tolto a SpellboundFit l’accesso alle notifiche (succede dopo ogni "
-                    + "reinstallazione). Riattivalo per inoltrare notifiche, indicazioni Roadstr e controlli musicali.",
+            access.addView(text(getString(R.string.access_lost), 16, Color.WHITE, true));
+            add(access, text(getString(R.string.access_lost_text),
                     13, 0xFFE4E1DF, false), 6);
-            add(access, primary("Consenti accesso alle notifiche", this::openNotificationAccess), 11);
+            add(access, primary(getString(R.string.access_allow), this::openNotificationAccess), 11);
             add(body, access, 12);
         }
 
@@ -677,14 +676,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
         LinearLayout first = new LinearLayout(this), second = new LinearLayout(this);
         View[] cells = {
-                shortcut("studio", "Quadranti", () -> goTo(STUDIO)),
-                shortcut("apps", "App", () -> goTo(STORE)),
-                shortcut("bell", "Notifiche", () -> goTo(NOTIFY)),
-                shortcut("phone", "Chiamate", () -> goTo(CALLS)),
-                shortcut("pulse", "Sensori", () -> goTo(SENSORS)),
-                shortcut("spark", "Effetti", () -> goTo(EFFECTS)),
-                shortcut("palette", "Aspetto", () -> goTo(LOOK)),
-                shortcut("watch", "Orologio", () -> goTo(LINK))};
+                shortcut("studio", getString(R.string.cut_faces), () -> goTo(STUDIO)),
+                shortcut("apps", getString(R.string.cut_apps), () -> goTo(STORE)),
+                shortcut("bell", getString(R.string.page_notifications), () -> goTo(NOTIFY)),
+                shortcut("phone", getString(R.string.cut_calls), () -> goTo(CALLS)),
+                shortcut("pulse", getString(R.string.page_sensors), () -> goTo(SENSORS)),
+                shortcut("spark", getString(R.string.cut_effects), () -> goTo(EFFECTS)),
+                shortcut("palette", getString(R.string.page_look), () -> goTo(LOOK)),
+                shortcut("watch", getString(R.string.tab_watch), () -> goTo(LINK))};
         for (int i = 0; i < cells.length; i++) {
             (i < 4 ? first : second).addView(cells[i], new LinearLayout.LayoutParams(0, -2, 1));
         }
@@ -700,18 +699,18 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         long steps = telemetry != null && telemetry.steps >= 0 && telemetry.steps != 0xFFFFFFFFL
                 ? telemetry.steps : today.totalSteps;
         int heart = telemetry != null && telemetry.hrBpm > 0 && telemetry.hrBpm != 0xFFFF ? telemetry.hrBpm : -1;
-        String when = heart > 0 ? "adesso" : "nessuna misura oggi";
+        String when = heart > 0 ? getString(R.string.now) : getString(R.string.no_reading_today);
         if (heart < 0 && !today.dayPoints.isEmpty()) {
             double[] last = today.dayPoints.get(today.dayPoints.size() - 1);
             long minutes = Math.round(last[0] * 1440);
             heart = (int) Math.round(last[1]);
-            when = String.format(Locale.ITALY, "alle %d:%02d", minutes / 60, minutes % 60);
+            when = getString(R.string.at_time, String.format(Locale.ROOT, "%d:%02d", minutes / 60, minutes % 60));
         }
         double[] hours = new double[today.buckets];
         for (int i = 0; i < hours.length; i++) hours[i] = today.steps[i];
         LinearLayout pair = new LinearLayout(this);
-        today(pair, "steps", "Passi", steps > 0 ? String.format(Locale.ITALY, "%,d", steps) : "—", "oggi", MiniChart.bars(this, hours, accent, tint));
-        today(pair, "bio", "Battito", heart > 0 ? String.valueOf(heart) : "—", heart > 0 ? "bpm · " + when : when,
+        today(pair, "steps", getString(R.string.steps), steps > 0 ? String.format(locale(), "%,d", steps) : "—", getString(R.string.today_small), MiniChart.bars(this, hours, accent, tint));
+        today(pair, "bio", getString(R.string.heartbeat), heart > 0 ? String.valueOf(heart) : "—", heart > 0 ? "bpm · " + when : when,
                 MiniChart.points(this, today.dayPoints, accent, tint));
         add(body, pair, 12);
     }
@@ -743,16 +742,16 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void renderSensors() {
         LinearLayout sensors = card(surface, 24);
-        feature(sensors, "Frequenza cardiaca", Protocol.FEATURE_HEART_RATE);
-        feature(sensors, "Conteggio passi", Protocol.FEATURE_STEPS);
-        feature(sensors, "Movimento (IMU / Polso)", Protocol.FEATURE_IMU);
-        feature(sensors, "Luminosità automatica", Protocol.FEATURE_AUTO_BRIGHTNESS);
-        feature(sensors, "Barometro / Altimetro", Protocol.FEATURE_BAROMETER);
-        feature(sensors, "Bussola / Magnetometro", Protocol.FEATURE_MAGNETOMETER);
+        feature(sensors, getString(R.string.sensor_heart), Protocol.FEATURE_HEART_RATE);
+        feature(sensors, getString(R.string.sensor_steps), Protocol.FEATURE_STEPS);
+        feature(sensors, getString(R.string.sensor_motion), Protocol.FEATURE_IMU);
+        feature(sensors, getString(R.string.sensor_light), Protocol.FEATURE_AUTO_BRIGHTNESS);
+        feature(sensors, getString(R.string.sensor_baro), Protocol.FEATURE_BAROMETER);
+        feature(sensors, getString(R.string.sensor_compass), Protocol.FEATURE_MAGNETOMETER);
         add(body, sensors, 4);
-        section("Posizione");
+        section(getString(R.string.sensor_section_place));
         LinearLayout location = card(surface, 24);
-        feature(location, "GPS dell’orologio", Protocol.FEATURE_GNSS);
+        feature(location, getString(R.string.sensor_gps), Protocol.FEATURE_GNSS);
         add(body, location, 10);
     }
 
@@ -762,10 +761,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         LinearLayout description = column();
         description.addView(text(name, 16, foreground, true));
         boolean supported = capabilities != null && (capabilities.supported & flag) != 0;
-        String detail = state != BleWatchClient.State.READY ? "Orologio disconnesso"
-                : capabilities == null ? "In attesa delle funzioni del watch"
-                : !supported ? "Non disponibile sul watch"
-                : (capabilities.enabled & flag) != 0 ? "Attivo" : "Spento";
+        String detail = state != BleWatchClient.State.READY ? getString(R.string.chip_off_long)
+                : capabilities == null ? getString(R.string.feature_waiting)
+                : !supported ? getString(R.string.feature_missing)
+                : (capabilities.enabled & flag) != 0 ? getString(R.string.feature_on) : getString(R.string.feature_off);
         add(description, text(detail, 13, muted, false), 4);
         row.addView(description, new LinearLayout.LayoutParams(0, -2, 1));
         Switch toggle = new Switch(this);
@@ -795,8 +794,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void buildEffectsPanel() {
         effectsPanel = column();
-        effectsPanel.addView(text("Come appare sull’orologio quando arriva uno zap o un like "
-                + "da Outkast e Mialuna.", 14, muted, false));
+        effectsPanel.addView(text(getString(R.string.fx_intro), 14, muted, false));
 
         FrameLayout frame = new FrameLayout(this);
         GradientDrawable screen = new GradientDrawable();
@@ -818,7 +816,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         effectsWeb.setBackgroundColor(Color.BLACK);
         effectsWeb.setOverScrollMode(View.OVER_SCROLL_NEVER);
         effectsWeb.setVerticalScrollBarEnabled(false);
-        effectsWeb.setContentDescription("Anteprima dell’animazione sull’orologio");
+        effectsWeb.setContentDescription(getString(R.string.fx_preview));
         effectsWeb.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -852,13 +850,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private void rebuildEffectControls() {
         effectsControls.removeAllViews();
         boolean zap = "zap".equals(fxKind);
-        effectsControls.addView(text("Effetto", 13, muted, false));
-        add(effectsControls, chips(new String[]{"Fulmine · zap", "Cuore · like"}, zap ? 0 : 1, which -> {
+        effectsControls.addView(text(getString(R.string.fx_effect), 13, muted, false));
+        add(effectsControls, chips(new String[]{getString(R.string.fx_zap), getString(R.string.fx_like)}, zap ? 0 : 1, which -> {
             fxKind = which == 0 ? "zap" : "like";
             playEffect();
             rebuildEffectControls();
         }), 6);
-        add(effectsControls, text("Client", 13, muted, false), 14);
+        add(effectsControls, text(getString(R.string.fx_client), 13, muted, false), 14);
         add(effectsControls, chips(new String[]{"Outkast", "Mialuna"}, "outkast".equals(fxClient) ? 0 : 1, which -> {
             fxClient = which == 0 ? "outkast" : "mialuna";
             playEffect();
@@ -868,18 +866,18 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             long[] amounts = {21, 2100, 21000, 1000000};
             int selected = 2;
             for (int i = 0; i < amounts.length; i++) if (amounts[i] == fxAmount) selected = i;
-            add(effectsControls, text("Importo in sats", 13, muted, false), 14);
-            add(effectsControls, chips(new String[]{"21", "2,1k", "21k", "1M"}, selected, which -> {
+            add(effectsControls, text(getString(R.string.fx_amount), 13, muted, false), 14);
+            add(effectsControls, chips(new String[]{"21", String.format(locale(), "%.1fk", 2.1), "21k", "1M"}, selected, which -> {
                 fxAmount = amounts[which];
                 playEffect();
                 rebuildEffectControls();
             }), 6);
         }
-        Button replay = button("Riproduci", tint, accent);
+        Button replay = button(getString(R.string.fx_play), tint, accent);
         replay.setOnClickListener(v -> playEffect());
         add(effectsControls, replay, 18);
         boolean ready = state == BleWatchClient.State.READY;
-        Button send = button(ready ? "Invia all’orologio" : "Invia all’orologio (non connesso)", surface, accent);
+        Button send = button(ready ? getString(R.string.fx_send) : getString(R.string.fx_send_off), surface, accent);
         send.setEnabled(ready);
         send.setOnClickListener(v -> sendEffectToWatch());
         add(effectsControls, send, 6);
@@ -930,7 +928,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         byte[] frame = Protocol.encodeNotifyPost(seq, id, System.currentTimeMillis() / 1000L,
                 mialuna ? "Mialuna" : "Outkast", effectAuthor(), text, Collections.<String>emptyList(),
                 zap ? Protocol.NOTIFY_CAT_ZAP : Protocol.NOTIFY_CAT_LIKE, zap ? fxAmount : 0L);
-        if (send(frame)) message("Inviato all’orologio");
+        if (send(frame)) message(getString(R.string.fx_sent));
     }
 
     private void renderNostr() {
@@ -947,7 +945,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         signal.setBackground(shape(AppTheme.mix(bright, 0xFF161619, .26f), 12));
         lead.addView(signal, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout who = column();
-        if (method.isEmpty()) who.addView(text("Collega la tua identità", 21, Color.WHITE, true));
+        if (method.isEmpty()) who.addView(text(getString(R.string.nostr_link), 21, Color.WHITE, true));
         else {
             identity.refreshName();
             String npub = identity.npub();
@@ -959,7 +957,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             String below = identityMethod(method);
             if (!identity.handle().isEmpty()) below = "@" + identity.handle() + " · " + below;
             else if (identity.name().isEmpty()) {
-                below += identity.nameLoading() ? " · cerco il nome…" : " · nome non trovato";
+                below += identity.nameLoading() ? " · " + getString(R.string.nostr_name_search) : " · " + getString(R.string.nostr_name_none);
             }
             add(who, text(below, 14, AppTheme.mix(bright, Color.WHITE, .65f), false), 2);
         }
@@ -968,18 +966,18 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         lead.addView(who, titleParams);
         identityCard.addView(lead);
         if (method.isEmpty()) {
-            add(identityCard, text("Entra con il tuo firmatario o usa una chiave pubblica in sola lettura.",
+            add(identityCard, text(getString(R.string.nostr_intro),
                     14, 0xFFD9D6D4, false), 12);
-            Button amber = primary("Accedi con Amber", identity::loginAmber);
+            Button amber = primary(getString(R.string.nostr_amber), identity::loginAmber);
             amber.setEnabled(!identity.busy());
             add(identityCard, amber, 14);
         } else {
-            Button copy = button("Copia npub", AppTheme.mix(bright, 0xFF161619, .24f), AppTheme.mix(bright, Color.WHITE, .22f));
+            Button copy = button(getString(R.string.nostr_copy), AppTheme.mix(bright, 0xFF161619, .24f), AppTheme.mix(bright, Color.WHITE, .22f));
             copy.setOnClickListener(v -> {
                 ClipboardManager clipboard = getSystemService(ClipboardManager.class);
                 if (clipboard != null) {
                     clipboard.setPrimaryClip(ClipData.newPlainText("Nostr npub", identity.npub()));
-                    if (Build.VERSION.SDK_INT < 33) message("npub copiato.");
+                    if (Build.VERSION.SDK_INT < 33) message(getString(R.string.nostr_copied));
                 }
             });
             add(identityCard, copy, 14);
@@ -987,10 +985,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, identityCard, 4);
         if (identity.busy()) {
             LinearLayout pending = card(surface, 17);
-            TextView wait = text("In attesa del firmatario…", 15, foreground, true);
+            TextView wait = text(getString(R.string.nostr_wait), 15, foreground, true);
             wait.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             pending.addView(wait);
-            Button cancel = button("Annulla", tint, accent);
+            Button cancel = button(getString(R.string.cancel), tint, accent);
             cancel.setOnClickListener(v -> identity.cancelActive());
             add(pending, cancel, 8);
             add(body, pending, 11);
@@ -998,25 +996,25 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
         if (method.isEmpty()) {
             add(body, group(
-                    act("nostr", "Bunker", "Firmatario remoto via NIP‑46", !identity.busy(),
-                            () -> askIdentity("bunker", "Collega un bunker", "bunker://…",
-                                    "Il telefono contatta i relay del firmatario dopo la conferma.")),
-                    act("key", "Chiave privata", "Importa nsec sul telefono", !identity.busy(),
-                            () -> askIdentity("nsec", "Importa chiave privata", "nsec1…",
-                                    "La chiave viene cifrata sul telefono con Android Keystore.")),
-                    act("person", "Sola lettura", "Accedi con npub", !identity.busy(),
-                            () -> askIdentity("npub", "Apri un’identità pubblica", "npub1…",
-                                    "Usa il profilo pubblico. La firma è disattivata."))), 12);
+                    act("nostr", "Bunker", getString(R.string.nostr_bunker_sub), !identity.busy(),
+                            () -> askIdentity("bunker", getString(R.string.nostr_bunker_title), "bunker://…",
+                                    getString(R.string.nostr_bunker_text))),
+                    act("key", getString(R.string.nostr_nsec), getString(R.string.nostr_nsec_sub), !identity.busy(),
+                            () -> askIdentity("nsec", getString(R.string.nostr_nsec_title), "nsec1…",
+                                    getString(R.string.nostr_nsec_text))),
+                    act("person", getString(R.string.nostr_npub), getString(R.string.nostr_npub_sub), !identity.busy(),
+                            () -> askIdentity("npub", getString(R.string.nostr_npub_title), "npub1…",
+                                    getString(R.string.nostr_npub_text)))), 12);
         } else {
-            LinearLayout logout = act("power", "Esci dall’identità Nostr", "Toglie la sessione e le chiavi salvate", true,
-                    () -> new AlertDialog.Builder(this).setTitle("Rimuovere l’identità?")
-                            .setMessage("La sessione e le eventuali chiavi salvate saranno rimosse da SpellboundFit.")
-                            .setNegativeButton("Annulla", null).setPositiveButton("Esci", (dialog, which) -> identity.logout()).show());
+            LinearLayout logout = act("power", getString(R.string.nostr_logout), getString(R.string.nostr_logout_sub), true,
+                    () -> new AlertDialog.Builder(this).setTitle(getString(R.string.nostr_logout_title))
+                            .setMessage(getString(R.string.nostr_logout_text))
+                            .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.nostr_logout_yes), (dialog, which) -> identity.logout()).show());
             if ("npub".equals(method)) add(body, group(logout), 12);
             else {
                 boolean signed = identity.signatureConfirmed();
-                add(body, group(row("key", "Verifica firma", signed ? "Firma verificata · evento mai pubblicato"
-                        : "Firma una prova locale senza pubblicarla su Nostr", signed ? good() : muted, signed ? "check" : "arrow",
+                add(body, group(row("key", getString(R.string.nostr_check), signed ? getString(R.string.nostr_checked)
+                        : getString(R.string.nostr_check_sub), signed ? good() : muted, signed ? "check" : "arrow",
                         signed ? good() : muted, identity.busy() ? null : identity::checkSignature), logout), 12);
             }
         }
@@ -1024,10 +1022,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private String identityMethod(String method) {
         return switch (method) {
-            case "amber" -> "Collegato con Amber";
-            case "bunker" -> "Bunker collegato";
-            case "nsec" -> "Chiave locale";
-            default -> "Profilo in sola lettura";
+            case "amber" -> getString(R.string.nostr_by_amber);
+            case "bunker" -> getString(R.string.nostr_by_bunker);
+            case "nsec" -> getString(R.string.nostr_by_nsec);
+            default -> getString(R.string.nostr_by_npub);
         };
     }
 
@@ -1042,14 +1040,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         key.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8192)});
         add(form, key, 9);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(form)
-                .setNegativeButton("Annulla", null).setPositiveButton("Continua", null).create();
+                .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.continue_), null).create();
         if (sensitive && dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnShowListener(v -> {
             if (sensitive && dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
                 String value = key.getText().toString().trim();
                 if (value.isEmpty()) {
-                    key.setError("Inserisci " + hint);
+                    key.setError(getString(R.string.field_empty, hint));
                     return;
                 }
                 key.getText().clear();
@@ -1062,14 +1060,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void authorizeSigner(String address) {
         Uri uri = Uri.parse(address);
-        new AlertDialog.Builder(this).setTitle("Autorizzazione del firmatario")
-                .setMessage("Apri " + uri.getHost() + " per confermare la richiesta del bunker.")
-                .setNegativeButton("Annulla accesso", (dialog, which) -> identity.cancelActive())
-                .setPositiveButton("Apri nel browser", (dialog, which) -> {
+        new AlertDialog.Builder(this).setTitle(getString(R.string.signer_title))
+                .setMessage(getString(R.string.signer_text, uri.getHost()))
+                .setNegativeButton(getString(R.string.signer_cancel), (dialog, which) -> identity.cancelActive())
+                .setPositiveButton(getString(R.string.signer_open), (dialog, which) -> {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
                     } catch (android.content.ActivityNotFoundException error) {
-                        message("Nessun browser disponibile.");
+                        message(getString(R.string.no_browser));
                     }
                 }).show();
     }
@@ -1083,39 +1081,39 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void renderSettings() {
         boolean paired = pairing.hasPairing();
-        String sensors = capabilities == null ? (state == BleWatchClient.State.READY ? "In attesa dell’orologio" : "Orologio scollegato")
-                : Integer.bitCount(capabilities.enabled & capabilities.supported) + " attivi su "
-                + Integer.bitCount(capabilities.supported);
-        section("Orologio");
+        String sensors = capabilities == null ? (state == BleWatchClient.State.READY ? getString(R.string.feature_waiting) : getString(R.string.chip_off_long))
+                : getString(R.string.active_of, Integer.bitCount(capabilities.enabled & capabilities.supported),
+                Integer.bitCount(capabilities.supported));
+        section(getString(R.string.tab_watch));
         add(body, group(
-                row("watch", "Collegamento", paired ? status() : "Nessun orologio associato", () -> goTo(LINK)),
-                row("phone", "Chiamate e dettatura", callsSummary(), () -> goTo(CALLS)),
-                row("pulse", "Sensori", sensors, () -> goTo(SENSORS)),
-                row("apps", "App per l’orologio", "Cerca, installa e aggiorna", () -> goTo(STORE))), 8);
-        section("Telefono");
+                row("watch", getString(R.string.set_link), paired ? status() : getString(R.string.no_watch), () -> goTo(LINK)),
+                row("phone", getString(R.string.page_calls), callsSummary(), () -> goTo(CALLS)),
+                row("pulse", getString(R.string.page_sensors), sensors, () -> goTo(SENSORS)),
+                row("apps", getString(R.string.page_apps), getString(R.string.set_apps_sub), () -> goTo(STORE))), 8);
+        section(getString(R.string.set_phone));
         boolean access = notificationAccess();
-        String[] modes = {"Come il sistema", "Chiaro", "Scuro"};
+        String[] modes = {getString(R.string.mode_system), getString(R.string.mode_light), getString(R.string.mode_dark)};
         add(body, group(
-                row("bell", "Notifiche", access ? "Arrivano all’orologio" : "Manca il permesso di Android",
+                row("bell", getString(R.string.page_notifications), access ? getString(R.string.notif_ok) : getString(R.string.notif_missing),
                         access ? muted : danger(), "arrow", access ? muted : danger(), () -> goTo(NOTIFY)),
-                row("palette", "Aspetto", modes[AppTheme.mode(this)] + " · " + AppTheme.NAMES[AppTheme.accent(this)],
+                row("palette", getString(R.string.page_look), modes[AppTheme.mode(this)] + " · " + getString(AppTheme.NAMES[AppTheme.accent(this)]),
                         () -> goTo(LOOK))), 8);
-        section("Progetto");
-        add(body, group(row("spark", "Sostieni SpellboundFit", LIGHTNING_ADDRESS, this::donate)), 8);
+        section(getString(R.string.set_project));
+        add(body, group(row("spark", getString(R.string.set_support), LIGHTNING_ADDRESS, this::donate)), 8);
     }
 
     private String callsSummary() {
         boolean names = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
         boolean voice = SpeechModel.supported() ? SpeechModel.installed(this)
                 : checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-        return (names ? "Nomi dei contatti" : "Solo numeri") + (voice ? " · dettatura pronta" : " · dettatura da attivare");
+        return (names ? getString(R.string.contacts_names) : getString(R.string.contacts_numbers)) + " · " + (voice ? getString(R.string.dictation_ready) : getString(R.string.dictation_off));
     }
 
     /** The watch itself: the link, its clock, the pairing. */
     private void renderLink() {
         boolean ready = state == BleWatchClient.State.READY, paired = pairing.hasPairing();
         LinearLayout info = card(surface, 24);
-        info.addView(text(paired ? "Pixel Watch 3" : "Nessun orologio associato", 20, foreground, true));
+        info.addView(text(paired ? "Pixel Watch 3" : getString(R.string.no_watch), 20, foreground, true));
         TextView how = text(status(), 14, ready ? good() : muted, false);
         how.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(info, how, 3);
@@ -1123,11 +1121,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             add(info, text(pairing.address() + (ready ? " · " + cipher() : ""), 12, muted, false), 6);
         }
         if (ready) {
-            Button off = button("Disconnetti", tint, foreground);
+            Button off = button(getString(R.string.disconnect), tint, foreground);
             off.setOnClickListener(v -> disconnect());
             add(info, off, 14);
         } else {
-            add(info, primary(!paired ? "Associa orologio" : linking() ? "Annulla" : "Connetti", () -> {
+            add(info, primary(!paired ? getString(R.string.pair_watch) : linking() ? getString(R.string.cancel) : getString(R.string.connect), () -> {
                 if (!paired) showPairing();
                 else if (linking()) disconnect();
                 else ensureBluetooth(false, this::connect);
@@ -1135,17 +1133,17 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
         add(body, info, 4);
         if (!paired) return;
-        section("Manutenzione");
+        section(getString(R.string.maintenance));
         add(body, group(
-                act("refresh", "Aggiorna stato", "Batteria, passi e sensori adesso", ready, this::queryStatus),
-                act("clock", "Sincronizza ora", "Si regola già da sola a ogni collegamento", ready && pendingClock < 0, this::syncClock)), 8);
-        section("Associazione");
-        LinearLayout forget = act("trash", "Rimuovi associazione", "Elimina la chiave salvata sul telefono", true,
-                () -> new AlertDialog.Builder(this).setTitle("Rimuovere l’associazione?")
-                        .setMessage("La chiave salvata verrà eliminata dal telefono.")
-                        .setNegativeButton("Annulla", null).setPositiveButton("Rimuovi", (dialog, which) -> forget())
+                act("refresh", getString(R.string.refresh), getString(R.string.refresh_sub), ready, this::queryStatus),
+                act("clock", getString(R.string.clock_sync), getString(R.string.clock_sync_sub), ready && pendingClock < 0, this::syncClock)), 8);
+        section(getString(R.string.pairing));
+        LinearLayout forget = act("trash", getString(R.string.unpair), getString(R.string.unpair_sub), true,
+                () -> new AlertDialog.Builder(this).setTitle(getString(R.string.unpair_title))
+                        .setMessage(getString(R.string.unpair_text))
+                        .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.remove), (dialog, which) -> forget())
                         .show());
-        add(body, group(act("watch", "Associa di nuovo", "Per un altro orologio o per ricominciare", true, this::showPairing), forget), 8);
+        add(body, group(act("watch", getString(R.string.pair_again), getString(R.string.pair_again_sub), true, this::showPairing), forget), 8);
     }
 
     private void syncClock() {
@@ -1161,75 +1159,76 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private void renderCalls() {
         boolean linked = state == BleWatchClient.State.READY;
-        add(body, text("Rispondi alle chiamate e detta i messaggi dall’orologio.", 14, muted, false), 0);
-        LinearLayout calls = act("phone", "Associa per le chiamate", linked
-                ? "Telefono e orologio mostreranno lo stesso numero" : "Prima collega l’orologio", linked,
+        add(body, text(getString(R.string.calls_intro), 14, muted, false), 0);
+        LinearLayout calls = act("phone", getString(R.string.calls_pair), linked
+                ? getString(R.string.calls_pair_sub) : getString(R.string.connect_first), linked,
                 () -> ensureBluetooth(true, () -> {
-                    if (!CompanionForegroundService.pairForCalls(this::message)) message("L’orologio non è connesso");
+                    if (!CompanionForegroundService.pairForCalls(this::message)) message(getString(R.string.watch_not_connected));
                 }));
-        LinearLayout contacts = need("person", "Contatti",
+        LinearLayout contacts = need("person", getString(R.string.contacts),
                 checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
-                "L’orologio mostra il nome di chi chiama", "Consenti, per vedere il nome di chi chiama",
+                getString(R.string.contacts_ok), getString(R.string.contacts_ask),
                 () -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQUEST_CONTACTS));
         if (!SpeechModel.supported()) {
-            add(body, group(calls, contacts, need("mic", "Microfono",
+            add(body, group(calls, contacts, need("mic", getString(R.string.mic),
                     checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
-                    "Consentito: la dettatura funziona", "Consenti, per dettare dall’orologio",
+                    getString(R.string.mic_ok), getString(R.string.mic_ask),
                     () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO))), 14);
             return;
         }
         boolean model = SpeechModel.installed(this);
         int percent = SpeechModel.progress();
         TextView[] detail = new TextView[1];
-        LinearLayout voice = need("mic", "Dettatura", model, "Modello vocale pronto, senza rete",
-                percent >= 0 ? "Scarico il modello vocale: " + percent + "%"
-                        : "Scarica il modello vocale (" + SpeechModel.BYTES / 1_000_000 + " MB)", () -> {
+        LinearLayout voice = need("mic", getString(R.string.dictation), model, getString(R.string.model_ready),
+                percent >= 0 ? getString(R.string.model_loading, percent)
+                        : getString(R.string.model_get, SpeechModel.BYTES / 1_000_000), () -> {
                     if (SpeechModel.progress() >= 0) return;
                     SpeechModel.download(this, text -> {
                         message(text);
-                        if (SpeechModel.progress() >= 0) detail[0].setText("Scarico il modello vocale: " + SpeechModel.progress() + "%");
+                        if (SpeechModel.progress() >= 0) detail[0].setText(getString(R.string.model_loading, SpeechModel.progress()));
                         else if (!isDestroyed()) render();
                     });
                 });
         detail[0] = (TextView) voice.getTag();
         add(body, group(calls, contacts, voice), 14);
         if (!model) {
-            add(body, text("Il testo lo scrive il telefono, senza rete. Il modello si scarica una volta sola da Hugging Face (Parakeet di NVIDIA, licenza CC BY 4.0).",
+            add(body, text(getString(R.string.model_text),
                     13, muted, false), 10);
         }
+        if (locale().getLanguage().matches("zh|ja")) add(body, text(getString(R.string.model_no_cjk), 13, muted, false), 10);
     }
 
     private void renderNotify() {
         boolean ready = state == BleWatchClient.State.READY, access = notificationAccess();
         lastNotificationAccess = access;
-        add(body, text("Le notifiche del telefono, le indicazioni di Roadstr e la musica arrivano sull’orologio.", 14, muted, false), 0);
+        add(body, text(getString(R.string.notify_intro), 14, muted, false), 0);
         add(body, group(
-                row("bell", "Accesso alle notifiche", access ? "Consentito" : "Da consentire nelle impostazioni di Android",
+                row("bell", getString(R.string.notify_access), access ? getString(R.string.allowed) : getString(R.string.notify_access_ask),
                         access ? muted : danger(), access ? "check" : "arrow", access ? good() : danger(), this::openNotificationAccess),
-                row("apps", "Scegli le app", "Quali possono scrivere all’orologio", () -> new NotificationAppsDialog(this).show()),
-                act("send", "Invia una prova", ready ? "Deve comparire sull’orologio" : "Prima collega l’orologio", ready, this::testNotification)), 14);
+                row("apps", getString(R.string.notify_apps), getString(R.string.notify_apps_sub), () -> new NotificationAppsDialog(this).show()),
+                act("send", getString(R.string.notify_test), ready ? getString(R.string.notify_test_sub) : getString(R.string.connect_first), ready, this::testNotification)), 14);
     }
 
     private void testNotification() {
         int seq = CompanionForegroundService.nextSeq();
         if (seq >= 0 && send(Protocol.encodeNotifyPost(seq, 0xFD000001L, System.currentTimeMillis() / 1000L,
-                "SpellboundFit", "Collegamento attivo", "Notifica di prova dal telefono",
+                "SpellboundFit", getString(R.string.notify_test_title), getString(R.string.notify_test_text),
                 Collections.<String>emptyList()))) {
-            message("Notifica di prova inviata");
+            message(getString(R.string.notify_test_done));
         }
     }
 
     /** Light, dark or the system's, and the accent: applied by recreating the screen. */
     private void renderAppearance() {
         LinearLayout look = card(surface, 24);
-        look.addView(text("Tema", 14, muted, true));
+        look.addView(text(getString(R.string.theme), 14, muted, true));
         int mode = AppTheme.mode(this);
-        add(look, chips(new String[]{"Sistema", "Chiaro", "Scuro"}, mode, which -> {
+        add(look, chips(new String[]{getString(R.string.mode_system_short), getString(R.string.mode_light), getString(R.string.mode_dark)}, mode, which -> {
             if (which == AppTheme.mode(this)) return;
             AppTheme.setMode(this, which);
             recreate();
         }), 6);
-        add(look, text("Colore principale · " + AppTheme.NAMES[AppTheme.accent(this)], 14, muted, true), 20);
+        add(look, text(getString(R.string.accent_is, getString(AppTheme.NAMES[AppTheme.accent(this)])), 14, muted, true), 20);
         int selected = AppTheme.accent(this);
         for (int rowStart = 0; rowStart < AppTheme.BRIGHT.length; rowStart += 5) {
             LinearLayout row = new LinearLayout(this);
@@ -1244,7 +1243,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 dot.setStroke(dp(i == selected ? 3 : 0), surface);
                 swatch.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                         ring(i == selected ? foreground : Color.TRANSPARENT), dot}));
-                swatch.setContentDescription("Colore " + AppTheme.NAMES[i] + (i == selected ? ", scelto" : ""));
+                swatch.setContentDescription(getString(i == selected ? R.string.color_chosen : R.string.color_is, getString(AppTheme.NAMES[i])));
                 swatch.setFocusable(true);
                 swatch.setOnClickListener(v -> {
                     if (index == AppTheme.accent(this)) return;
@@ -1260,7 +1259,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
         add(body, look, 4);
         LinearLayout sample = card(surface, 24);
-        sample.addView(text("Anteprima", 14, muted, true));
+        sample.addView(text(getString(R.string.preview), 14, muted, true));
         LinearLayout icons = new LinearLayout(this);
         for (String kind : new String[]{"studio", "bio", "bell", "spark"}) {
             FrameLayout cell = new FrameLayout(this);
@@ -1288,17 +1287,24 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             if (clipboard != null) {
                 clipboard.setPrimaryClip(ClipData.newPlainText("Lightning address", LIGHTNING_ADDRESS));
             }
-            message("Nessun wallet Lightning: indirizzo " + LIGHTNING_ADDRESS + " copiato");
+            message(getString(R.string.no_wallet, LIGHTNING_ADDRESS));
         }
+    }
+
+    /** The language of the texts, with the owner's region: English where the app has no translation. */
+    Locale locale() {
+        Locale wanted = getResources().getConfiguration().getLocales().get(0);
+        String shown = getString(R.string.language);
+        return wanted.getLanguage().equals(shown) ? wanted : Locale.forLanguageTag(shown);
     }
 
     private String status() {
         return switch (state) {
-            case CONNECTING -> "Mi collego…";
-            case AUTHENTICATING -> "Verifico le chiavi…";
-            case READY -> "Collegato e cifrato";
-            case FAILED -> "Non lo trovo, riprovo da solo";
-            default -> pairing.hasPairing() ? "Scollegato" : "Da associare";
+            case CONNECTING -> getString(R.string.link_connecting);
+            case AUTHENTICATING -> getString(R.string.link_checking);
+            case READY -> getString(R.string.link_ready);
+            case FAILED -> getString(R.string.link_failed);
+            default -> pairing.hasPairing() ? getString(R.string.chip_off) : getString(R.string.link_unpaired);
         };
     }
 
@@ -1312,12 +1318,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private void showPairing() {
         LinearLayout form = column();
         form.setPadding(dp(24), dp(6), dp(24), dp(8));
-        TextView intro = text("Sull’orologio apri Impostazioni → Associa telefono. Poi scegli qui il tuo orologio.",
+        TextView intro = text(getString(R.string.pair_intro),
                 14, muted, false);
         form.addView(intro);
         TextView scanStatus = text("", 13, muted, false);
         LinearLayout devices = column();
-        Button find = button("Cerca l’orologio", tint, accent);
+        Button find = button(getString(R.string.pair_find), tint, accent);
         add(form, find, 12);
         add(form, scanStatus, 6);
         form.addView(devices);
@@ -1331,9 +1337,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
         boolean[] paired = {false};
         String[] chosen = {null};
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Associa orologio").setView(form)
-                .setNegativeButton("Annulla", null).setNeutralButton("Chiave manuale", null)
-                .setPositiveButton("Corrisponde", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.pair_watch)).setView(form)
+                .setNegativeButton(getString(R.string.cancel), null).setNeutralButton(getString(R.string.pair_manual), null)
+                .setPositiveButton(getString(R.string.pair_match), null).create();
         dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
 
         Runnable idle = () -> {
@@ -1352,7 +1358,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 runOnUiThread(() -> {
                     code.setText(digits.substring(0, 3) + " " + digits.substring(3));
                     code.setVisibility(View.VISIBLE);
-                    hint.setText("Sull’orologio c’è lo stesso numero? Tocca Corrisponde qui e Uguale sull’orologio.");
+                    hint.setText(getString(R.string.pair_compare));
                     scanStatus.setText("");
                     Button yes = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
                     yes.setEnabled(true);
@@ -1367,14 +1373,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                         pairing.save(chosen[0], psk);
                         paired[0] = true;
                     } catch (GeneralSecurityException | IOException error) {
-                        message("Impossibile salvare la chiave cifrata.");
+                        message(getString(R.string.pair_save_failed));
                     } finally {
                         Arrays.fill(psk, (byte) 0);
                     }
                     closePairClient.run();
                     dialog.dismiss();
                     if (paired[0]) {
-                        message("Orologio associato");
+                        message(getString(R.string.pair_done));
                         connect();
                     }
                     render();
@@ -1399,7 +1405,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 chosen[0] = mac;
                 stopScan();
                 devices.removeAllViews();
-                scanStatus.setText("Associazione con " + mac + "…");
+                scanStatus.setText(getString(R.string.pair_with, mac));
                 CompanionForegroundService.stopConnection(this); // the watch talks to one phone at a time
                 closePairClient.run();
                 pairClient = BleWatchClient.forPairing(listener);
@@ -1422,7 +1428,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 BleWatchClient client = pairClient;
                 if (client != null && client.confirmPairing()) {
                     yes.setEnabled(false);
-                    hint.setText("Ora tocca Uguale sull’orologio.");
+                    hint.setText(getString(R.string.pair_now_watch));
                 }
             });
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
@@ -1439,22 +1445,22 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         dialog.show();
     }
 
-    private static String pairingFailure(int reason) {
+    private String pairingFailure(int reason) {
         switch (reason) {
             case PairingHandshake.ABORT_CLOSED:
-                return "L’orologio non è in modalità associazione. Apri Impostazioni → Associa telefono e riprova.";
+                return getString(R.string.pair_err_closed);
             case PairingHandshake.ABORT_REJECTED:
-                return "Associazione annullata: i numeri non coincidevano.";
+                return getString(R.string.pair_err_rejected);
             case PairingHandshake.ABORT_TIMEOUT:
-                return "Tempo scaduto. Riavvia l’associazione dall’orologio.";
+                return getString(R.string.pair_err_timeout);
             case PairingHandshake.ABORT_BUSY:
-                return "L’orologio sta già associando un altro telefono.";
+                return getString(R.string.pair_err_busy);
             case PairingHandshake.ABORT_TRIES:
-                return "Troppi tentativi. Riavvia l’associazione dall’orologio.";
+                return getString(R.string.pair_err_tries);
             case BleWatchClient.FAILED_LINK:
-                return "Collegamento Bluetooth perso. Riprova.";
+                return getString(R.string.pair_err_link);
             default:
-                return "Scambio non valido. Riprova.";
+                return getString(R.string.pair_err_other);
         }
     }
 
@@ -1462,35 +1468,35 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private void showPairingKey() {
         LinearLayout form = column();
         form.setPadding(dp(24), dp(6), dp(24), dp(8));
-        EditText address = field("Indirizzo Bluetooth del watch", InputType.TYPE_CLASS_TEXT);
+        EditText address = field(getString(R.string.key_address), InputType.TYPE_CLASS_TEXT);
         address.setText(pairing.address());
         form.addView(address);
         TextView scanStatus = text("", 13, muted, false);
         LinearLayout devices = column();
-        Button find = button("Cerca via Bluetooth", tint, accent);
+        Button find = button(getString(R.string.key_search), tint, accent);
         find.setOnClickListener(v -> ensureBluetooth(true, () -> startScan(mac -> address.setText(mac), devices, scanStatus)));
         add(form, find, 6);
         add(form, scanStatus, 6);
         form.addView(devices);
-        EditText psk = field("Chiave del watch · 64 caratteri", InputType.TYPE_CLASS_TEXT
+        EditText psk = field(getString(R.string.key_field), InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         add(form, psk, 10);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Associa orologio").setView(form)
-                .setNegativeButton("Annulla", null).setPositiveButton("Salva", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(getString(R.string.pair_watch)).setView(form)
+                .setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.save), null).create();
         dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnDismissListener(ignored -> stopScan());
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     String mac = address.getText().toString().trim().toUpperCase(Locale.ROOT);
                     if (!BluetoothAdapter.checkBluetoothAddress(mac)) {
-                        address.setError("Inserisci un indirizzo Bluetooth valido");
+                        address.setError(getString(R.string.key_bad_address));
                         return;
                     }
                     byte[] key;
                     try {
                         key = PairingStore.parse(psk.getText().toString());
                     } catch (IllegalArgumentException error) {
-                        psk.setError("Usa la chiave privata del watch, in 64 caratteri esadecimali");
+                        psk.setError(getString(R.string.key_bad));
                         return;
                     }
                     try {
@@ -1500,7 +1506,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                         dialog.dismiss();
                         render();
                     } catch (GeneralSecurityException | IOException error) {
-                        message("Impossibile salvare la chiave cifrata.");
+                        message(getString(R.string.pair_save_failed));
                     } finally {
                         Arrays.fill(key, (byte) 0);
                     }
@@ -1533,13 +1539,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             pairing.clear();
             render();
         } catch (GeneralSecurityException | IOException error) {
-            message("Impossibile rimuovere l’associazione.");
+            message(getString(R.string.unpair_failed));
         }
     }
 
     private void ensureBluetooth(boolean scanning, Runnable action) {
         if (adapter == null) {
-            message("Bluetooth non disponibile sul telefono");
+            message(getString(R.string.bt_none));
             return;
         }
         String[] required = Build.VERSION.SDK_INT >= 31
@@ -1565,13 +1571,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == REQUEST_CONTACTS) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            message(granted ? "Le chiamate mostreranno il nome salvato" : "Senza contatti si vede solo il numero");
+            message(granted ? getString(R.string.contacts_granted) : getString(R.string.contacts_denied));
             render();
             return;
         }
         if (code == REQUEST_RECORD_AUDIO) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            message(granted ? "Microfono consentito: riavvio il collegamento" : "Senza microfono la dettatura non funziona");
+            message(granted ? getString(R.string.mic_granted) : getString(R.string.mic_denied));
             if (granted && pairing.hasPairing()) {
                 // The service restarts with the microphone type, now in the foreground.
                 CompanionForegroundService.startConnection(this);
@@ -1585,7 +1591,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         if (results.length == 0) return;
         for (int result : results) {
             if (result != PackageManager.PERMISSION_GRANTED) {
-                message("Autorizzazione Bluetooth o di ricerca mancante");
+                message(getString(R.string.bt_permission));
                 return;
             }
         }
@@ -1599,7 +1605,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         results.removeAllViews();
         scanner = adapter.getBluetoothLeScanner();
         if (scanner == null) {
-            label.setText("Ricerca Bluetooth non disponibile");
+            label.setText(getString(R.string.scan_none));
             return;
         }
         Set<String> seen = new HashSet<>();
@@ -1610,12 +1616,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     if (scan != this || seen.size() >= 5) return;
                     String mac = result.getDevice().getAddress();
                     if (!seen.add(mac)) return;
-                    label.setText("Seleziona un orologio");
+                    label.setText(getString(R.string.scan_pick));
                     Button option = button(mac, tint, accent);
                     option.setOnClickListener(v -> {
                         stopScan();
                         results.removeAllViews();
-                        label.setText("Dispositivo selezionato");
+                        label.setText(getString(R.string.scan_picked));
                         pick.accept(mac);
                     });
                     results.addView(option);
@@ -1627,15 +1633,15 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 runOnUiThread(() -> {
                     if (scan == this) {
                         stopScan();
-                        label.setText("Ricerca Bluetooth non riuscita");
+                        label.setText(getString(R.string.scan_failed));
                     }
                 });
             }
         };
-        label.setText("Ricerca in corso…");
+        label.setText(getString(R.string.scan_running));
         scanTimeout = () -> {
             stopScan();
-            if (seen.isEmpty()) label.setText("Nessun orologio trovato");
+            if (seen.isEmpty()) label.setText(getString(R.string.scan_empty));
         };
         try {
             ScanFilter filter = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleWatchClient.SERVICE_UUID)).build();
@@ -1644,7 +1650,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             timer.postDelayed(scanTimeout, 12000);
         } catch (SecurityException | IllegalStateException error) {
             stopScan();
-            label.setText("Ricerca Bluetooth non disponibile");
+            label.setText(getString(R.string.scan_none));
         }
     }
 
@@ -1666,19 +1672,19 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private final Runnable statusTimeout = () -> {
         pendingFeature = -1;
-        message("Il watch non ha confermato il comando");
+        message(getString(R.string.cmd_unconfirmed));
         render();
     };
 
     private final Runnable clockTimeout = () -> {
         pendingClock = -1;
-        message("Il watch non ha confermato la sincronizzazione");
+        message(getString(R.string.clock_unconfirmed));
         render();
     };
 
     private boolean send(byte[] frame) {
         if (CompanionForegroundService.sendFrame(frame)) return true;
-        message("Comando non inviato");
+        message(getString(R.string.cmd_not_sent));
         return false;
     }
 
@@ -1734,12 +1740,12 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             if (pendingClock == seq) {
                 timer.removeCallbacks(clockTimeout);
                 pendingClock = -1;
-                message(accepted ? "Ora sincronizzata" : "Il watch ha rifiutato la sincronizzazione");
+                message(accepted ? getString(R.string.clock_done) : getString(R.string.clock_refused));
                 render();
             } else if (pendingFeature == seq && !accepted) {
                 timer.removeCallbacks(statusTimeout);
                 pendingFeature = -1;
-                message("Comando sensore rifiutato");
+                message(getString(R.string.sensor_refused));
                 render();
             }
         });
@@ -1895,7 +1901,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
             paint.setTextSize(20);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(new java.text.SimpleDateFormat("HH:mm", Locale.ITALY)
+            canvas.drawText(new java.text.SimpleDateFormat("HH:mm", Locale.ROOT)
                     .format(new java.util.Date()), 60, 81, paint);
             paint.setColor(AppTheme.mix(bright, Color.WHITE, .62f));
             paint.setTextSize(6.5f);

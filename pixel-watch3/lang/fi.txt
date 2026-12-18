@@ -1,0 +1,429 @@
+common.cancel	Peruuta
+common.unavailable	Ei saatavilla
+state.on	Päällä
+state.off	Pois
+state.na	–
+time.now	nyt
+time.min	min
+time.h	t
+time.d	pv
+home.queued	%d toimintoa jonossa
+launcher.title	Sovellukset
+app.clock	Kello
+app.alarms	Herätykset
+app.workouts	Liikunta
+app.health	Terveys
+app.music	Musiikki
+app.roadstr	Roadstr
+app.faces	Kellotaulut
+app.flashlight	Taskulamppu
+app.settings	Asetukset
+qs.haptics	Värinä
+qs.dnd	Älä häiritse
+qs.autobright	Autom. kirkkaus
+qs.saver	Säästö
+qs.autosleep	Autom. lepo
+qs.gps	GPS
+qs.touchlock	Lukitse kosketus
+qs.flashlight	Taskulamppu
+qs.power	Virta
+qs.failed	epäonnistui
+qs.brightfail	Kirkkautta ei tallennettu
+qs.phone	Puhelin
+qs.nophone	Ei puhelinta
+qs.gps.off.title	Sammutetaanko GPS?
+qs.gps.off.body	Harjoitus on käynnissä ja menettää reittinsä.
+qs.gps.off.confirm	Sammuta
+qs.autosleep.off.title	Pidetäänkö kello hereillä?
+qs.autosleep.off.body	Ilman automaattista lepoa akku kuluu noin kaksi kertaa nopeammin. Se palaa päälle itsestään tunnin kuluttua.
+qs.autosleep.off.confirm	Pidä hereillä
+touchlock.on	Kosketus lukittu
+touchlock.off	Kosketus avattu
+touchlock.how	Avaa pitämällä painiketta pohjassa
+flashlight.hint	Sammuta napauttamalla
+flashlight.timeout	Taskulamppu sammutettu
+power.title	Virta
+power.restart	Käynnistä uudelleen
+power.off	Sammuta
+power.restart.title	Käynnistetäänkö uudelleen?
+power.restart.body	Kello käynnistyy nyt uudelleen.
+power.off.title	Sammutetaanko?
+power.off.body	Kello sammuu.
+power.unavailable	Ei saatavilla täällä
+notif.title	Ilmoitukset
+notif.empty	Ei ilmoituksia
+notif.verified	vahvistettu
+notif.empty.hint	Zapit, tykkäykset ja vastaukset näkyvät täällä.
+notif.clear	Tyhjennä kaikki
+notif.clear.title	Tyhjennetäänkö kaikki?
+notif.clear.body	Kaikki ilmoitukset poistetaan kellosta.
+notif.reply.title	Pikavastaus
+hrlive.measuring	Mitataan…
+rhythm.title	Sydämen rytmi
+common.off	Pois
+set.rhythm	Epäsäännöllinen rytmi
+set.rhythm.sub	Varoitus, mitataan levossa
+set.hr.high	Korkea syke
+set.hr.low	Matala syke
+set.heart.note	Varoitus tulee vasta, kun usea mittaus levossa on samaa mieltä. Se ei ole diagnoosi eikä havaitse sydänkohtausta.
+dict.button	Sanele
+dict.title	Sanele
+dict.preparing	Mikrofoni käynnistyy…
+dict.listening	Puhu nyt
+dict.writing	Kirjoitetaan…
+dict.done	Valmis
+dict.send	Lähetä
+dict.retry	Uudelleen
+dict.err.mic	Mikrofoni ei käynnistynyt
+dict.err.nothing	Mitään ei kuulunut
+dict.err.timeout	Puhelin ei vastannut
+dict.err.recognizer	Puheentunnistus epäonnistui puhelimessa
+dict.err.model	Lataa puhemalli puhelimen sovelluksessa
+dict.err.permission	Salli mikrofoni SpellboundFitille puhelimessa
+dict.err.busy	Sanelu on jo käynnissä
+set.calls	Puhelut
+set.calls.on	Kellossa
+set.calls.sub	Vastaa ja puhu tästä
+calls.phone	Puhelin
+calls.status.none	Yhdistä pariksi
+calls.status.pairing	Muodostetaan paria…
+calls.status.ready	Valmis
+calls.status.linking	Yhdistetään
+calls.status.away	Ei yhteyttä
+calls.forget	Unohda puhelin
+calls.note	Muodosta pari SpellboundFit-sovelluksessa (Puhelujen pariliitos) tai puhelimen Bluetooth-asetuksissa. Ääni tulee kelloon vain puheluissa, joihin vastataan kellosta.
+calls.pair.hint	Näkyvissä 3 minuuttia: muodosta pari puhelimesta
+calls.pair.title	Puhelujen pariliitos
+calls.pair.body	Näkyykö puhelimessa %03d %03d?
+calls.pair.yes	Kyllä, yhdistä
+calls.paired	Puhelujen pari valmis
+calls.pair.failed	Pariliitos epäonnistui
+calls.app	Puhelin
+calls.on.watch	Puhelu · kello
+calls.on.phone	Puhelu · puhelin
+calls.moving	Ääni siirtyy tänne…
+calls.answered.watch	Vastattu kellosta
+notif.reply.sent	Vastaus lähetetty
+notif.sent	Lähetetty puhelimeen
+notif.action.failed	Ei lähetetty: avaa puhelimessa
+notif.phone.away	Puhelimeen ei yhteyttä
+call.incoming	Saapuva puhelu
+call.unknown	Tuntematon soittaja
+call.on.phone	Vastaa puhelimella
+call.answered	Ääni puhelimessa: ei paria puheluille
+call.declined	Puhelu hylätty
+notif.zap	Zap
+notif.like	Tykkäys
+notif.comment	Vastaus
+notif.mention	Maininta
+notif.generic	Ilmoitus
+notif.like.action	Tykkää takaisin
+notif.like.queued	Tykkäys jonossa
+notif.like.failed	Ei päässyt jonoon
+tile.activity	Aktiivisuus
+tile.heart	Syke
+tile.media	Media
+tile.workout	Harjoitus
+tile.navigation	Navigointi
+tile.battery	Akku
+tile.alarm	Herätys
+tile.nodata	Ei vielä tietoja
+tile.steps.hint	Ota askelmittari käyttöön asetuksissa.
+tile.steps.today	askelta tänään
+tile.hr.hint	Ota sykeanturi käyttöön asetuksissa.
+tile.bpm	bpm
+tile.workout.open	Avaa liikunta
+tile.road.open	Avaa Roadstr
+tile.clock.open	Avaa kello
+tile.battery.charging	Latautuu
+tile.battery.discharging	Akulla
+tile.battery.saver	Säästö päällä
+tile.alarm.none	Ei herätystä
+tile.alarm.hint	Kellon herätykset näkyvät täällä.
+media.none	Mikään ei soi
+media.none.hint	Aloita toisto puhelimesta.
+media.source.phone	Puhelin
+media.unavailable	Media ei saatavilla
+workout.pause	Tauko
+workout.resume	Jatka
+workout.paused	Tauolla
+workout.finish	Lopeta
+workout.keep	Jatka
+workout.finish.title	Lopetetaanko harjoitus?
+workout.finish.body	Se tallennetaan kelloon.
+workout.saved	Harjoitus tallennettu
+workout.error	Virhe harjoituksessa
+workout.gps.none	GPS: ei signaalia
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Ulkona
+workout.group.indoor	Sisäkardio
+workout.group.studio	Kuntosali ja studio
+workout.group.water	Vesi
+workout.group.snow	Lumi ja jää
+workout.group.sport	Pallo- ja mailapelit
+workout.group.other	Muut
+workout.all_apps	Kaikki sovellukset
+road.idle	Ei navigointia
+road.idle.hint	Puhelimen reittiohjeet näkyvät täällä.
+road.next	sitten
+road.eta	Perillä %d min
+road.score	pisteet %+d
+road.still	Yhä siellä
+road.gone	Poissa
+road.vote.failed	Äänestys epäonnistui
+road.voted.still	Äänestetty: yhä siellä
+road.voted.gone	Äänestetty: poissa
+alarm.none	Ei herätyksiä
+alarm.none.hint	Kellon herätykset luetellaan täällä.
+health.hr.none	Ei vielä mittausta
+health.hr.recent	viimeisin mittaus
+hrnow.button	Mittaa nyt
+hrnow.searching	Etsitään rannetta…
+hrnow.nowrist	Rannetta ei löydy
+hrnow.still	Pysy paikallasi, uudelleen
+hrnow.weak	Heikko signaali
+hrnow.busy	Anturi varattu
+hrnow.ok	%d bpm
+health.steps.none	Askelmittari pois
+health.sensors	Sykeanturi
+health.sensor.on	Päällä
+health.sensor.off	Pois
+faces.default	Oma kellotaulu
+faces.default.sub	Noudattaa korostusväriä
+faces.custom	Asennettu taulu
+faces.custom.sub	Puhelimen sovelluksesta
+faces.none	Ei muuta taulua
+faces.none.hint	Lähetä sellainen sovelluksesta.
+faces.reset	Käytä vakiota
+faces.reset.title	Käytetäänkö vakiotaulua?
+faces.reset.body	Asennettu kellotaulu poistetaan.
+faces.reset.done	Vakiotaulu käytössä
+settings.savefail	Tallennus ei onnistunut
+set.display	Näyttö
+set.appearance	Ulkoasu
+set.sound	Äänet ja värinä
+set.sound.short	Äänet
+set.notifications	Ilmoitukset
+set.battery	Akku
+set.input	Painikkeet ja kruunu
+set.input.short	Painikkeet
+set.tiles	Ruudut
+set.location	Anturit
+app.x.installed	%s asennettu
+app.x.loading	Avataan…
+app.x.missing	Sovellusta ei ole asennettu
+app.x.slow	Sovellus ei enää vastaa
+app.x.stopped	Sovellus lakkasi toimimasta
+set.apps	Sovellukset
+set.apps.none	Ei asennettuja sovelluksia
+set.apps.version	Versio
+set.apps.size	Koko
+set.apps.can	Se voi:
+set.apps.author	Julkaisija
+set.apps.remove	Poista
+set.apps.remove.body	%s ja kaikki sen tallentama poistetaan.
+set.apps.removed	Sovellus poistettu
+perm.none	piirtää näytölle, ei muuta
+perm.vibrate	väristä
+perm.stay_lit	pitää näytön päällä
+perm.steps	lukea askeleesi
+perm.heart_rate	lukea sykkeesi
+set.storage	Tallennustila
+set.privacy	Tietosuoja
+set.about	Tietoja
+set.pair	Yhdistä puhelin
+set.pair.short	Puhelin
+pair.intro	Avaa SpellboundFit puhelimessa ja napauta ”Yhdistä kello”.
+pair.start	Aloita
+pair.waiting	Odotetaan puhelinta…
+pair.time	%d:%02d jäljellä
+pair.compare	Sama luku puhelimessa?
+pair.same	Sama
+pair.differ	Eri
+pair.cancel	Lopeta
+pair.accepted	Odotetaan puhelimen vahvistusta…
+pair.done	Puhelin yhdistetty
+pair.done.sub	Vanha avain ei enää kelpaa.
+pair.again	Yhdistä toinen
+pair.fail	Ei yhdistetty
+pair.why.timeout	Aika loppui.
+pair.why.rejected	Luvut eivät täsmänneet.
+pair.why.phone	Puhelin keskeytti.
+pair.why.proof	Puhelin ei voinut todistaa avainta.
+pair.why.attempts	Liian monta yritystä.
+pair.why.storage	Avainta ei voitu tallentaa.
+set.timeout	Näytön sammutus
+timeout.short	Lyhyt
+timeout.normal	Normaali
+timeout.long	Pitkä
+timeout.verylong	Hyvin pitkä
+set.autosleep.sub	Syvä lepo joutilaana
+set.display.note	Lyhyt aika säästää eniten akkua.
+set.accent	Korostusväri
+set.accent.reset	Palauta oranssi
+set.preview	Esikatselu
+set.textsize	Tekstin koko
+set.contrast	Suuri kontrasti
+set.contrast.sub	Vahvempi teksti ja reunat
+set.reducedmotion	Vähennä liikettä
+set.reducedmotion.sub	Ei liukuanimaatioita
+set.clock12h	12 tunnin kello
+set.language	Kieli
+set.resetlook	Palauta ulkoasu
+set.resetlook.title	Palautetaanko ulkoasu?
+set.resetlook.body	Korostus, tekstin koko ja kontrasti palaavat oletuksiin.
+set.haptics.sub	Värinä ilmoituksista
+set.haptics.test	Testaa värinä
+set.haptics.level	Värinän voimakkuus
+set.sound.note	Kellossa ei ole kaiutinta, joten ääntä ei ole.
+set.dnd.sub	Tallenna näyttämättä
+set.fx	SpellboundFx
+set.fx.on	Animaatiot
+set.fx.sub	Zap, tykkäys ja vastaus
+set.fx.reduced	Rauhallisemmat tehosteet
+set.fx.noflash	Ei välähdyksiä
+set.fx.noscale	Kaikki zapit samankokoisia
+set.fx.noscale.sub	Älä huomioi summaa
+set.fx.hideamount	Piilota zapin summa
+set.fx.hideamount.sub	Näytä vain ”Zap”
+set.battery.level	Varaus
+set.battery.state	Tila
+set.saver.sub	Rajoittaa kirkkautta
+set.suspendcharge	Lepo ladattaessa
+set.suspendcharge.sub	Syvä lepo laturissa
+set.crown	Vieritys kruunulla
+crown.off	Pois
+crown.low	Matala
+crown.normal	Normaali
+crown.high	Korkea
+set.crown.note	Vierittää vain luetteloita. Oletuksena pois.
+set.buttons.note	Sivu: takaisin, pidä: koti. Kruunu: koti tai sovellukset.
+set.tiles.note	Pyyhkäise kellotaulua vasemmalle nähdäksesi ruudut.
+set.hr	Sykeanturi
+set.steps	Askelmittari
+set.gps.state	GPS
+set.sensors.note	Sammutetut anturit eivät mittaa ja säästävät akkua.
+set.storage.used	Käytetty
+set.storage.budget	Raja
+set.privacy.network	Suora verkko
+set.privacy.on	Sallittu
+set.privacy.off	Pois
+set.privacy.console	USB-konsoli
+set.privacy.console.open	Auki
+set.privacy.console.locked	Lukittu
+set.privacy.note	Ei seurantaa, ei mainoksia. Tiedot pysyvät kellossa.
+set.about.os	Järjestelmä
+set.about.display	Näyttö
+set.about.backlight	Taustavalo
+set.about.theme	Teema
+set.about.font	Fontti
+set.about.note	Fontit Inter ja Noto Sans CJK: SIL Open Font License.
+date.days	su,ma,ti,ke,to,pe,la
+date.months	1.,2.,3.,4.,5.,6.,7.,8.,9.,10.,11.,12.
+date.format	{w} {d}.{m}
+quick.1	Kyllä
+quick.2	Ei
+quick.3	Soitan takaisin
+quick.4	Olen tulossa
+quick.5	Kiitos!
+quick.6	Kiire nyt, kirjoitan myöhemmin
+rhythm.alert.title	Epäsäännöllinen sydämen rytmi
+rhythm.alert.body	Mittauksista %d/%d oli epäsäännöllisiä %d minuutin aikana, kuten eteisvärinässä voi käydä. Tämä ei ole diagnoosi: puhu lääkärille, joka voi tarkistaa asian EKG:llä. Jos sinulla on rintakipua, hengenahdistusta, pyörtyminen tai äkillinen heikkous, soita heti 112.
+rate.high.title	Korkea syke levossa
+rate.low.title	Matala syke
+rate.high.body	Sykkeesi pysyi yli %d bpm vähintään %d minuuttia, kun olit paikallasi (viimeisin %.0f, ääriarvo %.0f bpm). Tämä ei ole diagnoosi. Jos voit huonosti tai sinulla on rintakipua, hengenahdistusta tai huimausta, soita 112.
+rate.low.body	Sykkeesi pysyi alle %d bpm vähintään %d minuuttia, kun olit paikallasi (viimeisin %.0f, ääriarvo %.0f bpm). Tämä ei ole diagnoosi. Jos voit huonosti tai sinulla on rintakipua, hengenahdistusta tai huimausta, soita 112.
+rhythm.last	Viimeisin: %s · epäsäännöllisiä %d/%d, 48 t
+rhythm.checking	tarkistetaan
+rhythm.regular	säännöllinen
+rhythm.irregular	epäsäännöllinen
+rhythm.ectopy	lisälyöntejä
+road.cat.police	Poliisi
+road.cat.speed_camera	Nopeuskamera
+road.cat.traffic_jam	Ruuhka
+road.cat.accident	Onnettomuus
+road.cat.road_closure	Tie suljettu
+road.cat.construction	Tietyö
+road.cat.hazard	Vaara
+road.cat.road_condition	Huono tie
+road.cat.pothole	Kuoppa
+road.cat.fog	Sumu
+road.cat.ice	Jäätä
+road.cat.animal	Eläin
+road.cat.police_station	Poliisiasema
+road.cat.surveillance_camera	Valvontakamera
+road.cat.other	Muu
+nav.straight	Suoraan
+nav.left	Käänny vasemmalle
+nav.right	Käänny oikealle
+nav.slight-left	Pysy vasemmalla
+nav.slight-right	Pysy oikealla
+nav.sharp-left	Jyrkästi vasemmalle
+nav.sharp-right	Jyrkästi oikealle
+nav.uturn	Käänny ympäri
+nav.roundabout	Liikenneympyrä
+nav.arrive	Olet perillä
+accent.0	Outkast-oranssi
+accent.1	Bitcoin-meripihka
+accent.2	Auringonlasku
+accent.3	Kulta
+accent.4	Metsä
+accent.5	Smaragdi
+accent.6	Minttu
+accent.7	Syaani
+accent.8	Jäätikkö
+accent.9	Sähkönsininen
+accent.10	Indigo
+accent.11	Violetti
+accent.12	Laventeli
+accent.13	Mialuna-pinkki
+accent.14	Karmiini
+accent.15	Yksivärinen
+accent.custom	Oma
+sport.walking	Kävely
+sport.running	Juoksu
+sport.trail_running	Polkujuoksu
+sport.hiking	Vaellus
+sport.nordic_walking	Sauvakävely
+sport.cycling	Pyöräily
+sport.mountain_biking	Maastopyöräily
+sport.inline_skating	Rullaluistelu
+sport.climbing	Kiipeily
+sport.indoor_running	Juoksumatto
+sport.indoor_cycling	Kuntopyörä
+sport.elliptical	Crosstrainer
+sport.rowing_machine	Soutulaite
+sport.stair_climbing	Portaat
+sport.jump_rope	Hyppynaru
+sport.strength	Voima
+sport.hiit	HIIT
+sport.functional	Toiminnallinen treeni
+sport.core	Keskivartalo
+sport.yoga	Jooga
+sport.pilates	Pilates
+sport.stretching	Venyttely
+sport.dance	Tanssi
+sport.boxing	Nyrkkeily
+sport.martial_arts	Kamppailulajit
+sport.swimming_pool	Uinti altaassa
+sport.open_water	Avovesiuinti
+sport.rowing	Soutu
+sport.kayaking	Melonta
+sport.paddleboarding	SUP-lautailu
+sport.surfing	Surffaus
+sport.skiing	Laskettelu
+sport.cross_country_skiing	Hiihto
+sport.snowboarding	Lumilautailu
+sport.ice_skating	Luistelu
+sport.football	Jalkapallo
+sport.basketball	Koripallo
+sport.volleyball	Lentopallo
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Sulkapallo
+sport.table_tennis	Pöytätennis
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	Yleinen
+sport.custom	Oma

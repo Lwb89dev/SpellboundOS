@@ -1,6 +1,7 @@
 package dev.spellboundfit;
 
 import android.app.AlertDialog;
+import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -10,19 +11,16 @@ import dev.spellboundfit.health.HealthStats;
 import dev.spellboundfit.health.HealthStats.Period;
 import dev.spellboundfit.health.HealthStore;
 import dev.spellboundfit.service.CompanionForegroundService;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.Month;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.Locale;
 
 /** The Biostats tab: steps and heart rate from the watch, by day, week, month and year. */
 final class BiostatsPanel {
-    private static final Locale IT = Locale.ITALIAN;
-    private static final String[] PERIOD_NAMES = {"Giorno", "Settimana", "Mese", "Anno"};
-    private static final String[] WEEKDAYS = {"L", "M", "M", "G", "V", "S", "D"};
-    private static final String[] MONTHS = {"G", "F", "M", "A", "M", "G", "L", "A", "S", "O", "N", "D"};
-    private static final String[] ZONE_NAMES = {"Sotto 60 bpm", "60–99 bpm", "100–139 bpm", "140 bpm e oltre"};
-
     final LinearLayout panel;
     private final MainActivity app;
     private Period period = Period.DAY;
@@ -52,21 +50,20 @@ final class BiostatsPanel {
         if (anchor.isAfter(today)) anchor = today;
         HealthStats stats = HealthStats.compute(data, period, anchor, zone);
 
-        app.add(panel, app.chips(PERIOD_NAMES, period.ordinal(), which -> {
+        app.add(panel, app.chips(new String[]{app.getString(R.string.bio_day), app.getString(R.string.bio_week), app.getString(R.string.bio_month), app.getString(R.string.bio_year)}, period.ordinal(), which -> {
             period = Period.values()[which];
             rebuild();
         }), 4);
         app.add(panel, navigator(stats, today), 10);
 
-        if (store.error() != null) {
-            app.add(panel, app.text(store.error(), 13, app.accent, false), 8);
+        if (store.error() != HealthStore.ERROR_NONE) {
+            int text = store.error() == HealthStore.ERROR_SAVE ? R.string.bio_save_failed : R.string.bio_unreadable;
+            app.add(panel, app.text(app.getString(text), 13, app.accent, false), 8);
         }
         if (data.size == 0) {
             LinearLayout empty = app.card(app.surface, 22);
-            empty.addView(app.text("Ancora nessun dato", 17, app.foreground, true));
-            app.add(empty, app.text("L’orologio registra i passi ogni quarto d’ora e il battito a riposo ogni "
-                    + "5 minuti (solo le misure affidabili). Arrivano qui alla prossima sincronizzazione, con "
-                    + "l’orologio collegato.", 14, app.muted, false), 6);
+            empty.addView(app.text(app.getString(R.string.bio_empty), 17, app.foreground, true));
+            app.add(empty, app.text(app.getString(R.string.bio_empty_text), 14, app.muted, false), 6);
             app.add(panel, empty, 14);
             footer(store);
             return;
@@ -74,11 +71,11 @@ final class BiostatsPanel {
 
         LinearLayout tiles = new LinearLayout(app);
         boolean multiDay = period != Period.DAY;
-        tile(tiles, "Passi", stats.totalSteps > 0 ? number(stats.totalSteps) : "—",
-                multiDay && stats.daysWithSteps > 0 ? number(stats.totalSteps / stats.daysWithSteps) + " al giorno" : null);
-        tile(tiles, "Battito medio", stats.hrMeasurements > 0 ? Math.round(stats.hrMean) + " bpm" : "—",
-                stats.hrMeasurements > 0 ? stats.hrMeasurements + " misure" : null);
-        tile(tiles, "Min – max", stats.hrMeasurements > 0 ? stats.hrLow + "–" + stats.hrHigh : "—",
+        tile(tiles, app.getString(R.string.steps), stats.totalSteps > 0 ? number(stats.totalSteps) : "—",
+                multiDay && stats.daysWithSteps > 0 ? app.getString(R.string.bio_per_day, number(stats.totalSteps / stats.daysWithSteps)) : null);
+        tile(tiles, app.getString(R.string.bio_mean), stats.hrMeasurements > 0 ? Math.round(stats.hrMean) + " bpm" : "—",
+                stats.hrMeasurements > 0 ? app.getString(R.string.bio_readings, number(stats.hrMeasurements)) : null);
+        tile(tiles, app.getString(R.string.bio_minmax), stats.hrMeasurements > 0 ? stats.hrLow + "–" + stats.hrHigh : "—",
                 stats.hrMeasurements > 0 ? "bpm" : null);
         app.add(panel, tiles, 14);
 
@@ -92,7 +89,7 @@ final class BiostatsPanel {
         LinearLayout row = new LinearLayout(app);
         row.setGravity(Gravity.CENTER_VERTICAL);
         Button back = app.button("‹", app.tint, app.accent);
-        back.setContentDescription("Periodo precedente");
+        back.setContentDescription(app.getString(R.string.bio_prev));
         back.setOnClickListener(v -> {
             anchor = HealthStats.shift(period, stats.start, -1);
             rebuild();
@@ -103,7 +100,7 @@ final class BiostatsPanel {
         label.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         Button next = app.button("›", app.tint, app.accent);
-        next.setContentDescription("Periodo successivo");
+        next.setContentDescription(app.getString(R.string.bio_next));
         LocalDate following = HealthStats.shift(period, stats.start, 1);
         next.setEnabled(!following.isAfter(today));
         next.setOnClickListener(v -> {
@@ -117,26 +114,22 @@ final class BiostatsPanel {
     private String periodLabel(HealthStats stats, LocalDate today) {
         LocalDate start = stats.start;
         return switch (period) {
-            case DAY -> start.equals(today) ? "Oggi"
-                    : start.equals(today.minusDays(1)) ? "Ieri"
-                    : start.format(DateTimeFormatter.ofPattern("EEEE d MMMM", IT));
+            case DAY -> start.equals(today) ? app.getString(R.string.bio_today)
+                    : start.equals(today.minusDays(1)) ? app.getString(R.string.bio_yesterday)
+                    : date(start, "EEEEdMMMM");
             case WEEK -> {
-                LocalDate end = start.plusDays(6);
-                String from = start.getMonth() == end.getMonth()
-                        ? String.valueOf(start.getDayOfMonth())
-                        : start.format(DateTimeFormatter.ofPattern("d MMM", IT));
-                yield from + " – " + end.format(DateTimeFormatter.ofPattern("d MMM yyyy", IT));
+                yield date(start, "dMMM") + " – " + date(start.plusDays(6), "dMMMyyyy");
             }
-            case MONTH -> capital(start.format(DateTimeFormatter.ofPattern("MMMM yyyy", IT)));
+            case MONTH -> capital(date(start, "MMMMyyyy"));
             case YEAR -> String.valueOf(start.getYear());
         };
     }
 
     private void stepsCard(HealthStats stats, ZoneId zone) {
         LinearLayout card = app.card(app.surface, 22);
-        card.addView(app.text("Passi", 17, app.foreground, true));
-        String summary = period == Period.DAY ? "Totale " + number(stats.totalSteps) + " · per ora"
-                : "Totale " + number(stats.totalSteps) + (period == Period.YEAR ? " · per mese" : " · per giorno");
+        card.addView(app.text(app.getString(R.string.steps), 17, app.foreground, true));
+        String summary = app.getString(period == Period.DAY ? R.string.bio_by_hour
+                : period == Period.YEAR ? R.string.bio_by_month : R.string.bio_by_day, number(stats.totalSteps));
         TextView caption = app.text(summary, 13, app.muted, false);
         caption.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         app.add(card, caption, 3);
@@ -145,8 +138,8 @@ final class BiostatsPanel {
         double[] values = new double[stats.buckets];
         for (int i = 0; i < values.length; i++) values[i] = stats.steps[i];
         chart.setBars(values, xLabels(stats));
-        chart.setOnSelect(i -> caption.setText(bucketName(stats, i, zone) + ": " + number(stats.steps[i]) + " passi"));
-        chart.setContentDescription("Grafico dei passi. " + summary);
+        chart.setOnSelect(i -> caption.setText(app.getString(R.string.bio_bucket_steps, bucketName(stats, i, zone), number(stats.steps[i]))));
+        chart.setContentDescription(app.getString(R.string.bio_steps_chart, summary));
         app.add(card, chart, 10);
         chart.getLayoutParams().height = app.dp(190);
         app.add(panel, card, 14);
@@ -154,10 +147,10 @@ final class BiostatsPanel {
 
     private void heartCard(HealthStats stats, ZoneId zone) {
         LinearLayout card = app.card(app.surface, 22);
-        card.addView(app.text("Battito", 17, app.foreground, true));
-        String summary = stats.hrMeasurements == 0 ? "Nessuna misura affidabile in questo periodo"
-                : period == Period.DAY ? "Ogni misura a riposo · media " + Math.round(stats.hrMean) + " bpm"
-                : "Minimo, massimo e media " + (period == Period.YEAR ? "di ogni mese" : "di ogni giorno");
+        card.addView(app.text(app.getString(R.string.heartbeat), 17, app.foreground, true));
+        String summary = stats.hrMeasurements == 0 ? app.getString(R.string.bio_heart_none)
+                : period == Period.DAY ? app.getString(R.string.bio_heart_day, Math.round(stats.hrMean))
+                : app.getString(period == Period.YEAR ? R.string.bio_heart_months : R.string.bio_heart_days);
         TextView caption = app.text(summary, 13, app.muted, false);
         caption.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         app.add(card, caption, 3);
@@ -169,7 +162,7 @@ final class BiostatsPanel {
                 chart.setOnSelect(i -> {
                     double[] p = stats.dayPoints.get(i);
                     long minutes = Math.round(p[0] * 1440);
-                    caption.setText(String.format(Locale.ITALY, "%02d:%02d · %d bpm", minutes / 60, minutes % 60,
+                    caption.setText(String.format(Locale.ROOT, "%02d:%02d · %d bpm", minutes / 60, minutes % 60,
                             Math.round(p[1])));
                 });
             } else {
@@ -183,11 +176,11 @@ final class BiostatsPanel {
                 }
                 chart.setRanges(low, high, stats.hrAvg, present, xLabels(stats));
                 chart.setOnSelect(i -> caption.setText(stats.hrCount[i] == 0
-                        ? bucketName(stats, i, zone) + ": nessuna misura"
-                        : bucketName(stats, i, zone) + ": " + stats.hrMin[i] + "–" + stats.hrMax[i]
-                        + " bpm, media " + Math.round(stats.hrAvg[i])));
+                        ? app.getString(R.string.bio_bucket_none, bucketName(stats, i, zone))
+                        : app.getString(R.string.bio_bucket_heart, bucketName(stats, i, zone), Math.round(stats.hrMin[i]),
+                                Math.round(stats.hrMax[i]), Math.round(stats.hrAvg[i]))));
             }
-            chart.setContentDescription("Grafico del battito. " + summary);
+            chart.setContentDescription(app.getString(R.string.bio_heart_chart, summary));
             app.add(card, chart, 10);
             chart.getLayoutParams().height = app.dp(190);
         }
@@ -197,14 +190,15 @@ final class BiostatsPanel {
     /** Share of the readings in each band: a sequential ramp of the accent, low to high. */
     private void zonesCard(HealthStats stats) {
         LinearLayout card = app.card(app.surface, 22);
-        card.addView(app.text("Distribuzione del battito", 17, app.foreground, true));
-        app.add(card, app.text("Quota delle misure per fascia", 13, app.muted, false), 3);
+        card.addView(app.text(app.getString(R.string.bio_zones), 17, app.foreground, true));
+        app.add(card, app.text(app.getString(R.string.bio_zones_sub), 13, app.muted, false), 3);
+        String[] zones = {app.getString(R.string.bio_zone_low), "60–99 bpm", "100–139 bpm", app.getString(R.string.bio_zone_high)};
         float[] ramp = {.35f, .55f, .78f, 1f};
         for (int z = 0; z < stats.zones.length; z++) {
             int share = Math.round(100f * stats.zones[z] / stats.hrMeasurements);
             LinearLayout row = new LinearLayout(app);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = app.text(ZONE_NAMES[z], 13, app.foreground, false);
+            TextView name = app.text(zones[z], 13, app.foreground, false);
             row.addView(name, new LinearLayout.LayoutParams(app.dp(112), -2));
             LinearLayout track = new LinearLayout(app);
             View bar = new View(app);
@@ -218,7 +212,7 @@ final class BiostatsPanel {
             TextView value = app.text(share + "%", 13, app.foreground, true);
             value.setGravity(Gravity.END);
             row.addView(value, new LinearLayout.LayoutParams(app.dp(44), -2));
-            row.setContentDescription(ZONE_NAMES[z] + ": " + share + " per cento delle misure");
+            row.setContentDescription(app.getString(R.string.bio_zone_share, zones[z], share));
             app.add(card, row, 10);
         }
         app.add(panel, card, 12);
@@ -226,23 +220,21 @@ final class BiostatsPanel {
 
     private void footer(HealthStore store) {
         LinearLayout card = app.card(app.surface, 22);
-        card.addView(app.text("I tuoi dati", 17, app.foreground, true));
-        app.add(card, app.text(number(store.size()) + " misure sul telefono, cifrate con AES‑256 e una chiave "
-                + "custodita da Android Keystore. Non lasciano il telefono e non finiscono nei backup.",
+        card.addView(app.text(app.getString(R.string.bio_data), 17, app.foreground, true));
+        app.add(card, app.text(app.getString(R.string.bio_data_text, number(store.size())),
                 13, app.muted, false), 4);
-        Button sync = app.button("Sincronizza ora", app.tint, app.accent);
+        Button sync = app.button(app.getString(R.string.bio_sync), app.tint, app.accent);
         sync.setOnClickListener(v -> {
             CompanionForegroundService.requestHealthSync();
             app.message(CompanionForegroundService.currentState() == dev.spellboundfit.ble.BleWatchClient.State.READY
-                    ? "Richiesta inviata all’orologio" : "Orologio non collegato");
+                    ? app.getString(R.string.bio_sync_sent) : app.getString(R.string.watch_not_connected));
         });
         app.add(card, sync, 12);
-        Button wipe = app.button("Elimina i dati dal telefono", app.surface, app.foreground);
-        wipe.setOnClickListener(v -> new AlertDialog.Builder(app).setTitle("Eliminare i dati biometrici?")
-                .setMessage("Battito e passi salvati sul telefono verranno cancellati insieme alla loro chiave. "
-                        + "L’orologio conserva il suo storico: alla prossima sincronizzazione tornerà qui.")
-                .setNegativeButton("Annulla", null)
-                .setPositiveButton("Elimina", (dialog, which) -> {
+        Button wipe = app.button(app.getString(R.string.bio_wipe), app.surface, app.foreground);
+        wipe.setOnClickListener(v -> new AlertDialog.Builder(app).setTitle(app.getString(R.string.bio_wipe_title))
+                .setMessage(app.getString(R.string.bio_wipe_text))
+                .setNegativeButton(app.getString(R.string.cancel), null)
+                .setPositiveButton(app.getString(R.string.delete), (dialog, which) -> {
                     HealthStore.get(app).wipe();
                     rebuild();
                 }).show());
@@ -267,20 +259,24 @@ final class BiostatsPanel {
             case DAY -> {
                 for (int h = 0; h < 24; h += 6) labels[h] = h + ":00";
             }
-            case WEEK -> System.arraycopy(WEEKDAYS, 0, labels, 0, 7);
+            case WEEK -> {
+                for (int d = 0; d < 7; d++) labels[d] = DayOfWeek.of(d + 1).getDisplayName(TextStyle.NARROW_STANDALONE, app.locale());
+            }
             case MONTH -> {
                 for (int d = 0; d < stats.buckets; d += 7) labels[d] = String.valueOf(d + 1);
             }
-            case YEAR -> System.arraycopy(MONTHS, 0, labels, 0, 12);
+            case YEAR -> {
+                for (int m = 0; m < 12; m++) labels[m] = Month.of(m + 1).getDisplayName(TextStyle.NARROW_STANDALONE, app.locale());
+            }
         }
         return labels;
     }
 
     private String bucketName(HealthStats stats, int i, ZoneId zone) {
         return switch (period) {
-            case DAY -> String.format(Locale.ITALY, "%02d:00–%02d:00", i, (i + 1) % 24);
-            case WEEK, MONTH -> capital(stats.bucketDay(i).format(DateTimeFormatter.ofPattern("EEE d MMM", IT)));
-            case YEAR -> capital(stats.bucketStart(i, zone).format(DateTimeFormatter.ofPattern("MMMM", IT)));
+            case DAY -> String.format(Locale.ROOT, "%02d:00–%02d:00", i, (i + 1) % 24);
+            case WEEK, MONTH -> capital(date(stats.bucketDay(i), "EEEdMMM"));
+            case YEAR -> capital(date(stats.bucketStart(i, zone), "LLLL"));
         };
     }
 
@@ -288,11 +284,17 @@ final class BiostatsPanel {
         return AppTheme.mix(app.line, app.surface, .6f);
     }
 
-    private static String number(long n) {
-        return String.format(Locale.ITALY, "%,d", n);
+    private String number(long n) {
+        return String.format(app.locale(), "%,d", n);
     }
 
-    private static String capital(String s) {
-        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(IT) + s.substring(1);
+    /** A date with the parts of the skeleton, in the order and with the words of the language. */
+    private String date(java.time.temporal.TemporalAccessor day, String skeleton) {
+        Locale locale = app.locale();
+        return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(day);
+    }
+
+    private String capital(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(app.locale()) + s.substring(1);
     }
 }

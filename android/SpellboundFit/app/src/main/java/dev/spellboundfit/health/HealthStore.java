@@ -48,7 +48,10 @@ public final class HealthStore {
     private long cursor;
     private boolean loaded;
     private boolean dirty;
-    private String error;
+    /** What went wrong last; the screen picks the words, so this class needs no resources. */
+    public static final int ERROR_NONE = 0, ERROR_SAVE = 1, ERROR_UNREADABLE = 2;
+
+    private int error;
 
     private HealthStore(Context context) {
         File dir = new File(context.getApplicationContext().getFilesDir(), "health");
@@ -85,7 +88,7 @@ public final class HealthStore {
         return cursor;
     }
 
-    public synchronized String error() {
+    public synchronized int error() {
         return error;
     }
 
@@ -159,9 +162,9 @@ public final class HealthStore {
             }
             if (!tmp.renameTo(file)) throw new IOException("Could not replace the health file");
             dirty = false;
-            error = null;
+            error = ERROR_NONE;
         } catch (GeneralSecurityException | IOException failure) {
-            error = "Impossibile salvare i dati biometrici cifrati.";
+            error = ERROR_SAVE;
         } finally {
             Arrays.fill(data, (byte) 0);
         }
@@ -215,7 +218,7 @@ public final class HealthStore {
             }
             cursor = savedCursor;
         } catch (GeneralSecurityException | IOException | RuntimeException failure) {
-            error = "Archivio biometrico illeggibile: verrà ricostruito dall’orologio.";
+            error = ERROR_UNREADABLE;
             size = 0;
             seen.clear();
             cursor = 0;

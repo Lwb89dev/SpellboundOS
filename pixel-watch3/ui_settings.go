@@ -77,6 +77,9 @@ func (c *sceneCtx) settingsScene(route string) *uiScene {
 	if route == "settings/accent" {
 		return c.accentScene()
 	}
+	if route == routeLanguage {
+		return c.languageScene()
+	}
 	if strings.HasPrefix(route, routeAppInfo) && c.u.rt != nil {
 		return c.appInfoScene(route)
 	}
@@ -242,7 +245,7 @@ func (c *sceneCtx) pageAppearance(b *listBuilder) {
 	u, d := c.u, c.d
 	th := c.th
 	b.row(c.dp(80), func(r Rect) *uiItem {
-		it := c.navItem("settings/accent", IconPalette, c.t("set.accent"), th.AccentName, r)
+		it := c.navItem("settings/accent", IconPalette, c.t("set.accent"), accentText(c.lang, th.AccentHex), r)
 		it.col = th.Accent
 		return it
 	})
@@ -258,11 +261,12 @@ func (c *sceneCtx) pageAppearance(b *listBuilder) {
 		func(cf *OSConfig, on bool) { cf.UIReducedMotion = on }, nil)
 	c.switchRow(b, "set-12h", IconClock, c.t("set.clock12h"), "", d.cfg.Clock12h,
 		func(cf *OSConfig, on bool) { cf.Clock12h = on }, nil)
-	lang := d.cfg.Language
-	c.valueRow(b, "set-language", IconLanguage, c.t("set.language"), languageName(lang), func() {
-		next := nextLanguage(lang)
-		u.setConfig(func(cf *OSConfig) { cf.Language = next }, nil)
+	b.row(c.dp(76), func(r Rect) *uiItem {
+		it := c.navItem(routeLanguage, IconLanguage, c.t("set.language"), languageName(c.lang), r)
+		it.id = "set-language"
+		return it
 	})
+	b.gap(8)
 	b.row(c.dp(76), func(r Rect) *uiItem {
 		return &uiItem{id: "set-resetlook", kind: kButton, r: r, enabled: true, small: true, icon: IconRestart, label: c.t("set.resetlook"),
 			tap: func() {
@@ -288,13 +292,25 @@ func languageName(code string) string {
 	return code
 }
 
-func nextLanguage(code string) string {
-	for i, l := range uiLanguages {
-		if l.Code == code {
-			return uiLanguages[(i+1)%len(uiLanguages)].Code
+// languageScene lists the languages, each in its own words: somebody who cannot
+// read the one in use still finds theirs.
+func (c *sceneCtx) languageScene() *uiScene {
+	u := c.u
+	return c.listScene(routeLanguage, c.t("set.language"), true, func(b *listBuilder) {
+		for _, l := range uiLanguages {
+			l := l
+			b.row(c.dp(64), func(r Rect) *uiItem {
+				on := l.Code == c.lang
+				icon := IconNone
+				if on {
+					icon = IconCheck
+				}
+				return &uiItem{id: "lang-" + l.Code, kind: kButton, r: r, enabled: true, primary: on, icon: icon, label: l.Name,
+					tap: func() { u.setConfig(func(cf *OSConfig) { cf.Language = l.Code }, nil) }}
+			})
+			b.gap(8)
 		}
-	}
-	return defaultLanguage
+	})
 }
 
 // accentScene is the accent picker: sixteen presets, a hue slider for a custom
@@ -320,7 +336,7 @@ func (c *sceneCtx) accentScene() *uiScene {
 			for j, p := range row {
 				p := p
 				x := rect.X + j*(sw+gap)
-				b.add(&uiItem{id: "swatch-" + p.Hex, kind: kSwatch, r: Rect{x, rect.Y, sw, rect.H}, enabled: true, col: p.RGB(), label: p.Name,
+				b.add(&uiItem{id: "swatch-" + p.Hex, kind: kSwatch, r: Rect{x, rect.Y, sw, rect.H}, enabled: true, col: p.RGB(), label: accentText(c.lang, p.Hex),
 					selected: strings.EqualFold(th.AccentHex, p.Hex),
 					tap: func() {
 						u.setConfig(func(cf *OSConfig) { cf.AccentColor = p.Hex }, nil)
@@ -747,7 +763,7 @@ func (c *sceneCtx) pageAbout(b *listBuilder) {
 	if d.power.BacklightAvail {
 		c.infoRow(b, c.t("set.about.backlight"), d.power.BacklightName)
 	}
-	c.infoRow(b, c.t("set.about.theme"), fmt.Sprintf("v%d · %s", themeVersion, c.th.AccentName))
+	c.infoRow(b, c.t("set.about.theme"), fmt.Sprintf("v%d · %s", themeVersion, accentText(c.lang, c.th.AccentHex)))
 	c.infoRow(b, c.t("set.about.font"), "Inter 4.0 (OFL)")
 	c.note(b, c.t("set.about.note"))
 }

@@ -1,0 +1,429 @@
+common.cancel	Prekliči
+common.unavailable	Ni na voljo
+state.on	Vkl.
+state.off	Izkl.
+state.na	–
+time.now	zdaj
+time.min	min
+time.h	h
+time.d	d
+home.queued	Dejanja v vrsti: %d
+launcher.title	Aplikacije
+app.clock	Ura
+app.alarms	Budilke
+app.workouts	Vadba
+app.health	Zdravje
+app.music	Glasba
+app.roadstr	Roadstr
+app.faces	Številčnice
+app.flashlight	Svetilka
+app.settings	Nastavitve
+qs.haptics	Vibriranje
+qs.dnd	Ne moti
+qs.autobright	Samod. svetlost
+qs.saver	Varčevanje
+qs.autosleep	Samod. spanje
+qs.gps	GPS
+qs.touchlock	Zakleni dotik
+qs.flashlight	Svetilka
+qs.power	Napajanje
+qs.failed	ni uspelo
+qs.brightfail	Svetlost ni shranjena
+qs.phone	Telefon
+qs.nophone	Ni telefona
+qs.gps.off.title	Izklopim GPS?
+qs.gps.off.body	Vadba poteka in bo izgubila pot.
+qs.gps.off.confirm	Izklopi
+qs.autosleep.off.title	Naj ura ostane budna?
+qs.autosleep.off.body	Brez samodejnega spanja se baterija prazni približno dvakrat hitreje. Po eni uri se spet vklopi samo.
+qs.autosleep.off.confirm	Ostani budna
+touchlock.on	Dotik zaklenjen
+touchlock.off	Dotik odklenjen
+touchlock.how	Za odklep pridrži gumb
+flashlight.hint	Tapni za izklop
+flashlight.timeout	Svetilka ugasnjena
+power.title	Napajanje
+power.restart	Znova zaženi
+power.off	Izklopi
+power.restart.title	Znova zaženem?
+power.restart.body	Ura se bo zdaj znova zagnala.
+power.off.title	Izklopim?
+power.off.body	Ura se bo izklopila.
+power.unavailable	Tukaj ni na voljo
+notif.title	Obvestila
+notif.empty	Ni obvestil
+notif.verified	preverjeno
+notif.empty.hint	Tu se prikažejo zapi, všečki in odgovori.
+notif.clear	Počisti vse
+notif.clear.title	Počistim vse?
+notif.clear.body	Vsa obvestila bodo odstranjena z ure.
+notif.reply.title	Hiter odgovor
+hrlive.measuring	Merim…
+rhythm.title	Srčni ritem
+common.off	Izklopljeno
+set.rhythm	Nereden ritem
+set.rhythm.sub	Opozorilo, merjeno v mirovanju
+set.hr.high	Visok utrip
+set.hr.low	Nizek utrip
+set.heart.note	Opozorilo pride šele, ko se v mirovanju ujema več meritev. Ni diagnoza in ne zazna srčnega infarkta.
+dict.button	Narekuj
+dict.title	Narekuj
+dict.preparing	Zaganjam mikrofon…
+dict.listening	Zdaj govori
+dict.writing	Pišem…
+dict.done	Končano
+dict.send	Pošlji
+dict.retry	Znova
+dict.err.mic	Mikrofon se ni zagnal
+dict.err.nothing	Nič ni bilo slišati
+dict.err.timeout	Telefon ni odgovoril
+dict.err.recognizer	Prepoznava govora v telefonu ni uspela
+dict.err.model	Prenesi govorni model v aplikaciji na telefonu
+dict.err.permission	V telefonu dovoli SpellboundFit mikrofon
+dict.err.busy	Narekovanje že poteka
+set.calls	Klici
+set.calls.on	Na uri
+set.calls.sub	Oglasi se in govori tu
+calls.phone	Telefon
+calls.status.none	Seznani
+calls.status.pairing	Seznanjam…
+calls.status.ready	Pripravljeno
+calls.status.linking	Povezujem
+calls.status.away	Ni povezano
+calls.forget	Pozabi telefon
+calls.note	Seznani v aplikaciji SpellboundFit (Seznani za klice) ali v nastavitvah Bluetooth telefona. Zvok pride na uro le pri klicih, sprejetih na uri.
+calls.pair.hint	Vidno 3 minute: seznani s telefona
+calls.pair.title	Seznani za klice
+calls.pair.body	Ali telefon kaže %03d %03d?
+calls.pair.yes	Da, seznani
+calls.paired	Seznanjeno za klice
+calls.pair.failed	Seznanjanje ni uspelo
+calls.app	Telefon
+calls.on.watch	Klic · ura
+calls.on.phone	Klic · telefon
+calls.moving	Prenašam zvok sem…
+calls.answered.watch	Sprejeto na uri
+notif.reply.sent	Odgovor poslan
+notif.sent	Poslano na telefon
+notif.action.failed	Ni poslano: odpri v telefonu
+notif.phone.away	Telefon ni povezan
+call.incoming	Dohodni klic
+call.unknown	Neznana številka
+call.on.phone	Oglasi se na telefonu
+call.answered	Zvok na telefonu: ni seznanjeno za klice
+call.declined	Klic zavrnjen
+notif.zap	Zap
+notif.like	Všeček
+notif.comment	Odgovor
+notif.mention	Omemba
+notif.generic	Obvestilo
+notif.like.action	Všečkaj nazaj
+notif.like.queued	Všeček v vrsti
+notif.like.failed	Ni šlo v vrsto
+tile.activity	Dejavnost
+tile.heart	Utrip
+tile.media	Predstavnost
+tile.workout	Vadba
+tile.navigation	Navigacija
+tile.battery	Baterija
+tile.alarm	Budilka
+tile.nodata	Ni še podatkov
+tile.steps.hint	V Nastavitvah vklopi števec korakov.
+tile.steps.today	korakov danes
+tile.hr.hint	V Nastavitvah vklopi senzor utripa.
+tile.bpm	bpm
+tile.workout.open	Odpri vadbo
+tile.road.open	Odpri Roadstr
+tile.clock.open	Odpri uro
+tile.battery.charging	Polnjenje
+tile.battery.discharging	Na baterijo
+tile.battery.saver	Varčevanje vklopljeno
+tile.alarm.none	Ni budilke
+tile.alarm.hint	Tu so budilke ure.
+media.none	Nič ne igra
+media.none.hint	Začni predvajanje na telefonu.
+media.source.phone	Telefon
+media.unavailable	Predstavnost ni na voljo
+workout.pause	Premor
+workout.resume	Nadaljuj
+workout.paused	Na premoru
+workout.finish	Končaj
+workout.keep	Nadaljuj
+workout.finish.title	Končam vadbo?
+workout.finish.body	Shrani se na uro.
+workout.saved	Vadba shranjena
+workout.error	Napaka vadbe
+workout.gps.none	GPS: ni signala
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Zunaj
+workout.group.indoor	Kardio v zaprtem
+workout.group.studio	Fitnes in studio
+workout.group.water	Voda
+workout.group.snow	Sneg in led
+workout.group.sport	Žoga in lopar
+workout.group.other	Drugo
+workout.all_apps	Vse aplikacije
+road.idle	Ni navigacije
+road.idle.hint	Tu se prikaže pot s telefona.
+road.next	nato
+road.eta	Na cilju čez %d min
+road.score	ocena %+d
+road.still	Še vedno tam
+road.gone	Ni več
+road.vote.failed	Glas ni uspel
+road.voted.still	Glas: še vedno tam
+road.voted.gone	Glas: ni več
+alarm.none	Ni budilk
+alarm.none.hint	Tu je seznam budilk ure.
+health.hr.none	Ni še meritve
+health.hr.recent	zadnja meritev
+hrnow.button	Izmeri zdaj
+hrnow.searching	Iščem zapestje…
+hrnow.nowrist	Zapestja ni
+hrnow.still	Miruj, poskusi znova
+hrnow.weak	Šibek signal
+hrnow.busy	Senzor zaseden
+hrnow.ok	%d bpm
+health.steps.none	Števec korakov izkl.
+health.sensors	Senzor utripa
+health.sensor.on	Vkl.
+health.sensor.off	Izkl.
+faces.default	Vgrajena številčnica
+faces.default.sub	V barvi poudarka
+faces.custom	Nameščena številčnica
+faces.custom.sub	Iz aplikacije telefona
+faces.none	Ni druge številčnice
+faces.none.hint	Pošlji jo iz aplikacije.
+faces.reset	Uporabi vgrajeno
+faces.reset.title	Uporabim vgrajeno številčnico?
+faces.reset.body	Nameščena številčnica bo odstranjena.
+faces.reset.done	Vgrajena številčnica aktivna
+settings.savefail	Ni bilo mogoče shraniti
+set.display	Zaslon
+set.appearance	Videz
+set.sound	Zvok in vibriranje
+set.sound.short	Zvok
+set.notifications	Obvestila
+set.battery	Baterija
+set.input	Gumbi in krona
+set.input.short	Gumbi
+set.tiles	Ploščice
+set.location	Senzorji
+app.x.installed	Nameščeno: %s
+app.x.loading	Odpiram…
+app.x.missing	Aplikacija ni nameščena
+app.x.slow	Aplikacija se ne odziva več
+app.x.stopped	Aplikacija je nehala delovati
+set.apps	Aplikacije
+set.apps.none	Ni nameščenih aplikacij
+set.apps.version	Različica
+set.apps.size	Velikost
+set.apps.can	Lahko:
+set.apps.author	Objavil
+set.apps.remove	Odstrani
+set.apps.remove.body	%s in vse, kar je shranila, bo izbrisano.
+set.apps.removed	Aplikacija odstranjena
+perm.none	riše na zaslon, nič drugega
+perm.vibrate	vibrira
+perm.stay_lit	ohranja zaslon prižgan
+perm.steps	bere tvoje korake
+perm.heart_rate	bere tvoj utrip
+set.storage	Shramba
+set.privacy	Zasebnost
+set.about	O uri
+set.pair	Seznani telefon
+set.pair.short	Telefon
+pair.intro	Na telefonu odpri SpellboundFit in tapni »Seznani uro«.
+pair.start	Začni seznanjanje
+pair.waiting	Čakam na telefon…
+pair.time	še %d:%02d
+pair.compare	Ista številka na telefonu?
+pair.same	Enako
+pair.differ	Drugače
+pair.cancel	Ustavi
+pair.accepted	Čakam, da telefon potrdi…
+pair.done	Telefon seznanjen
+pair.done.sub	Stari ključ ne velja več.
+pair.again	Seznani drugega
+pair.fail	Ni seznanjeno
+pair.why.timeout	Čas je potekel.
+pair.why.rejected	Številki se nista ujemali.
+pair.why.phone	Telefon je prekinil.
+pair.why.proof	Telefon ni dokazal ključa.
+pair.why.attempts	Preveč poskusov.
+pair.why.storage	Ključa ni bilo mogoče shraniti.
+set.timeout	Izklop zaslona
+timeout.short	Kratek
+timeout.normal	Običajen
+timeout.long	Dolg
+timeout.verylong	Zelo dolg
+set.autosleep.sub	Globoko spanje v mirovanju
+set.display.note	Krajši čas najbolj varčuje z baterijo.
+set.accent	Barva poudarka
+set.accent.reset	Nazaj na oranžno
+set.preview	Predogled
+set.textsize	Velikost besedila
+set.contrast	Visok kontrast
+set.contrast.sub	Močnejše besedilo in robovi
+set.reducedmotion	Manj gibanja
+set.reducedmotion.sub	Brez drsnih animacij
+set.clock12h	12-urni prikaz
+set.language	Jezik
+set.resetlook	Ponastavi videz
+set.resetlook.title	Ponastavim videz?
+set.resetlook.body	Poudarek, velikost besedila in kontrast se vrnejo na privzeto.
+set.haptics.sub	Vibriraj ob obvestilih
+set.haptics.test	Preizkusi vibriranje
+set.haptics.level	Moč vibriranja
+set.sound.note	Ta ura nima zvočnika, zato zvoka ni.
+set.dnd.sub	Shrani brez prikaza
+set.fx	SpellboundFx
+set.fx.on	Animacije
+set.fx.sub	Zapi, všečki, odgovori
+set.fx.reduced	Mirnejši učinki
+set.fx.noflash	Brez bliskov
+set.fx.noscale	Zapi enake velikosti
+set.fx.noscale.sub	Ne upoštevaj zneska
+set.fx.hideamount	Skrij znesek zapa
+set.fx.hideamount.sub	Pokaži le »Zap«
+set.battery.level	Raven
+set.battery.state	Stanje
+set.saver.sub	Omeji svetlost
+set.suspendcharge	Spanje med polnjenjem
+set.suspendcharge.sub	Globoko spanje na polnilniku
+set.crown	Drsenje s krono
+crown.off	Izkl.
+crown.low	Nizko
+crown.normal	Običajno
+crown.high	Visoko
+set.crown.note	Premika le sezname. Privzeto izklopljeno.
+set.buttons.note	Stranski: nazaj, pridrži: domov. Krona: domov ali aplikacije.
+set.tiles.note	Na številčnici podrsaj levo za ploščice.
+set.hr	Senzor utripa
+set.steps	Števec korakov
+set.gps.state	GPS
+set.sensors.note	Izklopljeni senzorji ne merijo in varčujejo z baterijo.
+set.storage.used	Porabljeno
+set.storage.budget	Omejitev
+set.privacy.network	Neposredno omrežje
+set.privacy.on	Dovoljeno
+set.privacy.off	Izkl.
+set.privacy.console	Konzola USB
+set.privacy.console.open	Odprta
+set.privacy.console.locked	Zaklenjena
+set.privacy.note	Brez sledenja, brez oglasov. Podatki ostanejo na uri.
+set.about.os	Sistem
+set.about.display	Zaslon
+set.about.backlight	Osvetlitev
+set.about.theme	Tema
+set.about.font	Pisava
+set.about.note	Pisavi Inter in Noto Sans CJK: SIL Open Font License.
+date.days	ned.,pon.,tor.,sre.,čet.,pet.,sob.
+date.months	jan.,feb.,mar.,apr.,maj,jun.,jul.,avg.,sep.,okt.,nov.,dec.
+date.format	{w} {d}. {m}
+quick.1	Da
+quick.2	Ne
+quick.3	Pokličem nazaj
+quick.4	Sem na poti
+quick.5	Hvala!
+quick.6	Zdaj ne morem, pišem pozneje
+rhythm.alert.title	Nereden srčni ritem
+rhythm.alert.body	V %d od %d meritev v %d minutah je bil tvoj utrip nereden, kot se lahko zgodi pri atrijski fibrilaciji. To ni diagnoza: pogovori se z zdravnikom, ki to preveri z EKG. Ob bolečini v prsih, težkem dihanju, omedlevici ali nenadni šibkosti takoj pokliči 112.
+rate.high.title	Visok utrip v mirovanju
+rate.low.title	Nizek utrip
+rate.high.body	Tvoj utrip je bil nad %d bpm vsaj %d min med mirovanjem (zadnji %.0f, skrajni %.0f bpm). To ni diagnoza. Če se slabo počutiš, te boli v prsih, težko dihaš ali se ti vrti, pokliči 112.
+rate.low.body	Tvoj utrip je bil pod %d bpm vsaj %d min med mirovanjem (zadnji %.0f, skrajni %.0f bpm). To ni diagnoza. Če se slabo počutiš, te boli v prsih, težko dihaš ali se ti vrti, pokliči 112.
+rhythm.last	Zadnji: %s · nerednih %d od %d v 48 h
+rhythm.checking	preverjam
+rhythm.regular	reden
+rhythm.irregular	nereden
+rhythm.ectopy	dodatni utripi
+road.cat.police	Policija
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Zastoj
+road.cat.accident	Nesreča
+road.cat.road_closure	Zaprta cesta
+road.cat.construction	Delo na cesti
+road.cat.hazard	Nevarnost
+road.cat.road_condition	Slaba cesta
+road.cat.pothole	Luknja
+road.cat.fog	Megla
+road.cat.ice	Poledica
+road.cat.animal	Žival
+road.cat.police_station	Policijska postaja
+road.cat.surveillance_camera	Nadzorna kamera
+road.cat.other	Drugo
+nav.straight	Naravnost
+nav.left	Zavij levo
+nav.right	Zavij desno
+nav.slight-left	Drži se levo
+nav.slight-right	Drži se desno
+nav.sharp-left	Ostro levo
+nav.sharp-right	Ostro desno
+nav.uturn	Obrni
+nav.roundabout	Krožišče
+nav.arrive	Na cilju si
+accent.0	Oranžna Outkast
+accent.1	Jantar Bitcoin
+accent.2	Sončni zahod
+accent.3	Zlata
+accent.4	Gozd
+accent.5	Smaragd
+accent.6	Meta
+accent.7	Cian
+accent.8	Ledenik
+accent.9	Električno modra
+accent.10	Indigo
+accent.11	Vijolična
+accent.12	Sivka
+accent.13	Roza Mialuna
+accent.14	Karmin
+accent.15	Enobarvno
+accent.custom	Po meri
+sport.walking	Hoja
+sport.running	Tek
+sport.trail_running	Gorski tek
+sport.hiking	Pohodništvo
+sport.nordic_walking	Nordijska hoja
+sport.cycling	Kolesarjenje
+sport.mountain_biking	Gorsko kolo
+sport.inline_skating	Rolanje
+sport.climbing	Plezanje
+sport.indoor_running	Tekaška steza
+sport.indoor_cycling	Sobno kolo
+sport.elliptical	Eliptik
+sport.rowing_machine	Veslaški trenažer
+sport.stair_climbing	Stopnice
+sport.jump_rope	Kolebnica
+sport.strength	Moč
+sport.hiit	HIIT
+sport.functional	Funkcionalna vadba
+sport.core	Trup
+sport.yoga	Joga
+sport.pilates	Pilates
+sport.stretching	Raztezanje
+sport.dance	Ples
+sport.boxing	Boks
+sport.martial_arts	Borilne veščine
+sport.swimming_pool	Plavanje v bazenu
+sport.open_water	Plavanje v odprti vodi
+sport.rowing	Veslanje
+sport.kayaking	Kajak
+sport.paddleboarding	Supanje
+sport.surfing	Deskanje
+sport.skiing	Smučanje
+sport.cross_country_skiing	Tek na smučeh
+sport.snowboarding	Deskanje na snegu
+sport.ice_skating	Drsanje
+sport.football	Nogomet
+sport.basketball	Košarka
+sport.volleyball	Odbojka
+sport.tennis	Tenis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Namizni tenis
+sport.golf	Golf
+sport.rugby	Ragbi
+sport.baseball	Bejzbol
+sport.general	Splošno
+sport.custom	Po meri

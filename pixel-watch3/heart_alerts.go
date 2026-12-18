@@ -347,16 +347,8 @@ func (h *heartMonitor) observeRateLocked(w heartWindow, cfg OSConfig, lang strin
 // rhythmAlertText is the alert for a confirmed irregular rhythm.
 func rhythmAlertText(lang string, irregular, of int, first, last time.Time) heartAlert {
 	mins := int(last.Sub(first).Minutes())
-	if lang == "it" {
-		return heartAlert{Kind: "rhythm", Title: "Ritmo cardiaco irregolare",
-			Body: fmt.Sprintf("In %d misurazioni su %d, nell'arco di %d minuti, il battito è risultato irregolare, come può accadere con la fibrillazione atriale. "+
-				"Non è una diagnosi: parlane con un medico, che può confermarlo con un ECG. "+
-				"Se hai dolore al petto, fiato corto, svenimenti o debolezza improvvisa, chiama subito il 112.", irregular, of, mins)}
-	}
-	return heartAlert{Kind: "rhythm", Title: "Irregular heart rhythm",
-		Body: fmt.Sprintf("In %d of %d readings over %d minutes your pulse was irregular, as can happen with atrial fibrillation. "+
-			"This is not a diagnosis: talk to a doctor, who can check it with an ECG. "+
-			"If you have chest pain, shortness of breath, fainting or sudden weakness, call emergency services now.", irregular, of, mins)}
+	return heartAlert{Kind: "rhythm", Title: tr(lang, "rhythm.alert.title"),
+		Body: fmt.Sprintf(tr(lang, "rhythm.alert.body"), irregular, of, mins)}
 }
 
 // rateAlertText is the alert for a heart rate that stayed beyond its limit.
@@ -366,22 +358,8 @@ func rateAlertText(lang string, high bool, limit int, bpm, peak float64, span ti
 	if !high {
 		kind = "low"
 	}
-	if lang == "it" {
-		title, side := "Battito alto a riposo", "sopra"
-		if !high {
-			title, side = "Battito basso", "sotto"
-		}
-		return heartAlert{Kind: kind, Title: title,
-			Body: fmt.Sprintf("Il battito è rimasto %s %d bpm per almeno %d minuti mentre eri fermo (ultimo %.0f, estremo %.0f bpm). "+
-				"Non è una diagnosi. Se ti senti male, hai dolore al petto, fiato corto o capogiri, chiama il 112.", side, limit, mins, bpm, peak)}
-	}
-	title, side := "High heart rate at rest", "above"
-	if !high {
-		title, side = "Low heart rate", "below"
-	}
-	return heartAlert{Kind: kind, Title: title,
-		Body: fmt.Sprintf("Your heart rate stayed %s %d bpm for at least %d minutes while you were still (last %.0f, extreme %.0f bpm). "+
-			"This is not a diagnosis. If you feel unwell, have chest pain, shortness of breath or dizziness, call emergency services.", side, limit, mins, bpm, peak)}
+	return heartAlert{Kind: kind, Title: tr(lang, "rate."+kind+".title"),
+		Body: fmt.Sprintf(tr(lang, "rate."+kind+".body"), limit, mins, bpm, peak)}
 }
 
 // raiseHeartAlerts shows the alerts on the watch: stored in the notification
@@ -394,9 +372,9 @@ func raiseHeartAlerts(rt *osRuntime, alerts []heartAlert) {
 		if rt == nil || rt.bus == nil {
 			continue
 		}
-		app := "Health"
-		if rt.store != nil && effectiveLanguage(rt.store.Config().Language) == "it" {
-			app = "Salute"
+		app := tr(defaultLanguage, "app.health")
+		if rt.store != nil {
+			app = tr(effectiveLanguage(rt.store.Config().Language), "app.health")
 		}
 		rt.bus.Publish(OSEvent{
 			Topic:  "notification",
@@ -428,21 +406,12 @@ func rhythmStatusLine(lang string) string {
 			irr++
 		}
 	}
-	word := map[rhythmClass][2]string{
-		rhythmRegular:   {"regular", "regolare"},
-		rhythmIrregular: {"irregular", "irregolare"},
-		rhythmEctopy:    {"extra beats", "battiti extra"},
-	}[st.LastClass]
-	if lang == "it" {
-		s := fmt.Sprintf("Ultimo: %s · %d irregolari su %d in 48 h", word[1], irr, n)
-		if !st.SeqStart.IsZero() {
-			s += " · verifica in corso"
-		}
-		return s
-	}
-	s := fmt.Sprintf("Last: %s · %d irregular of %d in 48 h", word[0], irr, n)
+	word := tr(lang, map[rhythmClass]string{
+		rhythmRegular: "rhythm.regular", rhythmIrregular: "rhythm.irregular", rhythmEctopy: "rhythm.ectopy",
+	}[st.LastClass])
+	s := fmt.Sprintf(tr(lang, "rhythm.last"), word, irr, n)
 	if !st.SeqStart.IsZero() {
-		s += " · checking"
+		s += " · " + tr(lang, "rhythm.checking")
 	}
 	return s
 }

@@ -150,10 +150,12 @@ func (d *dictation) Start(send func(kind uint8, payload []byte) error, notifID u
 
 // voiceLang is the recogniser's language tag.
 func voiceLang(lang string) string {
-	if lang == "it" {
-		return "it-IT"
+	switch region := map[string]string{"en": "US", "zh": "CN", "ja": "JP", "cs": "CZ", "da": "DK", "el": "GR", "et": "EE", "sl": "SI", "sv": "SE"}[lang]; region {
+	case "":
+		return lang + "-" + strings.ToUpper(lang)
+	default:
+		return lang + "-" + region
 	}
-	return "en-US"
 }
 
 // Finish ends the listening (the speaker tapped Done).

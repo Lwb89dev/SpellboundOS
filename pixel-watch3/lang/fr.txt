@@ -1,0 +1,429 @@
+common.cancel	Annuler
+common.unavailable	Non disponible
+state.on	Activé
+state.off	Désactivé
+state.na	–
+time.now	maint.
+time.min	min
+time.h	h
+time.d	j
+home.queued	%d actions en attente
+launcher.title	Apps
+app.clock	Horloge
+app.alarms	Alarmes
+app.workouts	Sport
+app.health	Santé
+app.music	Musique
+app.roadstr	Roadstr
+app.faces	Cadrans
+app.flashlight	Lampe
+app.settings	Réglages
+qs.haptics	Vibrations
+qs.dnd	Ne pas déranger
+qs.autobright	Luminosité auto
+qs.saver	Économie
+qs.autosleep	Veille auto
+qs.gps	GPS
+qs.touchlock	Bloquer l’écran
+qs.flashlight	Lampe
+qs.power	Arrêt
+qs.failed	échec
+qs.brightfail	Luminosité non enregistrée
+qs.phone	Téléphone
+qs.nophone	Pas de téléphone
+qs.gps.off.title	Couper le GPS ?
+qs.gps.off.body	Une séance est en cours et perdra son tracé.
+qs.gps.off.confirm	Couper
+qs.autosleep.off.title	Garder la montre éveillée ?
+qs.autosleep.off.body	Sans veille auto, la batterie se vide environ deux fois plus vite. Elle se réactive seule après une heure.
+qs.autosleep.off.confirm	Garder éveillée
+touchlock.on	Écran bloqué
+touchlock.off	Écran débloqué
+touchlock.how	Maintiens un bouton pour débloquer
+flashlight.hint	Touche pour éteindre
+flashlight.timeout	Lampe éteinte
+power.title	Alimentation
+power.restart	Redémarrer
+power.off	Éteindre
+power.restart.title	Redémarrer ?
+power.restart.body	La montre redémarre maintenant.
+power.off.title	Éteindre ?
+power.off.body	La montre s’éteint.
+power.unavailable	Non disponible ici
+notif.title	Notifications
+notif.empty	Aucune notification
+notif.verified	vérifié
+notif.empty.hint	Les zaps, likes et réponses s’affichent ici.
+notif.clear	Tout effacer
+notif.clear.title	Tout effacer ?
+notif.clear.body	Toutes les notifications sont retirées de la montre.
+notif.reply.title	Réponse rapide
+hrlive.measuring	Mesure…
+rhythm.title	Rythme cardiaque
+common.off	Désactivé
+set.rhythm	Rythme irrégulier
+set.rhythm.sub	Alerte, vérifiée au repos
+set.hr.high	Pouls élevé
+set.hr.low	Pouls bas
+set.heart.note	Les alertes n’arrivent qu’après plusieurs mesures concordantes, au repos. Ce n’est pas un diagnostic et elles ne détectent pas une crise cardiaque.
+dict.button	Dicter
+dict.title	Dicter
+dict.preparing	Micro en démarrage…
+dict.listening	Parle maintenant
+dict.writing	Écriture…
+dict.done	Fini
+dict.send	Envoyer
+dict.retry	Encore
+dict.err.mic	Le micro n’a pas démarré
+dict.err.nothing	Rien n’a été entendu
+dict.err.timeout	Le téléphone n’a pas répondu
+dict.err.recognizer	La reconnaissance vocale a échoué sur le téléphone
+dict.err.model	Télécharge le modèle vocal dans l’app du téléphone
+dict.err.permission	Autorise le micro pour SpellboundFit sur le téléphone
+dict.err.busy	Une dictée est déjà en cours
+set.calls	Appels
+set.calls.on	Sur la montre
+set.calls.sub	Répondre et parler ici
+calls.phone	Téléphone
+calls.status.none	Associer
+calls.status.pairing	Association…
+calls.status.ready	Prêt
+calls.status.linking	Connexion
+calls.status.away	Non connecté
+calls.forget	Oublier le téléphone
+calls.note	Associe depuis l’app SpellboundFit (Associer pour les appels) ou les réglages Bluetooth du téléphone. La voix n’arrive sur la montre que pour les appels pris sur la montre.
+calls.pair.hint	Visible 3 minutes : associe depuis le téléphone
+calls.pair.title	Associer pour les appels
+calls.pair.body	Le téléphone affiche-t-il %03d %03d ?
+calls.pair.yes	Oui, associer
+calls.paired	Associé pour les appels
+calls.pair.failed	Association échouée
+calls.app	Téléphone
+calls.on.watch	En appel · montre
+calls.on.phone	En appel · téléphone
+calls.moving	La voix arrive ici…
+calls.answered.watch	Appel pris sur la montre
+notif.reply.sent	Réponse envoyée
+notif.sent	Envoyé au téléphone
+notif.action.failed	Non envoyé : ouvre-la sur le téléphone
+notif.phone.away	Téléphone non connecté
+call.incoming	Appel entrant
+call.unknown	Appelant inconnu
+call.on.phone	Répondre sur le téléphone
+call.answered	Voix sur le téléphone : pas associé pour les appels
+call.declined	Appel refusé
+notif.zap	Zap
+notif.like	Like
+notif.comment	Réponse
+notif.mention	Mention
+notif.generic	Notification
+notif.like.action	Liker aussi
+notif.like.queued	Like en attente
+notif.like.failed	Non mis en attente
+tile.activity	Activité
+tile.heart	Pouls
+tile.media	Médias
+tile.workout	Sport
+tile.navigation	Navigation
+tile.battery	Batterie
+tile.alarm	Alarme
+tile.nodata	Pas encore de données
+tile.steps.hint	Active le compteur de pas dans les réglages.
+tile.steps.today	pas aujourd’hui
+tile.hr.hint	Active le capteur cardiaque dans les réglages.
+tile.bpm	bpm
+tile.workout.open	Ouvrir le sport
+tile.road.open	Ouvrir Roadstr
+tile.clock.open	Ouvrir l’horloge
+tile.battery.charging	En charge
+tile.battery.discharging	Sur batterie
+tile.battery.saver	Économie activée
+tile.alarm.none	Aucune alarme
+tile.alarm.hint	Les alarmes de la montre s’affichent ici.
+media.none	Rien en lecture
+media.none.hint	Lance la lecture sur ton téléphone.
+media.source.phone	Téléphone
+media.unavailable	Médias non disponibles
+workout.pause	Pause
+workout.resume	Reprendre
+workout.paused	En pause
+workout.finish	Terminer
+workout.keep	Continuer
+workout.finish.title	Terminer la séance ?
+workout.finish.body	Elle est enregistrée sur la montre.
+workout.saved	Séance enregistrée
+workout.error	Erreur de séance
+workout.gps.none	GPS : pas de signal
+workout.gps.fix	GPS : %d sat.
+workout.group.outdoor	Plein air
+workout.group.indoor	Cardio en salle
+workout.group.studio	Gym et studio
+workout.group.water	Eau
+workout.group.snow	Neige et glace
+workout.group.sport	Balle et raquette
+workout.group.other	Autres
+workout.all_apps	Toutes les apps
+road.idle	Pas de navigation
+road.idle.hint	L’itinéraire du téléphone s’affiche ici.
+road.next	puis
+road.eta	Arrivée dans %d min
+road.score	score %+d
+road.still	Encore là
+road.gone	Disparu
+road.vote.failed	Vote échoué
+road.voted.still	Voté : encore là
+road.voted.gone	Voté : disparu
+alarm.none	Aucune alarme
+alarm.none.hint	Les alarmes de la montre sont listées ici.
+health.hr.none	Pas encore de mesure
+health.hr.recent	dernière mesure
+hrnow.button	Mesurer
+hrnow.searching	Recherche poignet…
+hrnow.nowrist	Pas de poignet
+hrnow.still	Ne bouge pas, réessaie
+hrnow.weak	Signal faible
+hrnow.busy	Capteur occupé
+hrnow.ok	%d bpm
+health.steps.none	Compteur de pas coupé
+health.sensors	Capteur cardiaque
+health.sensor.on	Activé
+health.sensor.off	Désactivé
+faces.default	Cadran intégré
+faces.default.sub	Suit ta couleur d’accent
+faces.custom	Cadran installé
+faces.custom.sub	Depuis l’app du téléphone
+faces.none	Aucun autre cadran
+faces.none.hint	Envoie-en un depuis l’app.
+faces.reset	Cadran intégré
+faces.reset.title	Revenir au cadran intégré ?
+faces.reset.body	Le cadran installé est supprimé.
+faces.reset.done	Cadran intégré actif
+settings.savefail	Non enregistré
+set.display	Écran
+set.appearance	Apparence
+set.sound	Sons et vibrations
+set.sound.short	Sons
+set.notifications	Notifications
+set.battery	Batterie
+set.input	Boutons et couronne
+set.input.short	Boutons
+set.tiles	Tuiles
+set.location	Capteurs
+app.x.installed	%s installée
+app.x.loading	Ouverture…
+app.x.missing	App non installée
+app.x.slow	L’app ne répond plus
+app.x.stopped	L’app s’est arrêtée
+set.apps	Apps
+set.apps.none	Aucune app installée
+set.apps.version	Version
+set.apps.size	Taille
+set.apps.can	Elle peut :
+set.apps.author	Publiée par
+set.apps.remove	Supprimer
+set.apps.remove.body	%s et tout ce qu’elle a enregistré seront supprimés.
+set.apps.removed	App supprimée
+perm.none	dessiner à l’écran, rien d’autre
+perm.vibrate	vibrer
+perm.stay_lit	garder l’écran allumé
+perm.steps	lire tes pas
+perm.heart_rate	lire ton pouls
+set.storage	Stockage
+set.privacy	Vie privée
+set.about	À propos
+set.pair	Associer un téléphone
+set.pair.short	Téléphone
+pair.intro	Ouvre SpellboundFit sur le téléphone et touche « Associer une montre ».
+pair.start	Commencer
+pair.waiting	En attente du téléphone…
+pair.time	encore %d:%02d
+pair.compare	Même nombre sur le téléphone ?
+pair.same	Identique
+pair.differ	Différent
+pair.cancel	Arrêter
+pair.accepted	Le téléphone doit confirmer…
+pair.done	Téléphone associé
+pair.done.sub	L’ancienne clé ne marche plus.
+pair.again	Associer un autre
+pair.fail	Non associé
+pair.why.timeout	Temps écoulé.
+pair.why.rejected	Les nombres ne correspondaient pas.
+pair.why.phone	Le téléphone a arrêté.
+pair.why.proof	Le téléphone n’a pas pu prouver la clé.
+pair.why.attempts	Trop d’essais.
+pair.why.storage	La clé n’a pas pu être enregistrée.
+set.timeout	Extinction écran
+timeout.short	Courte
+timeout.normal	Normale
+timeout.long	Longue
+timeout.verylong	Très longue
+set.autosleep.sub	Veille profonde au repos
+set.display.note	Plus c’est court, plus la batterie dure.
+set.accent	Couleur d’accent
+set.accent.reset	Revenir à l’orange
+set.preview	Aperçu
+set.textsize	Taille du texte
+set.contrast	Contraste élevé
+set.contrast.sub	Texte et bords plus nets
+set.reducedmotion	Moins d’animations
+set.reducedmotion.sub	Sans glissement
+set.clock12h	Format 12 heures
+set.language	Langue
+set.resetlook	Apparence par défaut
+set.resetlook.title	Apparence par défaut ?
+set.resetlook.body	Accent, taille du texte et contraste reviennent aux valeurs par défaut.
+set.haptics.sub	Vibrer aux notifications
+set.haptics.test	Tester la vibration
+set.haptics.level	Force de vibration
+set.sound.note	Cette montre n’a pas de haut-parleur : pas de son.
+set.dnd.sub	Garder, sans affichage
+set.fx	SpellboundFx
+set.fx.on	Animations
+set.fx.sub	Effets zap, like, réponse
+set.fx.reduced	Effets plus calmes
+set.fx.noflash	Sans flashs
+set.fx.noscale	Zaps de même taille
+set.fx.noscale.sub	Ignorer le montant
+set.fx.hideamount	Masquer le montant
+set.fx.hideamount.sub	Afficher juste « Zap »
+set.battery.level	Niveau
+set.battery.state	État
+set.saver.sub	Limite la luminosité
+set.suspendcharge	Veille en charge
+set.suspendcharge.sub	Veille profonde sur socle
+set.crown	Défilement couronne
+crown.off	Désactivé
+crown.low	Bas
+crown.normal	Normal
+crown.high	Haut
+set.crown.note	Fait défiler les listes. Désactivé par défaut.
+set.buttons.note	Côté : retour, maintenir pour l’accueil. Couronne : accueil ou apps.
+set.tiles.note	Glisse à gauche sur le cadran pour voir les tuiles.
+set.hr	Capteur cardiaque
+set.steps	Compteur de pas
+set.gps.state	GPS
+set.sensors.note	Les capteurs coupés ne mesurent plus et économisent la batterie.
+set.storage.used	Utilisé
+set.storage.budget	Limite
+set.privacy.network	Réseau direct
+set.privacy.on	Autorisé
+set.privacy.off	Coupé
+set.privacy.console	Console USB
+set.privacy.console.open	Ouverte
+set.privacy.console.locked	Verrouillée
+set.privacy.note	Sans pistage ni pub. Les données restent sur la montre.
+set.about.os	Système
+set.about.display	Écran
+set.about.backlight	Rétroéclairage
+set.about.theme	Thème
+set.about.font	Police
+set.about.note	Polices Inter et Noto Sans CJK : SIL Open Font License.
+date.days	dim,lun,mar,mer,jeu,ven,sam
+date.months	janv,févr,mars,avr,mai,juin,juil,août,sept,oct,nov,déc
+date.format	{w} {d} {m}
+quick.1	Oui
+quick.2	Non
+quick.3	Je te rappelle
+quick.4	J’arrive
+quick.5	Merci !
+quick.6	Occupé, je t’écris plus tard
+rhythm.alert.title	Rythme cardiaque irrégulier
+rhythm.alert.body	Dans %d mesures sur %d en %d minutes, ton pouls était irrégulier, comme cela arrive avec la fibrillation auriculaire. Ce n’est pas un diagnostic : parles-en à un médecin, qui peut vérifier avec un ECG. En cas de douleur à la poitrine, d’essoufflement, de malaise ou de faiblesse soudaine, appelle tout de suite le 112.
+rate.high.title	Pouls élevé au repos
+rate.low.title	Pouls bas
+rate.high.body	Ton pouls est resté au-dessus de %d bpm pendant au moins %d minutes sans bouger (dernier %.0f, extrême %.0f bpm). Ce n’est pas un diagnostic. Si tu te sens mal, as une douleur à la poitrine, du mal à respirer ou des vertiges, appelle le 112.
+rate.low.body	Ton pouls est resté sous %d bpm pendant au moins %d minutes sans bouger (dernier %.0f, extrême %.0f bpm). Ce n’est pas un diagnostic. Si tu te sens mal, as une douleur à la poitrine, du mal à respirer ou des vertiges, appelle le 112.
+rhythm.last	Dernier : %s · %d irréguliers sur %d en 48 h
+rhythm.checking	vérification
+rhythm.regular	régulier
+rhythm.irregular	irrégulier
+rhythm.ectopy	battements en plus
+road.cat.police	Police
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Bouchon
+road.cat.accident	Accident
+road.cat.road_closure	Route fermée
+road.cat.construction	Travaux
+road.cat.hazard	Danger
+road.cat.road_condition	Route abîmée
+road.cat.pothole	Nid-de-poule
+road.cat.fog	Brouillard
+road.cat.ice	Verglas
+road.cat.animal	Animal
+road.cat.police_station	Commissariat
+road.cat.surveillance_camera	Caméra
+road.cat.other	Autre
+nav.straight	Tout droit
+nav.left	Tourne à gauche
+nav.right	Tourne à droite
+nav.slight-left	Serre à gauche
+nav.slight-right	Serre à droite
+nav.sharp-left	Virage serré à gauche
+nav.sharp-right	Virage serré à droite
+nav.uturn	Demi-tour
+nav.roundabout	Rond-point
+nav.arrive	Tu es arrivé
+accent.0	Orange Outkast
+accent.1	Ambre Bitcoin
+accent.2	Coucher de soleil
+accent.3	Or
+accent.4	Forêt
+accent.5	Émeraude
+accent.6	Menthe
+accent.7	Cyan
+accent.8	Glacier
+accent.9	Bleu électrique
+accent.10	Indigo
+accent.11	Violet
+accent.12	Lavande
+accent.13	Rose Mialuna
+accent.14	Cramoisi
+accent.15	Monochrome
+accent.custom	Perso
+sport.walking	Marche
+sport.running	Course
+sport.trail_running	Trail
+sport.hiking	Randonnée
+sport.nordic_walking	Marche nordique
+sport.cycling	Vélo
+sport.mountain_biking	VTT
+sport.inline_skating	Roller
+sport.climbing	Escalade
+sport.indoor_running	Tapis de course
+sport.indoor_cycling	Vélo en salle
+sport.elliptical	Elliptique
+sport.rowing_machine	Rameur
+sport.stair_climbing	Escaliers
+sport.jump_rope	Corde à sauter
+sport.strength	Musculation
+sport.hiit	HIIT
+sport.functional	Entraînement fonctionnel
+sport.core	Abdos et gainage
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Étirements
+sport.dance	Danse
+sport.boxing	Boxe
+sport.martial_arts	Arts martiaux
+sport.swimming_pool	Piscine
+sport.open_water	Nage en eau libre
+sport.rowing	Aviron
+sport.kayaking	Kayak
+sport.paddleboarding	Paddle
+sport.surfing	Surf
+sport.skiing	Ski
+sport.cross_country_skiing	Ski de fond
+sport.snowboarding	Snowboard
+sport.ice_skating	Patin à glace
+sport.football	Football
+sport.basketball	Basket
+sport.volleyball	Volley
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Tennis de table
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	Général
+sport.custom	Perso

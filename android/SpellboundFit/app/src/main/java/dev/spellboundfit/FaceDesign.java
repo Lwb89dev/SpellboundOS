@@ -18,8 +18,6 @@ final class FaceDesign {
     static final int MUTE = 0xA2A5AD;
     static final String[] KINDS = {"time", "analog", "date", "battery", "steps", "heart", "alerts",
             "label", "circle", "ring", "diamond", "line", "pill"};
-    static final String[] LABELS = {"Ora digitale", "Ora analogica", "Data", "Batteria", "Passi",
-            "Battito", "Notifiche", "Testo", "Cerchio", "Anello", "Rombo", "Linea", "Capsula"};
     static final String[] STYLES = {"clean", "glow", "shadow"};
     static final String[] EFFECTS = {"solid", "halo", "grid", "orbit"};
     static final String[] TEMPLATES = {"Ember", "Orbit", "Field", "Terminal", "Voltage", "Monolith"};
@@ -54,11 +52,6 @@ final class FaceDesign {
             result.style = style;
             result.text = text;
             return result;
-        }
-
-        String label() {
-            int index = Arrays.asList(KINDS).indexOf(kind);
-            return index < 0 ? kind : LABELS[index];
         }
 
         String value(boolean sample) {

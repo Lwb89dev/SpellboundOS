@@ -1,0 +1,429 @@
+common.cancel	Avbryt
+common.unavailable	Inte tillgängligt
+state.on	På
+state.off	Av
+state.na	–
+time.now	nu
+time.min	min
+time.h	tim
+time.d	d
+home.queued	%d åtgärder i kö
+launcher.title	Appar
+app.clock	Klocka
+app.alarms	Alarm
+app.workouts	Träning
+app.health	Hälsa
+app.music	Musik
+app.roadstr	Roadstr
+app.faces	Urtavlor
+app.flashlight	Ficklampa
+app.settings	Inställningar
+qs.haptics	Vibration
+qs.dnd	Stör ej
+qs.autobright	Autoljusstyrka
+qs.saver	Sparläge
+qs.autosleep	Autovila
+qs.gps	GPS
+qs.touchlock	Lås pekskärm
+qs.flashlight	Ficklampa
+qs.power	Ström
+qs.failed	misslyckades
+qs.brightfail	Ljusstyrkan sparades inte
+qs.phone	Telefon
+qs.nophone	Ingen telefon
+qs.gps.off.title	Stänga av GPS?
+qs.gps.off.body	Ett träningspass pågår och förlorar sin rutt.
+qs.gps.off.confirm	Stäng av
+qs.autosleep.off.title	Hålla klockan vaken?
+qs.autosleep.off.body	Utan autovila töms batteriet ungefär dubbelt så fort. Den slås på igen av sig själv efter en timme.
+qs.autosleep.off.confirm	Håll vaken
+touchlock.on	Pekskärmen är låst
+touchlock.off	Pekskärmen är upplåst
+touchlock.how	Håll in en knapp för att låsa upp
+flashlight.hint	Tryck för att släcka
+flashlight.timeout	Ficklampan släckt
+power.title	Ström
+power.restart	Starta om
+power.off	Stäng av
+power.restart.title	Starta om?
+power.restart.body	Klockan startar om nu.
+power.off.title	Stänga av?
+power.off.body	Klockan stängs av.
+power.unavailable	Inte tillgängligt här
+notif.title	Aviseringar
+notif.empty	Inga aviseringar
+notif.verified	verifierad
+notif.empty.hint	Zaps, gillanden och svar visas här.
+notif.clear	Rensa allt
+notif.clear.title	Rensa allt?
+notif.clear.body	Alla aviseringar tas bort från klockan.
+notif.reply.title	Snabbsvar
+hrlive.measuring	Mäter…
+rhythm.title	Hjärtrytm
+common.off	Av
+set.rhythm	Oregelbunden rytm
+set.rhythm.sub	Varning, mäts i vila
+set.hr.high	Hög puls
+set.hr.low	Låg puls
+set.heart.note	Varningar kommer först när flera mätningar i vila stämmer överens. De är ingen diagnos och kan inte upptäcka en hjärtinfarkt.
+dict.button	Diktera
+dict.title	Diktera
+dict.preparing	Startar mikrofonen…
+dict.listening	Tala nu
+dict.writing	Skriver…
+dict.done	Klar
+dict.send	Skicka
+dict.retry	Igen
+dict.err.mic	Mikrofonen startade inte
+dict.err.nothing	Inget hördes
+dict.err.timeout	Telefonen svarade inte
+dict.err.recognizer	Taligenkänningen misslyckades på telefonen
+dict.err.model	Hämta röstmodellen i telefonappen
+dict.err.permission	Tillåt mikrofonen för SpellboundFit på telefonen
+dict.err.busy	En diktering pågår redan
+set.calls	Samtal
+set.calls.on	På klockan
+set.calls.sub	Svara och prata här
+calls.phone	Telefon
+calls.status.none	Parkoppla
+calls.status.pairing	Parkopplar…
+calls.status.ready	Klar
+calls.status.linking	Ansluter
+calls.status.away	Inte ansluten
+calls.forget	Glöm telefonen
+calls.note	Parkoppla i appen SpellboundFit (Parkoppla för samtal) eller i telefonens Bluetooth-inställningar. Ljudet kommer till klockan bara för samtal som besvaras på klockan.
+calls.pair.hint	Synlig i 3 minuter: parkoppla på telefonen
+calls.pair.title	Parkoppla för samtal
+calls.pair.body	Visar telefonen %03d %03d?
+calls.pair.yes	Ja, parkoppla
+calls.paired	Parkopplad för samtal
+calls.pair.failed	Parkopplingen misslyckades
+calls.app	Telefon
+calls.on.watch	I samtal · klocka
+calls.on.phone	I samtal · telefon
+calls.moving	Hämtar ljudet hit…
+calls.answered.watch	Besvarat på klockan
+notif.reply.sent	Svaret skickat
+notif.sent	Skickat till telefonen
+notif.action.failed	Inte skickat: öppna på telefonen
+notif.phone.away	Telefonen inte ansluten
+call.incoming	Inkommande samtal
+call.unknown	Okänt nummer
+call.on.phone	Svara på telefonen
+call.answered	Ljudet är i telefonen: inte parkopplad för samtal
+call.declined	Samtal avvisat
+notif.zap	Zap
+notif.like	Gillande
+notif.comment	Svar
+notif.mention	Omnämnande
+notif.generic	Avisering
+notif.like.action	Gilla tillbaka
+notif.like.queued	Gillande i kö
+notif.like.failed	Kunde inte köas
+tile.activity	Aktivitet
+tile.heart	Puls
+tile.media	Media
+tile.workout	Träning
+tile.navigation	Navigering
+tile.battery	Batteri
+tile.alarm	Alarm
+tile.nodata	Inga data än
+tile.steps.hint	Slå på stegräknaren i Inställningar.
+tile.steps.today	steg i dag
+tile.hr.hint	Slå på pulssensorn i Inställningar.
+tile.bpm	bpm
+tile.workout.open	Öppna träning
+tile.road.open	Öppna Roadstr
+tile.clock.open	Öppna klocka
+tile.battery.charging	Laddar
+tile.battery.discharging	På batteri
+tile.battery.saver	Sparläge på
+tile.alarm.none	Inget alarm
+tile.alarm.hint	Klockans alarm visas här.
+media.none	Inget spelas
+media.none.hint	Starta uppspelning på telefonen.
+media.source.phone	Telefon
+media.unavailable	Media inte tillgängligt
+workout.pause	Pausa
+workout.resume	Fortsätt
+workout.paused	Pausad
+workout.finish	Avsluta
+workout.keep	Fortsätt
+workout.finish.title	Avsluta passet?
+workout.finish.body	Det sparas på klockan.
+workout.saved	Passet sparat
+workout.error	Fel i passet
+workout.gps.none	GPS: ingen signal
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Utomhus
+workout.group.indoor	Kondition inne
+workout.group.studio	Gym och studio
+workout.group.water	Vatten
+workout.group.snow	Snö och is
+workout.group.sport	Boll och racket
+workout.group.other	Annat
+workout.all_apps	Alla appar
+road.idle	Ingen navigering
+road.idle.hint	Rutten från telefonen visas här.
+road.next	sedan
+road.eta	Framme om %d min
+road.score	poäng %+d
+road.still	Kvar
+road.gone	Borta
+road.vote.failed	Rösten misslyckades
+road.voted.still	Röstat: kvar
+road.voted.gone	Röstat: borta
+alarm.none	Inga alarm
+alarm.none.hint	Klockans alarm listas här.
+health.hr.none	Ingen mätning än
+health.hr.recent	senaste mätning
+hrnow.button	Mät nu
+hrnow.searching	Söker handled…
+hrnow.nowrist	Ingen handled
+hrnow.still	Sitt still, försök igen
+hrnow.weak	Svag signal
+hrnow.busy	Sensorn upptagen
+hrnow.ok	%d bpm
+health.steps.none	Stegräknare av
+health.sensors	Pulssensor
+health.sensor.on	På
+health.sensor.off	Av
+faces.default	Inbyggd urtavla
+faces.default.sub	Följer din accentfärg
+faces.custom	Installerad urtavla
+faces.custom.sub	Från telefonappen
+faces.none	Ingen annan urtavla
+faces.none.hint	Skicka en från appen.
+faces.reset	Använd inbyggd
+faces.reset.title	Använda den inbyggda?
+faces.reset.body	Den installerade urtavlan tas bort.
+faces.reset.done	Inbyggd urtavla aktiv
+settings.savefail	Kunde inte spara
+set.display	Skärm
+set.appearance	Utseende
+set.sound	Ljud och vibration
+set.sound.short	Ljud
+set.notifications	Aviseringar
+set.battery	Batteri
+set.input	Knappar och krona
+set.input.short	Knappar
+set.tiles	Rutor
+set.location	Sensorer
+app.x.installed	%s installerad
+app.x.loading	Öppnar…
+app.x.missing	Appen inte installerad
+app.x.slow	Appen slutade svara
+app.x.stopped	Appen slutade fungera
+set.apps	Appar
+set.apps.none	Inga appar installerade
+set.apps.version	Version
+set.apps.size	Storlek
+set.apps.can	Den kan:
+set.apps.author	Publicerad av
+set.apps.remove	Ta bort
+set.apps.remove.body	%s och allt den sparat raderas.
+set.apps.removed	Appen borttagen
+perm.none	rita på skärmen, inget annat
+perm.vibrate	vibrera
+perm.stay_lit	hålla skärmen tänd
+perm.steps	läsa dina steg
+perm.heart_rate	läsa din puls
+set.storage	Lagring
+set.privacy	Integritet
+set.about	Om
+set.pair	Parkoppla telefon
+set.pair.short	Telefon
+pair.intro	Öppna SpellboundFit på telefonen och tryck på ”Parkoppla en klocka”.
+pair.start	Starta parkoppling
+pair.waiting	Väntar på telefonen…
+pair.time	%d:%02d kvar
+pair.compare	Samma tal på telefonen?
+pair.same	Samma
+pair.differ	Olika
+pair.cancel	Stoppa
+pair.accepted	Väntar på att telefonen bekräftar…
+pair.done	Telefonen parkopplad
+pair.done.sub	Den gamla nyckeln gäller inte längre.
+pair.again	Parkoppla en till
+pair.fail	Inte parkopplad
+pair.why.timeout	Tiden tog slut.
+pair.why.rejected	Talen stämde inte.
+pair.why.phone	Telefonen avbröt.
+pair.why.proof	Telefonen kunde inte styrka nyckeln.
+pair.why.attempts	För många försök.
+pair.why.storage	Nyckeln kunde inte sparas.
+set.timeout	Skärmen släcks
+timeout.short	Kort
+timeout.normal	Normal
+timeout.long	Lång
+timeout.verylong	Mycket lång
+set.autosleep.sub	Djup vila vid inaktivitet
+set.display.note	Kort tid sparar mest batteri.
+set.accent	Accentfärg
+set.accent.reset	Tillbaka till orange
+set.preview	Förhandsvisning
+set.textsize	Textstorlek
+set.contrast	Hög kontrast
+set.contrast.sub	Starkare text och kanter
+set.reducedmotion	Mindre rörelse
+set.reducedmotion.sub	Inga glidande animationer
+set.clock12h	12-timmarsklocka
+set.language	Språk
+set.resetlook	Återställ utseende
+set.resetlook.title	Återställa utseendet?
+set.resetlook.body	Accent, textstorlek och kontrast återgår till standard.
+set.haptics.sub	Vibrera vid aviseringar
+set.haptics.test	Testa vibration
+set.haptics.level	Vibrationsstyrka
+set.sound.note	Klockan har ingen högtalare, så inget ljud finns.
+set.dnd.sub	Spara utan att visa
+set.fx	SpellboundFx
+set.fx.on	Animationer
+set.fx.sub	Vid zap, gillande, svar
+set.fx.reduced	Lugnare effekter
+set.fx.noflash	Inga blixtar
+set.fx.noscale	Alla zaps lika stora
+set.fx.noscale.sub	Ignorera beloppet
+set.fx.hideamount	Dölj zap-belopp
+set.fx.hideamount.sub	Visa bara ”Zap”
+set.battery.level	Nivå
+set.battery.state	Läge
+set.saver.sub	Begränsar ljusstyrkan
+set.suspendcharge	Vila vid laddning
+set.suspendcharge.sub	Djup vila på laddaren
+set.crown	Rulla med kronan
+crown.off	Av
+crown.low	Låg
+crown.normal	Normal
+crown.high	Hög
+set.crown.note	Rullar bara listor. Av från början.
+set.buttons.note	Sidan: tillbaka, håll in för hem. Kronan: hem eller appar.
+set.tiles.note	Svep åt vänster på urtavlan för att se rutorna.
+set.hr	Pulssensor
+set.steps	Stegräknare
+set.gps.state	GPS
+set.sensors.note	Avstängda sensorer mäter inte och sparar batteri.
+set.storage.used	Använt
+set.storage.budget	Gräns
+set.privacy.network	Direkt nätverk
+set.privacy.on	Tillåtet
+set.privacy.off	Av
+set.privacy.console	USB-konsol
+set.privacy.console.open	Öppen
+set.privacy.console.locked	Låst
+set.privacy.note	Ingen spårning, ingen reklam. Data stannar på klockan.
+set.about.os	System
+set.about.display	Skärm
+set.about.backlight	Bakgrundsljus
+set.about.theme	Tema
+set.about.font	Typsnitt
+set.about.note	Typsnitten Inter och Noto Sans CJK: SIL Open Font License.
+date.days	sön,mån,tis,ons,tor,fre,lör
+date.months	jan,feb,mar,apr,maj,jun,jul,aug,sep,okt,nov,dec
+date.format	{w} {d} {m}
+quick.1	Ja
+quick.2	Nej
+quick.3	Jag ringer tillbaka
+quick.4	På väg
+quick.5	Tack!
+quick.6	Upptagen nu, jag skriver sen
+rhythm.alert.title	Oregelbunden hjärtrytm
+rhythm.alert.body	I %d av %d mätningar under %d minuter var din puls oregelbunden, som det kan vara vid förmaksflimmer. Detta är ingen diagnos: tala med en läkare, som kan kontrollera med EKG. Vid bröstsmärta, andnöd, svimning eller plötslig svaghet, ring 112 genast.
+rate.high.title	Hög puls i vila
+rate.low.title	Låg puls
+rate.high.body	Din puls låg över %d bpm i minst %d minuter medan du var stilla (senast %.0f, extremvärde %.0f bpm). Detta är ingen diagnos. Om du mår dåligt, har bröstsmärta, andnöd eller yrsel, ring 112.
+rate.low.body	Din puls låg under %d bpm i minst %d minuter medan du var stilla (senast %.0f, extremvärde %.0f bpm). Detta är ingen diagnos. Om du mår dåligt, har bröstsmärta, andnöd eller yrsel, ring 112.
+rhythm.last	Senast: %s · %d oregelbundna av %d på 48 tim
+rhythm.checking	kontrolleras
+rhythm.regular	regelbunden
+rhythm.irregular	oregelbunden
+rhythm.ectopy	extraslag
+road.cat.police	Polis
+road.cat.speed_camera	Fartkamera
+road.cat.traffic_jam	Kö
+road.cat.accident	Olycka
+road.cat.road_closure	Vägen avstängd
+road.cat.construction	Vägarbete
+road.cat.hazard	Fara
+road.cat.road_condition	Dålig väg
+road.cat.pothole	Grop i vägen
+road.cat.fog	Dimma
+road.cat.ice	Halka
+road.cat.animal	Djur
+road.cat.police_station	Polisstation
+road.cat.surveillance_camera	Övervakningskamera
+road.cat.other	Annat
+nav.straight	Rakt fram
+nav.left	Sväng vänster
+nav.right	Sväng höger
+nav.slight-left	Håll vänster
+nav.slight-right	Håll höger
+nav.sharp-left	Skarp vänster
+nav.sharp-right	Skarp höger
+nav.uturn	Vänd om
+nav.roundabout	Rondell
+nav.arrive	Du är framme
+accent.0	Outkast-orange
+accent.1	Bitcoin-bärnsten
+accent.2	Solnedgång
+accent.3	Guld
+accent.4	Skog
+accent.5	Smaragd
+accent.6	Mint
+accent.7	Cyan
+accent.8	Glaciär
+accent.9	Elektrisk blå
+accent.10	Indigo
+accent.11	Violett
+accent.12	Lavendel
+accent.13	Mialuna-rosa
+accent.14	Karmosin
+accent.15	Monokrom
+accent.custom	Egen
+sport.walking	Promenad
+sport.running	Löpning
+sport.trail_running	Terränglöpning
+sport.hiking	Vandring
+sport.nordic_walking	Stavgång
+sport.cycling	Cykling
+sport.mountain_biking	Mountainbike
+sport.inline_skating	Inlines
+sport.climbing	Klättring
+sport.indoor_running	Löpband
+sport.indoor_cycling	Motionscykel
+sport.elliptical	Crosstrainer
+sport.rowing_machine	Roddmaskin
+sport.stair_climbing	Trappor
+sport.jump_rope	Hopprep
+sport.strength	Styrka
+sport.hiit	HIIT
+sport.functional	Funktionell träning
+sport.core	Bål
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Stretching
+sport.dance	Dans
+sport.boxing	Boxning
+sport.martial_arts	Kampsport
+sport.swimming_pool	Simning i bassäng
+sport.open_water	Simning i öppet vatten
+sport.rowing	Rodd
+sport.kayaking	Kajak
+sport.paddleboarding	Paddleboard
+sport.surfing	Surfing
+sport.skiing	Skidåkning
+sport.cross_country_skiing	Längdskidor
+sport.snowboarding	Snowboard
+sport.ice_skating	Skridskor
+sport.football	Fotboll
+sport.basketball	Basket
+sport.volleyball	Volleyboll
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Bordtennis
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseboll
+sport.general	Allmän
+sport.custom	Egen

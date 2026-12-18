@@ -75,11 +75,10 @@ final class NotificationAppsDialog extends Dialog {
             }
             return insets;
         });
-        page.addView(app.text("App sull’orologio", 24, app.foreground, true));
-        app.add(page, app.text("Solo le app attive mandano notifiche all’orologio. Vale anche per le chiamate: "
-                + "se spegni l’app Telefono, l’orologio non squilla.", 14, app.muted, false), 6);
+        page.addView(app.text(app.getString(R.string.apps_title), 24, app.foreground, true));
+        app.add(page, app.text(app.getString(R.string.apps_text), 14, app.muted, false), 6);
 
-        EditText search = app.field("Cerca un’app", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText search = app.field(app.getString(R.string.apps_search), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setTextColor(app.foreground);
         search.setHintTextColor(app.muted);
         search.addTextChangedListener(new TextWatcher() {
@@ -93,12 +92,12 @@ final class NotificationAppsDialog extends Dialog {
         app.add(page, search, 10);
 
         LinearLayout bulk = new LinearLayout(app);
-        bulk.addView(bulkButton("Attiva tutte", true), new LinearLayout.LayoutParams(0, -2, 1));
+        bulk.addView(bulkButton(app.getString(R.string.apps_all_on), true), new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
         second.setMarginStart(app.dp(8));
-        bulk.addView(bulkButton("Disattiva tutte", false), second);
+        bulk.addView(bulkButton(app.getString(R.string.apps_all_off), false), second);
         app.add(page, bulk, 8);
-        status = app.text("Carico le app…", 12, app.muted, false);
+        status = app.text(app.getString(R.string.apps_loading), 12, app.muted, false);
         app.add(page, status, 8);
 
         ListView list = new ListView(app);
@@ -107,7 +106,7 @@ final class NotificationAppsDialog extends Dialog {
         LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(-1, 0, 1);
         fill.topMargin = app.dp(6);
         page.addView(list, fill);
-        Button done = app.primary("Fatto", this::dismiss);
+        Button done = app.primary(app.getString(R.string.done), this::dismiss);
         LinearLayout.LayoutParams end = new LinearLayout.LayoutParams(-1, -2);
         end.topMargin = app.dp(8);
         end.bottomMargin = app.dp(12);
@@ -176,7 +175,7 @@ final class NotificationAppsDialog extends Dialog {
                 shown.add(a);
             }
         }
-        status.setText(all.isEmpty() ? "Carico le app…" : on + " app attive su " + all.size());
+        status.setText(all.isEmpty() ? app.getString(R.string.apps_loading) : app.getString(R.string.active_of, on, all.size()));
         rows.notifyDataSetChanged();
     }
 
@@ -192,7 +191,7 @@ final class NotificationAppsDialog extends Dialog {
             ((ImageView) row.getChildAt(0)).setImageDrawable(icons.get(a.pkg));
             LinearLayout names = (LinearLayout) row.getChildAt(1);
             ((TextView) names.getChildAt(0)).setText(a.label);
-            ((TextView) names.getChildAt(1)).setText(a.seen ? "Ha già mandato notifiche" : a.pkg);
+            ((TextView) names.getChildAt(1)).setText(a.seen ? app.getString(R.string.apps_seen) : a.pkg);
             Switch sw = (Switch) row.getChildAt(2);
             sw.setOnCheckedChangeListener(null); // the row is recycled: this is not the user's tap
             sw.setChecked(filter.allows(a.pkg));

@@ -351,7 +351,7 @@ func (c *sceneCtx) navMapScene(v *navMapView) *uiScene {
 		dc.drawManeuver(nav.Maneuver, nav.RoundaboutExit, Rect{x, c.dp(26), icon, icon}, th.Accent)
 		dc.p.TextAligned(dc.m, Rect{x + icon + gap, c.dp(30), m.W, c.dp(48)}, dist, tsTitle, th.TextPrimary, AlignLeft)
 		r := m.FitRect(c.dp(84), c.dp(32), c.dp(22))
-		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsBody, nonEmpty(nav.Street, strings.Title(nav.Maneuver)), r.W), tsBody, th.TextPrimary, AlignCenter)
+		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsBody, nonEmpty(nav.Street, maneuverText(dc.lang, nav.Maneuver)), r.W), tsBody, th.TextPrimary, AlignCenter)
 
 		left := navDistance(v.pos.leftM)
 		if v.pos.leftMin > 0 {

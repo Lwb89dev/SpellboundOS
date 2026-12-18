@@ -25,7 +25,7 @@ func TestPhoneLanguageSetsTheWatch(t *testing.T) {
 	if send("en") != msgAck || send("it") != msgAck || fx.ui.langSnapshot() != "it" {
 		t.Fatal("a new language on the phone is followed")
 	}
-	for _, bad := range []string{"fr", "", "ita"} {
+	for _, bad := range []string{"mt", "ga", "", "ita"} {
 		if send(bad) != msgNack || fx.ui.langSnapshot() != "it" {
 			t.Fatalf("%q should change nothing", bad)
 		}

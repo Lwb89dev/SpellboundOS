@@ -11,7 +11,7 @@ func TestWorkoutCatalogIsCompleteAndConsistent(t *testing.T) {
 		groups[g] = true
 	}
 	for _, k := range workoutCatalog {
-		if k.Profile == "" || k.EN == "" || k.IT == "" || k.Icon == IconNone {
+		if k.Profile == "" || k.Icon == IconNone {
 			t.Errorf("incomplete entry %+v", k)
 		}
 		if seen[k.Profile] {
@@ -24,8 +24,10 @@ func TestWorkoutCatalogIsCompleteAndConsistent(t *testing.T) {
 		if got, err := parseWorkoutProfile(string(k.Profile)); err != nil || got != k.Profile {
 			t.Errorf("%s does not parse: %v", k.Profile, err)
 		}
-		if workoutDisplayName("it", k.Profile) != k.IT || workoutDisplayName("en", k.Profile) != k.EN {
-			t.Errorf("%s: display name mismatch", k.Profile)
+		for _, l := range uiLanguages {
+			if name := workoutDisplayName(l.Code, k.Profile); name == string(k.Profile) || name == "" {
+				t.Errorf("%s: no %s name", k.Profile, l.Code)
+			}
 		}
 		if got := runstrExerciseType(k.Profile); got == "" {
 			t.Errorf("%s: no RUNSTR type", k.Profile)
@@ -93,7 +95,7 @@ func TestWorkoutMenuListsEveryExerciseAndTheAppsShortcut(t *testing.T) {
 		id := "wk-" + string(k.Profile)
 		fx.scrollToItem(id)
 		if _, _, ok := fx.find(id); !ok {
-			t.Errorf("%s cannot be reached in the menu", k.EN)
+			t.Errorf("%s cannot be reached in the menu", k.Profile)
 			continue
 		}
 		reached[id] = true

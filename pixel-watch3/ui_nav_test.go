@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -455,7 +456,8 @@ func TestSettingsPagesChangeRealState(t *testing.T) {
 	step("settings/appearance", "set-contrast", func(c OSConfig) bool { return c.HighContrast }, "high contrast")
 	step("settings/appearance", "set-motion", func(c OSConfig) bool { return c.UIReducedMotion }, "reduced motion")
 	step("settings/appearance", "set-12h", func(c OSConfig) bool { return c.Clock12h }, "12 hour")
-	step("settings/appearance", "set-language", func(c OSConfig) bool { return c.Language == "it" }, "language")
+	step("settings/language", "lang-ja", func(c OSConfig) bool { return c.Language == "ja" }, "language")
+	step("settings/language", "lang-it", func(c OSConfig) bool { return c.Language == "it" }, "language")
 	step("settings/input", "set-crown", func(c OSConfig) bool { return c.CrownMode == crownLow }, "crown mode")
 	step("settings/notifications", "set-fx", func(c OSConfig) bool { return c.FxDisabled }, "fx")
 	step("settings/tiles", "set-tile-heart", func(c OSConfig) bool { return !tileEnabled(c, "heart") }, "tile off")
@@ -582,7 +584,7 @@ func TestEveryScreenFitsTheCircle(t *testing.T) {
 	for _, p := range settingsPages {
 		routes = append(routes, p.route)
 	}
-	routes = append(routes, "settings/accent")
+	routes = append(routes, "settings/accent", routeLanguage)
 	for _, size := range uiTestSizes {
 		fx := newUIFixture(t, size)
 		_ = fx.rt.store.AppendAlert(CachedAlert{Category: "zap", Author: "Outkast", Sats: 21000, Source: "nostr", Summary: "Perché è così? " + strings.Repeat("lungo ", 8)})
@@ -633,6 +635,58 @@ func TestUIStringsComplete(t *testing.T) {
 	for k := range stringsIT {
 		if _, ok := stringsEN[k]; !ok {
 			t.Errorf("Italian key %q has no English text", k)
+		}
+	}
+	// Every other language is a complete file whose texts take the same
+	// arguments as the English ones, and whose lists have as many items.
+	// The arguments a text takes, in order: "%[2]d" picks the second one, as
+	// some languages need to change the order of the words.
+	verbRE := regexp.MustCompile(`%(\[(\d+)\])?([-+ #0-9.]*[a-zA-Z%])`)
+	verbs := func(s string) string {
+		args := map[int]string{}
+		next := 1
+		for _, m := range verbRE.FindAllStringSubmatch(s, -1) {
+			if m[3] == "%" {
+				continue
+			}
+			if m[2] != "" {
+				fmt.Sscan(m[2], &next)
+			}
+			args[next] = m[3]
+			next++
+		}
+		return fmt.Sprint(args)
+	}
+	for _, l := range uiLanguages {
+		if l.Code == "en" || l.Code == "it" {
+			continue
+		}
+		raw, err := langFiles.ReadFile("lang/" + l.Code + ".txt")
+		if err != nil {
+			t.Errorf("%s: no file: %v", l.Code, err)
+			continue
+		}
+		m, err := parseLang(string(raw))
+		if err != nil {
+			t.Errorf("%s: %v", l.Code, err)
+		}
+		for k, en := range stringsEN {
+			s, ok := m[k]
+			if !ok {
+				t.Errorf("%s: missing %q", l.Code, k)
+				continue
+			}
+			if a, b := verbs(en), verbs(s); a != b {
+				t.Errorf("%s %q: arguments %v, English has %v", l.Code, k, b, a)
+			}
+			if a, b := strings.Count(en, ","), strings.Count(s, ","); (k == "date.days" || k == "date.months") && a != b {
+				t.Errorf("%s %q: list of %d items, English has %d", l.Code, k, b+1, a+1)
+			}
+		}
+		for k := range m {
+			if _, ok := stringsEN[k]; !ok {
+				t.Errorf("%s: key %q has no English text", l.Code, k)
+			}
 		}
 	}
 }

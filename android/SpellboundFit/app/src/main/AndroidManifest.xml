@@ -50,7 +50,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/SpellboundTheme">
+        android:theme="@style/SpellboundTheme"
+        android:localeConfig="@xml/locales_config">
 
         <!-- Rotation and resizing keep the activity, so the watch link and the
              notification bridge it owns are not torn down. -->

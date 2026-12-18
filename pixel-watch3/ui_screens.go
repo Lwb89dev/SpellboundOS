@@ -252,7 +252,7 @@ func (c *sceneCtx) tileScene(kind string) *uiScene {
 			if nav.Active {
 				dc.drawManeuver(nav.Maneuver, nav.RoundaboutExit, Rect{cx - c.dp(28), c.dp(110), c.dp(56), c.dp(56)}, th.Accent)
 				big(dc, c.dp(172), navDistance(nav.DistanceM), th.TextPrimary)
-				caption(dc, c.dp(244), strings.Title(nav.Maneuver))
+				caption(dc, c.dp(244), maneuverText(dc.lang, nav.Maneuver))
 			}
 		}
 		if !nav.Active {
@@ -866,7 +866,7 @@ func (c *sceneCtx) roadScene() *uiScene {
 				r := r
 				b.row(c.dp(96), func(rc Rect) *uiItem {
 					return &uiItem{id: fmt.Sprintf("road-%d", i), kind: kCard, r: rc, icon: IconMapPin, sub: strings.ToUpper(r.Geohash), value: r.Remaining,
-						lines: []string{strings.Title(r.Category), fmt.Sprintf(c.t("road.score"), r.Score)}, label: "title"}
+						lines: []string{trOr(c.lang, "road.cat."+r.Category, strings.Title(r.Category)), fmt.Sprintf(c.t("road.score"), r.Score)}, label: "title"}
 				})
 				b.row(c.dp(60), func(rc Rect) *uiItem {
 					half := rc.W/2 - c.dp(5)
@@ -894,7 +894,7 @@ func (c *sceneCtx) roadScene() *uiScene {
 		dc.drawManeuver(nav.Maneuver, nav.RoundaboutExit, Rect{cx - arrow/2, c.dp(46), arrow, arrow}, th.Accent)
 		dc.p.TextAligned(dc.m, Rect{0, c.dp(150), m.W, c.dp(70)}, navDistance(nav.DistanceM), tsDisplay, th.TextPrimary, AlignCenter)
 		r := m.FitRect(c.dp(222), c.dp(36), c.dp(26))
-		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsLabel, nonEmpty(nav.Street, strings.Title(nav.Maneuver)), r.W), tsLabel, th.TextPrimary, AlignCenter)
+		dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsLabel, nonEmpty(nav.Street, maneuverText(dc.lang, nav.Maneuver)), r.W), tsLabel, th.TextPrimary, AlignCenter)
 		if nav.NextStreet != "" {
 			r = m.FitRect(c.dp(258), c.dp(30), c.dp(26))
 			dc.p.TextAligned(dc.m, r, dc.m.Ellipsize(tsBody, c.t("road.next")+" "+nav.NextStreet, r.W), tsBody, th.TextSecondary, AlignCenter)

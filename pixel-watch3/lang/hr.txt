@@ -1,0 +1,429 @@
+common.cancel	Odustani
+common.unavailable	Nije dostupno
+state.on	Uklj.
+state.off	Isklj.
+state.na	–
+time.now	sada
+time.min	min
+time.h	h
+time.d	d
+home.queued	Radnje na čekanju: %d
+launcher.title	Aplikacije
+app.clock	Sat
+app.alarms	Alarmi
+app.workouts	Treninzi
+app.health	Zdravlje
+app.music	Glazba
+app.roadstr	Roadstr
+app.faces	Brojčanici
+app.flashlight	Svjetiljka
+app.settings	Postavke
+qs.haptics	Vibracija
+qs.dnd	Ne ometaj
+qs.autobright	Autom. svjetlina
+qs.saver	Ušteda
+qs.autosleep	Autom. spavanje
+qs.gps	GPS
+qs.touchlock	Zaključaj dodir
+qs.flashlight	Svjetiljka
+qs.power	Napajanje
+qs.failed	nije uspjelo
+qs.brightfail	Svjetlina nije spremljena
+qs.phone	Telefon
+qs.nophone	Nema telefona
+qs.gps.off.title	Isključiti GPS?
+qs.gps.off.body	Trening je u tijeku i izgubio bi rutu.
+qs.gps.off.confirm	Isključi
+qs.autosleep.off.title	Ostaviti sat budnim?
+qs.autosleep.off.body	Bez automatskog spavanja baterija se prazni otprilike dvostruko brže. Nakon sat vremena ponovno se uključuje sam.
+qs.autosleep.off.confirm	Ostavi budnim
+touchlock.on	Dodir zaključan
+touchlock.off	Dodir otključan
+touchlock.how	Zadrži tipku za otključavanje
+flashlight.hint	Dodirni za gašenje
+flashlight.timeout	Svjetiljka ugašena
+power.title	Napajanje
+power.restart	Ponovno pokreni
+power.off	Isključi
+power.restart.title	Ponovno pokrenuti?
+power.restart.body	Sat će se sada ponovno pokrenuti.
+power.off.title	Isključiti?
+power.off.body	Sat će se isključiti.
+power.unavailable	Ovdje nije dostupno
+notif.title	Obavijesti
+notif.empty	Nema obavijesti
+notif.verified	provjereno
+notif.empty.hint	Ovdje se pojavljuju zapovi, lajkovi i odgovori.
+notif.clear	Očisti sve
+notif.clear.title	Očistiti sve?
+notif.clear.body	Sve obavijesti bit će uklonjene sa sata.
+notif.reply.title	Brzi odgovor
+hrlive.measuring	Mjerim…
+rhythm.title	Srčani ritam
+common.off	Isključeno
+set.rhythm	Nepravilan ritam
+set.rhythm.sub	Upozorenje, mjereno u mirovanju
+set.hr.high	Visok puls
+set.hr.low	Nizak puls
+set.heart.note	Upozorenje stiže tek kad se nekoliko mjerenja u mirovanju podudara. Nije dijagnoza i ne otkriva srčani udar.
+dict.button	Diktiraj
+dict.title	Diktiraj
+dict.preparing	Pokrećem mikrofon…
+dict.listening	Govori sada
+dict.writing	Pišem…
+dict.done	Gotovo
+dict.send	Pošalji
+dict.retry	Ponovno
+dict.err.mic	Mikrofon se nije pokrenuo
+dict.err.nothing	Ništa se nije čulo
+dict.err.timeout	Telefon nije odgovorio
+dict.err.recognizer	Prepoznavanje govora na telefonu nije uspjelo
+dict.err.model	Preuzmi glasovni model u aplikaciji na telefonu
+dict.err.permission	Dopusti SpellboundFitu mikrofon na telefonu
+dict.err.busy	Diktiranje je već u tijeku
+set.calls	Pozivi
+set.calls.on	Na satu
+set.calls.sub	Javi se i razgovaraj ovdje
+calls.phone	Telefon
+calls.status.none	Upari
+calls.status.pairing	Uparujem…
+calls.status.ready	Spremno
+calls.status.linking	Povezujem
+calls.status.away	Nije povezano
+calls.forget	Zaboravi telefon
+calls.note	Upari u aplikaciji SpellboundFit (Upari za pozive) ili u Bluetooth postavkama telefona. Zvuk dolazi na sat samo za pozive prihvaćene na satu.
+calls.pair.hint	Vidljiv 3 minute: upari s telefona
+calls.pair.title	Upari za pozive
+calls.pair.body	Prikazuje li telefon %03d %03d?
+calls.pair.yes	Da, upari
+calls.paired	Upareno za pozive
+calls.pair.failed	Uparivanje nije uspjelo
+calls.app	Telefon
+calls.on.watch	Poziv · sat
+calls.on.phone	Poziv · telefon
+calls.moving	Prebacujem zvuk ovamo…
+calls.answered.watch	Prihvaćeno na satu
+notif.reply.sent	Odgovor poslan
+notif.sent	Poslano na telefon
+notif.action.failed	Nije poslano: otvori na telefonu
+notif.phone.away	Telefon nije povezan
+call.incoming	Dolazni poziv
+call.unknown	Nepoznat broj
+call.on.phone	Javi se na telefonu
+call.answered	Zvuk na telefonu: nije upareno za pozive
+call.declined	Poziv odbijen
+notif.zap	Zap
+notif.like	Lajk
+notif.comment	Odgovor
+notif.mention	Spominjanje
+notif.generic	Obavijest
+notif.like.action	Lajkaj i ti
+notif.like.queued	Lajk na čekanju
+notif.like.failed	Nije stavljeno na čekanje
+tile.activity	Aktivnost
+tile.heart	Puls
+tile.media	Mediji
+tile.workout	Trening
+tile.navigation	Navigacija
+tile.battery	Baterija
+tile.alarm	Alarm
+tile.nodata	Još nema podataka
+tile.steps.hint	Uključi brojač koraka u Postavkama.
+tile.steps.today	koraka danas
+tile.hr.hint	Uključi senzor pulsa u Postavkama.
+tile.bpm	bpm
+tile.workout.open	Otvori treninge
+tile.road.open	Otvori Roadstr
+tile.clock.open	Otvori sat
+tile.battery.charging	Puni se
+tile.battery.discharging	Na bateriji
+tile.battery.saver	Ušteda uključena
+tile.alarm.none	Nema alarma
+tile.alarm.hint	Ovdje su alarmi sata.
+media.none	Ništa ne svira
+media.none.hint	Pokreni reprodukciju na telefonu.
+media.source.phone	Telefon
+media.unavailable	Mediji nisu dostupni
+workout.pause	Pauza
+workout.resume	Nastavi
+workout.paused	Pauzirano
+workout.finish	Završi
+workout.keep	Nastavi
+workout.finish.title	Završiti trening?
+workout.finish.body	Spremit će se na sat.
+workout.saved	Trening spremljen
+workout.error	Greška treninga
+workout.gps.none	GPS: nema signala
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Vani
+workout.group.indoor	Kardio unutra
+workout.group.studio	Teretana i studio
+workout.group.water	Voda
+workout.group.snow	Snijeg i led
+workout.group.sport	Lopta i reket
+workout.group.other	Ostalo
+workout.all_apps	Sve aplikacije
+road.idle	Nema navigacije
+road.idle.hint	Ovdje se pojavljuje ruta s telefona.
+road.next	zatim
+road.eta	Na cilju za %d min
+road.score	ocjena %+d
+road.still	Još je tu
+road.gone	Više nije
+road.vote.failed	Glas nije uspio
+road.voted.still	Glas: još je tu
+road.voted.gone	Glas: više nije
+alarm.none	Nema alarma
+alarm.none.hint	Ovdje je popis alarma sata.
+health.hr.none	Još nema mjerenja
+health.hr.recent	zadnje mjerenje
+hrnow.button	Izmjeri sada
+hrnow.searching	Tražim zapešće…
+hrnow.nowrist	Zapešće nije nađeno
+hrnow.still	Miruj, pokušaj opet
+hrnow.weak	Slab signal
+hrnow.busy	Senzor zauzet
+hrnow.ok	%d bpm
+health.steps.none	Brojač koraka isklj.
+health.sensors	Senzor pulsa
+health.sensor.on	Uklj.
+health.sensor.off	Isklj.
+faces.default	Ugrađeni brojčanik
+faces.default.sub	U boji naglaska
+faces.custom	Instalirani brojčanik
+faces.custom.sub	Iz aplikacije na telefonu
+faces.none	Nema drugog brojčanika
+faces.none.hint	Pošalji ga iz aplikacije.
+faces.reset	Koristi ugrađeni
+faces.reset.title	Koristiti ugrađeni brojčanik?
+faces.reset.body	Instalirani brojčanik bit će uklonjen.
+faces.reset.done	Ugrađeni brojčanik aktivan
+settings.savefail	Nije spremljeno
+set.display	Zaslon
+set.appearance	Izgled
+set.sound	Zvuk i vibracija
+set.sound.short	Zvuk
+set.notifications	Obavijesti
+set.battery	Baterija
+set.input	Tipke i kruna
+set.input.short	Tipke
+set.tiles	Pločice
+set.location	Senzori
+app.x.installed	Instalirano: %s
+app.x.loading	Otvaram…
+app.x.missing	Aplikacija nije instalirana
+app.x.slow	Aplikacija više ne odgovara
+app.x.stopped	Aplikacija je prestala raditi
+set.apps	Aplikacije
+set.apps.none	Nema instaliranih aplikacija
+set.apps.version	Verzija
+set.apps.size	Veličina
+set.apps.can	Može:
+set.apps.author	Objavio
+set.apps.remove	Ukloni
+set.apps.remove.body	%s i sve što je spremila bit će izbrisano.
+set.apps.removed	Aplikacija uklonjena
+perm.none	crtati na zaslonu, ništa drugo
+perm.vibrate	vibrirati
+perm.stay_lit	držati zaslon upaljenim
+perm.steps	čitati tvoje korake
+perm.heart_rate	čitati tvoj puls
+set.storage	Pohrana
+set.privacy	Privatnost
+set.about	O satu
+set.pair	Upari telefon
+set.pair.short	Telefon
+pair.intro	Otvori SpellboundFit na telefonu i dodirni „Upari sat”.
+pair.start	Započni uparivanje
+pair.waiting	Čekam telefon…
+pair.time	još %d:%02d
+pair.compare	Isti broj na telefonu?
+pair.same	Isti
+pair.differ	Drukčiji
+pair.cancel	Zaustavi
+pair.accepted	Čekam potvrdu telefona…
+pair.done	Telefon uparen
+pair.done.sub	Stari ključ više ne vrijedi.
+pair.again	Upari drugi
+pair.fail	Nije upareno
+pair.why.timeout	Vrijeme je isteklo.
+pair.why.rejected	Brojevi se nisu podudarali.
+pair.why.phone	Telefon je prekinuo.
+pair.why.proof	Telefon nije dokazao ključ.
+pair.why.attempts	Previše pokušaja.
+pair.why.storage	Ključ nije spremljen.
+set.timeout	Gašenje zaslona
+timeout.short	Kratko
+timeout.normal	Normalno
+timeout.long	Dugo
+timeout.verylong	Vrlo dugo
+set.autosleep.sub	Duboko spavanje u mirovanju
+set.display.note	Kraće vrijeme najviše štedi bateriju.
+set.accent	Boja naglaska
+set.accent.reset	Vrati narančastu
+set.preview	Pregled
+set.textsize	Veličina teksta
+set.contrast	Visok kontrast
+set.contrast.sub	Jači tekst i rubovi
+set.reducedmotion	Manje pokreta
+set.reducedmotion.sub	Bez kliznih animacija
+set.clock12h	12-satni sat
+set.language	Jezik
+set.resetlook	Vrati izgled
+set.resetlook.title	Vratiti izgled?
+set.resetlook.body	Naglasak, veličina teksta i kontrast vraćaju se na zadano.
+set.haptics.sub	Vibriraj za obavijesti
+set.haptics.test	Isprobaj vibraciju
+set.haptics.level	Jačina vibracije
+set.sound.note	Ovaj sat nema zvučnik, pa nema zvuka.
+set.dnd.sub	Spremi bez prikaza
+set.fx	SpellboundFx
+set.fx.on	Animacije
+set.fx.sub	Zapovi, lajkovi, odgovori
+set.fx.reduced	Mirniji efekti
+set.fx.noflash	Bez bljeskova
+set.fx.noscale	Svi zapovi jednaki
+set.fx.noscale.sub	Zanemari iznos
+set.fx.hideamount	Sakrij iznos zapa
+set.fx.hideamount.sub	Prikaži samo „Zap”
+set.battery.level	Razina
+set.battery.state	Stanje
+set.saver.sub	Ograničava svjetlinu
+set.suspendcharge	Spavanje pri punjenju
+set.suspendcharge.sub	Duboko spavanje na punjaču
+set.crown	Pomicanje krunom
+crown.off	Isklj.
+crown.low	Nisko
+crown.normal	Normalno
+crown.high	Visoko
+set.crown.note	Pomiče samo popise. Zadano isključeno.
+set.buttons.note	Bočna: natrag, zadrži: početno. Kruna: početno ili aplikacije.
+set.tiles.note	Povuci brojčanik ulijevo za pločice.
+set.hr	Senzor pulsa
+set.steps	Brojač koraka
+set.gps.state	GPS
+set.sensors.note	Isključeni senzori ne mjere i štede bateriju.
+set.storage.used	Iskorišteno
+set.storage.budget	Ograničenje
+set.privacy.network	Izravna mreža
+set.privacy.on	Dopuštena
+set.privacy.off	Isklj.
+set.privacy.console	USB konzola
+set.privacy.console.open	Otvorena
+set.privacy.console.locked	Zaključana
+set.privacy.note	Bez praćenja, bez oglasa. Podaci ostaju na satu.
+set.about.os	Sustav
+set.about.display	Zaslon
+set.about.backlight	Pozadinsko svjetlo
+set.about.theme	Tema
+set.about.font	Font
+set.about.note	Fontovi Inter i Noto Sans CJK: SIL Open Font License.
+date.days	ned,pon,uto,sri,čet,pet,sub
+date.months	sij,velj,ožu,tra,svi,lip,srp,kol,ruj,lis,stu,pro
+date.format	{w} {d}. {m}
+quick.1	Da
+quick.2	Ne
+quick.3	Nazvat ću te
+quick.4	Na putu sam
+quick.5	Hvala!
+quick.6	Sad ne mogu, pišem kasnije
+rhythm.alert.title	Nepravilan srčani ritam
+rhythm.alert.body	U %d od %d mjerenja tijekom %d minuta tvoj je puls bio nepravilan, kao što se može dogoditi kod fibrilacije atrija. Nije dijagnoza: razgovaraj s liječnikom koji to može provjeriti EKG-om. Ako imaš bol u prsima, otežano disanje, nesvjesticu ili naglu slabost, odmah nazovi 112.
+rate.high.title	Visok puls u mirovanju
+rate.low.title	Nizak puls
+rate.high.body	Tvoj puls bio je iznad %d bpm najmanje %d min dok si mirovao/la (zadnji %.0f, krajnji %.0f bpm). Nije dijagnoza. Ako ti je loše, imaš bol u prsima, otežano disanje ili vrtoglavicu, nazovi 112.
+rate.low.body	Tvoj puls bio je ispod %d bpm najmanje %d min dok si mirovao/la (zadnji %.0f, krajnji %.0f bpm). Nije dijagnoza. Ako ti je loše, imaš bol u prsima, otežano disanje ili vrtoglavicu, nazovi 112.
+rhythm.last	Zadnje: %s · nepravilnih %d od %d u 48 h
+rhythm.checking	provjeravam
+rhythm.regular	pravilan
+rhythm.irregular	nepravilan
+rhythm.ectopy	dodatni otkucaji
+road.cat.police	Policija
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Gužva
+road.cat.accident	Nesreća
+road.cat.road_closure	Zatvorena cesta
+road.cat.construction	Radovi na cesti
+road.cat.hazard	Opasnost
+road.cat.road_condition	Loša cesta
+road.cat.pothole	Rupa
+road.cat.fog	Magla
+road.cat.ice	Poledica
+road.cat.animal	Životinja
+road.cat.police_station	Policijska postaja
+road.cat.surveillance_camera	Nadzorna kamera
+road.cat.other	Ostalo
+nav.straight	Ravno
+nav.left	Skreni lijevo
+nav.right	Skreni desno
+nav.slight-left	Drži lijevo
+nav.slight-right	Drži desno
+nav.sharp-left	Oštro lijevo
+nav.sharp-right	Oštro desno
+nav.uturn	Okreni se
+nav.roundabout	Kružni tok
+nav.arrive	Stigao si
+accent.0	Narančasta Outkast
+accent.1	Jantar Bitcoin
+accent.2	Zalazak sunca
+accent.3	Zlatna
+accent.4	Šuma
+accent.5	Smaragd
+accent.6	Metvica
+accent.7	Cijan
+accent.8	Ledenjak
+accent.9	Električno plava
+accent.10	Indigo
+accent.11	Ljubičasta
+accent.12	Lavanda
+accent.13	Ružičasta Mialuna
+accent.14	Grimizna
+accent.15	Jednobojno
+accent.custom	Prilagođeno
+sport.walking	Hodanje
+sport.running	Trčanje
+sport.trail_running	Trail trčanje
+sport.hiking	Planinarenje
+sport.nordic_walking	Nordijsko hodanje
+sport.cycling	Bicikl
+sport.mountain_biking	Brdski bicikl
+sport.inline_skating	Rolanje
+sport.climbing	Penjanje
+sport.indoor_running	Traka za trčanje
+sport.indoor_cycling	Sobni bicikl
+sport.elliptical	Eliptični trenažer
+sport.rowing_machine	Veslački trenažer
+sport.stair_climbing	Stepenice
+sport.jump_rope	Vijača
+sport.strength	Snaga
+sport.hiit	HIIT
+sport.functional	Funkcionalni trening
+sport.core	Trup
+sport.yoga	Joga
+sport.pilates	Pilates
+sport.stretching	Istezanje
+sport.dance	Ples
+sport.boxing	Boks
+sport.martial_arts	Borilačke vještine
+sport.swimming_pool	Plivanje u bazenu
+sport.open_water	Plivanje na otvorenom
+sport.rowing	Veslanje
+sport.kayaking	Kajak
+sport.paddleboarding	SUP
+sport.surfing	Surfanje
+sport.skiing	Skijanje
+sport.cross_country_skiing	Skijaško trčanje
+sport.snowboarding	Snowboard
+sport.ice_skating	Klizanje
+sport.football	Nogomet
+sport.basketball	Košarka
+sport.volleyball	Odbojka
+sport.tennis	Tenis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Stolni tenis
+sport.golf	Golf
+sport.rugby	Ragbi
+sport.baseball	Bejzbol
+sport.general	Općenito
+sport.custom	Prilagođeno

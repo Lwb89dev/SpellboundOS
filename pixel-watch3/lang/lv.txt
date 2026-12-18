@@ -1,0 +1,429 @@
+common.cancel	Atcelt
+common.unavailable	Nav pieejams
+state.on	Iesl.
+state.off	Izsl.
+state.na	–
+time.now	tagad
+time.min	min
+time.h	h
+time.d	d
+home.queued	Rindā darbības: %d
+launcher.title	Lietotnes
+app.clock	Pulkstenis
+app.alarms	Modinātāji
+app.workouts	Treniņi
+app.health	Veselība
+app.music	Mūzika
+app.roadstr	Roadstr
+app.faces	Ciparnīcas
+app.flashlight	Lukturītis
+app.settings	Iestatījumi
+qs.haptics	Vibrācija
+qs.dnd	Netraucēt
+qs.autobright	Autom. spilgtums
+qs.saver	Taupīšana
+qs.autosleep	Autom. miegs
+qs.gps	GPS
+qs.touchlock	Bloķēt skārienu
+qs.flashlight	Lukturītis
+qs.power	Barošana
+qs.failed	neizdevās
+qs.brightfail	Spilgtums nav saglabāts
+qs.phone	Tālrunis
+qs.nophone	Nav tālruņa
+qs.gps.off.title	Izslēgt GPS?
+qs.gps.off.body	Notiek treniņš, un tas zaudēs maršrutu.
+qs.gps.off.confirm	Izslēgt
+qs.autosleep.off.title	Turēt pulksteni nomodā?
+qs.autosleep.off.body	Bez automātiskā miega baterija izlādējas apmēram divreiz ātrāk. Pēc stundas tas pats atkal ieslēdzas.
+qs.autosleep.off.confirm	Turēt nomodā
+touchlock.on	Skāriens bloķēts
+touchlock.off	Skāriens atbloķēts
+touchlock.how	Turi pogu, lai atbloķētu
+flashlight.hint	Pieskaries, lai izslēgtu
+flashlight.timeout	Lukturītis izslēgts
+power.title	Barošana
+power.restart	Restartēt
+power.off	Izslēgt
+power.restart.title	Restartēt?
+power.restart.body	Pulkstenis tūlīt restartēsies.
+power.off.title	Izslēgt?
+power.off.body	Pulkstenis izslēgsies.
+power.unavailable	Šeit nav pieejams
+notif.title	Paziņojumi
+notif.empty	Nav paziņojumu
+notif.verified	apstiprināts
+notif.empty.hint	Šeit parādās zapi, patīk un atbildes.
+notif.clear	Notīrīt visu
+notif.clear.title	Notīrīt visu?
+notif.clear.body	Visi paziņojumi tiks noņemti no pulksteņa.
+notif.reply.title	Ātrā atbilde
+hrlive.measuring	Mēra…
+rhythm.title	Sirds ritms
+common.off	Izslēgts
+set.rhythm	Neregulārs ritms
+set.rhythm.sub	Brīdinājums, mērīts miera stāvoklī
+set.hr.high	Augsts pulss
+set.hr.low	Zems pulss
+set.heart.note	Brīdinājums nāk tikai tad, ja vairāki mērījumi miera stāvoklī sakrīt. Tā nav diagnoze, un infarktu tas nevar noteikt.
+dict.button	Diktēt
+dict.title	Diktēt
+dict.preparing	Ieslēdz mikrofonu…
+dict.listening	Runā tagad
+dict.writing	Raksta…
+dict.done	Gatavs
+dict.send	Sūtīt
+dict.retry	Vēlreiz
+dict.err.mic	Mikrofons neieslēdzās
+dict.err.nothing	Nekas nebija dzirdams
+dict.err.timeout	Tālrunis neatbildēja
+dict.err.recognizer	Runas atpazīšana tālrunī neizdevās
+dict.err.model	Lejupielādē balss modeli tālruņa lietotnē
+dict.err.permission	Atļauj SpellboundFit mikrofonu tālrunī
+dict.err.busy	Diktēšana jau notiek
+set.calls	Zvani
+set.calls.on	Pulkstenī
+set.calls.sub	Atbildi un runā šeit
+calls.phone	Tālrunis
+calls.status.none	Savienot pārī
+calls.status.pairing	Savieno pārī…
+calls.status.ready	Gatavs
+calls.status.linking	Savienojas
+calls.status.away	Nav savienots
+calls.forget	Aizmirst tālruni
+calls.note	Savieno pārī no lietotnes SpellboundFit (Savienot pārī zvaniem) vai tālruņa Bluetooth iestatījumos. Balss nonāk pulkstenī tikai zvanos, uz kuriem atbildēts pulkstenī.
+calls.pair.hint	Redzams 3 minūtes: savieno pārī no tālruņa
+calls.pair.title	Savienot pārī zvaniem
+calls.pair.body	Vai tālrunis rāda %03d %03d?
+calls.pair.yes	Jā, savienot
+calls.paired	Savienots pārī zvaniem
+calls.pair.failed	Savienošana neizdevās
+calls.app	Tālrunis
+calls.on.watch	Zvans · pulkstenis
+calls.on.phone	Zvans · tālrunis
+calls.moving	Pārnes balsi šurp…
+calls.answered.watch	Atbildēts pulkstenī
+notif.reply.sent	Atbilde nosūtīta
+notif.sent	Nosūtīts uz tālruni
+notif.action.failed	Nav nosūtīts: atver tālrunī
+notif.phone.away	Tālrunis nav savienots
+call.incoming	Ienākošs zvans
+call.unknown	Nezināms zvanītājs
+call.on.phone	Atbildi tālrunī
+call.answered	Balss tālrunī: nav savienots pārī zvaniem
+call.declined	Zvans noraidīts
+notif.zap	Zap
+notif.like	Patīk
+notif.comment	Atbilde
+notif.mention	Pieminēšana
+notif.generic	Paziņojums
+notif.like.action	Arī man patīk
+notif.like.queued	Patīk ir rindā
+notif.like.failed	Neizdevās ielikt rindā
+tile.activity	Aktivitāte
+tile.heart	Pulss
+tile.media	Mediji
+tile.workout	Treniņš
+tile.navigation	Navigācija
+tile.battery	Baterija
+tile.alarm	Modinātājs
+tile.nodata	Vēl nav datu
+tile.steps.hint	Ieslēdz soļu skaitītāju iestatījumos.
+tile.steps.today	soļi šodien
+tile.hr.hint	Ieslēdz pulsa sensoru iestatījumos.
+tile.bpm	bpm
+tile.workout.open	Atvērt treniņus
+tile.road.open	Atvērt Roadstr
+tile.clock.open	Atvērt pulksteni
+tile.battery.charging	Uzlādējas
+tile.battery.discharging	No baterijas
+tile.battery.saver	Taupīšana ieslēgta
+tile.alarm.none	Nav modinātāja
+tile.alarm.hint	Pulksteņa modinātāji parādās šeit.
+media.none	Nekas neskan
+media.none.hint	Sāc atskaņošanu tālrunī.
+media.source.phone	Tālrunis
+media.unavailable	Mediji nav pieejami
+workout.pause	Pauze
+workout.resume	Turpināt
+workout.paused	Pauzēts
+workout.finish	Beigt
+workout.keep	Turpināt
+workout.finish.title	Beigt treniņu?
+workout.finish.body	Tas tiek saglabāts pulkstenī.
+workout.saved	Treniņš saglabāts
+workout.error	Treniņa kļūda
+workout.gps.none	GPS: nav signāla
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Ārā
+workout.group.indoor	Kardio telpās
+workout.group.studio	Sporta zāle
+workout.group.water	Ūdens
+workout.group.snow	Sniegs un ledus
+workout.group.sport	Bumbas un raketes
+workout.group.other	Citi
+workout.all_apps	Visas lietotnes
+road.idle	Nav navigācijas
+road.idle.hint	Šeit parādās maršruts no tālruņa.
+road.next	tad
+road.eta	Galā pēc %d min
+road.score	vērtējums %+d
+road.still	Joprojām ir
+road.gone	Vairs nav
+road.vote.failed	Balsojums neizdevās
+road.voted.still	Nobalsots: joprojām ir
+road.voted.gone	Nobalsots: vairs nav
+alarm.none	Nav modinātāju
+alarm.none.hint	Pulksteņa modinātāji ir uzskaitīti šeit.
+health.hr.none	Vēl nav mērījumu
+health.hr.recent	pēdējais mērījums
+hrnow.button	Mērīt tagad
+hrnow.searching	Meklē roku…
+hrnow.nowrist	Roka nav atrasta
+hrnow.still	Nekusties, mēģini vēl
+hrnow.weak	Vājš signāls
+hrnow.busy	Sensors aizņemts
+hrnow.ok	%d bpm
+health.steps.none	Soļu skaitītājs izslēgts
+health.sensors	Pulsa sensors
+health.sensor.on	Iesl.
+health.sensor.off	Izsl.
+faces.default	Iebūvētā ciparnīca
+faces.default.sub	Seko izceluma krāsai
+faces.custom	Uzstādītā ciparnīca
+faces.custom.sub	No tālruņa lietotnes
+faces.none	Citas ciparnīcas nav
+faces.none.hint	Nosūti to no lietotnes.
+faces.reset	Lietot iebūvēto
+faces.reset.title	Lietot iebūvēto ciparnīcu?
+faces.reset.body	Uzstādītā ciparnīca tiks noņemta.
+faces.reset.done	Iebūvētā ciparnīca aktīva
+settings.savefail	Neizdevās saglabāt
+set.display	Ekrāns
+set.appearance	Izskats
+set.sound	Skaņa un vibrācija
+set.sound.short	Skaņa
+set.notifications	Paziņojumi
+set.battery	Baterija
+set.input	Pogas un kronis
+set.input.short	Pogas
+set.tiles	Elementi
+set.location	Sensori
+app.x.installed	%s uzstādīta
+app.x.loading	Atver…
+app.x.missing	Lietotne nav uzstādīta
+app.x.slow	Lietotne vairs neatbild
+app.x.stopped	Lietotne pārstāja darboties
+set.apps	Lietotnes
+set.apps.none	Nav uzstādītu lietotņu
+set.apps.version	Versija
+set.apps.size	Izmērs
+set.apps.can	Tā var:
+set.apps.author	Publicējis
+set.apps.remove	Noņemt
+set.apps.remove.body	%s un viss, ko tā saglabājusi, tiks dzēsts.
+set.apps.removed	Lietotne noņemta
+perm.none	zīmēt uz ekrāna, neko citu
+perm.vibrate	vibrēt
+perm.stay_lit	turēt ekrānu ieslēgtu
+perm.steps	lasīt tavus soļus
+perm.heart_rate	lasīt tavu pulsu
+set.storage	Krātuve
+set.privacy	Privātums
+set.about	Par
+set.pair	Savienot tālruni
+set.pair.short	Tālrunis
+pair.intro	Atver SpellboundFit tālrunī un pieskaries “Savienot pulksteni”.
+pair.start	Sākt savienošanu
+pair.waiting	Gaida tālruni…
+pair.time	atlicis %d:%02d
+pair.compare	Tālrunī tas pats skaitlis?
+pair.same	Tas pats
+pair.differ	Cits
+pair.cancel	Apturēt
+pair.accepted	Gaida tālruņa apstiprinājumu…
+pair.done	Tālrunis savienots
+pair.done.sub	Vecā atslēga vairs neder.
+pair.again	Savienot vēl vienu
+pair.fail	Nav savienots
+pair.why.timeout	Laiks beidzies.
+pair.why.rejected	Skaitļi nesakrita.
+pair.why.phone	Tālrunis pārtrauca.
+pair.why.proof	Tālrunis nevarēja pierādīt atslēgu.
+pair.why.attempts	Pārāk daudz mēģinājumu.
+pair.why.storage	Atslēgu neizdevās saglabāt.
+set.timeout	Ekrāna izslēgšana
+timeout.short	Īss
+timeout.normal	Parasts
+timeout.long	Garš
+timeout.verylong	Ļoti garš
+set.autosleep.sub	Dziļš miegs dīkstāvē
+set.display.note	Īsāks laiks vairāk taupa bateriju.
+set.accent	Izceluma krāsa
+set.accent.reset	Atjaunot oranžo
+set.preview	Priekšskatījums
+set.textsize	Teksta lielums
+set.contrast	Augsts kontrasts
+set.contrast.sub	Spēcīgāks teksts un malas
+set.reducedmotion	Mazāk kustības
+set.reducedmotion.sub	Bez slīdošām animācijām
+set.clock12h	12 stundu pulkstenis
+set.language	Valoda
+set.resetlook	Atiestatīt izskatu
+set.resetlook.title	Atiestatīt izskatu?
+set.resetlook.body	Krāsa, teksta lielums un kontrasts atgriezīsies sākotnējā stāvoklī.
+set.haptics.sub	Vibrēt pie paziņojumiem
+set.haptics.test	Pārbaudīt vibrāciju
+set.haptics.level	Vibrācijas stiprums
+set.sound.note	Šim pulkstenim nav skaļruņa, tāpēc skaņas nav.
+set.dnd.sub	Saglabāt, nerādot
+set.fx	SpellboundFx
+set.fx.on	Animācijas
+set.fx.sub	Zap, patīk un atbildei
+set.fx.reduced	Mierīgāki efekti
+set.fx.noflash	Bez zibšņiem
+set.fx.noscale	Visi zapi vienādi
+set.fx.noscale.sub	Neņemt vērā summu
+set.fx.hideamount	Slēpt zapa summu
+set.fx.hideamount.sub	Rādīt tikai “Zap”
+set.battery.level	Līmenis
+set.battery.state	Stāvoklis
+set.saver.sub	Ierobežo spilgtumu
+set.suspendcharge	Miegs uzlādes laikā
+set.suspendcharge.sub	Dziļš miegs uz lādētāja
+set.crown	Ritināt ar kroni
+crown.off	Izsl.
+crown.low	Zems
+crown.normal	Parasts
+crown.high	Augsts
+set.crown.note	Ritina tikai sarakstus. Sākumā izslēgts.
+set.buttons.note	Sāns: atpakaļ, turēt: sākums. Kronis: sākums vai lietotnes.
+set.tiles.note	Velc ciparnīcu pa kreisi, lai redzētu elementus.
+set.hr	Pulsa sensors
+set.steps	Soļu skaitītājs
+set.gps.state	GPS
+set.sensors.note	Izslēgtie sensori nemēra un taupa bateriju.
+set.storage.used	Izmantots
+set.storage.budget	Limits
+set.privacy.network	Tiešais tīkls
+set.privacy.on	Atļauts
+set.privacy.off	Izslēgts
+set.privacy.console	USB konsole
+set.privacy.console.open	Atvērta
+set.privacy.console.locked	Bloķēta
+set.privacy.note	Bez izsekošanas un reklāmām. Dati paliek pulkstenī.
+set.about.os	Sistēma
+set.about.display	Ekrāns
+set.about.backlight	Apgaismojums
+set.about.theme	Motīvs
+set.about.font	Fonts
+set.about.note	Fonti Inter un Noto Sans CJK: SIL Open Font License.
+date.days	Sv,P,O,T,C,Pk,S
+date.months	janv,febr,marts,apr,maijs,jūn,jūl,aug,sept,okt,nov,dec
+date.format	{w} {d}. {m}
+quick.1	Jā
+quick.2	Nē
+quick.3	Atzvanīšu
+quick.4	Esmu ceļā
+quick.5	Paldies!
+quick.6	Tagad aizņemts, uzrakstīšu vēlāk
+rhythm.alert.title	Neregulārs sirds ritms
+rhythm.alert.body	%d no %d mērījumiem %d minūšu laikā tavs pulss bija neregulārs, kā tas var būt priekškambaru mirdzēšanas gadījumā. Tā nav diagnoze: parunā ar ārstu, kas to var pārbaudīt ar EKG. Ja ir sāpes krūtīs, elpas trūkums, ģībonis vai pēkšņs vājums, nekavējoties zvani 112.
+rate.high.title	Augsts pulss miera stāvoklī
+rate.low.title	Zems pulss
+rate.high.body	Tavs pulss bija virs %d bpm vismaz %d minūtes, kamēr nekustējies (pēdējais %.0f, galējais %.0f bpm). Tā nav diagnoze. Ja jūties slikti, ir sāpes krūtīs, elpas trūkums vai reibonis, zvani 112.
+rate.low.body	Tavs pulss bija zem %d bpm vismaz %d minūtes, kamēr nekustējies (pēdējais %.0f, galējais %.0f bpm). Tā nav diagnoze. Ja jūties slikti, ir sāpes krūtīs, elpas trūkums vai reibonis, zvani 112.
+rhythm.last	Pēdējais: %s · neregulāri %d no %d, 48 h
+rhythm.checking	pārbauda
+rhythm.regular	regulārs
+rhythm.irregular	neregulārs
+rhythm.ectopy	papildu sitieni
+road.cat.police	Policija
+road.cat.speed_camera	Radars
+road.cat.traffic_jam	Sastrēgums
+road.cat.accident	Negadījums
+road.cat.road_closure	Ceļš slēgts
+road.cat.construction	Ceļa darbi
+road.cat.hazard	Bīstami
+road.cat.road_condition	Slikts ceļš
+road.cat.pothole	Bedre
+road.cat.fog	Migla
+road.cat.ice	Apledojums
+road.cat.animal	Dzīvnieks
+road.cat.police_station	Policijas iecirknis
+road.cat.surveillance_camera	Novērošanas kamera
+road.cat.other	Cits
+nav.straight	Taisni
+nav.left	Griezies pa kreisi
+nav.right	Griezies pa labi
+nav.slight-left	Turies pa kreisi
+nav.slight-right	Turies pa labi
+nav.sharp-left	Asi pa kreisi
+nav.sharp-right	Asi pa labi
+nav.uturn	Apgriezies
+nav.roundabout	Aplis
+nav.arrive	Esi galā
+accent.0	Outkast oranžs
+accent.1	Bitcoin dzintars
+accent.2	Saulriets
+accent.3	Zelts
+accent.4	Mežs
+accent.5	Smaragds
+accent.6	Piparmētra
+accent.7	Ciāns
+accent.8	Ledājs
+accent.9	Elektriski zils
+accent.10	Indigo
+accent.11	Violets
+accent.12	Lavanda
+accent.13	Mialuna rozā
+accent.14	Karmīns
+accent.15	Vienkrāsains
+accent.custom	Savs
+sport.walking	Iešana
+sport.running	Skriešana
+sport.trail_running	Taku skriešana
+sport.hiking	Pārgājiens
+sport.nordic_walking	Nūjošana
+sport.cycling	Riteņbraukšana
+sport.mountain_biking	Kalnu velosipēds
+sport.inline_skating	Skrituļslidošana
+sport.climbing	Kāpšana
+sport.indoor_running	Skrejceliņš
+sport.indoor_cycling	Velotrenažieris
+sport.elliptical	Eliptiskais trenažieris
+sport.rowing_machine	Airēšanas trenažieris
+sport.stair_climbing	Kāpnes
+sport.jump_rope	Lecamaukla
+sport.strength	Spēks
+sport.hiit	HIIT
+sport.functional	Funkcionālais treniņš
+sport.core	Korpuss
+sport.yoga	Joga
+sport.pilates	Pilates
+sport.stretching	Stiepšanās
+sport.dance	Dejas
+sport.boxing	Bokss
+sport.martial_arts	Cīņas mākslas
+sport.swimming_pool	Peldēšana baseinā
+sport.open_water	Peldēšana atklātā ūdenī
+sport.rowing	Airēšana
+sport.kayaking	Kajaks
+sport.paddleboarding	SUP dēlis
+sport.surfing	Sērfošana
+sport.skiing	Kalnu slēpošana
+sport.cross_country_skiing	Distanču slēpošana
+sport.snowboarding	Snovbords
+sport.ice_skating	Slidošana
+sport.football	Futbols
+sport.basketball	Basketbols
+sport.volleyball	Volejbols
+sport.tennis	Teniss
+sport.padel	Padels
+sport.badminton	Badmintons
+sport.table_tennis	Galda teniss
+sport.golf	Golfs
+sport.rugby	Regbijs
+sport.baseball	Beisbols
+sport.general	Vispārīgs
+sport.custom	Savs

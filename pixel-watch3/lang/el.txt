@@ -1,0 +1,429 @@
+common.cancel	Ακύρωση
+common.unavailable	Μη διαθέσιμο
+state.on	Ναι
+state.off	Όχι
+state.na	–
+time.now	τώρα
+time.min	λεπ.
+time.h	ώ.
+time.d	ημ.
+home.queued	%d ενέργειες σε αναμονή
+launcher.title	Εφαρμογές
+app.clock	Ρολόι
+app.alarms	Ξυπνητήρια
+app.workouts	Προπονήσεις
+app.health	Υγεία
+app.music	Μουσική
+app.roadstr	Roadstr
+app.faces	Πρόσοψεις
+app.flashlight	Φακός
+app.settings	Ρυθμίσεις
+qs.haptics	Δόνηση
+qs.dnd	Μην ενοχλείτε
+qs.autobright	Αυτόματη φωτεινότητα
+qs.saver	Εξοικονόμηση
+qs.autosleep	Αυτόματος ύπνος
+qs.gps	GPS
+qs.touchlock	Κλείδωμα αφής
+qs.flashlight	Φακός
+qs.power	Ενέργεια
+qs.failed	απέτυχε
+qs.brightfail	Η φωτεινότητα δεν αποθηκεύτηκε
+qs.phone	Τηλέφωνο
+qs.nophone	Χωρίς τηλέφωνο
+qs.gps.off.title	Απενεργοποίηση GPS;
+qs.gps.off.body	Μια προπόνηση είναι σε εξέλιξη και θα χάσει τη διαδρομή της.
+qs.gps.off.confirm	Απενεργοποίηση
+qs.autosleep.off.title	Να μένει ξύπνιο το ρολόι;
+qs.autosleep.off.body	Χωρίς αυτόματο ύπνο η μπαταρία αδειάζει περίπου δύο φορές πιο γρήγορα. Ενεργοποιείται ξανά μόνος του μετά από μία ώρα.
+qs.autosleep.off.confirm	Να μένει ξύπνιο
+touchlock.on	Η αφή κλειδώθηκε
+touchlock.off	Η αφή ξεκλειδώθηκε
+touchlock.how	Κρατήστε ένα κουμπί για ξεκλείδωμα
+flashlight.hint	Πατήστε για απενεργοποίηση
+flashlight.timeout	Ο φακός έσβησε
+power.title	Ενέργεια
+power.restart	Επανεκκίνηση
+power.off	Απενεργοποίηση
+power.restart.title	Επανεκκίνηση;
+power.restart.body	Το ρολόι επανεκκινείται τώρα.
+power.off.title	Απενεργοποίηση;
+power.off.body	Το ρολόι σβήνει.
+power.unavailable	Μη διαθέσιμο εδώ
+notif.title	Ειδοποιήσεις
+notif.empty	Καμία ειδοποίηση
+notif.verified	επαληθευμένο
+notif.empty.hint	Τα zap, τα like και οι απαντήσεις εμφανίζονται εδώ.
+notif.clear	Διαγραφή όλων
+notif.clear.title	Διαγραφή όλων;
+notif.clear.body	Όλες οι ειδοποιήσεις αφαιρούνται από το ρολόι.
+notif.reply.title	Γρήγορη απάντηση
+hrlive.measuring	Μέτρηση…
+rhythm.title	Καρδιακός ρυθμός
+common.off	Όχι
+set.rhythm	Ακανόνιστος ρυθμός
+set.rhythm.sub	Ειδοποίηση, έλεγχος σε ηρεμία
+set.hr.high	Υψηλοί παλμοί
+set.hr.low	Χαμηλοί παλμοί
+set.heart.note	Οι ειδοποιήσεις έρχονται μόνο όταν συμφωνούν αρκετές μετρήσεις σε ηρεμία. Δεν είναι διάγνωση και δεν εντοπίζουν έμφραγμα.
+dict.button	Υπαγόρευση
+dict.title	Υπαγόρευση
+dict.preparing	Εκκίνηση μικροφώνου…
+dict.listening	Μιλήστε τώρα
+dict.writing	Γράφεται…
+dict.done	Έτοιμο
+dict.send	Αποστολή
+dict.retry	Ξανά
+dict.err.mic	Το μικρόφωνο δεν ξεκίνησε
+dict.err.nothing	Δεν ακούστηκε τίποτα
+dict.err.timeout	Το τηλέφωνο δεν απάντησε
+dict.err.recognizer	Η αναγνώριση ομιλίας απέτυχε στο τηλέφωνο
+dict.err.model	Κατεβάστε το μοντέλο φωνής στην εφαρμογή του τηλεφώνου
+dict.err.permission	Επιτρέψτε το μικρόφωνο στο SpellboundFit στο τηλέφωνο
+dict.err.busy	Μια υπαγόρευση είναι ήδη σε εξέλιξη
+set.calls	Κλήσεις
+set.calls.on	Στο ρολόι
+set.calls.sub	Απάντηση και ομιλία εδώ
+calls.phone	Τηλέφωνο
+calls.status.none	Σύζευξη
+calls.status.pairing	Σύζευξη…
+calls.status.ready	Έτοιμο
+calls.status.linking	Σύνδεση
+calls.status.away	Χωρίς σύνδεση
+calls.forget	Ξέχνα το τηλέφωνο
+calls.note	Κάντε σύζευξη από την εφαρμογή SpellboundFit («Σύζευξη για κλήσεις») ή από τις ρυθμίσεις Bluetooth του τηλεφώνου. Η φωνή φτάνει στο ρολόι μόνο σε κλήσεις που απαντήθηκαν στο ρολόι.
+calls.pair.hint	Ορατό για 3 λεπτά: σύζευξη από το τηλέφωνο
+calls.pair.title	Σύζευξη για κλήσεις
+calls.pair.body	Δείχνει το τηλέφωνο %03d %03d;
+calls.pair.yes	Ναι, σύζευξη
+calls.paired	Σύζευξη για κλήσεις
+calls.pair.failed	Η σύζευξη απέτυχε
+calls.app	Τηλέφωνο
+calls.on.watch	Κλήση · ρολόι
+calls.on.phone	Κλήση · τηλέφωνο
+calls.moving	Η φωνή έρχεται εδώ…
+calls.answered.watch	Απαντήθηκε στο ρολόι
+notif.reply.sent	Η απάντηση στάλθηκε
+notif.sent	Στάλθηκε στο τηλέφωνο
+notif.action.failed	Δεν στάλθηκε: ανοίξτε το στο τηλέφωνο
+notif.phone.away	Το τηλέφωνο δεν είναι συνδεδεμένο
+call.incoming	Εισερχόμενη κλήση
+call.unknown	Άγνωστος καλών
+call.on.phone	Απαντήστε στο τηλέφωνο
+call.answered	Φωνή στο τηλέφωνο: χωρίς σύζευξη για κλήσεις
+call.declined	Η κλήση απορρίφθηκε
+notif.zap	Zap
+notif.like	Like
+notif.comment	Απάντηση
+notif.mention	Αναφορά
+notif.generic	Ειδοποίηση
+notif.like.action	Like πίσω
+notif.like.queued	Το like σε αναμονή
+notif.like.failed	Δεν μπήκε σε αναμονή
+tile.activity	Δραστηριότητα
+tile.heart	Παλμοί
+tile.media	Πολυμέσα
+tile.workout	Προπόνηση
+tile.navigation	Πλοήγηση
+tile.battery	Μπαταρία
+tile.alarm	Ξυπνητήρι
+tile.nodata	Δεν υπάρχουν δεδομένα ακόμη
+tile.steps.hint	Ενεργοποιήστε τον μετρητή βημάτων στις Ρυθμίσεις.
+tile.steps.today	βήματα σήμερα
+tile.hr.hint	Ενεργοποιήστε τον αισθητήρα παλμών στις Ρυθμίσεις.
+tile.bpm	bpm
+tile.workout.open	Άνοιγμα προπονήσεων
+tile.road.open	Άνοιγμα Roadstr
+tile.clock.open	Άνοιγμα ρολογιού
+tile.battery.charging	Φόρτιση
+tile.battery.discharging	Σε μπαταρία
+tile.battery.saver	Εξοικονόμηση ενεργή
+tile.alarm.none	Κανένα ξυπνητήρι
+tile.alarm.hint	Τα ξυπνητήρια του ρολογιού εμφανίζονται εδώ.
+media.none	Δεν παίζει τίποτα
+media.none.hint	Ξεκινήστε την αναπαραγωγή στο τηλέφωνο.
+media.source.phone	Τηλέφωνο
+media.unavailable	Πολυμέσα μη διαθέσιμα
+workout.pause	Παύση
+workout.resume	Συνέχεια
+workout.paused	Σε παύση
+workout.finish	Τέλος
+workout.keep	Συνεχίστε
+workout.finish.title	Τέλος προπόνησης;
+workout.finish.body	Αποθηκεύεται στο ρολόι.
+workout.saved	Η προπόνηση αποθηκεύτηκε
+workout.error	Σφάλμα προπόνησης
+workout.gps.none	GPS: χωρίς σήμα
+workout.gps.fix	GPS: %d δορυφ.
+workout.group.outdoor	Σε εξωτερικό χώρο
+workout.group.indoor	Καρδιο εσωτερικού χώρου
+workout.group.studio	Γυμναστήριο και στούντιο
+workout.group.water	Νερό
+workout.group.snow	Χιόνι και πάγος
+workout.group.sport	Αθλήματα με μπάλα και ρακέτα
+workout.group.other	Άλλο
+workout.all_apps	Όλες οι εφαρμογές
+road.idle	Χωρίς πλοήγηση
+road.idle.hint	Οι οδηγίες διαδρομής από το τηλέφωνο εμφανίζονται εδώ.
+road.next	μετά
+road.eta	Άφιξη σε %d λεπ.
+road.score	βαθμός %+d
+road.still	Ακόμη εκεί
+road.gone	Έφυγε
+road.vote.failed	Η ψήφος απέτυχε
+road.voted.still	Ψήφος: ακόμη εκεί
+road.voted.gone	Ψήφος: έφυγε
+alarm.none	Κανένα ξυπνητήρι
+alarm.none.hint	Τα ξυπνητήρια που ορίζετε στο ρολόι εμφανίζονται εδώ.
+health.hr.none	Καμία μέτρηση ακόμη
+health.hr.recent	τελευταία μέτρηση
+hrnow.button	Μέτρηση τώρα
+hrnow.searching	Αναζήτηση καρπού…
+hrnow.nowrist	Δεν βρέθηκε καρπός
+hrnow.still	Μείνετε ακίνητοι, ξανά
+hrnow.weak	Ασθενές σήμα
+hrnow.busy	Ο αισθητήρας είναι απασχολημένος
+hrnow.ok	%d bpm
+health.steps.none	Μετρητής βημάτων ανενεργός
+health.sensors	Αισθητήρας παλμών
+health.sensor.on	Ναι
+health.sensor.off	Όχι
+faces.default	Ενσωματωμένη πρόσοψη
+faces.default.sub	Ακολουθεί το χρώμα έμφασης
+faces.custom	Εγκατεστημένη πρόσοψη
+faces.custom.sub	Από την εφαρμογή του τηλεφώνου
+faces.none	Καμία προσαρμοσμένη πρόσοψη
+faces.none.hint	Στείλτε μία από την εφαρμογή του τηλεφώνου.
+faces.reset	Ενσωματωμένη
+faces.reset.title	Χρήση ενσωματωμένης πρόσοψης;
+faces.reset.body	Η εγκατεστημένη πρόσοψη αφαιρείται.
+faces.reset.done	Ενσωματωμένη πρόσοψη ενεργή
+settings.savefail	Η αποθήκευση απέτυχε
+set.display	Οθόνη
+set.appearance	Εμφάνιση
+set.sound	Ήχος και δόνηση
+set.sound.short	Ήχος
+set.notifications	Ειδοποιήσεις
+set.battery	Μπαταρία
+set.input	Κουμπιά και κορώνα
+set.input.short	Κουμπιά
+set.tiles	Πλακίδια
+set.location	Αισθητήρες
+app.x.installed	Εγκαταστάθηκε: %s
+app.x.loading	Άνοιγμα…
+app.x.missing	Η εφαρμογή δεν είναι εγκατεστημένη
+app.x.slow	Η εφαρμογή σταμάτησε να απαντά
+app.x.stopped	Η εφαρμογή σταμάτησε να λειτουργεί
+set.apps	Εφαρμογές
+set.apps.none	Δεν υπάρχουν εφαρμογές
+set.apps.version	Έκδοση
+set.apps.size	Μέγεθος
+set.apps.can	Μπορεί να:
+set.apps.author	Δημοσιεύτηκε από
+set.apps.remove	Αφαίρεση
+set.apps.remove.body	Το %s και ό,τι αποθήκευσε θα διαγραφούν.
+set.apps.removed	Η εφαρμογή αφαιρέθηκε
+perm.none	σχεδιάζει στην οθόνη, τίποτε άλλο
+perm.vibrate	δονείται
+perm.stay_lit	κρατά την οθόνη αναμμένη
+perm.steps	διαβάζει τα βήματά σας
+perm.heart_rate	διαβάζει τους παλμούς σας
+set.storage	Αποθηκευτικός χώρος
+set.privacy	Απόρρητο
+set.about	Πληροφορίες
+set.pair	Σύζευξη τηλεφώνου
+set.pair.short	Τηλέφωνο
+pair.intro	Ανοίξτε το SpellboundFit στο τηλέφωνο και πατήστε «Σύζευξη ρολογιού».
+pair.start	Έναρξη σύζευξης
+pair.waiting	Αναμονή για το τηλέφωνο…
+pair.time	Απομένουν %d:%02d
+pair.compare	Ίδιος αριθμός στο τηλέφωνο;
+pair.same	Ίδιος
+pair.differ	Διαφορετικός
+pair.cancel	Διακοπή
+pair.accepted	Αναμονή επιβεβαίωσης από το τηλέφωνο…
+pair.done	Το τηλέφωνο συζεύχθηκε
+pair.done.sub	Το παλιό κλειδί δεν ισχύει πια.
+pair.again	Σύζευξη άλλου
+pair.fail	Χωρίς σύζευξη
+pair.why.timeout	Ο χρόνος τελείωσε.
+pair.why.rejected	Οι αριθμοί δεν ταίριαξαν.
+pair.why.phone	Το τηλέφωνο τη διέκοψε.
+pair.why.proof	Το τηλέφωνο δεν απέδειξε το κλειδί.
+pair.why.attempts	Πάρα πολλές προσπάθειες.
+pair.why.storage	Το κλειδί δεν αποθηκεύτηκε.
+set.timeout	Λήξη οθόνης
+timeout.short	Σύντομη
+timeout.normal	Κανονική
+timeout.long	Μεγάλη
+timeout.verylong	Πολύ μεγάλη
+set.autosleep.sub	Βαθύς ύπνος σε αδράνεια
+set.display.note	Η σύντομη λήξη εξοικονομεί την περισσότερη μπαταρία.
+set.accent	Χρώμα έμφασης
+set.accent.reset	Επαναφορά πορτοκαλί
+set.preview	Προεπισκόπηση
+set.textsize	Μέγεθος κειμένου
+set.contrast	Υψηλή αντίθεση
+set.contrast.sub	Πιο έντονο κείμενο και πλαίσια
+set.reducedmotion	Λιγότερη κίνηση
+set.reducedmotion.sub	Χωρίς κινούμενες μεταβάσεις
+set.clock12h	12ωρο ρολόι
+set.language	Γλώσσα
+set.resetlook	Επαναφορά εμφάνισης
+set.resetlook.title	Επαναφορά εμφάνισης;
+set.resetlook.body	Έμφαση, μέγεθος κειμένου και αντίθεση επιστρέφουν στις προεπιλογές.
+set.haptics.sub	Δόνηση στις ειδοποιήσεις
+set.haptics.test	Δοκιμή δόνησης
+set.haptics.level	Ένταση δόνησης
+set.sound.note	Το ρολόι δεν έχει ηχείο· δεν προσφέρεται ήχος.
+set.dnd.sub	Κρατά τις ειδοποιήσεις, χωρίς αναδυόμενα ή δόνηση
+set.fx	SpellboundFx
+set.fx.on	Κινούμενα εφέ
+set.fx.sub	Εφέ για zap, like και απαντήσεις
+set.fx.reduced	Ηπιότερα εφέ
+set.fx.noflash	Χωρίς λάμψεις
+set.fx.noscale	Ίδιο μέγεθος για όλα τα zap
+set.fx.noscale.sub	Αγνόηση ποσού
+set.fx.hideamount	Απόκρυψη ποσού zap
+set.fx.hideamount.sub	Μόνο «Zap»
+set.battery.level	Στάθμη
+set.battery.state	Κατάσταση
+set.saver.sub	Περιορίζει τη φωτεινότητα
+set.suspendcharge	Ύπνος κατά τη φόρτιση
+set.suspendcharge.sub	Βαθύς ύπνος στον φορτιστή
+set.crown	Κύλιση με κορώνα
+crown.off	Όχι
+crown.low	Χαμηλή
+crown.normal	Κανονική
+crown.high	Υψηλή
+set.crown.note	Κυλά μόνο λίστες. Ανενεργή από προεπιλογή.
+set.buttons.note	Πλαϊνό: πίσω, κράτημα για αρχική. Κορώνα: αρχική ή εφαρμογές.
+set.tiles.note	Σύρετε αριστερά στην πρόσοψη για τα πλακίδια.
+set.hr	Αισθητήρας παλμών
+set.steps	Μετρητής βημάτων
+set.gps.state	GPS
+set.sensors.note	Οι ανενεργοί αισθητήρες δεν μετρούν και εξοικονομούν μπαταρία.
+set.storage.used	Σε χρήση
+set.storage.budget	Όριο
+set.privacy.network	Άμεσο δίκτυο
+set.privacy.on	Επιτρέπεται
+set.privacy.off	Όχι
+set.privacy.console	Κονσόλα USB
+set.privacy.console.open	Ανοιχτή
+set.privacy.console.locked	Κλειδωμένη
+set.privacy.note	Χωρίς παρακολούθηση, χωρίς διαφημίσεις. Τα δεδομένα μένουν στο ρολόι.
+set.about.os	Σύστημα
+set.about.display	Οθόνη
+set.about.backlight	Οπίσθιος φωτισμός
+set.about.theme	Θέμα
+set.about.font	Γραμματοσειρά
+set.about.note	Γραμματοσειρές Inter και Noto Sans CJK: SIL Open Font License.
+date.days	Κυρ,Δευ,Τρί,Τετ,Πέμ,Παρ,Σάβ
+date.months	Ιαν,Φεβ,Μαρ,Απρ,Μαΐ,Ιουν,Ιουλ,Αυγ,Σεπ,Οκτ,Νοε,Δεκ
+date.format	{w} {d} {m}
+quick.1	Ναι
+quick.2	Όχι
+quick.3	Θα σε πάρω πίσω
+quick.4	Έρχομαι
+quick.5	Ευχαριστώ!
+quick.6	Είμαι απασχολημένος, θα σου γράψω αργότερα
+rhythm.alert.title	Ακανόνιστος καρδιακός ρυθμός
+rhythm.alert.body	Σε %d από %d μετρήσεις μέσα σε %d λεπτά ο σφυγμός σας ήταν ακανόνιστος, όπως μπορεί να συμβεί με την κολπική μαρμαρυγή. Δεν είναι διάγνωση: μιλήστε με γιατρό, που μπορεί να το ελέγξει με ΗΚΓ. Αν έχετε πόνο στο στήθος, δύσπνοια, λιποθυμία ή ξαφνική αδυναμία, καλέστε αμέσως τις υπηρεσίες έκτακτης ανάγκης.
+rate.high.title	Υψηλοί παλμοί σε ηρεμία
+rate.low.title	Χαμηλοί παλμοί
+rate.high.body	Οι παλμοί σας έμειναν πάνω από %d bpm για τουλάχιστον %d λεπτά ενώ ήσασταν ακίνητοι (τελευταίος %.0f, ακραίος %.0f bpm). Δεν είναι διάγνωση. Αν δεν νιώθετε καλά, έχετε πόνο στο στήθος, δύσπνοια ή ζάλη, καλέστε τις υπηρεσίες έκτακτης ανάγκης.
+rate.low.body	Οι παλμοί σας έμειναν κάτω από %d bpm για τουλάχιστον %d λεπτά ενώ ήσασταν ακίνητοι (τελευταίος %.0f, ακραίος %.0f bpm). Δεν είναι διάγνωση. Αν δεν νιώθετε καλά, έχετε πόνο στο στήθος, δύσπνοια ή ζάλη, καλέστε τις υπηρεσίες έκτακτης ανάγκης.
+rhythm.last	Τελευταίο: %s · %d ακανόνιστες από %d σε 48 ώ.
+rhythm.checking	έλεγχος
+rhythm.regular	κανονικός
+rhythm.irregular	ακανόνιστος
+rhythm.ectopy	έκτακτοι παλμοί
+road.cat.police	Αστυνομία
+road.cat.speed_camera	Κάμερα ταχύτητας
+road.cat.traffic_jam	Μποτιλιάρισμα
+road.cat.accident	Ατύχημα
+road.cat.road_closure	Κλειστός δρόμος
+road.cat.construction	Έργα
+road.cat.hazard	Κίνδυνος
+road.cat.road_condition	Κακός δρόμος
+road.cat.pothole	Λακκούβα
+road.cat.fog	Ομίχλη
+road.cat.ice	Πάγος
+road.cat.animal	Ζώο
+road.cat.police_station	Αστυνομικό τμήμα
+road.cat.surveillance_camera	Κάμερα παρακολούθησης
+road.cat.other	Άλλο
+nav.straight	Ευθεία
+nav.left	Στρίψτε αριστερά
+nav.right	Στρίψτε δεξιά
+nav.slight-left	Κρατήστε αριστερά
+nav.slight-right	Κρατήστε δεξιά
+nav.sharp-left	Απότομα αριστερά
+nav.sharp-right	Απότομα δεξιά
+nav.uturn	Αναστροφή
+nav.roundabout	Κυκλικός κόμβος
+nav.arrive	Φτάσατε
+accent.0	Πορτοκαλί Outkast
+accent.1	Κεχριμπαρένιο Bitcoin
+accent.2	Ηλιοβασίλεμα
+accent.3	Χρυσό
+accent.4	Δάσος
+accent.5	Σμαραγδί
+accent.6	Μέντα
+accent.7	Κυανό
+accent.8	Παγετώνας
+accent.9	Ηλεκτρίκ μπλε
+accent.10	Λουλακί
+accent.11	Βιολετί
+accent.12	Λεβάντα
+accent.13	Ροζ Mialuna
+accent.14	Βυσσινί
+accent.15	Μονόχρωμο
+accent.custom	Προσαρμογή
+sport.walking	Περπάτημα
+sport.running	Τρέξιμο
+sport.trail_running	Ορεινό τρέξιμο
+sport.hiking	Πεζοπορία
+sport.nordic_walking	Νορδικό περπάτημα
+sport.cycling	Ποδηλασία
+sport.mountain_biking	Ορεινή ποδηλασία
+sport.inline_skating	Πατίνια
+sport.climbing	Αναρρίχηση
+sport.indoor_running	Διάδρομος
+sport.indoor_cycling	Ποδηλασία εσωτερικού χώρου
+sport.elliptical	Ελλειπτικό
+sport.rowing_machine	Κωπηλατική μηχανή
+sport.stair_climbing	Σκάλες
+sport.jump_rope	Σχοινάκι
+sport.strength	Δύναμη
+sport.hiit	HIIT
+sport.functional	Λειτουργική προπόνηση
+sport.core	Κορμός
+sport.yoga	Γιόγκα
+sport.pilates	Πιλάτες
+sport.stretching	Διατάσεις
+sport.dance	Χορός
+sport.boxing	Πυγμαχία
+sport.martial_arts	Πολεμικές τέχνες
+sport.swimming_pool	Κολύμβηση σε πισίνα
+sport.open_water	Ανοιχτή θάλασσα
+sport.rowing	Κωπηλασία
+sport.kayaking	Καγιάκ
+sport.paddleboarding	Paddleboard
+sport.surfing	Σέρφινγκ
+sport.skiing	Σκι
+sport.cross_country_skiing	Σκι αντοχής
+sport.snowboarding	Snowboard
+sport.ice_skating	Πατινάζ
+sport.football	Ποδόσφαιρο
+sport.basketball	Μπάσκετ
+sport.volleyball	Βόλεϊ
+sport.tennis	Τένις
+sport.padel	Πάντελ
+sport.badminton	Μπάντμιντον
+sport.table_tennis	Πινγκ πονγκ
+sport.golf	Γκολφ
+sport.rugby	Ράγκμπι
+sport.baseball	Μπέιζμπολ
+sport.general	Γενική
+sport.custom	Προσαρμογή

@@ -58,3 +58,8 @@ func quietUpdate(ev OSEvent) bool {
 	quiet, _ := ev.Payload["quiet"].(bool)
 	return quiet
 }
+
+// maneuverText says a manoeuvre for which the phone sent no text.
+func maneuverText(lang, maneuver string) string {
+	return trOr(lang, "nav."+strings.ToLower(maneuver), strings.Title(maneuver))
+}

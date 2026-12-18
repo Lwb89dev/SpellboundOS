@@ -51,7 +51,7 @@ type OSConfig struct {
 	UIReducedMotion bool     `json:"reduced_motion,omitempty"`
 	HighContrast    bool     `json:"high_contrast,omitempty"`
 	Clock12h        bool     `json:"clock_12h,omitempty"`
-	Language        string   `json:"language,omitempty"`       // "en" (default) or "it"
+	Language        string   `json:"language,omitempty"`       // a code of uiLanguages, "en" by default
 	PhoneLanguage   string   `json:"phone_language,omitempty"` // the last one the app sent
 	CrownMode       string   `json:"crown_mode,omitempty"`
 	TilesOff        []string `json:"tiles_off,omitempty"`

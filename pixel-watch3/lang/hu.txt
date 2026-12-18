@@ -1,0 +1,429 @@
+common.cancel	Mégse
+common.unavailable	Nem elérhető
+state.on	Be
+state.off	Ki
+state.na	–
+time.now	most
+time.min	perc
+time.h	óra
+time.d	nap
+home.queued	Sorban álló műveletek: %d
+launcher.title	Alkalmazások
+app.clock	Óra
+app.alarms	Ébresztők
+app.workouts	Edzések
+app.health	Egészség
+app.music	Zene
+app.roadstr	Roadstr
+app.faces	Számlapok
+app.flashlight	Zseblámpa
+app.settings	Beállítások
+qs.haptics	Rezgés
+qs.dnd	Ne zavarjanak
+qs.autobright	Autom. fényerő
+qs.saver	Takarékos
+qs.autosleep	Autom. alvás
+qs.gps	GPS
+qs.touchlock	Érintés zárolása
+qs.flashlight	Zseblámpa
+qs.power	Tápellátás
+qs.failed	sikertelen
+qs.brightfail	Fényerő nincs mentve
+qs.phone	Telefon
+qs.nophone	Nincs telefon
+qs.gps.off.title	Kikapcsolod a GPS-t?
+qs.gps.off.body	Edzés folyik, és elveszítené az útvonalát.
+qs.gps.off.confirm	Kikapcsolás
+qs.autosleep.off.title	Ébren tartod az órát?
+qs.autosleep.off.body	Automatikus alvás nélkül az akkumulátor nagyjából kétszer gyorsabban merül. Egy óra múlva magától visszakapcsol.
+qs.autosleep.off.confirm	Ébren tartás
+touchlock.on	Érintés zárolva
+touchlock.off	Érintés feloldva
+touchlock.how	Tartsd lenyomva a gombot a feloldáshoz
+flashlight.hint	Koppints a kikapcsoláshoz
+flashlight.timeout	Zseblámpa kikapcsolva
+power.title	Tápellátás
+power.restart	Újraindítás
+power.off	Kikapcsolás
+power.restart.title	Újraindítod?
+power.restart.body	Az óra most újraindul.
+power.off.title	Kikapcsolod?
+power.off.body	Az óra kikapcsol.
+power.unavailable	Itt nem elérhető
+notif.title	Értesítések
+notif.empty	Nincs értesítés
+notif.verified	ellenőrizve
+notif.empty.hint	Itt jelennek meg a zapek, kedvelések és válaszok.
+notif.clear	Összes törlése
+notif.clear.title	Mindet törlöd?
+notif.clear.body	Minden értesítés eltűnik az óráról.
+notif.reply.title	Gyors válasz
+hrlive.measuring	Mérés…
+rhythm.title	Szívritmus
+common.off	Kikapcsolva
+set.rhythm	Szabálytalan ritmus
+set.rhythm.sub	Figyelmeztetés, nyugalomban mérve
+set.hr.high	Magas pulzus
+set.hr.low	Alacsony pulzus
+set.heart.note	A figyelmeztetés csak akkor jön, ha több nyugalmi mérés egyezik. Nem diagnózis, és szívrohamot nem ismer fel.
+dict.button	Diktálás
+dict.title	Diktálás
+dict.preparing	Mikrofon indítása…
+dict.listening	Beszélj most
+dict.writing	Írás…
+dict.done	Kész
+dict.send	Küldés
+dict.retry	Újra
+dict.err.mic	A mikrofon nem indult el
+dict.err.nothing	Semmi sem hallatszott
+dict.err.timeout	A telefon nem válaszolt
+dict.err.recognizer	A beszédfelismerés a telefonon nem sikerült
+dict.err.model	Töltsd le a hangmodellt a telefonos alkalmazásban
+dict.err.permission	Engedélyezd a mikrofont a SpellboundFitnek a telefonon
+dict.err.busy	A diktálás már folyamatban van
+set.calls	Hívások
+set.calls.on	Az órán
+set.calls.sub	Fogadd és beszélj itt
+calls.phone	Telefon
+calls.status.none	Párosítás
+calls.status.pairing	Párosítás…
+calls.status.ready	Kész
+calls.status.linking	Csatlakozás
+calls.status.away	Nincs csatlakoztatva
+calls.forget	Telefon elfelejtése
+calls.note	Párosíts a SpellboundFit alkalmazásban (Párosítás hívásokhoz) vagy a telefon Bluetooth-beállításaiban. A hang csak az órán fogadott hívásoknál jön az órára.
+calls.pair.hint	3 percig látható: párosíts a telefonról
+calls.pair.title	Párosítás hívásokhoz
+calls.pair.body	A telefon ezt mutatja: %03d %03d?
+calls.pair.yes	Igen, párosítás
+calls.paired	Párosítva hívásokhoz
+calls.pair.failed	Sikertelen párosítás
+calls.app	Telefon
+calls.on.watch	Hívás · óra
+calls.on.phone	Hívás · telefon
+calls.moving	Hang átvitele ide…
+calls.answered.watch	Fogadva az órán
+notif.reply.sent	Válasz elküldve
+notif.sent	Elküldve a telefonra
+notif.action.failed	Nincs elküldve: nyisd meg a telefonon
+notif.phone.away	A telefon nincs csatlakoztatva
+call.incoming	Bejövő hívás
+call.unknown	Ismeretlen hívó
+call.on.phone	Fogadd a telefonon
+call.answered	Hang a telefonon: nincs párosítva hívásokhoz
+call.declined	Hívás elutasítva
+notif.zap	Zap
+notif.like	Kedvelés
+notif.comment	Válasz
+notif.mention	Említés
+notif.generic	Értesítés
+notif.like.action	Kedveld te is
+notif.like.queued	Kedvelés sorban
+notif.like.failed	Nem került sorba
+tile.activity	Aktivitás
+tile.heart	Pulzus
+tile.media	Média
+tile.workout	Edzés
+tile.navigation	Navigáció
+tile.battery	Akkumulátor
+tile.alarm	Ébresztő
+tile.nodata	Még nincs adat
+tile.steps.hint	Kapcsold be a lépésszámlálót a Beállításokban.
+tile.steps.today	lépés ma
+tile.hr.hint	Kapcsold be a pulzusérzékelőt a Beállításokban.
+tile.bpm	bpm
+tile.workout.open	Edzések megnyitása
+tile.road.open	Roadstr megnyitása
+tile.clock.open	Óra megnyitása
+tile.battery.charging	Töltés
+tile.battery.discharging	Akkumulátorról
+tile.battery.saver	Takarékos mód be
+tile.alarm.none	Nincs ébresztő
+tile.alarm.hint	Itt jelennek meg az óra ébresztői.
+media.none	Nem szól semmi
+media.none.hint	Indíts lejátszást a telefonon.
+media.source.phone	Telefon
+media.unavailable	Média nem elérhető
+workout.pause	Szünet
+workout.resume	Folytatás
+workout.paused	Szüneteltetve
+workout.finish	Befejezés
+workout.keep	Folytatás
+workout.finish.title	Befejezed az edzést?
+workout.finish.body	Az órán lesz mentve.
+workout.saved	Edzés mentve
+workout.error	Edzéshiba
+workout.gps.none	GPS: nincs jel
+workout.gps.fix	GPS: %d műhold
+workout.group.outdoor	Szabadban
+workout.group.indoor	Beltéri kardió
+workout.group.studio	Edzőterem és stúdió
+workout.group.water	Víz
+workout.group.snow	Hó és jég
+workout.group.sport	Labda és ütő
+workout.group.other	Egyéb
+workout.all_apps	Összes alkalmazás
+road.idle	Nincs navigáció
+road.idle.hint	Itt jelenik meg a telefon útvonala.
+road.next	majd
+road.eta	Érkezés %d perc múlva
+road.score	pontszám %+d
+road.still	Még ott van
+road.gone	Már nincs ott
+road.vote.failed	Sikertelen szavazás
+road.voted.still	Szavazat: még ott van
+road.voted.gone	Szavazat: már nincs ott
+alarm.none	Nincs ébresztő
+alarm.none.hint	Itt az óra ébresztőinek listája.
+health.hr.none	Még nincs mérés
+health.hr.recent	utolsó mérés
+hrnow.button	Mérés most
+hrnow.searching	Csukló keresése…
+hrnow.nowrist	Nincs csukló
+hrnow.still	Maradj nyugton, újra
+hrnow.weak	Gyenge jel
+hrnow.busy	Az érzékelő foglalt
+hrnow.ok	%d bpm
+health.steps.none	Lépésszámláló ki
+health.sensors	Pulzusérzékelő
+health.sensor.on	Be
+health.sensor.off	Ki
+faces.default	Beépített számlap
+faces.default.sub	A kiemelőszínt követi
+faces.custom	Telepített számlap
+faces.custom.sub	A telefonos alkalmazásból
+faces.none	Nincs más számlap
+faces.none.hint	Küldd el az alkalmazásból.
+faces.reset	Beépített használata
+faces.reset.title	A beépített számlapot használod?
+faces.reset.body	A telepített számlap törlődik.
+faces.reset.done	Beépített számlap aktív
+settings.savefail	Mentés sikertelen
+set.display	Kijelző
+set.appearance	Megjelenés
+set.sound	Hang és rezgés
+set.sound.short	Hang
+set.notifications	Értesítések
+set.battery	Akkumulátor
+set.input	Gombok és korona
+set.input.short	Gombok
+set.tiles	Csempék
+set.location	Érzékelők
+app.x.installed	%s telepítve
+app.x.loading	Megnyitás…
+app.x.missing	Az alkalmazás nincs telepítve
+app.x.slow	Az alkalmazás nem válaszol
+app.x.stopped	Az alkalmazás leállt
+set.apps	Alkalmazások
+set.apps.none	Nincs telepített alkalmazás
+set.apps.version	Verzió
+set.apps.size	Méret
+set.apps.can	Képes:
+set.apps.author	Kiadó
+set.apps.remove	Eltávolítás
+set.apps.remove.body	%s és minden, amit mentett, törlődik.
+set.apps.removed	Alkalmazás eltávolítva
+perm.none	rajzolni a kijelzőre, mást nem
+perm.vibrate	rezegni
+perm.stay_lit	ébren tartani a kijelzőt
+perm.steps	olvasni a lépéseidet
+perm.heart_rate	olvasni a pulzusodat
+set.storage	Tárhely
+set.privacy	Adatvédelem
+set.about	Névjegy
+set.pair	Telefon párosítása
+set.pair.short	Telefon
+pair.intro	Nyisd meg a SpellboundFitet a telefonon, és koppints erre: „Óra párosítása”.
+pair.start	Párosítás indítása
+pair.waiting	Várakozás a telefonra…
+pair.time	még %d:%02d
+pair.compare	Ugyanaz a szám a telefonon?
+pair.same	Ugyanaz
+pair.differ	Más
+pair.cancel	Leállítás
+pair.accepted	Várakozás a telefon jóváhagyására…
+pair.done	Telefon párosítva
+pair.done.sub	A régi kulcs már nem érvényes.
+pair.again	Másik párosítása
+pair.fail	Nincs párosítva
+pair.why.timeout	Lejárt az idő.
+pair.why.rejected	A számok nem egyeztek.
+pair.why.phone	A telefon megszakította.
+pair.why.proof	A telefon nem igazolta a kulcsot.
+pair.why.attempts	Túl sok próbálkozás.
+pair.why.storage	A kulcsot nem sikerült menteni.
+set.timeout	Kijelző kikapcsolása
+timeout.short	Rövid
+timeout.normal	Normál
+timeout.long	Hosszú
+timeout.verylong	Nagyon hosszú
+set.autosleep.sub	Mély alvás tétlenül
+set.display.note	A rövidebb idő takarékosabb.
+set.accent	Kiemelőszín
+set.accent.reset	Vissza a narancsra
+set.preview	Előnézet
+set.textsize	Szövegméret
+set.contrast	Nagy kontraszt
+set.contrast.sub	Erősebb szöveg és szegélyek
+set.reducedmotion	Kevesebb mozgás
+set.reducedmotion.sub	Csúszó animációk nélkül
+set.clock12h	12 órás formátum
+set.language	Nyelv
+set.resetlook	Megjelenés visszaállítása
+set.resetlook.title	Visszaállítod a megjelenést?
+set.resetlook.body	A szín, a szövegméret és a kontraszt visszaáll alapértékre.
+set.haptics.sub	Rezgés értesítéskor
+set.haptics.test	Rezgés kipróbálása
+set.haptics.level	Rezgés erőssége
+set.sound.note	Ennek az órának nincs hangszórója, így hang sincs.
+set.dnd.sub	Mentés megjelenítés nélkül
+set.fx	SpellboundFx
+set.fx.on	Animációk
+set.fx.sub	Zapek, kedvelések, válaszok
+set.fx.reduced	Nyugodtabb effektek
+set.fx.noflash	Villanások nélkül
+set.fx.noscale	Minden zap egyforma
+set.fx.noscale.sub	Összeg figyelmen kívül
+set.fx.hideamount	Zap összegének elrejtése
+set.fx.hideamount.sub	Csak „Zap” látszik
+set.battery.level	Szint
+set.battery.state	Állapot
+set.saver.sub	Korlátozza a fényerőt
+set.suspendcharge	Alvás töltéskor
+set.suspendcharge.sub	Mély alvás a töltőn
+set.crown	Görgetés a koronával
+crown.off	Ki
+crown.low	Alacsony
+crown.normal	Normál
+crown.high	Magas
+set.crown.note	Csak listákat görget. Alapból kikapcsolva.
+set.buttons.note	Oldalsó: vissza, tartva: kezdő. Korona: kezdő vagy alkalmazások.
+set.tiles.note	Húzd balra a számlapot a csempékért.
+set.hr	Pulzusérzékelő
+set.steps	Lépésszámláló
+set.gps.state	GPS
+set.sensors.note	A kikapcsolt érzékelők nem mérnek, és kímélik az akkut.
+set.storage.used	Használt
+set.storage.budget	Korlát
+set.privacy.network	Közvetlen hálózat
+set.privacy.on	Engedélyezve
+set.privacy.off	Ki
+set.privacy.console	USB-konzol
+set.privacy.console.open	Nyitott
+set.privacy.console.locked	Zárolt
+set.privacy.note	Nincs követés, nincs reklám. Az adatok az órán maradnak.
+set.about.os	Rendszer
+set.about.display	Kijelző
+set.about.backlight	Háttérvilágítás
+set.about.theme	Téma
+set.about.font	Betűtípus
+set.about.note	Inter és Noto Sans CJK betűtípus: SIL Open Font License.
+date.days	V,H,K,Sze,Cs,P,Szo
+date.months	jan.,febr.,márc.,ápr.,máj.,jún.,júl.,aug.,szept.,okt.,nov.,dec.
+date.format	{m} {d}., {w}
+quick.1	Igen
+quick.2	Nem
+quick.3	Visszahívlak
+quick.4	Úton vagyok
+quick.5	Köszi!
+quick.6	Most nem érek rá, később írok
+rhythm.alert.title	Szabálytalan szívritmus
+rhythm.alert.body	%[3]d perc alatt %[2]d mérésből %[1]d esetben szabálytalan volt a pulzusod, ahogy pitvarfibrilláció esetén előfordulhat. Ez nem diagnózis: beszélj egy orvossal, aki EKG-val ellenőrizni tudja. Mellkasi fájdalom, légszomj, ájulás vagy hirtelen gyengeség esetén azonnal hívd a 112-t.
+rate.high.title	Magas nyugalmi pulzus
+rate.low.title	Alacsony pulzus
+rate.high.body	A pulzusod %d bpm fölött volt, legalább %d percig, miközben nem mozogtál (utolsó %.0f, szélső %.0f bpm). Ez nem diagnózis. Ha rosszul érzed magad, mellkasi fájdalmad, légszomjad vagy szédülésed van, hívd a 112-t.
+rate.low.body	A pulzusod %d bpm alatt volt, legalább %d percig, miközben nem mozogtál (utolsó %.0f, szélső %.0f bpm). Ez nem diagnózis. Ha rosszul érzed magad, mellkasi fájdalmad, légszomjad vagy szédülésed van, hívd a 112-t.
+rhythm.last	Utolsó: %s · szabálytalan %d/%d, 48 óra
+rhythm.checking	ellenőrzés
+rhythm.regular	szabályos
+rhythm.irregular	szabálytalan
+rhythm.ectopy	extra ütések
+road.cat.police	Rendőrség
+road.cat.speed_camera	Traffipax
+road.cat.traffic_jam	Dugó
+road.cat.accident	Baleset
+road.cat.road_closure	Lezárt út
+road.cat.construction	Útépítés
+road.cat.hazard	Veszély
+road.cat.road_condition	Rossz út
+road.cat.pothole	Kátyú
+road.cat.fog	Köd
+road.cat.ice	Jegesedés
+road.cat.animal	Állat
+road.cat.police_station	Rendőrőrs
+road.cat.surveillance_camera	Térfigyelő kamera
+road.cat.other	Egyéb
+nav.straight	Egyenesen
+nav.left	Fordulj balra
+nav.right	Fordulj jobbra
+nav.slight-left	Tarts balra
+nav.slight-right	Tarts jobbra
+nav.sharp-left	Élesen balra
+nav.sharp-right	Élesen jobbra
+nav.uturn	Fordulj vissza
+nav.roundabout	Körforgalom
+nav.arrive	Megérkeztél
+accent.0	Outkast narancs
+accent.1	Bitcoin borostyán
+accent.2	Naplemente
+accent.3	Arany
+accent.4	Erdő
+accent.5	Smaragd
+accent.6	Menta
+accent.7	Cián
+accent.8	Gleccser
+accent.9	Elektromos kék
+accent.10	Indigó
+accent.11	Ibolya
+accent.12	Levendula
+accent.13	Mialuna rózsaszín
+accent.14	Kármin
+accent.15	Egyszínű
+accent.custom	Egyéni
+sport.walking	Séta
+sport.running	Futás
+sport.trail_running	Terepfutás
+sport.hiking	Túrázás
+sport.nordic_walking	Nordic walking
+sport.cycling	Kerékpár
+sport.mountain_biking	Hegyi kerékpár
+sport.inline_skating	Görkorcsolya
+sport.climbing	Mászás
+sport.indoor_running	Futópad
+sport.indoor_cycling	Szobabicikli
+sport.elliptical	Elliptikus tréner
+sport.rowing_machine	Evezőgép
+sport.stair_climbing	Lépcső
+sport.jump_rope	Ugrókötél
+sport.strength	Erő
+sport.hiit	HIIT
+sport.functional	Funkcionális edzés
+sport.core	Törzs
+sport.yoga	Jóga
+sport.pilates	Pilates
+sport.stretching	Nyújtás
+sport.dance	Tánc
+sport.boxing	Boksz
+sport.martial_arts	Küzdősportok
+sport.swimming_pool	Medencés úszás
+sport.open_water	Nyíltvízi úszás
+sport.rowing	Evezés
+sport.kayaking	Kajak
+sport.paddleboarding	SUP
+sport.surfing	Szörf
+sport.skiing	Síelés
+sport.cross_country_skiing	Sífutás
+sport.snowboarding	Snowboard
+sport.ice_skating	Korcsolyázás
+sport.football	Labdarúgás
+sport.basketball	Kosárlabda
+sport.volleyball	Röplabda
+sport.tennis	Tenisz
+sport.padel	Padel
+sport.badminton	Tollaslabda
+sport.table_tennis	Asztalitenisz
+sport.golf	Golf
+sport.rugby	Rögbi
+sport.baseball	Baseball
+sport.general	Általános
+sport.custom	Egyéni
