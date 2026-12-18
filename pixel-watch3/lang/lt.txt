@@ -1,0 +1,429 @@
+common.cancel	Atšaukti
+common.unavailable	Nepasiekiama
+state.on	Įj.
+state.off	Išj.
+state.na	–
+time.now	dabar
+time.min	min
+time.h	val.
+time.d	d.
+home.queued	Eilėje veiksmų: %d
+launcher.title	Programėlės
+app.clock	Laikrodis
+app.alarms	Žadintuvai
+app.workouts	Treniruotės
+app.health	Sveikata
+app.music	Muzika
+app.roadstr	Roadstr
+app.faces	Ciferblatai
+app.flashlight	Žibintuvėlis
+app.settings	Nustatymai
+qs.haptics	Vibracija
+qs.dnd	Netrukdyti
+qs.autobright	Autom. ryškumas
+qs.saver	Taupymas
+qs.autosleep	Autom. miegas
+qs.gps	GPS
+qs.touchlock	Užrakinti lietimą
+qs.flashlight	Žibintuvėlis
+qs.power	Maitinimas
+qs.failed	nepavyko
+qs.brightfail	Ryškumas neišsaugotas
+qs.phone	Telefonas
+qs.nophone	Nėra telefono
+qs.gps.off.title	Išjungti GPS?
+qs.gps.off.body	Vyksta treniruotė, jos maršrutas bus prarastas.
+qs.gps.off.confirm	Išjungti
+qs.autosleep.off.title	Laikyti laikrodį pabudusį?
+qs.autosleep.off.body	Be automatinio miego baterija senka maždaug dvigubai greičiau. Po valandos jis vėl įsijungs pats.
+qs.autosleep.off.confirm	Nemigdyti
+touchlock.on	Lietimas užrakintas
+touchlock.off	Lietimas atrakintas
+touchlock.how	Palaikyk mygtuką, kad atrakintum
+flashlight.hint	Paliesk, kad išjungtum
+flashlight.timeout	Žibintuvėlis išjungtas
+power.title	Maitinimas
+power.restart	Paleisti iš naujo
+power.off	Išjungti
+power.restart.title	Paleisti iš naujo?
+power.restart.body	Laikrodis dabar pasileis iš naujo.
+power.off.title	Išjungti?
+power.off.body	Laikrodis išsijungs.
+power.unavailable	Čia nepasiekiama
+notif.title	Pranešimai
+notif.empty	Pranešimų nėra
+notif.verified	patvirtinta
+notif.empty.hint	Čia rodomi zapai, patiktukai ir atsakymai.
+notif.clear	Išvalyti viską
+notif.clear.title	Išvalyti viską?
+notif.clear.body	Visi pranešimai bus pašalinti iš laikrodžio.
+notif.reply.title	Greitas atsakymas
+hrlive.measuring	Matuojama…
+rhythm.title	Širdies ritmas
+common.off	Išjungta
+set.rhythm	Nereguliarus ritmas
+set.rhythm.sub	Įspėjimas, matuojant ramybėje
+set.hr.high	Aukštas pulsas
+set.hr.low	Žemas pulsas
+set.heart.note	Įspėjimas ateina tik tada, kai sutampa keli matavimai ramybėje. Tai ne diagnozė, infarkto taip aptikti negalima.
+dict.button	Diktuoti
+dict.title	Diktuoti
+dict.preparing	Įjungiamas mikrofonas…
+dict.listening	Kalbėk dabar
+dict.writing	Rašoma…
+dict.done	Baigta
+dict.send	Siųsti
+dict.retry	Iš naujo
+dict.err.mic	Mikrofonas neįsijungė
+dict.err.nothing	Nieko negirdėti
+dict.err.timeout	Telefonas neatsakė
+dict.err.recognizer	Kalbos atpažinimas telefone nepavyko
+dict.err.model	Atsisiųsk balso modelį telefono programėlėje
+dict.err.permission	Leisk SpellboundFit naudoti telefono mikrofoną
+dict.err.busy	Diktavimas jau vyksta
+set.calls	Skambučiai
+set.calls.on	Laikrodyje
+set.calls.sub	Atsiliepk ir kalbėk čia
+calls.phone	Telefonas
+calls.status.none	Susieti
+calls.status.pairing	Siejama…
+calls.status.ready	Paruošta
+calls.status.linking	Jungiamasi
+calls.status.away	Neprijungta
+calls.forget	Pamiršti telefoną
+calls.note	Susiek per programėlę SpellboundFit (Susieti skambučiams) arba telefono „Bluetooth“ nustatymuose. Balsas laikrodyje girdimas tik tada, kai atsiliepiama laikrodyje.
+calls.pair.hint	Matomas 3 minutes: susiek iš telefono
+calls.pair.title	Susieti skambučiams
+calls.pair.body	Ar telefonas rodo %03d %03d?
+calls.pair.yes	Taip, susieti
+calls.paired	Susieta skambučiams
+calls.pair.failed	Susieti nepavyko
+calls.app	Telefonas
+calls.on.watch	Pokalbis · laikrodis
+calls.on.phone	Pokalbis · telefonas
+calls.moving	Balsas perkeliamas čia…
+calls.answered.watch	Atsiliepta laikrodyje
+notif.reply.sent	Atsakymas išsiųstas
+notif.sent	Išsiųsta į telefoną
+notif.action.failed	Neišsiųsta: atverk telefone
+notif.phone.away	Telefonas neprijungtas
+call.incoming	Skambina
+call.unknown	Nežinomas numeris
+call.on.phone	Atsiliepk telefonu
+call.answered	Balsas telefone: nesusieta skambučiams
+call.declined	Skambutis atmestas
+notif.zap	Zap
+notif.like	Patinka
+notif.comment	Atsakymas
+notif.mention	Paminėjimas
+notif.generic	Pranešimas
+notif.like.action	Man irgi patinka
+notif.like.queued	Patiktukas eilėje
+notif.like.failed	Nepavyko įdėti į eilę
+tile.activity	Aktyvumas
+tile.heart	Pulsas
+tile.media	Medija
+tile.workout	Treniruotė
+tile.navigation	Navigacija
+tile.battery	Baterija
+tile.alarm	Žadintuvas
+tile.nodata	Duomenų dar nėra
+tile.steps.hint	Nustatymuose įjunk žingsniamatį.
+tile.steps.today	žingsniai šiandien
+tile.hr.hint	Nustatymuose įjunk pulso jutiklį.
+tile.bpm	bpm
+tile.workout.open	Atverti treniruotes
+tile.road.open	Atverti Roadstr
+tile.clock.open	Atverti laikrodį
+tile.battery.charging	Kraunama
+tile.battery.discharging	Iš baterijos
+tile.battery.saver	Taupymas įjungtas
+tile.alarm.none	Žadintuvo nėra
+tile.alarm.hint	Čia rodomi laikrodžio žadintuvai.
+media.none	Niekas negroja
+media.none.hint	Paleisk grojimą telefone.
+media.source.phone	Telefonas
+media.unavailable	Medija nepasiekiama
+workout.pause	Pauzė
+workout.resume	Tęsti
+workout.paused	Pristabdyta
+workout.finish	Baigti
+workout.keep	Tęsti
+workout.finish.title	Baigti treniruotę?
+workout.finish.body	Ji išsaugoma laikrodyje.
+workout.saved	Treniruotė išsaugota
+workout.error	Treniruotės klaida
+workout.gps.none	GPS: nėra signalo
+workout.gps.fix	GPS: %d palyd.
+workout.group.outdoor	Lauke
+workout.group.indoor	Kardio viduje
+workout.group.studio	Sporto salė
+workout.group.water	Vanduo
+workout.group.snow	Sniegas ir ledas
+workout.group.sport	Kamuolys ir raketė
+workout.group.other	Kita
+workout.all_apps	Visos programėlės
+road.idle	Navigacijos nėra
+road.idle.hint	Čia rodomas telefono maršrutas.
+road.next	tada
+road.eta	Atvyksi po %d min
+road.score	įvertis %+d
+road.still	Dar yra
+road.gone	Nebėra
+road.vote.failed	Balsuoti nepavyko
+road.voted.still	Balsuota: dar yra
+road.voted.gone	Balsuota: nebėra
+alarm.none	Žadintuvų nėra
+alarm.none.hint	Čia išvardyti laikrodžio žadintuvai.
+health.hr.none	Matavimų dar nėra
+health.hr.recent	paskutinis matavimas
+hrnow.button	Matuoti dabar
+hrnow.searching	Ieškoma riešo…
+hrnow.nowrist	Riešas nerastas
+hrnow.still	Nejudėk, bandyk vėl
+hrnow.weak	Silpnas signalas
+hrnow.busy	Jutiklis užimtas
+hrnow.ok	%d bpm
+health.steps.none	Žingsniamatis išjungtas
+health.sensors	Pulso jutiklis
+health.sensor.on	Įj.
+health.sensor.off	Išj.
+faces.default	Įtaisytasis ciferblatas
+faces.default.sub	Atitinka akcento spalvą
+faces.custom	Įdiegtas ciferblatas
+faces.custom.sub	Iš telefono programėlės
+faces.none	Kito ciferblato nėra
+faces.none.hint	Atsiųsk jį iš programėlės.
+faces.reset	Naudoti įtaisytąjį
+faces.reset.title	Naudoti įtaisytąjį?
+faces.reset.body	Įdiegtas ciferblatas bus pašalintas.
+faces.reset.done	Veikia įtaisytasis
+settings.savefail	Išsaugoti nepavyko
+set.display	Ekranas
+set.appearance	Išvaizda
+set.sound	Garsas ir vibracija
+set.sound.short	Garsas
+set.notifications	Pranešimai
+set.battery	Baterija
+set.input	Mygtukai ir karūnėlė
+set.input.short	Mygtukai
+set.tiles	Plytelės
+set.location	Jutikliai
+app.x.installed	Įdiegta: %s
+app.x.loading	Atveriama…
+app.x.missing	Programėlė neįdiegta
+app.x.slow	Programėlė nebeatsako
+app.x.stopped	Programėlė nustojo veikti
+set.apps	Programėlės
+set.apps.none	Įdiegtų programėlių nėra
+set.apps.version	Versija
+set.apps.size	Dydis
+set.apps.can	Ji gali:
+set.apps.author	Paskelbė
+set.apps.remove	Šalinti
+set.apps.remove.body	%s ir viskas, ką ji išsaugojo, bus ištrinta.
+set.apps.removed	Programėlė pašalinta
+perm.none	piešti ekrane, nieko daugiau
+perm.vibrate	vibruoti
+perm.stay_lit	laikyti ekraną įjungtą
+perm.steps	skaityti tavo žingsnius
+perm.heart_rate	skaityti tavo pulsą
+set.storage	Atmintinė
+set.privacy	Privatumas
+set.about	Apie
+set.pair	Susieti telefoną
+set.pair.short	Telefonas
+pair.intro	Telefone atverk SpellboundFit ir paliesk „Susieti laikrodį“.
+pair.start	Pradėti siejimą
+pair.waiting	Laukiama telefono…
+pair.time	liko %d:%02d
+pair.compare	Ar telefone tas pats skaičius?
+pair.same	Toks pat
+pair.differ	Kitoks
+pair.cancel	Stabdyti
+pair.accepted	Laukiama telefono patvirtinimo…
+pair.done	Telefonas susietas
+pair.done.sub	Senasis raktas nebetinka.
+pair.again	Susieti kitą
+pair.fail	Nesusieta
+pair.why.timeout	Laikas baigėsi.
+pair.why.rejected	Skaičiai nesutapo.
+pair.why.phone	Telefonas nutraukė.
+pair.why.proof	Telefonas negalėjo įrodyti rakto.
+pair.why.attempts	Per daug bandymų.
+pair.why.storage	Rakto išsaugoti nepavyko.
+set.timeout	Ekrano išjungimas
+timeout.short	Trumpas
+timeout.normal	Įprastas
+timeout.long	Ilgas
+timeout.verylong	Labai ilgas
+set.autosleep.sub	Gilus miegas neveikiant
+set.display.note	Trumpesnis laikas labiau taupo bateriją.
+set.accent	Akcento spalva
+set.accent.reset	Grąžinti oranžinę
+set.preview	Peržiūra
+set.textsize	Teksto dydis
+set.contrast	Didelis kontrastas
+set.contrast.sub	Ryškesnis tekstas ir kraštai
+set.reducedmotion	Mažiau judesio
+set.reducedmotion.sub	Be slenkančių animacijų
+set.clock12h	12 valandų laikrodis
+set.language	Kalba
+set.resetlook	Atkurti išvaizdą
+set.resetlook.title	Atkurti išvaizdą?
+set.resetlook.body	Akcentas, teksto dydis ir kontrastas grįš į pradinę būseną.
+set.haptics.sub	Vibruoti gavus pranešimą
+set.haptics.test	Išbandyti vibraciją
+set.haptics.level	Vibracijos stiprumas
+set.sound.note	Laikrodis neturi garsiakalbio, todėl garso nėra.
+set.dnd.sub	Išsaugoti nerodant
+set.fx	SpellboundFx
+set.fx.on	Animacijos
+set.fx.sub	Zap, patiktukams, atsakymams
+set.fx.reduced	Ramesni efektai
+set.fx.noflash	Be blyksnių
+set.fx.noscale	Visi zapai vienodi
+set.fx.noscale.sub	Nepaisyti sumos
+set.fx.hideamount	Slėpti zapo sumą
+set.fx.hideamount.sub	Rodyti tik „Zap“
+set.battery.level	Lygis
+set.battery.state	Būsena
+set.saver.sub	Riboja ryškumą
+set.suspendcharge	Miegas kraunant
+set.suspendcharge.sub	Gilus miegas ant kroviklio
+set.crown	Slinkti karūnėle
+crown.off	Išj.
+crown.low	Mažai
+crown.normal	Įprastai
+crown.high	Daug
+set.crown.note	Slenka tik sąrašus. Pradžioje išjungta.
+set.buttons.note	Šonas: atgal, laikyti: pradžia. Karūnėlė: pradžia arba programėlės.
+set.tiles.note	Brauk ciferblatu kairėn, kad matytum plyteles.
+set.hr	Pulso jutiklis
+set.steps	Žingsniamatis
+set.gps.state	GPS
+set.sensors.note	Išjungti jutikliai nematuoja ir taupo bateriją.
+set.storage.used	Naudojama
+set.storage.budget	Riba
+set.privacy.network	Tiesioginis tinklas
+set.privacy.on	Leidžiama
+set.privacy.off	Išj.
+set.privacy.console	USB konsolė
+set.privacy.console.open	Atvira
+set.privacy.console.locked	Užrakinta
+set.privacy.note	Jokio sekimo, jokių reklamų. Duomenys lieka laikrodyje.
+set.about.os	Sistema
+set.about.display	Ekranas
+set.about.backlight	Apšvietimas
+set.about.theme	Tema
+set.about.font	Šriftas
+set.about.note	Šriftai „Inter“ ir „Noto Sans CJK“: SIL Open Font License.
+date.days	sk,pr,an,tr,kt,pn,št
+date.months	saus.,vas.,kov.,bal.,geg.,birž.,liep.,rugp.,rugs.,spal.,lapkr.,gruod.
+date.format	{w} {m} {d}
+quick.1	Taip
+quick.2	Ne
+quick.3	Perskambinsiu
+quick.4	Jau vykstu
+quick.5	Ačiū!
+quick.6	Dabar negaliu, parašysiu vėliau
+rhythm.alert.title	Nereguliarus širdies ritmas
+rhythm.alert.body	Iš %[2]d matavimų per %[3]d min. nereguliarus pulsas aptiktas %[1]d kart., kaip gali būti esant prieširdžių virpėjimui. Tai ne diagnozė: pasikalbėk su gydytoju, jis gali patikrinti EKG. Jei skauda krūtinę, trūksta oro, nualpai ar staiga nusilpai, tuoj pat skambink 112.
+rate.high.title	Aukštas pulsas ramybėje
+rate.low.title	Žemas pulsas
+rate.high.body	Tavo pulsas viršijo %d bpm bent %d min., kai nejudėjai (paskutinis %.0f, kraštutinis %.0f bpm). Tai ne diagnozė. Jei jautiesi blogai, skauda krūtinę, trūksta oro ar svaigsta galva, skambink 112.
+rate.low.body	Tavo pulsas buvo žemiau %d bpm bent %d min., kai nejudėjai (paskutinis %.0f, kraštutinis %.0f bpm). Tai ne diagnozė. Jei jautiesi blogai, skauda krūtinę, trūksta oro ar svaigsta galva, skambink 112.
+rhythm.last	Paskutinis: %s · nereguliarūs %d iš %d per 48 val.
+rhythm.checking	tikrinama
+rhythm.regular	reguliarus
+rhythm.irregular	nereguliarus
+rhythm.ectopy	papildomi dūžiai
+road.cat.police	Policija
+road.cat.speed_camera	Greičio kamera
+road.cat.traffic_jam	Spūstis
+road.cat.accident	Avarija
+road.cat.road_closure	Kelias uždarytas
+road.cat.construction	Kelio darbai
+road.cat.hazard	Pavojus
+road.cat.road_condition	Blogas kelias
+road.cat.pothole	Duobė
+road.cat.fog	Rūkas
+road.cat.ice	Plikledis
+road.cat.animal	Gyvūnas
+road.cat.police_station	Policijos nuovada
+road.cat.surveillance_camera	Stebėjimo kamera
+road.cat.other	Kita
+nav.straight	Tiesiai
+nav.left	Suk kairėn
+nav.right	Suk dešinėn
+nav.slight-left	Laikykis kairės
+nav.slight-right	Laikykis dešinės
+nav.sharp-left	Staigiai kairėn
+nav.sharp-right	Staigiai dešinėn
+nav.uturn	Apsisuk
+nav.roundabout	Žiedas
+nav.arrive	Atvykai
+accent.0	Outkast oranžinė
+accent.1	Bitcoin gintaras
+accent.2	Saulėlydis
+accent.3	Auksas
+accent.4	Miškas
+accent.5	Smaragdas
+accent.6	Mėta
+accent.7	Žydra
+accent.8	Ledynas
+accent.9	Elektrinė mėlyna
+accent.10	Indigo
+accent.11	Violetinė
+accent.12	Levanda
+accent.13	Mialuna rožinė
+accent.14	Tamsiai raudona
+accent.15	Vienspalvė
+accent.custom	Sava
+sport.walking	Ėjimas
+sport.running	Bėgimas
+sport.trail_running	Bėgimas takais
+sport.hiking	Žygis
+sport.nordic_walking	Šiaurietiškas ėjimas
+sport.cycling	Dviratis
+sport.mountain_biking	Kalnų dviratis
+sport.inline_skating	Riedučiai
+sport.climbing	Laipiojimas
+sport.indoor_running	Bėgtakis
+sport.indoor_cycling	Dviratis treniruoklis
+sport.elliptical	Elipsinis treniruoklis
+sport.rowing_machine	Irklavimo treniruoklis
+sport.stair_climbing	Laiptai
+sport.jump_rope	Šokdynė
+sport.strength	Jėga
+sport.hiit	HIIT
+sport.functional	Funkcinė treniruotė
+sport.core	Liemens raumenys
+sport.yoga	Joga
+sport.pilates	Pilatesas
+sport.stretching	Tempimas
+sport.dance	Šokiai
+sport.boxing	Boksas
+sport.martial_arts	Kovos menai
+sport.swimming_pool	Plaukimas baseine
+sport.open_water	Plaukimas atvirame vandenyje
+sport.rowing	Irklavimas
+sport.kayaking	Baidarė
+sport.paddleboarding	Irklentė
+sport.surfing	Banglentė
+sport.skiing	Kalnų slidės
+sport.cross_country_skiing	Lygumų slidės
+sport.snowboarding	Snieglentė
+sport.ice_skating	Čiuožimas
+sport.football	Futbolas
+sport.basketball	Krepšinis
+sport.volleyball	Tinklinis
+sport.tennis	Tenisas
+sport.padel	Padelis
+sport.badminton	Badmintonas
+sport.table_tennis	Stalo tenisas
+sport.golf	Golfas
+sport.rugby	Regbis
+sport.baseball	Beisbolas
+sport.general	Bendra
+sport.custom	Sava

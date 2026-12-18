@@ -1,0 +1,429 @@
+common.cancel	Loobu
+common.unavailable	Pole saadaval
+state.on	Sees
+state.off	Väljas
+state.na	–
+time.now	nüüd
+time.min	min
+time.h	t
+time.d	p
+home.queued	%d toimingut ootel
+launcher.title	Rakendused
+app.clock	Kell
+app.alarms	Äratused
+app.workouts	Treening
+app.health	Tervis
+app.music	Muusika
+app.roadstr	Roadstr
+app.faces	Sihverplaadid
+app.flashlight	Taskulamp
+app.settings	Seaded
+qs.haptics	Vibratsioon
+qs.dnd	Mitte segada
+qs.autobright	Automaatne heledus
+qs.saver	Säästurežiim
+qs.autosleep	Automaatne uni
+qs.gps	GPS
+qs.touchlock	Lukusta puude
+qs.flashlight	Taskulamp
+qs.power	Toide
+qs.failed	ebaõnnestus
+qs.brightfail	Heledust ei salvestatud
+qs.phone	Telefon
+qs.nophone	Telefoni pole
+qs.gps.off.title	Kas lülitada GPS välja?
+qs.gps.off.body	Treening käib ja kaotab oma teekonna.
+qs.gps.off.confirm	Lülita välja
+qs.autosleep.off.title	Kas hoida kell ärkvel?
+qs.autosleep.off.body	Ilma automaatse uneta tühjeneb aku umbes kaks korda kiiremini. Tunni pärast lülitub see ise uuesti sisse.
+qs.autosleep.off.confirm	Hoia ärkvel
+touchlock.on	Puude lukus
+touchlock.off	Puude avatud
+touchlock.how	Avamiseks hoia nuppu all
+flashlight.hint	Väljalülitamiseks puuduta
+flashlight.timeout	Taskulamp kustutatud
+power.title	Toide
+power.restart	Taaskäivita
+power.off	Lülita välja
+power.restart.title	Kas taaskäivitada?
+power.restart.body	Kell taaskäivitub kohe.
+power.off.title	Kas lülitada välja?
+power.off.body	Kell lülitub välja.
+power.unavailable	Siin pole saadaval
+notif.title	Teated
+notif.empty	Teateid pole
+notif.verified	kinnitatud
+notif.empty.hint	Zapid, meeldimised ja vastused ilmuvad siia.
+notif.clear	Kustuta kõik
+notif.clear.title	Kas kustutada kõik?
+notif.clear.body	Kõik teated eemaldatakse kellast.
+notif.reply.title	Kiirvastus
+hrlive.measuring	Mõõdan…
+rhythm.title	Südamerütm
+common.off	Väljas
+set.rhythm	Ebaregulaarne rütm
+set.rhythm.sub	Hoiatus, mõõdetud puhkeolekus
+set.hr.high	Kõrge pulss
+set.hr.low	Madal pulss
+set.heart.note	Hoiatus tuleb alles siis, kui mitu mõõtmist puhkeolekus kokku langevad. See pole diagnoos ega tuvasta südameinfarkti.
+dict.button	Dikteeri
+dict.title	Dikteeri
+dict.preparing	Mikrofon käivitub…
+dict.listening	Räägi nüüd
+dict.writing	Kirjutan…
+dict.done	Valmis
+dict.send	Saada
+dict.retry	Uuesti
+dict.err.mic	Mikrofon ei käivitunud
+dict.err.nothing	Midagi polnud kuulda
+dict.err.timeout	Telefon ei vastanud
+dict.err.recognizer	Kõnetuvastus telefonis ebaõnnestus
+dict.err.model	Laadi kõnemudel telefoni rakenduses alla
+dict.err.permission	Luba SpellboundFitile telefonis mikrofon
+dict.err.busy	Dikteerimine juba käib
+set.calls	Kõned
+set.calls.on	Kellas
+set.calls.sub	Vasta ja räägi siin
+calls.phone	Telefon
+calls.status.none	Seo
+calls.status.pairing	Sidumine…
+calls.status.ready	Valmis
+calls.status.linking	Ühendan
+calls.status.away	Pole ühendatud
+calls.forget	Unusta telefon
+calls.note	Seo rakendusest SpellboundFit (Seo kõnede jaoks) või telefoni Bluetoothi seadetest. Hääl jõuab kella ainult kellast vastatud kõnede puhul.
+calls.pair.hint	Nähtav 3 minutit: seo telefonist
+calls.pair.title	Seo kõnede jaoks
+calls.pair.body	Kas telefon näitab %03d %03d?
+calls.pair.yes	Jah, seo
+calls.paired	Kõnede jaoks seotud
+calls.pair.failed	Sidumine ebaõnnestus
+calls.app	Telefon
+calls.on.watch	Kõnes · kell
+calls.on.phone	Kõnes · telefon
+calls.moving	Toon hääle siia…
+calls.answered.watch	Vastatud kellast
+notif.reply.sent	Vastus saadetud
+notif.sent	Telefoni saadetud
+notif.action.failed	Saatmata: ava telefonis
+notif.phone.away	Telefon pole ühendatud
+call.incoming	Saabuv kõne
+call.unknown	Tundmatu helistaja
+call.on.phone	Vasta telefonist
+call.answered	Hääl telefonis: pole kõnede jaoks seotud
+call.declined	Kõnest keelduti
+notif.zap	Zap
+notif.like	Meeldimine
+notif.comment	Vastus
+notif.mention	Mainimine
+notif.generic	Teade
+notif.like.action	Märgi vastu
+notif.like.queued	Meeldimine ootel
+notif.like.failed	Ei saanud ootele
+tile.activity	Aktiivsus
+tile.heart	Pulss
+tile.media	Meedia
+tile.workout	Treening
+tile.navigation	Navigeerimine
+tile.battery	Aku
+tile.alarm	Äratus
+tile.nodata	Andmeid veel pole
+tile.steps.hint	Lülita sammulugeja seadetes sisse.
+tile.steps.today	sammu täna
+tile.hr.hint	Lülita pulsiandur seadetes sisse.
+tile.bpm	bpm
+tile.workout.open	Ava treeningud
+tile.road.open	Ava Roadstr
+tile.clock.open	Ava kell
+tile.battery.charging	Laeb
+tile.battery.discharging	Akutoitel
+tile.battery.saver	Säästurežiim sees
+tile.alarm.none	Äratust pole
+tile.alarm.hint	Kella äratused ilmuvad siia.
+media.none	Midagi ei mängi
+media.none.hint	Alusta esitust telefonis.
+media.source.phone	Telefon
+media.unavailable	Meedia pole saadaval
+workout.pause	Paus
+workout.resume	Jätka
+workout.paused	Pausil
+workout.finish	Lõpeta
+workout.keep	Jätka
+workout.finish.title	Kas lõpetada treening?
+workout.finish.body	See salvestatakse kella.
+workout.saved	Treening salvestatud
+workout.error	Treeningu viga
+workout.gps.none	GPS: signaali pole
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Väljas
+workout.group.indoor	Kardio siseruumis
+workout.group.studio	Jõusaal ja stuudio
+workout.group.water	Vesi
+workout.group.snow	Lumi ja jää
+workout.group.sport	Palli- ja reketimängud
+workout.group.other	Muu
+workout.all_apps	Kõik rakendused
+road.idle	Navigeerimist pole
+road.idle.hint	Telefoni marsruut ilmub siia.
+road.next	siis
+road.eta	Kohal %d min pärast
+road.score	skoor %+d
+road.still	Veel seal
+road.gone	Kadunud
+road.vote.failed	Hääletamine ebaõnnestus
+road.voted.still	Hääletatud: veel seal
+road.voted.gone	Hääletatud: kadunud
+alarm.none	Äratusi pole
+alarm.none.hint	Kella äratused on loetletud siin.
+health.hr.none	Mõõtmist veel pole
+health.hr.recent	viimane mõõtmine
+hrnow.button	Mõõda kohe
+hrnow.searching	Otsin rannet…
+hrnow.nowrist	Rannet ei leitud
+hrnow.still	Püsi paigal, proovi uuesti
+hrnow.weak	Nõrk signaal
+hrnow.busy	Andur hõivatud
+hrnow.ok	%d bpm
+health.steps.none	Sammulugeja väljas
+health.sensors	Pulsiandur
+health.sensor.on	Sees
+health.sensor.off	Väljas
+faces.default	Oma sihverplaat
+faces.default.sub	Järgib aktsentvärvi
+faces.custom	Paigaldatud plaat
+faces.custom.sub	Telefoni rakendusest
+faces.none	Muud plaati pole
+faces.none.hint	Saada see rakendusest.
+faces.reset	Kasuta oma plaati
+faces.reset.title	Kas kasutada kella oma plaati?
+faces.reset.body	Paigaldatud plaat eemaldatakse.
+faces.reset.done	Oma plaat kasutusel
+settings.savefail	Salvestamine ebaõnnestus
+set.display	Ekraan
+set.appearance	Välimus
+set.sound	Heli ja vibratsioon
+set.sound.short	Heli
+set.notifications	Teated
+set.battery	Aku
+set.input	Nupud ja kroon
+set.input.short	Nupud
+set.tiles	Paanid
+set.location	Andurid
+app.x.installed	%s paigaldatud
+app.x.loading	Avan…
+app.x.missing	Rakendus pole paigaldatud
+app.x.slow	Rakendus enam ei vasta
+app.x.stopped	Rakendus lakkas töötamast
+set.apps	Rakendused
+set.apps.none	Rakendusi pole paigaldatud
+set.apps.version	Versioon
+set.apps.size	Suurus
+set.apps.can	See võib:
+set.apps.author	Avaldaja
+set.apps.remove	Eemalda
+set.apps.remove.body	%s ja kõik selle salvestatu kustutatakse.
+set.apps.removed	Rakendus eemaldatud
+perm.none	joonistada ekraanile, muud midagi
+perm.vibrate	vibreerida
+perm.stay_lit	hoida ekraani sees
+perm.steps	lugeda sinu samme
+perm.heart_rate	lugeda sinu pulssi
+set.storage	Salvestusruum
+set.privacy	Privaatsus
+set.about	Teave
+set.pair	Seo telefon
+set.pair.short	Telefon
+pair.intro	Ava telefonis SpellboundFit ja puuduta „Seo kell“.
+pair.start	Alusta sidumist
+pair.waiting	Ootan telefoni…
+pair.time	jäänud %d:%02d
+pair.compare	Kas telefonis on sama arv?
+pair.same	Sama
+pair.differ	Erinev
+pair.cancel	Peata
+pair.accepted	Ootan telefoni kinnitust…
+pair.done	Telefon seotud
+pair.done.sub	Vana võti enam ei kehti.
+pair.again	Seo veel üks
+pair.fail	Pole seotud
+pair.why.timeout	Aeg sai otsa.
+pair.why.rejected	Arvud ei klappinud.
+pair.why.phone	Telefon katkestas.
+pair.why.proof	Telefon ei suutnud võtit tõendada.
+pair.why.attempts	Liiga palju katseid.
+pair.why.storage	Võtit ei saanud salvestada.
+set.timeout	Ekraani kustumine
+timeout.short	Lühike
+timeout.normal	Tavaline
+timeout.long	Pikk
+timeout.verylong	Väga pikk
+set.autosleep.sub	Sügav uni jõudeolekus
+set.display.note	Lühike aeg säästab akut kõige rohkem.
+set.accent	Aktsentvärv
+set.accent.reset	Tagasi oranžiks
+set.preview	Eelvaade
+set.textsize	Teksti suurus
+set.contrast	Suur kontrast
+set.contrast.sub	Tugevam tekst ja servad
+set.reducedmotion	Vähem liikumist
+set.reducedmotion.sub	Libisevaid animatsioone pole
+set.clock12h	12 tunni kell
+set.language	Keel
+set.resetlook	Lähtesta välimus
+set.resetlook.title	Kas lähtestada välimus?
+set.resetlook.body	Aktsent, teksti suurus ja kontrast taastatakse.
+set.haptics.sub	Vibreeri teadete korral
+set.haptics.test	Proovi vibratsiooni
+set.haptics.level	Vibratsiooni tugevus
+set.sound.note	Kellal pole kõlarit, seega heli pole.
+set.dnd.sub	Salvesta näitamata
+set.fx	SpellboundFx
+set.fx.on	Animatsioonid
+set.fx.sub	Zap, meeldimine ja vastus
+set.fx.reduced	Rahulikumad efektid
+set.fx.noflash	Ilma välgatusteta
+set.fx.noscale	Kõik zapid ühesuurused
+set.fx.noscale.sub	Eira summat
+set.fx.hideamount	Peida zapi summa
+set.fx.hideamount.sub	Näita ainult „Zap“
+set.battery.level	Tase
+set.battery.state	Olek
+set.saver.sub	Piirab heledust
+set.suspendcharge	Uni laadimisel
+set.suspendcharge.sub	Sügav uni laadijal
+set.crown	Kerimine krooniga
+crown.off	Väljas
+crown.low	Madal
+crown.normal	Tavaline
+crown.high	Kõrge
+set.crown.note	Kerib ainult loendeid. Vaikimisi väljas.
+set.buttons.note	Külg: tagasi, hoia: avakuva. Kroon: avakuva või rakendused.
+set.tiles.note	Paanide nägemiseks tõmba sihverplaadil vasakule.
+set.hr	Pulsiandur
+set.steps	Sammulugeja
+set.gps.state	GPS
+set.sensors.note	Väljalülitatud andurid ei mõõda ja säästavad akut.
+set.storage.used	Kasutatud
+set.storage.budget	Piir
+set.privacy.network	Otsene võrk
+set.privacy.on	Lubatud
+set.privacy.off	Väljas
+set.privacy.console	USB-konsool
+set.privacy.console.open	Avatud
+set.privacy.console.locked	Lukus
+set.privacy.note	Ei jälgimist ega reklaami. Andmed jäävad kella.
+set.about.os	Süsteem
+set.about.display	Ekraan
+set.about.backlight	Taustvalgus
+set.about.theme	Teema
+set.about.font	Kirjatüüp
+set.about.note	Kirjatüübid Inter ja Noto Sans CJK: SIL Open Font License.
+date.days	P,E,T,K,N,R,L
+date.months	jaan,veebr,märts,apr,mai,juuni,juuli,aug,sept,okt,nov,dets
+date.format	{w} {d}. {m}
+quick.1	Jah
+quick.2	Ei
+quick.3	Helistan sulle tagasi
+quick.4	Olen teel
+quick.5	Aitäh!
+quick.6	Praegu kiire, kirjutan hiljem
+rhythm.alert.title	Ebaregulaarne südamerütm
+rhythm.alert.body	%d mõõtmises %d-st oli sinu pulss %d minuti jooksul ebaregulaarne, nagu võib juhtuda kodade virvenduse korral. See pole diagnoos: räägi arstiga, kes saab seda EKG-ga kontrollida. Rinnavalu, õhupuuduse, minestuse või äkilise nõrkuse korral helista kohe 112.
+rate.high.title	Kõrge pulss puhkeolekus
+rate.low.title	Madal pulss
+rate.high.body	Sinu pulss püsis üle %d bpm vähemalt %d minutit, kui olid paigal (viimane %.0f, äärmine %.0f bpm). See pole diagnoos. Kui tunned end halvasti, sul on rinnavalu, õhupuudus või pearinglus, helista 112.
+rate.low.body	Sinu pulss püsis alla %d bpm vähemalt %d minutit, kui olid paigal (viimane %.0f, äärmine %.0f bpm). See pole diagnoos. Kui tunned end halvasti, sul on rinnavalu, õhupuudus või pearinglus, helista 112.
+rhythm.last	Viimane: %s · ebaregulaarseid %d/%d, 48 t
+rhythm.checking	kontrollin
+rhythm.regular	regulaarne
+rhythm.irregular	ebaregulaarne
+rhythm.ectopy	lisalöögid
+road.cat.police	Politsei
+road.cat.speed_camera	Kiiruskaamera
+road.cat.traffic_jam	Ummik
+road.cat.accident	Õnnetus
+road.cat.road_closure	Tee suletud
+road.cat.construction	Teetööd
+road.cat.hazard	Oht
+road.cat.road_condition	Halb tee
+road.cat.pothole	Auk teel
+road.cat.fog	Udu
+road.cat.ice	Jäide
+road.cat.animal	Loom
+road.cat.police_station	Politseijaoskond
+road.cat.surveillance_camera	Valvekaamera
+road.cat.other	Muu
+nav.straight	Otse
+nav.left	Pööra vasakule
+nav.right	Pööra paremale
+nav.slight-left	Hoia vasakule
+nav.slight-right	Hoia paremale
+nav.sharp-left	Järsult vasakule
+nav.sharp-right	Järsult paremale
+nav.uturn	Pööra ümber
+nav.roundabout	Ringristmik
+nav.arrive	Oled kohal
+accent.0	Outkasti oranž
+accent.1	Bitcoini merevaik
+accent.2	Loojang
+accent.3	Kuld
+accent.4	Mets
+accent.5	Smaragd
+accent.6	Münt
+accent.7	Tsüaan
+accent.8	Liustik
+accent.9	Elektrisinine
+accent.10	Indigo
+accent.11	Violetne
+accent.12	Lavendel
+accent.13	Mialuna roosa
+accent.14	Karmiin
+accent.15	Ühevärviline
+accent.custom	Oma
+sport.walking	Kõndimine
+sport.running	Jooks
+sport.trail_running	Maastikujooks
+sport.hiking	Matkamine
+sport.nordic_walking	Kepikõnd
+sport.cycling	Jalgrattasõit
+sport.mountain_biking	Maastikuratas
+sport.inline_skating	Rulluisutamine
+sport.climbing	Ronimine
+sport.indoor_running	Jooksulint
+sport.indoor_cycling	Siserattasõit
+sport.elliptical	Elliptiline trenažöör
+sport.rowing_machine	Sõudeergomeeter
+sport.stair_climbing	Trepid
+sport.jump_rope	Hüpitsaga hüppamine
+sport.strength	Jõud
+sport.hiit	HIIT
+sport.functional	Funktsionaalne treening
+sport.core	Kerelihased
+sport.yoga	Jooga
+sport.pilates	Pilates
+sport.stretching	Venitamine
+sport.dance	Tants
+sport.boxing	Poks
+sport.martial_arts	Võitluskunstid
+sport.swimming_pool	Ujumine basseinis
+sport.open_water	Avaveeujumine
+sport.rowing	Sõudmine
+sport.kayaking	Süstasõit
+sport.paddleboarding	Aerulaud
+sport.surfing	Surfamine
+sport.skiing	Mäesuusatamine
+sport.cross_country_skiing	Murdmaasuusatamine
+sport.snowboarding	Lumelaud
+sport.ice_skating	Uisutamine
+sport.football	Jalgpall
+sport.basketball	Korvpall
+sport.volleyball	Võrkpall
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Sulgpall
+sport.table_tennis	Lauatennis
+sport.golf	Golf
+sport.rugby	Ragbi
+sport.baseball	Pesapall
+sport.general	Üldine
+sport.custom	Oma

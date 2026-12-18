@@ -35,8 +35,8 @@ public final class RoadstrMapLink {
         boolean busy();
         int nextSeq();
         boolean sendFrame(byte[] frame);
-        /** Sends a scene in chunks; done hears null, or what went wrong. */
-        void sendScene(byte[] scene, Consumer<String> done);
+        /** Sends a scene in chunks; done hears whether it arrived. */
+        void sendScene(byte[] scene, Consumer<Boolean> done);
     }
 
     private final ContentResolver resolver;
@@ -133,13 +133,13 @@ public final class RoadstrMapLink {
             return;
         }
         int asked = generation;
-        link.sendScene(scene, error -> {
+        link.sendScene(scene, arrived -> {
             if (!running || asked != generation) return;
-            if (error == null) {
+            if (arrived) {
                 held = id;
                 sendPosition(position);
             }
-            again(error == null ? 0 : NOTHING_MS);
+            again(arrived ? 0 : NOTHING_MS);
         });
     }
 

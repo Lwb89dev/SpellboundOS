@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -107,8 +108,9 @@ func containsAny(s string, words ...string) bool {
 
 // quickReplies are the replies offered on the watch, in the UI language.
 func quickReplies(lang string) []string {
-	if lang == "it" {
-		return []string{"Ok", "Sì", "No", "Ti richiamo dopo", "Sto arrivando", "Grazie!", "Sono occupato, ti scrivo dopo"}
+	out := []string{"Ok"}
+	for i := 1; i <= 6; i++ {
+		out = append(out, tr(lang, fmt.Sprintf("quick.%d", i)))
 	}
-	return []string{"Ok", "Yes", "No", "I'll call you back", "On my way", "Thanks!", "Busy right now, I'll text you later"}
+	return out
 }

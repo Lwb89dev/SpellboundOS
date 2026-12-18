@@ -69,11 +69,11 @@ final class FaceStudio implements FaceCanvas.Gestures {
         LinearLayout identity = app.column();
         name = app.text(face.name, 24, app.foreground, true);
         identity.addView(name);
-        TextView tag = app.text("ANTEPRIMA · DATI DIMOSTRATIVI", 10, app.muted, true);
+        TextView tag = app.text(app.getString(R.string.st_preview_tag), 10, app.muted, true);
         tag.setLetterSpacing(.10f);
         app.add(identity, tag, 3);
         header.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
-        Button templates = action("Modelli", this::templates);
+        Button templates = action(app.getString(R.string.st_templates), this::templates);
         header.addView(templates);
         workbench.addView(header);
         canvas = new FaceCanvas(app, this);
@@ -84,9 +84,9 @@ final class FaceStudio implements FaceCanvas.Gestures {
         int available = app.getResources().getConfiguration().screenWidthDp;
         workbench.addView(canvas, new LinearLayout.LayoutParams(-1, app.dp(Math.max(200, Math.min(330, available - 67)))));
         LinearLayout toolbar = row();
-        undoButton = action("Annulla", () -> history(undo, redo));
-        redoButton = action("Ripeti", () -> history(redo, undo));
-        modeButton = action("Anteprima", () -> {
+        undoButton = action(app.getString(R.string.st_undo), () -> history(undo, redo));
+        redoButton = action(app.getString(R.string.st_redo), () -> history(redo, undo));
+        modeButton = action(app.getString(R.string.preview), () -> {
             canvas.editing = !canvas.editing;
             modeButtonLabel();
             canvas.invalidate();
@@ -98,7 +98,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
         panel.addView(workbench);
 
         LinearLayout tools = row();
-        String[] toolsNames = {"Livelli", "Tela", "File"};
+        String[] toolsNames = {app.getString(R.string.st_layers), app.getString(R.string.st_canvas), app.getString(R.string.st_files)};
         for (int i = 0; i < toolsNames.length; i++) {
             final int index = i;
             Button button = action(toolsNames[i], () -> {
@@ -116,7 +116,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
         connection = app.text("", 14, app.muted, false);
         connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         destination.addView(connection);
-        install = app.primary("Attiva sul watch", this::confirmInstall);
+        install = app.primary(app.getString(R.string.st_activate), this::confirmInstall);
         app.add(destination, install, 10);
         app.add(panel, destination, 14);
         buildInspector();
@@ -134,7 +134,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
     }
 
     private void modeButtonLabel() {
-        modeButton.setText(canvas.editing ? "Anteprima" : "Modifica");
+        modeButton.setText(canvas.editing ? app.getString(R.string.preview) : app.getString(R.string.st_edit));
     }
 
     private void buildInspector() {
@@ -148,43 +148,43 @@ final class FaceStudio implements FaceCanvas.Gestures {
 
     private void buildLayers() {
         LinearLayout header = row();
-        Button layers = action("Livelli · " + face.layers.size(), this::chooseLayer);
+        Button layers = action(app.getString(R.string.st_layers_n, face.layers.size()), this::chooseLayer);
         weighted(header, layers);
-        Button add = app.primary("+ Widget", this::addLayer);
+        Button add = app.primary(app.getString(R.string.st_add), this::addLayer);
         add.setEnabled(face.layers.size() < FaceDesign.MAX_LAYERS);
         weighted(header, add);
         inspector.addView(header);
 
         FaceDesign.Layer item = face.layers.get(selected);
-        app.add(inspector, app.text(item.label(), 20, app.foreground, true), 14);
+        app.add(inspector, app.text(label(item), 20, app.foreground, true), 14);
         if ("label".equals(item.kind)) {
-            app.add(inspector, action("Testo · " + item.text, () ->
-                    editText("Testo del widget", item.text, 24, value -> change(() -> item.text = value))), 5);
+            app.add(inspector, action(app.getString(R.string.st_text_is, item.text), () ->
+                    editText(app.getString(R.string.st_text), item.text, 24, value -> change(() -> item.text = value))), 5);
         }
         LinearLayout paint = row();
-        weighted(paint, action("Colore", () -> colorPicker("Colore del widget", item.color,
+        weighted(paint, action(app.getString(R.string.st_color), () -> colorPicker(app.getString(R.string.st_color_title), item.color,
                 color -> change(() -> item.color = color))));
         weighted(paint, action(switch (item.style) {
-            case "glow" -> "Bagliore";
-            case "shadow" -> "Ombra";
-            default -> "Stile";
-        }, () -> choose("Stile del widget", new String[]{"Nitido", "Bagliore", "Ombra"},
+            case "glow" -> app.getString(R.string.st_style_glow);
+            case "shadow" -> app.getString(R.string.st_style_shadow);
+            default -> app.getString(R.string.st_style);
+        }, () -> choose(app.getString(R.string.st_style_title), new String[]{app.getString(R.string.st_style_clean), app.getString(R.string.st_style_glow), app.getString(R.string.st_style_shadow)},
                 i -> change(() -> item.style = FaceDesign.STYLES[i]))));
         app.add(inspector, paint, 6);
-        slider("Dimensione", item.size, 25, 900, value -> item.size = value);
-        slider("Rotazione", item.angle, -180, 180, value -> item.angle = value);
-        app.add(inspector, action("Posizione", () -> placement(item)), 3);
+        slider(app.getString(R.string.st_size), item.size, 25, 900, value -> item.size = value);
+        slider(app.getString(R.string.st_rotation), item.angle, -180, 180, value -> item.angle = value);
+        app.add(inspector, action(app.getString(R.string.st_position), () -> placement(item)), 3);
 
         LinearLayout order = row();
-        Button lower = action("Indietro", () -> moveLayer(-1));
+        Button lower = action(app.getString(R.string.st_lower), () -> moveLayer(-1));
         lower.setEnabled(selected > 0);
         weighted(order, lower);
-        Button raise = action("Avanti", () -> moveLayer(1));
+        Button raise = action(app.getString(R.string.st_raise), () -> moveLayer(1));
         raise.setEnabled(selected < face.layers.size() - 1);
         weighted(order, raise);
         app.add(inspector, order, 5);
         LinearLayout changes = row();
-        Button duplicate = action("Duplica", () -> change(() -> {
+        Button duplicate = action(app.getString(R.string.st_duplicate), () -> change(() -> {
             FaceDesign.Layer copy = item.copy();
             copy.x = Math.min(1000, copy.x + 25);
             copy.y = Math.min(1000, copy.y + 25);
@@ -192,7 +192,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
         }));
         duplicate.setEnabled(face.layers.size() < FaceDesign.MAX_LAYERS);
         weighted(changes, duplicate);
-        Button delete = action("Elimina", () -> change(() -> {
+        Button delete = action(app.getString(R.string.delete), () -> change(() -> {
             face.layers.remove(selected);
             selected = Math.min(selected, face.layers.size() - 1);
         }));
@@ -202,53 +202,64 @@ final class FaceStudio implements FaceCanvas.Gestures {
     }
 
     private void buildCanvasTools() {
-        inspector.addView(app.text("Aspetto del quadrante", 19, app.foreground, true));
+        inspector.addView(app.text(app.getString(R.string.st_look), 19, app.foreground, true));
         LinearLayout colors = row();
-        weighted(colors, action("Sfondo", () -> colorPicker("Sfondo", face.background,
+        weighted(colors, action(app.getString(R.string.st_background), () -> colorPicker(app.getString(R.string.st_background), face.background,
                 color -> change(() -> face.background = color))));
-        weighted(colors, action("Accento", () -> colorPicker("Accento", face.accent,
+        weighted(colors, action(app.getString(R.string.st_accent), () -> colorPicker(app.getString(R.string.st_accent), face.accent,
                 color -> change(() -> face.accent = color))));
         app.add(inspector, colors, 9);
-        app.add(inspector, action("Effetto · " + effectName(), () -> choose("Effetto dello sfondo",
-                new String[]{"Piatto", "Alone", "Griglia", "Orbita"},
+        app.add(inspector, action(app.getString(R.string.st_effect_is, effectName()), () -> choose(app.getString(R.string.st_effect_title),
+                new String[]{app.getString(R.string.st_fx_solid), app.getString(R.string.st_fx_halo), app.getString(R.string.st_fx_grid), app.getString(R.string.st_fx_orbit)},
                 i -> change(() -> face.effect = FaceDesign.EFFECTS[i]))), 6);
-        app.add(inspector, action(canvas.smaller ? "41 mm · passa a 45 mm" : "45 mm · passa a 41 mm", () -> {
+        app.add(inspector, action(app.getString(R.string.st_size_switch, canvas.smaller ? 41 : 45, canvas.smaller ? 45 : 41), () -> {
             canvas.smaller = !canvas.smaller;
             store.edit().putBoolean("size41", canvas.smaller).apply();
             canvas.invalidate();
             buildInspector();
         }), 6);
-        app.add(inspector, action(canvas.snap ? "Aggancio griglia attivo" : "Aggancio griglia disattivo", () -> {
+        app.add(inspector, action(canvas.snap ? app.getString(R.string.st_snap_on) : app.getString(R.string.st_snap_off), () -> {
             canvas.snap = !canvas.snap;
             store.edit().putBoolean("snap", canvas.snap).apply();
             buildInspector();
         }), 6);
     }
 
+    /** The kinds of layer in the order of {@link FaceDesign#KINDS}. */
+    private String[] labels() {
+        return new String[]{app.getString(R.string.w_time), app.getString(R.string.w_analog), app.getString(R.string.w_date), app.getString(R.string.w_battery), app.getString(R.string.steps), app.getString(R.string.heartbeat), app.getString(R.string.page_notifications),
+                app.getString(R.string.w_label), app.getString(R.string.w_circle), app.getString(R.string.w_ring), app.getString(R.string.w_diamond), app.getString(R.string.w_line), app.getString(R.string.w_pill)};
+    }
+
+    private String label(FaceDesign.Layer layer) {
+        int index = java.util.Arrays.asList(FaceDesign.KINDS).indexOf(layer.kind);
+        return index < 0 ? layer.kind : labels()[index];
+    }
+
     private String effectName() {
         return switch (face.effect) {
-            case "halo" -> "Alone";
-            case "grid" -> "Griglia";
-            case "orbit" -> "Orbita";
-            default -> "Piatto";
+            case "halo" -> app.getString(R.string.st_fx_halo);
+            case "grid" -> app.getString(R.string.st_fx_grid);
+            case "orbit" -> app.getString(R.string.st_fx_orbit);
+            default -> app.getString(R.string.st_fx_solid);
         };
     }
 
     private void buildFiles() {
-        inspector.addView(app.text("Libreria locale", 19, app.foreground, true));
-        app.add(inspector, app.text("La bozza corrente si salva mentre lavori.", 14, app.muted, false), 4);
-        app.add(inspector, action("Rinomina", () -> editText("Nome quadrante", face.name, 40,
+        inspector.addView(app.text(app.getString(R.string.st_library), 19, app.foreground, true));
+        app.add(inspector, app.text(app.getString(R.string.st_library_text), 14, app.muted, false), 4);
+        app.add(inspector, action(app.getString(R.string.st_rename), () -> editText(app.getString(R.string.st_name), face.name, 40,
                 value -> change(() -> face.name = value))), 10);
-        app.add(inspector, action("Salva in libreria", this::saveCopy), 5);
-        app.add(inspector, action("Apri o elimina un salvataggio", this::openLibrary), 5);
+        app.add(inspector, action(app.getString(R.string.st_save_copy), this::saveCopy), 5);
+        app.add(inspector, action(app.getString(R.string.st_open_saved), this::openLibrary), 5);
         LinearLayout files = row();
-        weighted(files, action("Importa", this::importFace));
-        weighted(files, action("Esporta", this::exportFace));
+        weighted(files, action(app.getString(R.string.st_import), this::importFace));
+        weighted(files, action(app.getString(R.string.st_export), this::exportFace));
         app.add(inspector, files, 5);
     }
 
     private void templates() {
-        choose("Parti da un modello", FaceDesign.TEMPLATES, index -> change(() -> {
+        choose(app.getString(R.string.st_from_template), FaceDesign.TEMPLATES, index -> change(() -> {
             face = FaceDesign.template(index);
             selected = Math.min(1, face.layers.size() - 1);
         }));
@@ -258,14 +269,14 @@ final class FaceStudio implements FaceCanvas.Gestures {
         String[] labels = new String[face.layers.size()];
         for (int i = 0; i < labels.length; i++) {
             FaceDesign.Layer layer = face.layers.get(i);
-            labels[i] = (i == selected ? "✓  " : "") + layer.label()
+            labels[i] = (i == selected ? "✓  " : "") + label(layer)
                     + (layer.text.isEmpty() ? "" : " · " + layer.text);
         }
-        choose("Livelli · dal fondo in primo piano", labels, this::select);
+        choose(app.getString(R.string.st_layers_title), labels, this::select);
     }
 
     private void addLayer() {
-        choose("Aggiungi widget o forma", FaceDesign.LABELS, index -> change(() -> {
+        choose(app.getString(R.string.st_add_title), labels(), index -> change(() -> {
             face.layers.add(FaceDesign.newLayer(FaceDesign.KINDS[index], face.accent));
             selected = face.layers.size() - 1;
         }));
@@ -283,15 +294,15 @@ final class FaceStudio implements FaceCanvas.Gestures {
     private void placement(FaceDesign.Layer layer) {
         LinearLayout controls = app.column();
         controls.setPadding(app.dp(22), app.dp(9), app.dp(22), 0);
-        SeekBar horizontal = configSlider(controls, "Orizzontale", layer.x, 0, 1000, value -> { });
-        SeekBar vertical = configSlider(controls, "Verticale", layer.y, 0, 1000, value -> { });
-        Button center = action("Centra", () -> {
+        SeekBar horizontal = configSlider(controls, app.getString(R.string.st_horizontal), layer.x, 0, 1000, value -> { });
+        SeekBar vertical = configSlider(controls, app.getString(R.string.st_vertical), layer.y, 0, 1000, value -> { });
+        Button center = action(app.getString(R.string.st_center), () -> {
             horizontal.setProgress(500);
             vertical.setProgress(500);
         });
         controls.addView(center);
-        new AlertDialog.Builder(app).setTitle("Posizione del widget").setView(controls)
-                .setNegativeButton("Annulla", null).setPositiveButton("Applica", (dialog, which) -> change(() -> {
+        new AlertDialog.Builder(app).setTitle(app.getString(R.string.st_position_title)).setView(controls)
+                .setNegativeButton(app.getString(R.string.cancel), null).setPositiveButton(app.getString(R.string.apply), (dialog, which) -> change(() -> {
                     layer.x = horizontal.getProgress();
                     layer.y = vertical.getProgress();
                 })).show();
@@ -368,12 +379,12 @@ final class FaceStudio implements FaceCanvas.Gestures {
             sample.setTextColor(rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114 > 137000 ? Color.BLACK : Color.WHITE);
             sample.setText(String.format(Locale.ROOT, "#%06X", color & 0xFFFFFF));
         };
-        SeekBar red = configSlider(controls, "Rosso", rgb[0], 0, 255, v -> { rgb[0] = v; refresh.run(); });
-        SeekBar green = configSlider(controls, "Verde", rgb[1], 0, 255, v -> { rgb[1] = v; refresh.run(); });
-        SeekBar blue = configSlider(controls, "Blu", rgb[2], 0, 255, v -> { rgb[2] = v; refresh.run(); });
+        SeekBar red = configSlider(controls, app.getString(R.string.red), rgb[0], 0, 255, v -> { rgb[0] = v; refresh.run(); });
+        SeekBar green = configSlider(controls, app.getString(R.string.green), rgb[1], 0, 255, v -> { rgb[1] = v; refresh.run(); });
+        SeekBar blue = configSlider(controls, app.getString(R.string.blue), rgb[2], 0, 255, v -> { rgb[2] = v; refresh.run(); });
         LinearLayout swatches = row();
         int[] starters = {0xFF6238, 0xFFB33B, 0x8FF0AC, 0x76E4E6, 0xF2F2F2, 0};
-        String[] names = {"Arancio", "Ambra", "Menta", "Ciano", "Bianco", "Nero"};
+        String[] names = {app.getString(R.string.sw_orange), app.getString(R.string.color_1), app.getString(R.string.sw_mint), app.getString(R.string.sw_cyan), app.getString(R.string.sw_white), app.getString(R.string.sw_black)};
         for (int i = 0; i < starters.length; i++) {
             int color = starters[i];
             Button swatch = app.button("", color | 0xFF000000, app.foreground);
@@ -387,8 +398,8 @@ final class FaceStudio implements FaceCanvas.Gestures {
         }
         refresh.run();
         app.add(controls, swatches, 8);
-        new AlertDialog.Builder(app).setTitle(title).setView(controls).setNegativeButton("Annulla", null)
-                .setPositiveButton("Applica", (dialog, which) -> callback.accept(
+        new AlertDialog.Builder(app).setTitle(title).setView(controls).setNegativeButton(app.getString(R.string.cancel), null)
+                .setPositiveButton(app.getString(R.string.apply), (dialog, which) -> callback.accept(
                         Color.rgb(rgb[0], rgb[1], rgb[2]) & 0xFFFFFF)).show();
     }
 
@@ -400,11 +411,11 @@ final class FaceStudio implements FaceCanvas.Gestures {
         layout.setPadding(app.dp(21), app.dp(4), app.dp(21), 0);
         layout.addView(field);
         AlertDialog dialog = new AlertDialog.Builder(app).setTitle(title).setView(layout)
-                .setNegativeButton("Annulla", null).setPositiveButton("Salva", null).create();
+                .setNegativeButton(app.getString(R.string.cancel), null).setPositiveButton(app.getString(R.string.save), null).create();
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String result = field.getText().toString().trim();
             if (result.isEmpty() || !FaceDesign.isText(result, max)) {
-                field.setError("Usa lettere senza accenti, numeri o simboli ASCII.");
+                field.setError(app.getString(R.string.st_ascii));
                 return;
             }
             callback.accept(result);
@@ -416,10 +427,10 @@ final class FaceStudio implements FaceCanvas.Gestures {
     private void saveCopy() {
         String key = SAVED + face.name;
         if (store.contains(key)) {
-            new AlertDialog.Builder(app).setTitle("Sostituire «" + face.name + "»?")
-                    .setNegativeButton("Annulla", null).setPositiveButton("Sostituisci", (d, w) -> writeCopy(key)).show();
+            new AlertDialog.Builder(app).setTitle(app.getString(R.string.st_replace_title, face.name))
+                    .setNegativeButton(app.getString(R.string.cancel), null).setPositiveButton(app.getString(R.string.st_replace), (d, w) -> writeCopy(key)).show();
         } else if (library().size() == 24) {
-            app.message("Libreria piena. Elimina un salvataggio per aggiungerne un altro.");
+            app.message(app.getString(R.string.st_library_full));
         } else {
             writeCopy(key);
         }
@@ -427,7 +438,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
 
     private void writeCopy(String key) {
         store.edit().putString(key, face.json()).apply();
-        app.message("Quadrante salvato in libreria.");
+        app.message(app.getString(R.string.st_saved));
     }
 
     private List<String> library() {
@@ -440,18 +451,18 @@ final class FaceStudio implements FaceCanvas.Gestures {
     private void openLibrary() {
         List<String> names = library();
         if (names.isEmpty()) {
-            app.message("La libreria è vuota.");
+            app.message(app.getString(R.string.st_library_empty));
             return;
         }
-        choose("Libreria locale", names.toArray(new String[0]), index -> {
+        choose(app.getString(R.string.st_library), names.toArray(new String[0]), index -> {
             String label = names.get(index);
             String key = SAVED + label;
             new AlertDialog.Builder(app).setTitle(label)
-                    .setNegativeButton("Annulla", null)
-                    .setNeutralButton("Elimina", (dialog, which) -> new AlertDialog.Builder(app)
-                            .setTitle("Eliminare «" + label + "»?").setNegativeButton("Annulla", null)
-                            .setPositiveButton("Elimina", (confirm, action) -> store.edit().remove(key).apply()).show())
-                    .setPositiveButton("Apri", (dialog, which) -> useDesign(open(store.getString(key, "")))).show();
+                    .setNegativeButton(app.getString(R.string.cancel), null)
+                    .setNeutralButton(app.getString(R.string.delete), (dialog, which) -> new AlertDialog.Builder(app)
+                            .setTitle(app.getString(R.string.st_delete_title, label)).setNegativeButton(app.getString(R.string.cancel), null)
+                            .setPositiveButton(app.getString(R.string.delete), (confirm, action) -> store.edit().remove(key).apply()).show())
+                    .setPositiveButton(app.getString(R.string.open), (dialog, which) -> useDesign(open(store.getString(key, "")))).show();
         });
     }
 
@@ -472,7 +483,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
         try {
             app.startActivityForResult(intent, code);
         } catch (android.content.ActivityNotFoundException error) {
-            app.message("Il selettore file di Android non è disponibile.");
+            app.message(app.getString(R.string.st_no_picker));
         }
     }
 
@@ -506,10 +517,10 @@ final class FaceStudio implements FaceCanvas.Gestures {
             app.runOnUiThread(() -> {
                 if (app.isDestroyed()) return;
                 useDesign(design);
-                app.message("Quadrante importato.");
+                app.message(app.getString(R.string.st_imported));
             });
         } catch (Exception error) {
-            fileMessage("Il file non è un quadrante .spellface valido.");
+            fileMessage(app.getString(R.string.st_import_bad));
         }
     }
 
@@ -518,10 +529,10 @@ final class FaceStudio implements FaceCanvas.Gestures {
             if (output == null) throw new java.io.IOException();
             output.write(export);
         } catch (Exception error) {
-            fileMessage("Impossibile esportare il quadrante.");
+            fileMessage(app.getString(R.string.st_export_failed));
             return;
         }
-        fileMessage("File .spellface esportato.");
+        fileMessage(app.getString(R.string.st_exported));
     }
 
     private void fileMessage(String text) {
@@ -532,16 +543,16 @@ final class FaceStudio implements FaceCanvas.Gestures {
 
     private void confirmInstall() {
         byte[] packageBytes = face.encode();
-        new AlertDialog.Builder(app).setTitle("Attivare «" + face.name + "» sul watch?")
-                .setMessage("Il quadrante diventa la schermata Home di SpellboundOS. Puoi ripristinare quello integrato dalle impostazioni dell’orologio.")
-                .setNegativeButton("Annulla", null).setPositiveButton("Attiva", (dialog, which) -> {
+        new AlertDialog.Builder(app).setTitle(app.getString(R.string.st_activate_title, face.name))
+                .setMessage(app.getString(R.string.st_activate_text))
+                .setNegativeButton(app.getString(R.string.cancel), null).setPositiveButton(app.getString(R.string.st_activate_yes), (dialog, which) -> {
                     sending = true;
                     updateLink();
                     CompanionForegroundService.installFace(packageBytes, error -> {
                         sending = false;
                         if (app.isDestroyed()) return;
                         updateLink();
-                        app.message(error == null ? "Quadrante attivato sull’orologio." : error);
+                        app.message(app.getString(error == 0 ? R.string.st_activated : error));
                     });
                 }).show();
     }
@@ -549,11 +560,11 @@ final class FaceStudio implements FaceCanvas.Gestures {
     void updateLink() {
         boolean ready = CompanionForegroundService.canInstallFace();
         install.setEnabled(ready && !sending);
-        connection.setText(sending ? "Trasferimento cifrato in corso…"
-                : ready ? "Orologio pronto a ricevere"
+        connection.setText(sending ? app.getString(R.string.st_sending)
+                : ready ? app.getString(R.string.st_ready)
                 : CompanionForegroundService.currentState() == dev.spellboundfit.ble.BleWatchClient.State.READY
-                        ? "La versione connessa non supporta l’installazione"
-                        : "Collega l’orologio per attivare il quadrante");
+                        ? app.getString(R.string.st_old_watch)
+                        : app.getString(R.string.st_connect));
     }
 
     private void choose(String title, String[] items, IntConsumer selectedItem) {
@@ -588,7 +599,7 @@ final class FaceStudio implements FaceCanvas.Gestures {
 
     private void useDesign(FaceDesign replacement) {
         if (replacement == null) {
-            app.message("Quadrante non valido.");
+            app.message(app.getString(R.string.st_invalid));
             return;
         }
         change(() -> {

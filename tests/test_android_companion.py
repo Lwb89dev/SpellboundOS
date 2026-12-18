@@ -13,6 +13,27 @@ from tests.test_companion_secure import C_SECURE_WATCH_SRC
 ANDROID_JAR = os.path.join(os.environ.get('ANDROID_HOME', os.path.expanduser('~/Android/Sdk')), 'platforms', 'android-35', 'android.jar')
 
 
+def generate_r_java(root: str, out_dir: str) -> str:
+    """The app's texts are Android resources, so its code needs R.java: made here
+    with aapt2 from res/ and the manifest, as build_apk.py does."""
+    bt_root = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(ANDROID_JAR))), 'build-tools')
+    aapt2 = os.path.join(bt_root, sorted(os.listdir(bt_root))[-1], 'aapt2')
+    app = os.path.join(root, 'android', 'SpellboundFit', 'app', 'src', 'main')
+    res_zip = os.path.join(out_dir, 'res.zip')
+    subprocess.run([aapt2, 'compile', '--dir', os.path.join(app, 'res'), '-o', res_zip], check=True, capture_output=True)
+    with open(os.path.join(app, 'AndroidManifest.xml'), encoding='utf-8') as f:
+        manifest = f.read()
+    if 'package=' not in manifest:
+        manifest = manifest.replace('<manifest ', '<manifest package="dev.spellboundfit" ', 1)
+    linked = os.path.join(out_dir, 'AndroidManifest.xml')
+    with open(linked, 'w', encoding='utf-8') as f:
+        f.write(manifest)
+    gen = os.path.join(out_dir, 'gen')
+    subprocess.run([aapt2, 'link', '-I', ANDROID_JAR, '--manifest', linked, '--java', gen,
+                    '-o', os.path.join(out_dir, 'res.apk'), res_zip], check=True, capture_output=True)
+    return os.path.join(gen, 'dev', 'spellboundfit', 'R.java')
+
+
 class AndroidCompanionTest(unittest.TestCase):
     def test_compile_android_app_and_java_c_encrypted_interop(self):
         if shutil.which('javac') is None or shutil.which('java') is None:
@@ -35,6 +56,7 @@ class AndroidCompanionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             classes = os.path.join(tmp, 'classes')
             os.makedirs(classes)
+            sources.append(generate_r_java(root, tmp))
 
             # 1. Compile ALL Android app + test classes against android-35/android.jar
             comp = subprocess.run(

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -76,8 +77,8 @@ final class StorePanel {
     StorePanel(MainActivity app) {
         this.app = app;
         panel = app.column();
-        app.add(panel, app.text("Pubblicate su Nostr dai loro autori", 14, app.muted, false), 0);
-        EditText search = app.field("Cerca un’app", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        app.add(panel, app.text(app.getString(R.string.store_intro), 14, app.muted, false), 0);
+        EditText search = app.field(app.getString(R.string.apps_search), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setTextColor(app.foreground);
         search.setHintTextColor(app.muted);
         search.addTextChangedListener(new android.text.TextWatcher() {
@@ -165,10 +166,9 @@ final class StorePanel {
                 if (result != null) {
                     offers = result;
                     loadedAt = android.os.SystemClock.elapsedRealtime();
-                    problem = missing == 0 ? null : missing == 1 ? "Un relay non ha risposto: l’elenco può essere incompleto."
-                            : missing + " relay non hanno risposto: l’elenco può essere incompleto.";
+                    problem = missing == 0 ? null : app.getString(R.string.store_partial);
                 } else {
-                    problem = "Nessun relay ha risposto. Controlla la connessione.";
+                    problem = app.getString(R.string.store_silent);
                 }
                 rebuild();
             });
@@ -202,30 +202,30 @@ final class StorePanel {
 
     private void rebuild() {
         if (app.isDestroyed()) return;
-        if (working == null) say(loading ? "Chiedo ai relay…" : problem == null ? "" : problem);
+        if (working == null) say(loading ? app.getString(R.string.store_asking) : problem == null ? "" : problem);
         list.removeAllViews();
 
-        section("Sull’orologio");
+        section(app.getString(R.string.store_on_watch));
         if (installed == null) {
             note(CompanionForegroundService.canInstallApps()
-                    ? "L’orologio non dice quali app ha: serve una versione più nuova di SpellboundOS."
-                    : "Connetti l’orologio per installare app e vedere quelle che ha già.");
+                    ? app.getString(R.string.store_watch_old)
+                    : app.getString(R.string.store_connect));
         } else if (installed.isEmpty()) {
-            note("Ancora nessuna app installata.");
+            note(app.getString(R.string.store_none));
         } else {
             for (Protocol.AppEntry entry : installed) {
                 Offer offer = offerFor(entry);
                 String name = !entry.name.isEmpty() ? entry.name : offer != null ? offer.name : entry.id;
                 boolean update = offer != null && stateOf(offer) == AppState.UPDATE;
-                app.add(list, row(name, update ? "Aggiornamento: " + entry.version + " → " + offer.version
-                        : "Versione " + entry.version, update, () -> {
+                app.add(list, row(name, update ? app.getString(R.string.store_update_row, entry.version, offer.version)
+                        : app.getString(R.string.store_version, entry.version), update, () -> {
                             if (offer != null) details(offer);
                             else askRemove(entry.id, name);
                         }), 8);
             }
         }
 
-        section("Da scoprire");
+        section(app.getString(R.string.store_discover));
         int shown = 0;
         if (offers != null) {
             for (Offer offer : offers) {
@@ -237,20 +237,20 @@ final class StorePanel {
             }
         }
         if (shown == 0) {
-            note(offers == null ? (loading ? "Un momento…" : "Elenco non disponibile.")
-                    : query.isEmpty() ? "Nessuno ha ancora pubblicato app per SpellboundOS su questi relay."
-                    : "Nessuna app con questo nome.");
+            note(offers == null ? (loading ? app.getString(R.string.store_moment) : app.getString(R.string.store_no_list))
+                    : query.isEmpty() ? app.getString(R.string.store_empty)
+                    : app.getString(R.string.store_no_match));
         }
 
         LinearLayout foot = new LinearLayout(app);
-        Button again = app.button("Aggiorna elenco", app.surface, app.accent);
+        Button again = app.button(app.getString(R.string.store_refresh), app.surface, app.accent);
         again.setEnabled(!loading);
         again.setOnClickListener(v -> {
             load();
             askWatch();
             rebuild();
         });
-        Button edit = app.button("Relay", app.surface, app.accent);
+        Button edit = app.button(app.getString(R.string.store_relays), app.surface, app.accent);
         edit.setOnClickListener(v -> editRelays());
         foot.addView(again, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
@@ -299,25 +299,23 @@ final class StorePanel {
         AppState state = stateOf(offer);
         StringBuilder text = new StringBuilder();
         if (!offer.description.isEmpty()) text.append(offer.description).append("\n\n");
-        if (!offer.notes.isEmpty()) text.append("Novità della ").append(offer.version).append(": ")
-                .append(offer.notes).append("\n\n");
-        text.append("Versione ").append(offer.version).append(" · ").append((offer.bytes + 1023) / 1024).append(" KB");
+        if (!offer.notes.isEmpty()) text.append(app.getString(R.string.store_news, offer.version, offer.notes)).append("\n\n");
+        text.append(app.getString(R.string.store_version, offer.version)).append(" · ").append((offer.bytes + 1023) / 1024).append(" KB");
         if (!offer.license.isEmpty()) text.append(" · ").append(offer.license);
-        text.append("\nAutore: ").append(shortKey(offer.author)).append("\n").append(offer.id);
+        text.append("\n").append(app.getString(R.string.store_author, shortKey(offer.author))).append("\n").append(offer.id);
         if (state == AppState.OTHER_AUTHOR) {
-            text.append("\n\nSull’orologio c’è un’app con lo stesso nome tecnico ma di un altro autore. "
-                    + "Per installare questa devi prima rimuovere quella.");
+            text.append("\n\n").append(app.getString(R.string.store_other_author));
         } else if (state == AppState.NEWER_ON_WATCH) {
-            text.append("\n\nSull’orologio c’è già una versione più nuova.");
+            text.append("\n\n").append(app.getString(R.string.store_newer));
         }
         AlertDialog.Builder dialog = new AlertDialog.Builder(app).setTitle(offer.name).setMessage(text)
-                .setNeutralButton("Codice sorgente", (d, which) -> browse(offer.repository));
+                .setNeutralButton(app.getString(R.string.store_source), (d, which) -> browse(offer.repository));
         if (state == AppState.MISSING || state == AppState.UPDATE) {
-            dialog.setNegativeButton("Chiudi", null)
-                    .setPositiveButton(state == AppState.UPDATE ? "Aggiorna" : "Installa", (d, which) -> fetch(offer));
+            dialog.setNegativeButton(app.getString(R.string.close), null)
+                    .setPositiveButton(state == AppState.UPDATE ? app.getString(R.string.update) : app.getString(R.string.install), (d, which) -> fetch(offer));
         } else {
-            dialog.setPositiveButton("Chiudi", null)
-                    .setNegativeButton("Rimuovi", (d, which) -> askRemove(offer.id, offer.name));
+            dialog.setPositiveButton(app.getString(R.string.close), null)
+                    .setNegativeButton(app.getString(R.string.remove), (d, which) -> askRemove(offer.id, offer.name));
         }
         dialog.show();
     }
@@ -326,17 +324,17 @@ final class StorePanel {
         try {
             app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
         } catch (ActivityNotFoundException none) {
-            app.message("Nessun browser disponibile.");
+            app.message(app.getString(R.string.no_browser));
         }
     }
 
     private boolean begin(String id, String text) {
         if (working != null) {
-            app.message("Aspetta che finisca l’operazione in corso.");
+            app.message(app.getString(R.string.store_busy));
             return false;
         }
         if (!CompanionForegroundService.canInstallApps()) {
-            app.message("Connetti prima l’orologio.");
+            app.message(app.getString(R.string.connect_first));
             return false;
         }
         working = id;
@@ -353,7 +351,7 @@ final class StorePanel {
 
     /** Downloads and checks the file; only then are its permissions known for certain. */
     private void fetch(Offer offer) {
-        if (!begin(offer.id, "Scarico " + offer.name + "…")) return;
+        if (!begin(offer.id, app.getString(R.string.store_fetching, offer.name))) return;
         new Thread(() -> {
             JSONObject reply = app.nostr().ask(request("store_fetch", "event", offer.asset));
             app.runOnUiThread(() -> {
@@ -361,8 +359,8 @@ final class StorePanel {
                 JSONObject file = reply == null ? null : reply.optJSONObject("store");
                 if (file == null) {
                     boolean refused = reply != null && "file_refused".equals(reply.optString("error"));
-                    end(refused ? "Il file non corrisponde a quello firmato dall’autore: non installato."
-                            : "File non scaricato. Riprova più tardi.");
+                    end(refused ? app.getString(R.string.store_bad_file)
+                            : app.getString(R.string.store_no_file));
                     return;
                 }
                 confirm(offer, file);
@@ -374,19 +372,17 @@ final class StorePanel {
         StringBuilder text = new StringBuilder();
         JSONArray permissions = file.optJSONArray("permissions");
         if (permissions == null || permissions.length() == 0) {
-            text.append("Non chiede permessi.");
+            text.append(app.getString(R.string.store_no_permissions));
         } else {
-            text.append("Potrà:");
+            text.append(app.getString(R.string.store_may));
             for (int i = 0; i < permissions.length(); i++) text.append("\n• ").append(permission(permissions.optString(i)));
         }
-        text.append("\n\nFirmata da ").append(shortKey(offer.author))
-                .append(". La firma dice chi l’ha pubblicata, non che l’app faccia quello che promette: "
-                        + "installa solo da autori di cui ti fidi.");
+        text.append("\n\n").append(app.getString(R.string.store_signed, shortKey(offer.author)));
         byte[] bundle = Base64.decode(file.optString("bundle"), Base64.NO_WRAP);
-        new AlertDialog.Builder(app).setTitle("Installare " + offer.name + "?").setMessage(text)
-                .setNegativeButton("Annulla", (d, which) -> cancelled())
+        new AlertDialog.Builder(app).setTitle(app.getString(R.string.store_install_title, offer.name)).setMessage(text)
+                .setNegativeButton(app.getString(R.string.cancel), (d, which) -> cancelled())
                 .setOnCancelListener(d -> cancelled())
-                .setPositiveButton("Installa", (d, which) -> send(offer, bundle)).show();
+                .setPositiveButton(app.getString(R.string.install), (d, which) -> send(offer, bundle)).show();
     }
 
     private void cancelled() {
@@ -395,30 +391,30 @@ final class StorePanel {
     }
 
     private void send(Offer offer, byte[] bundle) {
-        say("Invio " + offer.name + " all’orologio…");
-        CompanionForegroundService.installApp(bundle,
-                percent -> say("Invio " + offer.name + " all’orologio: " + percent + "%"),
-                error -> end(error == null ? offer.name + " è sull’orologio" : error));
+        IntConsumer progress = percent -> say(app.getString(R.string.store_sending, offer.name, percent));
+        progress.accept(0);
+        CompanionForegroundService.installApp(bundle, progress,
+                error -> end(error == 0 ? app.getString(R.string.store_installed, offer.name) : app.getString(error)));
     }
 
-    private static String permission(String name) {
+    private String permission(String name) {
         return switch (name) {
-            case "vibrate" -> "far vibrare l’orologio";
-            case "stay_lit" -> "tenere acceso lo schermo";
-            case "steps" -> "leggere i passi di oggi";
-            case "heart_rate" -> "leggere l’ultimo battito";
+            case "vibrate" -> app.getString(R.string.store_p_vibrate);
+            case "stay_lit" -> app.getString(R.string.store_p_lit);
+            case "steps" -> app.getString(R.string.store_p_steps);
+            case "heart_rate" -> app.getString(R.string.store_p_heart);
             default -> name;
         };
     }
 
     private void askRemove(String id, String name) {
-        new AlertDialog.Builder(app).setTitle("Rimuovere " + name + "?")
-                .setMessage("L’app e i dati che ha salvato vengono cancellati dall’orologio.")
-                .setNegativeButton("Annulla", null)
-                .setPositiveButton("Rimuovi", (d, which) -> {
-                    if (!begin(id, "Rimuovo " + name + "…")) return;
+        new AlertDialog.Builder(app).setTitle(app.getString(R.string.store_remove_title, name))
+                .setMessage(app.getString(R.string.store_remove_text))
+                .setNegativeButton(app.getString(R.string.cancel), null)
+                .setPositiveButton(app.getString(R.string.remove), (d, which) -> {
+                    if (!begin(id, app.getString(R.string.store_removing, name))) return;
                     CompanionForegroundService.removeApp(id, done ->
-                            end(done ? name + " rimossa dall’orologio" : "L’orologio non ha rimosso l’app."));
+                            end(done ? app.getString(R.string.store_removed, name) : app.getString(R.string.store_not_removed)));
                 }).show();
     }
 
@@ -431,12 +427,12 @@ final class StorePanel {
         LinearLayout box = app.column();
         box.setPadding(app.dp(22), app.dp(6), app.dp(22), 0);
         box.addView(field);
-        new AlertDialog.Builder(app).setTitle("Relay dello store")
-                .setMessage("Da uno a cinque, uno per riga. Il telefono li contatta solo quando apri questa schermata.")
+        new AlertDialog.Builder(app).setTitle(app.getString(R.string.store_relays_title))
+                .setMessage(app.getString(R.string.store_relays_text))
                 .setView(box)
-                .setNegativeButton("Annulla", null)
-                .setNeutralButton("Predefiniti", (d, which) -> saveRelays(DEFAULT_RELAYS))
-                .setPositiveButton("Salva", (d, which) -> saveRelays(field.getText().toString())).show();
+                .setNegativeButton(app.getString(R.string.cancel), null)
+                .setNeutralButton(app.getString(R.string.store_relays_default), (d, which) -> saveRelays(DEFAULT_RELAYS))
+                .setPositiveButton(app.getString(R.string.save), (d, which) -> saveRelays(field.getText().toString())).show();
     }
 
     private void saveRelays(String text) {
@@ -445,13 +441,13 @@ final class StorePanel {
             if (line.isEmpty() || clean.contains(line)) continue;
             Uri uri = Uri.parse(line);
             if (!"wss".equals(uri.getScheme()) || uri.getHost() == null || uri.getHost().isEmpty()) {
-                app.message("Indirizzo non valido: " + line);
+                app.message(app.getString(R.string.store_relay_bad, line));
                 return;
             }
             clean.add(line);
         }
         if (clean.isEmpty() || clean.size() > 5) {
-            app.message("Servono da uno a cinque relay.");
+            app.message(app.getString(R.string.store_relay_count));
             return;
         }
         prefs().edit().putString(KEY_RELAYS, String.join("\n", clean)).apply();

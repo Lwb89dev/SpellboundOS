@@ -1,0 +1,429 @@
+common.cancel	Abbrechen
+common.unavailable	Nicht verfügbar
+state.on	Ein
+state.off	Aus
+state.na	–
+time.now	jetzt
+time.min	Min.
+time.h	Std.
+time.d	T
+home.queued	%d Aktionen wartend
+launcher.title	Apps
+app.clock	Uhr
+app.alarms	Wecker
+app.workouts	Training
+app.health	Gesundheit
+app.music	Musik
+app.roadstr	Roadstr
+app.faces	Zifferblätter
+app.flashlight	Taschenlampe
+app.settings	Einstellungen
+qs.haptics	Haptik
+qs.dnd	Nicht stören
+qs.autobright	Auto-Helligkeit
+qs.saver	Sparmodus
+qs.autosleep	Auto-Schlaf
+qs.gps	GPS
+qs.touchlock	Touch sperren
+qs.flashlight	Taschenlampe
+qs.power	Ausschalten
+qs.failed	fehlgeschlagen
+qs.brightfail	Helligkeit nicht gespeichert
+qs.phone	Telefon
+qs.nophone	Kein Telefon
+qs.gps.off.title	GPS ausschalten?
+qs.gps.off.body	Ein Training läuft und verliert seine Strecke.
+qs.gps.off.confirm	Ausschalten
+qs.autosleep.off.title	Uhr wach halten?
+qs.autosleep.off.body	Ohne Auto-Schlaf leert sich der Akku etwa doppelt so schnell. Er schaltet sich nach einer Stunde von selbst wieder ein.
+qs.autosleep.off.confirm	Wach halten
+touchlock.on	Touch gesperrt
+touchlock.off	Touch entsperrt
+touchlock.how	Zum Entsperren eine Taste halten
+flashlight.hint	Zum Ausschalten tippen
+flashlight.timeout	Taschenlampe ausgeschaltet
+power.title	Ein/Aus
+power.restart	Neu starten
+power.off	Ausschalten
+power.restart.title	Neu starten?
+power.restart.body	Die Uhr startet jetzt neu.
+power.off.title	Ausschalten?
+power.off.body	Die Uhr schaltet sich aus.
+power.unavailable	Hier nicht verfügbar
+notif.title	Mitteilungen
+notif.empty	Keine Mitteilungen
+notif.verified	geprüft
+notif.empty.hint	Zaps, Likes und Antworten erscheinen hier.
+notif.clear	Alle löschen
+notif.clear.title	Alle löschen?
+notif.clear.body	Alle Mitteilungen werden von der Uhr entfernt.
+notif.reply.title	Schnellantwort
+hrlive.measuring	Messung…
+rhythm.title	Herzrhythmus
+common.off	Aus
+set.rhythm	Unregelmäßiger Rhythmus
+set.rhythm.sub	Warnung, in Ruhe geprüft
+set.hr.high	Hoher Puls
+set.hr.low	Niedriger Puls
+set.heart.note	Warnungen kommen erst, wenn mehrere Messungen in Ruhe übereinstimmen. Sie sind keine Diagnose und erkennen keinen Herzinfarkt.
+dict.button	Diktieren
+dict.title	Diktieren
+dict.preparing	Mikrofon startet…
+dict.listening	Jetzt sprechen
+dict.writing	Schreibt…
+dict.done	Fertig
+dict.send	Senden
+dict.retry	Nochmal
+dict.err.mic	Das Mikrofon ist nicht gestartet
+dict.err.nothing	Nichts gehört
+dict.err.timeout	Das Telefon antwortet nicht
+dict.err.recognizer	Spracherkennung auf dem Telefon fehlgeschlagen
+dict.err.model	Lade das Sprachmodell in der Telefon-App
+dict.err.permission	Erlaube SpellboundFit das Mikrofon auf dem Telefon
+dict.err.busy	Es läuft schon ein Diktat
+set.calls	Anrufe
+set.calls.on	Auf der Uhr
+set.calls.sub	Hier annehmen und sprechen
+calls.phone	Telefon
+calls.status.none	Koppeln
+calls.status.pairing	Kopplung…
+calls.status.ready	Bereit
+calls.status.linking	Verbindet
+calls.status.away	Nicht verbunden
+calls.forget	Telefon vergessen
+calls.note	Koppeln über die App SpellboundFit (Für Anrufe koppeln) oder die Bluetooth-Einstellungen des Telefons. Der Ton kommt nur bei Anrufen auf die Uhr, die auf der Uhr angenommen werden.
+calls.pair.hint	3 Minuten sichtbar: am Telefon koppeln
+calls.pair.title	Für Anrufe koppeln
+calls.pair.body	Zeigt das Telefon %03d %03d?
+calls.pair.yes	Ja, koppeln
+calls.paired	Für Anrufe gekoppelt
+calls.pair.failed	Kopplung fehlgeschlagen
+calls.app	Telefon
+calls.on.watch	Im Gespräch · Uhr
+calls.on.phone	Im Gespräch · Telefon
+calls.moving	Ton wird hergeholt…
+calls.answered.watch	Auf der Uhr angenommen
+notif.reply.sent	Antwort gesendet
+notif.sent	Ans Telefon gesendet
+notif.action.failed	Nicht gesendet: am Telefon öffnen
+notif.phone.away	Telefon nicht verbunden
+call.incoming	Eingehender Anruf
+call.unknown	Unbekannter Anrufer
+call.on.phone	Am Telefon annehmen
+call.answered	Ton am Telefon: nicht für Anrufe gekoppelt
+call.declined	Anruf abgelehnt
+notif.zap	Zap
+notif.like	Like
+notif.comment	Antwort
+notif.mention	Erwähnung
+notif.generic	Mitteilung
+notif.like.action	Auch liken
+notif.like.queued	Like vorgemerkt
+notif.like.failed	Nicht vorgemerkt
+tile.activity	Aktivität
+tile.heart	Puls
+tile.media	Medien
+tile.workout	Training
+tile.navigation	Navigation
+tile.battery	Akku
+tile.alarm	Wecker
+tile.nodata	Noch keine Daten
+tile.steps.hint	Schrittzähler in den Einstellungen einschalten.
+tile.steps.today	Schritte heute
+tile.hr.hint	Pulssensor in den Einstellungen einschalten.
+tile.bpm	bpm
+tile.workout.open	Training öffnen
+tile.road.open	Roadstr öffnen
+tile.clock.open	Uhr öffnen
+tile.battery.charging	Lädt
+tile.battery.discharging	Akkubetrieb
+tile.battery.saver	Sparmodus an
+tile.alarm.none	Kein Wecker gestellt
+tile.alarm.hint	Auf der Uhr gestellte Wecker erscheinen hier.
+media.none	Keine Wiedergabe
+media.none.hint	Starte die Wiedergabe am Telefon.
+media.source.phone	Telefon
+media.unavailable	Medien nicht verfügbar
+workout.pause	Pause
+workout.resume	Weiter
+workout.paused	Pausiert
+workout.finish	Beenden
+workout.keep	Weitermachen
+workout.finish.title	Training beenden?
+workout.finish.body	Es wird auf der Uhr gespeichert.
+workout.saved	Training gespeichert
+workout.error	Trainingsfehler
+workout.gps.none	GPS: kein Signal
+workout.gps.fix	GPS: %d Sat.
+workout.group.outdoor	Draußen
+workout.group.indoor	Cardio drinnen
+workout.group.studio	Fitnessstudio
+workout.group.water	Wasser
+workout.group.snow	Schnee und Eis
+workout.group.sport	Ball- und Schlägersport
+workout.group.other	Andere
+workout.all_apps	Alle Apps
+road.idle	Keine Navigation
+road.idle.hint	Die Route vom Telefon erscheint hier.
+road.next	dann
+road.eta	Ankunft in %d min
+road.score	Wertung %+d
+road.still	Noch da
+road.gone	Weg
+road.vote.failed	Abstimmung fehlgeschlagen
+road.voted.still	Gestimmt: noch da
+road.voted.gone	Gestimmt: weg
+alarm.none	Keine Wecker
+alarm.none.hint	Auf der Uhr gestellte Wecker stehen hier.
+health.hr.none	Noch keine Messung
+health.hr.recent	letzte Messung
+hrnow.button	Jetzt messen
+hrnow.searching	Suche Handgelenk…
+hrnow.nowrist	Kein Handgelenk
+hrnow.still	Stillhalten, nochmal
+hrnow.weak	Schwaches Signal
+hrnow.busy	Sensor belegt
+hrnow.ok	%d bpm
+health.steps.none	Schrittzähler aus
+health.sensors	Pulssensor
+health.sensor.on	Ein
+health.sensor.off	Aus
+faces.default	Eigenes Zifferblatt
+faces.default.sub	Folgt deiner Akzentfarbe
+faces.custom	Installiertes Blatt
+faces.custom.sub	Aus der Telefon-App
+faces.none	Kein eigenes Blatt
+faces.none.hint	Sende eines aus der Telefon-App.
+faces.reset	Standard nutzen
+faces.reset.title	Standardblatt nutzen?
+faces.reset.body	Das installierte Zifferblatt wird entfernt.
+faces.reset.done	Standardblatt aktiv
+settings.savefail	Nicht gespeichert
+set.display	Display
+set.appearance	Aussehen
+set.sound	Ton und Haptik
+set.sound.short	Ton
+set.notifications	Mitteilungen
+set.battery	Akku
+set.input	Tasten und Krone
+set.input.short	Tasten
+set.tiles	Kacheln
+set.location	Sensoren
+app.x.installed	%s installiert
+app.x.loading	Öffnet…
+app.x.missing	App nicht installiert
+app.x.slow	Die App antwortet nicht mehr
+app.x.stopped	Die App wurde beendet
+set.apps	Apps
+set.apps.none	Keine Apps installiert
+set.apps.version	Version
+set.apps.size	Größe
+set.apps.can	Sie kann:
+set.apps.author	Veröffentlicht von
+set.apps.remove	Entfernen
+set.apps.remove.body	%s und alles Gespeicherte werden gelöscht.
+set.apps.removed	App entfernt
+perm.none	auf den Bildschirm zeichnen, sonst nichts
+perm.vibrate	vibrieren
+perm.stay_lit	Bildschirm anlassen
+perm.steps	deine Schritte lesen
+perm.heart_rate	deinen Puls lesen
+set.storage	Speicher
+set.privacy	Datenschutz
+set.about	Info
+set.pair	Telefon koppeln
+set.pair.short	Telefon
+pair.intro	Öffne SpellboundFit am Telefon und tippe auf „Uhr koppeln“.
+pair.start	Kopplung starten
+pair.waiting	Warte auf das Telefon…
+pair.time	noch %d:%02d
+pair.compare	Gleiche Zahl am Telefon?
+pair.same	Gleich
+pair.differ	Anders
+pair.cancel	Stopp
+pair.accepted	Warte auf Bestätigung am Telefon…
+pair.done	Telefon gekoppelt
+pair.done.sub	Der alte Schlüssel gilt nicht mehr.
+pair.again	Weiteres koppeln
+pair.fail	Nicht gekoppelt
+pair.why.timeout	Zeit abgelaufen.
+pair.why.rejected	Die Zahlen waren verschieden.
+pair.why.phone	Das Telefon hat abgebrochen.
+pair.why.proof	Das Telefon konnte den Schlüssel nicht beweisen.
+pair.why.attempts	Zu viele Versuche.
+pair.why.storage	Der Schlüssel konnte nicht gespeichert werden.
+set.timeout	Display-Aus
+timeout.short	Kurz
+timeout.normal	Normal
+timeout.long	Lang
+timeout.verylong	Sehr lang
+set.autosleep.sub	Tiefschlaf bei Ruhe
+set.display.note	Kurze Zeiten sparen am meisten Akku.
+set.accent	Akzentfarbe
+set.accent.reset	Zurück zu Orange
+set.preview	Vorschau
+set.textsize	Textgröße
+set.contrast	Hoher Kontrast
+set.contrast.sub	Kräftiger Text und Rand
+set.reducedmotion	Weniger Bewegung
+set.reducedmotion.sub	Keine Wischanimation
+set.clock12h	12-Stunden-Uhr
+set.language	Sprache
+set.resetlook	Aussehen zurücksetzen
+set.resetlook.title	Aussehen zurücksetzen?
+set.resetlook.body	Akzent, Textgröße und Kontrast werden zurückgesetzt.
+set.haptics.sub	Bei Mitteilungen vibrieren
+set.haptics.test	Vibration testen
+set.haptics.level	Vibrationsstärke
+set.sound.note	Diese Uhr hat keinen Lautsprecher, daher kein Ton.
+set.dnd.sub	Speichern, ohne Anzeige
+set.fx	SpellboundFx
+set.fx.on	Animationen
+set.fx.sub	Bei Zap, Like, Antwort
+set.fx.reduced	Ruhigere Effekte
+set.fx.noflash	Keine Blitze
+set.fx.noscale	Alle Zaps gleich groß
+set.fx.noscale.sub	Betrag ignorieren
+set.fx.hideamount	Zap-Betrag verbergen
+set.fx.hideamount.sub	Nur „Zap“ zeigen
+set.battery.level	Stand
+set.battery.state	Zustand
+set.saver.sub	Begrenzt die Helligkeit
+set.suspendcharge	Beim Laden schlafen
+set.suspendcharge.sub	Tiefschlaf am Ladegerät
+set.crown	Kronen-Scrollen
+crown.off	Aus
+crown.low	Niedrig
+crown.normal	Normal
+crown.high	Hoch
+set.crown.note	Scrollt nur Listen. Standard: aus.
+set.buttons.note	Seite: zurück, halten für Start. Krone: Start oder Apps.
+set.tiles.note	Auf dem Zifferblatt nach links wischen für Kacheln.
+set.hr	Pulssensor
+set.steps	Schrittzähler
+set.gps.state	GPS
+set.sensors.note	Ausgeschaltete Sensoren messen nicht und sparen Akku.
+set.storage.used	Belegt
+set.storage.budget	Limit
+set.privacy.network	Direktes Netz
+set.privacy.on	Erlaubt
+set.privacy.off	Aus
+set.privacy.console	USB-Konsole
+set.privacy.console.open	Offen
+set.privacy.console.locked	Gesperrt
+set.privacy.note	Kein Tracking, keine Werbung. Daten bleiben auf der Uhr.
+set.about.os	System
+set.about.display	Display
+set.about.backlight	Beleuchtung
+set.about.theme	Design
+set.about.font	Schrift
+set.about.note	Schriften Inter und Noto Sans CJK: SIL Open Font License.
+date.days	So,Mo,Di,Mi,Do,Fr,Sa
+date.months	Jan,Feb,Mär,Apr,Mai,Jun,Jul,Aug,Sep,Okt,Nov,Dez
+date.format	{w} {d}. {m}
+quick.1	Ja
+quick.2	Nein
+quick.3	Ich rufe dich zurück
+quick.4	Bin unterwegs
+quick.5	Danke!
+quick.6	Gerade beschäftigt, ich schreibe später
+rhythm.alert.title	Unregelmäßiger Herzrhythmus
+rhythm.alert.body	In %d von %d Messungen innerhalb von %d Minuten war dein Puls unregelmäßig, wie es bei Vorhofflimmern vorkommt. Das ist keine Diagnose: Sprich mit einem Arzt, der es mit einem EKG prüfen kann. Bei Brustschmerz, Atemnot, Ohnmacht oder plötzlicher Schwäche rufe sofort die 112.
+rate.high.title	Hoher Puls in Ruhe
+rate.low.title	Niedriger Puls
+rate.high.body	Dein Puls lag mindestens %[2]d Minuten über %[1]d bpm, während du ruhig warst (zuletzt %[3].0f, Extremwert %[4].0f bpm). Das ist keine Diagnose. Wenn du dich unwohl fühlst, Brustschmerz, Atemnot oder Schwindel hast, rufe die 112.
+rate.low.body	Dein Puls lag mindestens %[2]d Minuten unter %[1]d bpm, während du ruhig warst (zuletzt %[3].0f, Extremwert %[4].0f bpm). Das ist keine Diagnose. Wenn du dich unwohl fühlst, Brustschmerz, Atemnot oder Schwindel hast, rufe die 112.
+rhythm.last	Zuletzt: %s · %d unregelmäßig von %d in 48 Std.
+rhythm.checking	wird geprüft
+rhythm.regular	regelmäßig
+rhythm.irregular	unregelmäßig
+rhythm.ectopy	Extraschläge
+road.cat.police	Polizei
+road.cat.speed_camera	Blitzer
+road.cat.traffic_jam	Stau
+road.cat.accident	Unfall
+road.cat.road_closure	Straße gesperrt
+road.cat.construction	Baustelle
+road.cat.hazard	Gefahr
+road.cat.road_condition	Schlechte Straße
+road.cat.pothole	Schlagloch
+road.cat.fog	Nebel
+road.cat.ice	Glätte
+road.cat.animal	Tier
+road.cat.police_station	Polizeiwache
+road.cat.surveillance_camera	Überwachungskamera
+road.cat.other	Sonstiges
+nav.straight	Geradeaus
+nav.left	Links abbiegen
+nav.right	Rechts abbiegen
+nav.slight-left	Links halten
+nav.slight-right	Rechts halten
+nav.sharp-left	Scharf links
+nav.sharp-right	Scharf rechts
+nav.uturn	Wenden
+nav.roundabout	Kreisverkehr
+nav.arrive	Du bist angekommen
+accent.0	Outkast-Orange
+accent.1	Bitcoin-Bernstein
+accent.2	Sonnenuntergang
+accent.3	Gold
+accent.4	Wald
+accent.5	Smaragd
+accent.6	Minze
+accent.7	Cyan
+accent.8	Gletscher
+accent.9	Elektrischblau
+accent.10	Indigo
+accent.11	Violett
+accent.12	Lavendel
+accent.13	Mialuna-Rosa
+accent.14	Karmesin
+accent.15	Monochrom
+accent.custom	Eigene
+sport.walking	Gehen
+sport.running	Laufen
+sport.trail_running	Trailrunning
+sport.hiking	Wandern
+sport.nordic_walking	Nordic Walking
+sport.cycling	Radfahren
+sport.mountain_biking	Mountainbiken
+sport.inline_skating	Inlineskaten
+sport.climbing	Klettern
+sport.indoor_running	Laufband
+sport.indoor_cycling	Heimtrainer
+sport.elliptical	Crosstrainer
+sport.rowing_machine	Rudergerät
+sport.stair_climbing	Treppensteigen
+sport.jump_rope	Seilspringen
+sport.strength	Krafttraining
+sport.hiit	HIIT
+sport.functional	Funktionelles Training
+sport.core	Core
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Dehnen
+sport.dance	Tanzen
+sport.boxing	Boxen
+sport.martial_arts	Kampfsport
+sport.swimming_pool	Bahnschwimmen
+sport.open_water	Freiwasserschwimmen
+sport.rowing	Rudern
+sport.kayaking	Kajak
+sport.paddleboarding	Stand-up-Paddeln
+sport.surfing	Surfen
+sport.skiing	Skifahren
+sport.cross_country_skiing	Langlauf
+sport.snowboarding	Snowboarden
+sport.ice_skating	Eislaufen
+sport.football	Fußball
+sport.basketball	Basketball
+sport.volleyball	Volleyball
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Tischtennis
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	Allgemein
+sport.custom	Eigenes

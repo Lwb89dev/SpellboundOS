@@ -1,0 +1,429 @@
+common.cancel	Annuleren
+common.unavailable	Niet beschikbaar
+state.on	Aan
+state.off	Uit
+state.na	–
+time.now	nu
+time.min	min
+time.h	u
+time.d	d
+home.queued	%d acties in wachtrij
+launcher.title	Apps
+app.clock	Klok
+app.alarms	Wekkers
+app.workouts	Sporten
+app.health	Gezondheid
+app.music	Muziek
+app.roadstr	Roadstr
+app.faces	Wijzerplaten
+app.flashlight	Zaklamp
+app.settings	Instellingen
+qs.haptics	Trillen
+qs.dnd	Niet storen
+qs.autobright	Autohelderheid
+qs.saver	Besparing
+qs.autosleep	Autoslaap
+qs.gps	GPS
+qs.touchlock	Scherm op slot
+qs.flashlight	Zaklamp
+qs.power	Uitzetten
+qs.failed	mislukt
+qs.brightfail	Helderheid niet bewaard
+qs.phone	Telefoon
+qs.nophone	Geen telefoon
+qs.gps.off.title	Gps uitzetten?
+qs.gps.off.body	Er loopt een training en die raakt zijn route kwijt.
+qs.gps.off.confirm	Uitzetten
+qs.autosleep.off.title	Horloge wakker houden?
+qs.autosleep.off.body	Zonder autoslaap loopt de batterij ongeveer twee keer zo snel leeg. Na een uur gaat het vanzelf weer aan.
+qs.autosleep.off.confirm	Wakker houden
+touchlock.on	Scherm op slot
+touchlock.off	Scherm van slot
+touchlock.how	Houd een knop vast om te ontgrendelen
+flashlight.hint	Tik om uit te zetten
+flashlight.timeout	Zaklamp uit
+power.title	Aan/uit
+power.restart	Herstarten
+power.off	Uitzetten
+power.restart.title	Herstarten?
+power.restart.body	Het horloge herstart nu.
+power.off.title	Uitzetten?
+power.off.body	Het horloge gaat uit.
+power.unavailable	Hier niet beschikbaar
+notif.title	Meldingen
+notif.empty	Geen meldingen
+notif.verified	gecontroleerd
+notif.empty.hint	Zaps, likes en antwoorden verschijnen hier.
+notif.clear	Alles wissen
+notif.clear.title	Alles wissen?
+notif.clear.body	Alle meldingen gaan van het horloge af.
+notif.reply.title	Snel antwoord
+hrlive.measuring	Meten…
+rhythm.title	Hartritme
+common.off	Uit
+set.rhythm	Onregelmatig ritme
+set.rhythm.sub	Melding, in rust gemeten
+set.hr.high	Hoge hartslag
+set.hr.low	Lage hartslag
+set.heart.note	Meldingen komen pas als meerdere metingen in rust overeenkomen. Ze zijn geen diagnose en herkennen geen hartaanval.
+dict.button	Dicteren
+dict.title	Dicteren
+dict.preparing	Microfoon start…
+dict.listening	Spreek nu
+dict.writing	Schrijven…
+dict.done	Klaar
+dict.send	Sturen
+dict.retry	Opnieuw
+dict.err.mic	De microfoon startte niet
+dict.err.nothing	Niets gehoord
+dict.err.timeout	De telefoon antwoordde niet
+dict.err.recognizer	Spraakherkenning op de telefoon mislukt
+dict.err.model	Download het spraakmodel in de telefoon-app
+dict.err.permission	Geef SpellboundFit op de telefoon toegang tot de microfoon
+dict.err.busy	Er loopt al een dictaat
+set.calls	Bellen
+set.calls.on	Op het horloge
+set.calls.sub	Hier opnemen en praten
+calls.phone	Telefoon
+calls.status.none	Koppelen
+calls.status.pairing	Koppelen…
+calls.status.ready	Klaar
+calls.status.linking	Verbinden
+calls.status.away	Niet verbonden
+calls.forget	Telefoon vergeten
+calls.note	Koppel via de app SpellboundFit (Koppelen voor bellen) of de Bluetooth-instellingen van de telefoon. Je hoort het gesprek alleen op het horloge als je daar opneemt.
+calls.pair.hint	3 minuten zichtbaar: koppel op de telefoon
+calls.pair.title	Koppelen voor bellen
+calls.pair.body	Toont de telefoon %03d %03d?
+calls.pair.yes	Ja, koppelen
+calls.paired	Gekoppeld voor bellen
+calls.pair.failed	Koppelen mislukt
+calls.app	Telefoon
+calls.on.watch	In gesprek · horloge
+calls.on.phone	In gesprek · telefoon
+calls.moving	Geluid komt hierheen…
+calls.answered.watch	Opgenomen op het horloge
+notif.reply.sent	Antwoord verstuurd
+notif.sent	Naar de telefoon gestuurd
+notif.action.failed	Niet verstuurd: open het op de telefoon
+notif.phone.away	Telefoon niet verbonden
+call.incoming	Inkomend gesprek
+call.unknown	Onbekende beller
+call.on.phone	Neem op met de telefoon
+call.answered	Geluid op de telefoon: niet gekoppeld voor bellen
+call.declined	Gesprek geweigerd
+notif.zap	Zap
+notif.like	Like
+notif.comment	Antwoord
+notif.mention	Vermelding
+notif.generic	Melding
+notif.like.action	Ook liken
+notif.like.queued	Like in wachtrij
+notif.like.failed	Niet in wachtrij gezet
+tile.activity	Activiteit
+tile.heart	Hartslag
+tile.media	Media
+tile.workout	Training
+tile.navigation	Navigatie
+tile.battery	Batterij
+tile.alarm	Wekker
+tile.nodata	Nog geen gegevens
+tile.steps.hint	Zet de stappenteller aan in Instellingen.
+tile.steps.today	stappen vandaag
+tile.hr.hint	Zet de hartsensor aan in Instellingen.
+tile.bpm	bpm
+tile.workout.open	Sporten openen
+tile.road.open	Roadstr openen
+tile.clock.open	Klok openen
+tile.battery.charging	Opladen
+tile.battery.discharging	Op batterij
+tile.battery.saver	Besparing aan
+tile.alarm.none	Geen wekker gezet
+tile.alarm.hint	Wekkers van het horloge staan hier.
+media.none	Er speelt niets
+media.none.hint	Start het afspelen op je telefoon.
+media.source.phone	Telefoon
+media.unavailable	Media niet beschikbaar
+workout.pause	Pauze
+workout.resume	Verder
+workout.paused	Gepauzeerd
+workout.finish	Stoppen
+workout.keep	Doorgaan
+workout.finish.title	Training stoppen?
+workout.finish.body	Hij wordt op het horloge bewaard.
+workout.saved	Training bewaard
+workout.error	Fout in training
+workout.gps.none	Gps: geen signaal
+workout.gps.fix	Gps: %d sat.
+workout.group.outdoor	Buiten
+workout.group.indoor	Cardio binnen
+workout.group.studio	Gym en studio
+workout.group.water	Water
+workout.group.snow	Sneeuw en ijs
+workout.group.sport	Bal- en racketsport
+workout.group.other	Overig
+workout.all_apps	Alle apps
+road.idle	Geen navigatie
+road.idle.hint	De route van je telefoon verschijnt hier.
+road.next	dan
+road.eta	Aankomst over %d min
+road.score	score %+d
+road.still	Nog steeds
+road.gone	Weg
+road.vote.failed	Stemmen mislukt
+road.voted.still	Gestemd: nog steeds
+road.voted.gone	Gestemd: weg
+alarm.none	Geen wekkers
+alarm.none.hint	Wekkers van het horloge staan hier.
+health.hr.none	Nog geen meting
+health.hr.recent	laatste meting
+hrnow.button	Nu meten
+hrnow.searching	Pols zoeken…
+hrnow.nowrist	Geen pols gevonden
+hrnow.still	Stil houden, opnieuw
+hrnow.weak	Zwak signaal
+hrnow.busy	Sensor bezet
+hrnow.ok	%d bpm
+health.steps.none	Stappenteller uit
+health.sensors	Hartsensor
+health.sensor.on	Aan
+health.sensor.off	Uit
+faces.default	Eigen wijzerplaat
+faces.default.sub	Volgt je accentkleur
+faces.custom	Geïnstalleerde plaat
+faces.custom.sub	Uit de telefoon-app
+faces.none	Geen andere plaat
+faces.none.hint	Stuur er een vanuit de app.
+faces.reset	Standaard gebruiken
+faces.reset.title	Standaardplaat gebruiken?
+faces.reset.body	De geïnstalleerde plaat wordt verwijderd.
+faces.reset.done	Standaardplaat actief
+settings.savefail	Niet bewaard
+set.display	Scherm
+set.appearance	Uiterlijk
+set.sound	Geluid en trillen
+set.sound.short	Geluid
+set.notifications	Meldingen
+set.battery	Batterij
+set.input	Knoppen en kroon
+set.input.short	Knoppen
+set.tiles	Tegels
+set.location	Sensoren
+app.x.installed	%s geïnstalleerd
+app.x.loading	Openen…
+app.x.missing	App niet geïnstalleerd
+app.x.slow	De app reageert niet meer
+app.x.stopped	De app is gestopt
+set.apps	Apps
+set.apps.none	Geen apps geïnstalleerd
+set.apps.version	Versie
+set.apps.size	Grootte
+set.apps.can	Mag:
+set.apps.author	Uitgegeven door
+set.apps.remove	Verwijderen
+set.apps.remove.body	%s en alles wat het bewaarde wordt gewist.
+set.apps.removed	App verwijderd
+perm.none	op het scherm tekenen, verder niets
+perm.vibrate	trillen
+perm.stay_lit	het scherm aan houden
+perm.steps	je stappen lezen
+perm.heart_rate	je hartslag lezen
+set.storage	Opslag
+set.privacy	Privacy
+set.about	Info
+set.pair	Telefoon koppelen
+set.pair.short	Telefoon
+pair.intro	Open SpellboundFit op de telefoon en tik op ‘Horloge koppelen’.
+pair.start	Koppelen starten
+pair.waiting	Wachten op de telefoon…
+pair.time	nog %d:%02d
+pair.compare	Zelfde getal op de telefoon?
+pair.same	Gelijk
+pair.differ	Anders
+pair.cancel	Stoppen
+pair.accepted	Wachten tot de telefoon bevestigt…
+pair.done	Telefoon gekoppeld
+pair.done.sub	De oude sleutel werkt niet meer.
+pair.again	Nog een koppelen
+pair.fail	Niet gekoppeld
+pair.why.timeout	De tijd is om.
+pair.why.rejected	De getallen waren verschillend.
+pair.why.phone	De telefoon stopte ermee.
+pair.why.proof	De telefoon kon de sleutel niet bewijzen.
+pair.why.attempts	Te veel pogingen.
+pair.why.storage	De sleutel kon niet worden bewaard.
+set.timeout	Scherm uit na
+timeout.short	Kort
+timeout.normal	Normaal
+timeout.long	Lang
+timeout.verylong	Heel lang
+set.autosleep.sub	Diepe slaap bij rust
+set.display.note	Korter spaart de meeste batterij.
+set.accent	Accentkleur
+set.accent.reset	Terug naar oranje
+set.preview	Voorbeeld
+set.textsize	Tekstgrootte
+set.contrast	Hoog contrast
+set.contrast.sub	Sterkere tekst en randen
+set.reducedmotion	Minder beweging
+set.reducedmotion.sub	Geen schuifanimaties
+set.clock12h	12-uursklok
+set.language	Taal
+set.resetlook	Uiterlijk herstellen
+set.resetlook.title	Uiterlijk herstellen?
+set.resetlook.body	Accent, tekstgrootte en contrast gaan terug naar standaard.
+set.haptics.sub	Trillen bij meldingen
+set.haptics.test	Trillen testen
+set.haptics.level	Trilsterkte
+set.sound.note	Dit horloge heeft geen luidspreker, dus geen geluid.
+set.dnd.sub	Bewaren, niet tonen
+set.fx	SpellboundFx
+set.fx.on	Animaties
+set.fx.sub	Bij zap, like, antwoord
+set.fx.reduced	Rustiger effecten
+set.fx.noflash	Geen flitsen
+set.fx.noscale	Alle zaps even groot
+set.fx.noscale.sub	Bedrag negeren
+set.fx.hideamount	Bedrag verbergen
+set.fx.hideamount.sub	Alleen ‘Zap’ tonen
+set.battery.level	Niveau
+set.battery.state	Status
+set.saver.sub	Beperkt de helderheid
+set.suspendcharge	Slapen bij laden
+set.suspendcharge.sub	Diepe slaap op de lader
+set.crown	Scrollen met kroon
+crown.off	Uit
+crown.low	Laag
+crown.normal	Normaal
+crown.high	Hoog
+set.crown.note	Scrolt alleen lijsten. Standaard uit.
+set.buttons.note	Zijknop: terug, vasthouden voor start. Kroon: start of apps.
+set.tiles.note	Veeg naar links op de wijzerplaat voor de tegels.
+set.hr	Hartsensor
+set.steps	Stappenteller
+set.gps.state	Gps
+set.sensors.note	Sensoren die uit staan meten niet en sparen batterij.
+set.storage.used	Gebruikt
+set.storage.budget	Limiet
+set.privacy.network	Direct netwerk
+set.privacy.on	Toegestaan
+set.privacy.off	Uit
+set.privacy.console	USB-console
+set.privacy.console.open	Open
+set.privacy.console.locked	Op slot
+set.privacy.note	Geen tracking, geen reclame. Gegevens blijven op het horloge.
+set.about.os	Systeem
+set.about.display	Scherm
+set.about.backlight	Verlichting
+set.about.theme	Thema
+set.about.font	Lettertype
+set.about.note	Lettertypen Inter en Noto Sans CJK: SIL Open Font License.
+date.days	zo,ma,di,wo,do,vr,za
+date.months	jan,feb,mrt,apr,mei,jun,jul,aug,sep,okt,nov,dec
+date.format	{w} {d} {m}
+quick.1	Ja
+quick.2	Nee
+quick.3	Ik bel je terug
+quick.4	Ik kom eraan
+quick.5	Bedankt!
+quick.6	Nu druk, ik stuur je later iets
+rhythm.alert.title	Onregelmatig hartritme
+rhythm.alert.body	Bij %d van %d metingen in %d minuten was je hartslag onregelmatig, zoals bij boezemfibrilleren kan gebeuren. Dit is geen diagnose: praat met een arts, die het met een ecg kan nagaan. Bij pijn op de borst, ademnood, flauwvallen of plotselinge zwakte bel je meteen 112.
+rate.high.title	Hoge hartslag in rust
+rate.low.title	Lage hartslag
+rate.high.body	Je hartslag bleef boven %d bpm, minstens %d minuten lang, terwijl je stil was (laatste %.0f, uiterste %.0f bpm). Dit is geen diagnose. Voel je je niet goed, heb je pijn op de borst, ademnood of duizeligheid, bel dan 112.
+rate.low.body	Je hartslag bleef onder %d bpm, minstens %d minuten lang, terwijl je stil was (laatste %.0f, uiterste %.0f bpm). Dit is geen diagnose. Voel je je niet goed, heb je pijn op de borst, ademnood of duizeligheid, bel dan 112.
+rhythm.last	Laatste: %s · %d onregelmatig van %d in 48 u
+rhythm.checking	wordt nagegaan
+rhythm.regular	regelmatig
+rhythm.irregular	onregelmatig
+rhythm.ectopy	extra slagen
+road.cat.police	Politie
+road.cat.speed_camera	Flitser
+road.cat.traffic_jam	File
+road.cat.accident	Ongeluk
+road.cat.road_closure	Weg dicht
+road.cat.construction	Werkzaamheden
+road.cat.hazard	Gevaar
+road.cat.road_condition	Slechte weg
+road.cat.pothole	Gat in de weg
+road.cat.fog	Mist
+road.cat.ice	Gladheid
+road.cat.animal	Dier
+road.cat.police_station	Politiebureau
+road.cat.surveillance_camera	Bewakingscamera
+road.cat.other	Overig
+nav.straight	Rechtdoor
+nav.left	Linksaf
+nav.right	Rechtsaf
+nav.slight-left	Links aanhouden
+nav.slight-right	Rechts aanhouden
+nav.sharp-left	Scherp links
+nav.sharp-right	Scherp rechts
+nav.uturn	Keer om
+nav.roundabout	Rotonde
+nav.arrive	Je bent er
+accent.0	Outkast-oranje
+accent.1	Bitcoin-amber
+accent.2	Zonsondergang
+accent.3	Goud
+accent.4	Bos
+accent.5	Smaragd
+accent.6	Munt
+accent.7	Cyaan
+accent.8	Gletsjer
+accent.9	Elektrisch blauw
+accent.10	Indigo
+accent.11	Violet
+accent.12	Lavendel
+accent.13	Mialuna-roze
+accent.14	Karmijn
+accent.15	Monochroom
+accent.custom	Eigen
+sport.walking	Wandelen
+sport.running	Hardlopen
+sport.trail_running	Trailrunnen
+sport.hiking	Bergwandelen
+sport.nordic_walking	Nordic walking
+sport.cycling	Fietsen
+sport.mountain_biking	Mountainbiken
+sport.inline_skating	Skeeleren
+sport.climbing	Klimmen
+sport.indoor_running	Loopband
+sport.indoor_cycling	Hometrainer
+sport.elliptical	Crosstrainer
+sport.rowing_machine	Roeimachine
+sport.stair_climbing	Traplopen
+sport.jump_rope	Touwtjespringen
+sport.strength	Kracht
+sport.hiit	HIIT
+sport.functional	Functionele training
+sport.core	Core
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Rekken
+sport.dance	Dansen
+sport.boxing	Boksen
+sport.martial_arts	Vechtsport
+sport.swimming_pool	Zwemmen in bad
+sport.open_water	Zwemmen in open water
+sport.rowing	Roeien
+sport.kayaking	Kajakken
+sport.paddleboarding	Suppen
+sport.surfing	Surfen
+sport.skiing	Skiën
+sport.cross_country_skiing	Langlaufen
+sport.snowboarding	Snowboarden
+sport.ice_skating	Schaatsen
+sport.football	Voetbal
+sport.basketball	Basketbal
+sport.volleyball	Volleybal
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Tafeltennis
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Honkbal
+sport.general	Algemeen
+sport.custom	Eigen

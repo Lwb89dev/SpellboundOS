@@ -668,6 +668,7 @@ func (u *WatchUIShell) refreshDataLocked() {
 	u.data.roads = u.roadReports
 	u.data.hasFace = u.face != nil
 	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
+	setTextLanguage(u.data.cfg.Language)
 }
 
 func effectiveLanguage(l string) string {
@@ -973,6 +974,7 @@ func (u *WatchUIShell) Render() error {
 	u.data.roads = u.roadReports
 	u.data.hasFace = u.face != nil
 	u.data.cfg.Language = effectiveLanguage(u.data.cfg.Language)
+	setTextLanguage(u.data.cfg.Language)
 	now := u.now()
 	if !u.manual && !u.async.Load() {
 		u.settleLocked()
@@ -1177,12 +1179,12 @@ type circleLine struct {
 func wrapInCircle(m Metrics, ts TextStyle, text string, y0, yMax, inset int) []circleLine {
 	lh := m.LineHeight(ts)
 	var out []circleLine
-	words := []string{}
+	words := []lineWord{}
 	for i, para := range strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n") {
 		if i > 0 {
-			words = append(words, "\n")
+			words = append(words, lineWord{text: "\n"})
 		}
-		words = append(words, strings.Fields(para)...)
+		words = append(words, lineWords(para)...)
 	}
 	y := y0
 	for len(words) > 0 && y+lh <= yMax {
@@ -1194,29 +1196,29 @@ func wrapInCircle(m Metrics, ts TextStyle, text string, y0, yMax, inset int) []c
 		cur := ""
 		for len(words) > 0 {
 			w := words[0]
-			if w == "\n" {
+			if w.text == "\n" {
 				words = words[1:]
 				if cur != "" {
 					break
 				}
 				continue
 			}
-			try := w
+			try := w.text
 			if cur != "" {
-				try = cur + " " + w
+				try = cur + w.gap() + w.text
 			}
 			if m.TextWidth(ts, try) <= r.W {
 				cur, words = try, words[1:]
 				continue
 			}
 			if cur == "" { // a word wider than the line: split it
-				head, rest := m.splitToFit(ts, w, r.W)
+				head, rest := m.splitToFit(ts, w.text, r.W)
 				if head == "" {
-					head, rest = w, ""
+					head, rest = w.text, ""
 				}
 				cur = head
 				if rest != "" {
-					words[0] = rest
+					words[0] = lineWord{text: rest}
 				} else {
 					words = words[1:]
 				}
@@ -1224,7 +1226,7 @@ func wrapInCircle(m Metrics, ts TextStyle, text string, y0, yMax, inset int) []c
 			break
 		}
 		if len(words) > 0 && y+2*lh > yMax {
-			cur = m.Ellipsize(ts, cur+" "+strings.Join(words, " "), r.W)
+			cur = m.Ellipsize(ts, cur+joinWords(words), r.W)
 			words = nil
 		}
 		out = append(out, circleLine{r: r, text: cur})

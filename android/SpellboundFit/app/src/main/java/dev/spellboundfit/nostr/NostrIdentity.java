@@ -1,5 +1,6 @@
 package dev.spellboundfit.nostr;
 
+import dev.spellboundfit.R;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -105,7 +106,7 @@ public final class NostrIdentity {
             activity.startActivityForResult(intent, code);
         } catch (ActivityNotFoundException | SecurityException error) {
             pendingAmberEvent = null;
-            message.accept("Amber non è disponibile su questo telefono.");
+            message.accept(activity.getString(R.string.id_no_amber));
         }
     }
 
@@ -114,7 +115,7 @@ public final class NostrIdentity {
         String draft = pendingAmberEvent;
         pendingAmberEvent = null;
         if (resultCode != Activity.RESULT_OK || data == null || data.getBooleanExtra("rejected", false)) {
-            message.accept("Richiesta Amber annullata.");
+            message.accept(activity.getString(R.string.id_amber_cancelled));
             return;
         }
         if (requestCode == AMBER_LOGIN) {
@@ -125,7 +126,7 @@ public final class NostrIdentity {
             String signed = data.getStringExtra("event");
             if (signed == null || signed.trim().isEmpty()) signed = data.getStringExtra("result");
             submit(json("operation", "verify", "event", draft, "value", signed),
-                    this::signatureResult, "Il risultato di Amber non corrisponde alla richiesta.");
+                    this::signatureResult, activity.getString(R.string.id_amber_mismatch));
         }
     }
 
@@ -139,11 +140,11 @@ public final class NostrIdentity {
             };
             save(method, reply.getString("pubkey"), reply.getString("npub"), protectedValue);
             signatureConfirmed = false;
-            message.accept("Identità Nostr collegata.");
+            message.accept(activity.getString(R.string.id_linked));
         }, switch (method) {
-            case "bunker" -> "Il bunker non ha confermato l’accesso. Controlla il link e l’autorizzazione del firmatario.";
-            case "nsec" -> "Chiave nsec non valida.";
-            default -> "Chiave pubblica Nostr non valida.";
+            case "bunker" -> activity.getString(R.string.id_bunker_failed);
+            case "nsec" -> activity.getString(R.string.id_bad_nsec);
+            default -> activity.getString(R.string.id_bad_npub);
         });
     }
 
@@ -164,16 +165,16 @@ public final class NostrIdentity {
             JSONObject request = "nsec".equals(method())
                     ? json("operation", "sign_local", "event", draft.toString(), "value", secret)
                     : json("operation", "sign_remote", "event", draft.toString(), "session", new JSONObject(secret));
-            submit(request, this::signatureResult, "Firma non valida o firmatario non disponibile.");
+            submit(request, this::signatureResult, activity.getString(R.string.id_sign_failed));
         } catch (Exception error) {
-            message.accept("Archivio Nostr inaccessibile. Accedi di nuovo per ripristinarlo.");
+            message.accept(activity.getString(R.string.id_unreadable));
         }
     }
 
     private void signatureResult(JSONObject reply) throws JSONException {
         reply.getString("event");
         signatureConfirmed = true;
-        message.accept("Firma Nostr verificata. Evento di prova non pubblicato.");
+        message.accept(activity.getString(R.string.id_verified));
     }
 
     /**
@@ -251,7 +252,7 @@ public final class NostrIdentity {
                     if (reply == null || reply.has("error")) message.accept(failure);
                     else result.accept(reply);
                 } catch (Exception error) {
-                    message.accept("Impossibile salvare o leggere l’identità Nostr.");
+                    message.accept(activity.getString(R.string.id_io_failed));
                 }
                 changed.run();
             });
@@ -276,9 +277,9 @@ public final class NostrIdentity {
         try {
             if (!store.edit().clear().commit()) throw new GeneralSecurityException("identity write failed");
             keystore().deleteEntry(ALIAS);
-            message.accept("Identità rimossa dal telefono.");
+            message.accept(activity.getString(R.string.id_removed));
         } catch (Exception error) {
-            message.accept("Impossibile rimuovere completamente l’identità.");
+            message.accept(activity.getString(R.string.id_remove_failed));
         }
         changed.run();
     }

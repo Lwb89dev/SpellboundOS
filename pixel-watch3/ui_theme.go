@@ -136,6 +136,16 @@ func accentName(hex string) string {
 	return "Custom"
 }
 
+// accentText is the name of the colour hex in the language of the interface.
+func accentText(lang, hex string) string {
+	for i, p := range accentPresets {
+		if strings.EqualFold(p.Hex, hex) {
+			return tr(lang, fmt.Sprintf("accent.%d", i))
+		}
+	}
+	return tr(lang, "accent.custom")
+}
+
 func clampTextScale(v float64) float64 {
 	if math.IsNaN(v) || v == 0 {
 		return defaultTextScale

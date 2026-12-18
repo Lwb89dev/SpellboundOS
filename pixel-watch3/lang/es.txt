@@ -1,0 +1,429 @@
+common.cancel	Cancelar
+common.unavailable	No disponible
+state.on	Sí
+state.off	No
+state.na	–
+time.now	ahora
+time.min	min
+time.h	h
+time.d	d
+home.queued	%d acciones en cola
+launcher.title	Apps
+app.clock	Reloj
+app.alarms	Alarmas
+app.workouts	Ejercicio
+app.health	Salud
+app.music	Música
+app.roadstr	Roadstr
+app.faces	Esferas
+app.flashlight	Linterna
+app.settings	Ajustes
+qs.haptics	Vibración
+qs.dnd	No molestar
+qs.autobright	Brillo automático
+qs.saver	Ahorro
+qs.autosleep	Reposo automático
+qs.gps	GPS
+qs.touchlock	Bloquear toque
+qs.flashlight	Linterna
+qs.power	Apagado
+qs.failed	error
+qs.brightfail	Brillo no guardado
+qs.phone	Teléfono
+qs.nophone	Sin teléfono
+qs.gps.off.title	¿Apagar el GPS?
+qs.gps.off.body	Hay un ejercicio en curso y perderá su recorrido.
+qs.gps.off.confirm	Apagar
+qs.autosleep.off.title	¿Mantener el reloj despierto?
+qs.autosleep.off.body	Sin el reposo automático la batería dura más o menos la mitad. Se vuelve a activar solo después de una hora.
+qs.autosleep.off.confirm	Mantener despierto
+touchlock.on	Toque bloqueado
+touchlock.off	Toque desbloqueado
+touchlock.how	Mantén un botón para desbloquear
+flashlight.hint	Toca para apagar
+flashlight.timeout	Linterna apagada
+power.title	Encendido
+power.restart	Reiniciar
+power.off	Apagar
+power.restart.title	¿Reiniciar?
+power.restart.body	El reloj se reinicia ahora.
+power.off.title	¿Apagar?
+power.off.body	El reloj se apaga.
+power.unavailable	No disponible aquí
+notif.title	Notificaciones
+notif.empty	Sin notificaciones
+notif.verified	verificado
+notif.empty.hint	Los zaps, likes y respuestas aparecen aquí.
+notif.clear	Borrar todo
+notif.clear.title	¿Borrar todo?
+notif.clear.body	Se quitan todas las notificaciones del reloj.
+notif.reply.title	Respuesta rápida
+hrlive.measuring	Midiendo…
+rhythm.title	Ritmo cardíaco
+common.off	No
+set.rhythm	Ritmo irregular
+set.rhythm.sub	Aviso, medido en reposo
+set.hr.high	Pulso alto
+set.hr.low	Pulso bajo
+set.heart.note	Los avisos llegan solo cuando varias mediciones en reposo coinciden. No son un diagnóstico y no detectan un infarto.
+dict.button	Dictar
+dict.title	Dictar
+dict.preparing	Iniciando micrófono…
+dict.listening	Habla ahora
+dict.writing	Escribiendo…
+dict.done	Listo
+dict.send	Enviar
+dict.retry	Otra vez
+dict.err.mic	El micrófono no se inició
+dict.err.nothing	No se oyó nada
+dict.err.timeout	El teléfono no respondió
+dict.err.recognizer	Falló el reconocimiento de voz en el teléfono
+dict.err.model	Descarga el modelo de voz en la app del teléfono
+dict.err.permission	Permite el micrófono a SpellboundFit en el teléfono
+dict.err.busy	Ya hay un dictado en curso
+set.calls	Llamadas
+set.calls.on	En el reloj
+set.calls.sub	Responde y habla aquí
+calls.phone	Teléfono
+calls.status.none	Vincular
+calls.status.pairing	Vinculando…
+calls.status.ready	Listo
+calls.status.linking	Conectando
+calls.status.away	No conectado
+calls.forget	Olvidar teléfono
+calls.note	Vincula desde la app SpellboundFit (Vincular para llamadas) o desde los ajustes de Bluetooth del teléfono. La voz llega al reloj solo en las llamadas respondidas en el reloj.
+calls.pair.hint	Visible 3 minutos: vincula desde el teléfono
+calls.pair.title	Vincular para llamadas
+calls.pair.body	¿El teléfono muestra %03d %03d?
+calls.pair.yes	Sí, vincular
+calls.paired	Vinculado para llamadas
+calls.pair.failed	No se pudo vincular
+calls.app	Teléfono
+calls.on.watch	En llamada · reloj
+calls.on.phone	En llamada · teléfono
+calls.moving	Trayendo la voz aquí…
+calls.answered.watch	Respondida en el reloj
+notif.reply.sent	Respuesta enviada
+notif.sent	Enviado al teléfono
+notif.action.failed	No enviado: ábrelo en el teléfono
+notif.phone.away	Teléfono no conectado
+call.incoming	Llamada entrante
+call.unknown	Número desconocido
+call.on.phone	Responde en el teléfono
+call.answered	Voz en el teléfono: no vinculado para llamadas
+call.declined	Llamada rechazada
+notif.zap	Zap
+notif.like	Like
+notif.comment	Respuesta
+notif.mention	Mención
+notif.generic	Notificación
+notif.like.action	Dar like también
+notif.like.queued	Like en cola
+notif.like.failed	No se pudo poner en cola
+tile.activity	Actividad
+tile.heart	Pulso
+tile.media	Música
+tile.workout	Ejercicio
+tile.navigation	Navegación
+tile.battery	Batería
+tile.alarm	Alarma
+tile.nodata	Aún sin datos
+tile.steps.hint	Activa el contador de pasos en Ajustes.
+tile.steps.today	pasos hoy
+tile.hr.hint	Activa el sensor de pulso en Ajustes.
+tile.bpm	bpm
+tile.workout.open	Abrir ejercicio
+tile.road.open	Abrir Roadstr
+tile.clock.open	Abrir reloj
+tile.battery.charging	Cargando
+tile.battery.discharging	Con batería
+tile.battery.saver	Ahorro activado
+tile.alarm.none	Ninguna alarma
+tile.alarm.hint	Las alarmas del reloj aparecen aquí.
+media.none	Nada en reproducción
+media.none.hint	Empieza a reproducir en el teléfono.
+media.source.phone	Teléfono
+media.unavailable	Música no disponible
+workout.pause	Pausa
+workout.resume	Seguir
+workout.paused	En pausa
+workout.finish	Terminar
+workout.keep	Continuar
+workout.finish.title	¿Terminar el ejercicio?
+workout.finish.body	Se guarda en el reloj.
+workout.saved	Ejercicio guardado
+workout.error	Error del ejercicio
+workout.gps.none	GPS: sin señal
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Al aire libre
+workout.group.indoor	Cardio interior
+workout.group.studio	Gimnasio y estudio
+workout.group.water	Agua
+workout.group.snow	Nieve y hielo
+workout.group.sport	Pelota y raqueta
+workout.group.other	Otros
+workout.all_apps	Todas las apps
+road.idle	Sin navegación
+road.idle.hint	La ruta del teléfono aparece aquí.
+road.next	luego
+road.eta	Llegada en %d min
+road.score	puntos %+d
+road.still	Sigue ahí
+road.gone	Ya no está
+road.vote.failed	Voto fallido
+road.voted.still	Votado: sigue ahí
+road.voted.gone	Votado: ya no está
+alarm.none	Sin alarmas
+alarm.none.hint	Las alarmas del reloj se listan aquí.
+health.hr.none	Aún sin medición
+health.hr.recent	última medición
+hrnow.button	Medir ahora
+hrnow.searching	Buscando muñeca…
+hrnow.nowrist	Sin muñeca
+hrnow.still	Quieto, repite
+hrnow.weak	Señal débil
+hrnow.busy	Sensor ocupado
+hrnow.ok	%d bpm
+health.steps.none	Contador apagado
+health.sensors	Sensor de pulso
+health.sensor.on	Sí
+health.sensor.off	No
+faces.default	Esfera integrada
+faces.default.sub	Sigue tu color principal
+faces.custom	Esfera instalada
+faces.custom.sub	Desde la app del teléfono
+faces.none	Sin otra esfera
+faces.none.hint	Envía una desde la app.
+faces.reset	Usar la integrada
+faces.reset.title	¿Usar la esfera integrada?
+faces.reset.body	Se quita la esfera instalada.
+faces.reset.done	Esfera integrada activa
+settings.savefail	No se pudo guardar
+set.display	Pantalla
+set.appearance	Apariencia
+set.sound	Sonido y vibración
+set.sound.short	Sonido
+set.notifications	Notificaciones
+set.battery	Batería
+set.input	Botones y corona
+set.input.short	Botones
+set.tiles	Tarjetas
+set.location	Sensores
+app.x.installed	%s instalada
+app.x.loading	Abriendo…
+app.x.missing	App no instalada
+app.x.slow	La app dejó de responder
+app.x.stopped	La app se cerró
+set.apps	Apps
+set.apps.none	Ninguna app instalada
+set.apps.version	Versión
+set.apps.size	Tamaño
+set.apps.can	Puede:
+set.apps.author	Publicada por
+set.apps.remove	Quitar
+set.apps.remove.body	%s y todo lo que guardó se borrarán.
+set.apps.removed	App quitada
+perm.none	dibujar en la pantalla, nada más
+perm.vibrate	vibrar
+perm.stay_lit	mantener la pantalla encendida
+perm.steps	leer tus pasos
+perm.heart_rate	leer tu pulso
+set.storage	Memoria
+set.privacy	Privacidad
+set.about	Información
+set.pair	Vincular teléfono
+set.pair.short	Teléfono
+pair.intro	Abre SpellboundFit en el teléfono y toca «Vincular un reloj».
+pair.start	Empezar
+pair.waiting	Esperando al teléfono…
+pair.time	quedan %d:%02d
+pair.compare	¿El mismo número en el teléfono?
+pair.same	Igual
+pair.differ	Distinto
+pair.cancel	Parar
+pair.accepted	Falta que el teléfono confirme…
+pair.done	Teléfono vinculado
+pair.done.sub	La clave antigua ya no sirve.
+pair.again	Vincular otro
+pair.fail	No vinculado
+pair.why.timeout	Se acabó el tiempo.
+pair.why.rejected	Los números no coincidían.
+pair.why.phone	El teléfono lo detuvo.
+pair.why.proof	El teléfono no pudo probar la clave.
+pair.why.attempts	Demasiados intentos.
+pair.why.storage	No se pudo guardar la clave.
+set.timeout	Apagar pantalla
+timeout.short	Corto
+timeout.normal	Normal
+timeout.long	Largo
+timeout.verylong	Muy largo
+set.autosleep.sub	Reposo profundo sin uso
+set.display.note	Cuanto antes se apaga, más dura la batería.
+set.accent	Color principal
+set.accent.reset	Volver al naranja
+set.preview	Vista previa
+set.textsize	Tamaño del texto
+set.contrast	Alto contraste
+set.contrast.sub	Texto y bordes más fuertes
+set.reducedmotion	Menos movimiento
+set.reducedmotion.sub	Sin deslizamientos
+set.clock12h	Reloj de 12 horas
+set.language	Idioma
+set.resetlook	Restablecer apariencia
+set.resetlook.title	¿Restablecer apariencia?
+set.resetlook.body	El color, el tamaño del texto y el contraste vuelven a su valor inicial.
+set.haptics.sub	Vibrar al notificar
+set.haptics.test	Probar vibración
+set.haptics.level	Fuerza de vibración
+set.sound.note	Este reloj no tiene altavoz: no hay sonido.
+set.dnd.sub	Guardar sin avisar
+set.fx	SpellboundFx
+set.fx.on	Animaciones
+set.fx.sub	En zap, like y respuesta
+set.fx.reduced	Efectos más suaves
+set.fx.noflash	Sin destellos
+set.fx.noscale	Zaps del mismo tamaño
+set.fx.noscale.sub	Ignorar el importe
+set.fx.hideamount	Ocultar importe
+set.fx.hideamount.sub	Mostrar solo «Zap»
+set.battery.level	Nivel
+set.battery.state	Estado
+set.saver.sub	Limita el brillo
+set.suspendcharge	Reposo al cargar
+set.suspendcharge.sub	Reposo profundo en la base
+set.crown	Girar la corona
+crown.off	No
+crown.low	Bajo
+crown.normal	Normal
+crown.high	Alto
+set.crown.note	Solo mueve las listas. Apagado al principio.
+set.buttons.note	Lateral: atrás, mantener para Inicio. Corona: Inicio o apps.
+set.tiles.note	Desliza a la izquierda en la esfera para ver las tarjetas.
+set.hr	Sensor de pulso
+set.steps	Contador de pasos
+set.gps.state	GPS
+set.sensors.note	Los sensores apagados no miden y ahorran batería.
+set.storage.used	Usado
+set.storage.budget	Límite
+set.privacy.network	Red directa
+set.privacy.on	Permitida
+set.privacy.off	No
+set.privacy.console	Consola USB
+set.privacy.console.open	Abierta
+set.privacy.console.locked	Bloqueada
+set.privacy.note	Sin rastreo ni anuncios. Los datos se quedan en el reloj.
+set.about.os	Sistema
+set.about.display	Pantalla
+set.about.backlight	Iluminación
+set.about.theme	Tema
+set.about.font	Letra
+set.about.note	Letras Inter y Noto Sans CJK: SIL Open Font License.
+date.days	dom,lun,mar,mié,jue,vie,sáb
+date.months	ene,feb,mar,abr,may,jun,jul,ago,sep,oct,nov,dic
+date.format	{w} {d} {m}
+quick.1	Sí
+quick.2	No
+quick.3	Te llamo luego
+quick.4	Voy de camino
+quick.5	¡Gracias!
+quick.6	Ahora no puedo, te escribo luego
+rhythm.alert.title	Ritmo cardíaco irregular
+rhythm.alert.body	En %d de %d mediciones durante %d minutos tu pulso fue irregular, como puede pasar con la fibrilación auricular. No es un diagnóstico: habla con un médico, que puede comprobarlo con un ECG. Si tienes dolor en el pecho, falta de aire, desmayo o debilidad repentina, llama ya al 112.
+rate.high.title	Pulso alto en reposo
+rate.low.title	Pulso bajo
+rate.high.body	Tu pulso estuvo por encima de %d bpm durante al menos %d minutos sin moverte (último %.0f, extremo %.0f bpm). No es un diagnóstico. Si te sientes mal, tienes dolor en el pecho, falta de aire o mareo, llama al 112.
+rate.low.body	Tu pulso estuvo por debajo de %d bpm durante al menos %d minutos sin moverte (último %.0f, extremo %.0f bpm). No es un diagnóstico. Si te sientes mal, tienes dolor en el pecho, falta de aire o mareo, llama al 112.
+rhythm.last	Último: %s · %d irregulares de %d en 48 h
+rhythm.checking	comprobando
+rhythm.regular	regular
+rhythm.irregular	irregular
+rhythm.ectopy	latidos extra
+road.cat.police	Policía
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Atasco
+road.cat.accident	Accidente
+road.cat.road_closure	Carretera cortada
+road.cat.construction	Obras
+road.cat.hazard	Peligro
+road.cat.road_condition	Mala carretera
+road.cat.pothole	Bache
+road.cat.fog	Niebla
+road.cat.ice	Hielo
+road.cat.animal	Animal
+road.cat.police_station	Comisaría
+road.cat.surveillance_camera	Cámara
+road.cat.other	Otro
+nav.straight	Todo recto
+nav.left	Gira a la izquierda
+nav.right	Gira a la derecha
+nav.slight-left	Sigue por la izquierda
+nav.slight-right	Sigue por la derecha
+nav.sharp-left	Izquierda cerrada
+nav.sharp-right	Derecha cerrada
+nav.uturn	Da la vuelta
+nav.roundabout	Rotonda
+nav.arrive	Has llegado
+accent.0	Naranja Outkast
+accent.1	Ámbar Bitcoin
+accent.2	Atardecer
+accent.3	Oro
+accent.4	Bosque
+accent.5	Esmeralda
+accent.6	Menta
+accent.7	Cian
+accent.8	Glaciar
+accent.9	Azul eléctrico
+accent.10	Índigo
+accent.11	Violeta
+accent.12	Lavanda
+accent.13	Rosa Mialuna
+accent.14	Carmesí
+accent.15	Monocromo
+accent.custom	Propio
+sport.walking	Caminar
+sport.running	Correr
+sport.trail_running	Trail running
+sport.hiking	Senderismo
+sport.nordic_walking	Marcha nórdica
+sport.cycling	Ciclismo
+sport.mountain_biking	Bici de montaña
+sport.inline_skating	Patinaje en línea
+sport.climbing	Escalada
+sport.indoor_running	Cinta de correr
+sport.indoor_cycling	Bici estática
+sport.elliptical	Elíptica
+sport.rowing_machine	Remo en máquina
+sport.stair_climbing	Subir escaleras
+sport.jump_rope	Comba
+sport.strength	Fuerza
+sport.hiit	HIIT
+sport.functional	Entrenamiento funcional
+sport.core	Core
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Estiramientos
+sport.dance	Baile
+sport.boxing	Boxeo
+sport.martial_arts	Artes marciales
+sport.swimming_pool	Natación en piscina
+sport.open_water	Aguas abiertas
+sport.rowing	Remo
+sport.kayaking	Kayak
+sport.paddleboarding	Paddle surf
+sport.surfing	Surf
+sport.skiing	Esquí
+sport.cross_country_skiing	Esquí de fondo
+sport.snowboarding	Snowboard
+sport.ice_skating	Patinaje sobre hielo
+sport.football	Fútbol
+sport.basketball	Baloncesto
+sport.volleyball	Voleibol
+sport.tennis	Tenis
+sport.padel	Pádel
+sport.badminton	Bádminton
+sport.table_tennis	Tenis de mesa
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Béisbol
+sport.general	General
+sport.custom	Propio

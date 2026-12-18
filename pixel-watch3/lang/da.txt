@@ -1,0 +1,429 @@
+common.cancel	Annuller
+common.unavailable	Ikke tilgængelig
+state.on	Til
+state.off	Fra
+state.na	–
+time.now	nu
+time.min	min
+time.h	t
+time.d	d
+home.queued	%d handlinger i kø
+launcher.title	Apps
+app.clock	Ur
+app.alarms	Alarmer
+app.workouts	Træning
+app.health	Sundhed
+app.music	Musik
+app.roadstr	Roadstr
+app.faces	Urskiver
+app.flashlight	Lommelygte
+app.settings	Indstillinger
+qs.haptics	Vibration
+qs.dnd	Forstyr ikke
+qs.autobright	Autolysstyrke
+qs.saver	Sparetilstand
+qs.autosleep	Autodvale
+qs.gps	GPS
+qs.touchlock	Lås skærm
+qs.flashlight	Lommelygte
+qs.power	Strøm
+qs.failed	mislykkedes
+qs.brightfail	Lysstyrken blev ikke gemt
+qs.phone	Telefon
+qs.nophone	Ingen telefon
+qs.gps.off.title	Slå GPS fra?
+qs.gps.off.body	En træning er i gang og mister sin rute.
+qs.gps.off.confirm	Slå fra
+qs.autosleep.off.title	Hold uret vågent?
+qs.autosleep.off.body	Uden autodvale tømmes batteriet cirka dobbelt så hurtigt. Den slås selv til igen efter en time.
+qs.autosleep.off.confirm	Hold vågent
+touchlock.on	Skærmen er låst
+touchlock.off	Skærmen er låst op
+touchlock.how	Hold en knap nede for at låse op
+flashlight.hint	Tryk for at slukke
+flashlight.timeout	Lommelygten slukket
+power.title	Strøm
+power.restart	Genstart
+power.off	Sluk
+power.restart.title	Genstart?
+power.restart.body	Uret genstarter nu.
+power.off.title	Sluk?
+power.off.body	Uret slukker.
+power.unavailable	Ikke tilgængelig her
+notif.title	Notifikationer
+notif.empty	Ingen notifikationer
+notif.verified	bekræftet
+notif.empty.hint	Zaps, likes og svar vises her.
+notif.clear	Ryd alt
+notif.clear.title	Ryd alt?
+notif.clear.body	Alle notifikationer fjernes fra uret.
+notif.reply.title	Hurtigt svar
+hrlive.measuring	Måler…
+rhythm.title	Hjerterytme
+common.off	Fra
+set.rhythm	Uregelmæssig rytme
+set.rhythm.sub	Advarsel, målt i hvile
+set.hr.high	Høj puls
+set.hr.low	Lav puls
+set.heart.note	Advarsler kommer først, når flere målinger i hvile stemmer overens. De er ikke en diagnose og kan ikke opdage et hjerteanfald.
+dict.button	Dikter
+dict.title	Dikter
+dict.preparing	Starter mikrofonen…
+dict.listening	Tal nu
+dict.writing	Skriver…
+dict.done	Færdig
+dict.send	Send
+dict.retry	Igen
+dict.err.mic	Mikrofonen startede ikke
+dict.err.nothing	Intet blev hørt
+dict.err.timeout	Telefonen svarede ikke
+dict.err.recognizer	Talegenkendelsen mislykkedes på telefonen
+dict.err.model	Hent stemmemodellen i telefonappen
+dict.err.permission	Tillad mikrofonen for SpellboundFit på telefonen
+dict.err.busy	En diktering er allerede i gang
+set.calls	Opkald
+set.calls.on	På uret
+set.calls.sub	Svar og tal her
+calls.phone	Telefon
+calls.status.none	Par
+calls.status.pairing	Parrer…
+calls.status.ready	Klar
+calls.status.linking	Forbinder
+calls.status.away	Ikke forbundet
+calls.forget	Glem telefonen
+calls.note	Par fra appen SpellboundFit (Par til opkald) eller fra telefonens Bluetooth-indstillinger. Lyden kommer kun til uret ved opkald, der besvares på uret.
+calls.pair.hint	Synligt i 3 minutter: par fra telefonen
+calls.pair.title	Par til opkald
+calls.pair.body	Viser telefonen %03d %03d?
+calls.pair.yes	Ja, par
+calls.paired	Parret til opkald
+calls.pair.failed	Parringen mislykkedes
+calls.app	Telefon
+calls.on.watch	I opkald · ur
+calls.on.phone	I opkald · telefon
+calls.moving	Henter lyden hertil…
+calls.answered.watch	Besvaret på uret
+notif.reply.sent	Svar sendt
+notif.sent	Sendt til telefonen
+notif.action.failed	Ikke sendt: åbn på telefonen
+notif.phone.away	Telefonen er ikke forbundet
+call.incoming	Indgående opkald
+call.unknown	Ukendt nummer
+call.on.phone	Svar på telefonen
+call.answered	Lyden er på telefonen: ikke parret til opkald
+call.declined	Opkald afvist
+notif.zap	Zap
+notif.like	Like
+notif.comment	Svar
+notif.mention	Omtale
+notif.generic	Notifikation
+notif.like.action	Like tilbage
+notif.like.queued	Like i kø
+notif.like.failed	Kom ikke i kø
+tile.activity	Aktivitet
+tile.heart	Puls
+tile.media	Medier
+tile.workout	Træning
+tile.navigation	Navigation
+tile.battery	Batteri
+tile.alarm	Alarm
+tile.nodata	Ingen data endnu
+tile.steps.hint	Slå skridttælleren til i Indstillinger.
+tile.steps.today	skridt i dag
+tile.hr.hint	Slå pulssensoren til i Indstillinger.
+tile.bpm	bpm
+tile.workout.open	Åbn træning
+tile.road.open	Åbn Roadstr
+tile.clock.open	Åbn ur
+tile.battery.charging	Oplader
+tile.battery.discharging	På batteri
+tile.battery.saver	Sparetilstand til
+tile.alarm.none	Ingen alarm
+tile.alarm.hint	Urets alarmer vises her.
+media.none	Intet afspilles
+media.none.hint	Start afspilning på telefonen.
+media.source.phone	Telefon
+media.unavailable	Medier ikke tilgængelige
+workout.pause	Pause
+workout.resume	Fortsæt
+workout.paused	På pause
+workout.finish	Afslut
+workout.keep	Fortsæt
+workout.finish.title	Afslut træningen?
+workout.finish.body	Den gemmes på uret.
+workout.saved	Træning gemt
+workout.error	Fejl i træningen
+workout.gps.none	GPS: intet signal
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Udendørs
+workout.group.indoor	Indendørs cardio
+workout.group.studio	Fitness og studie
+workout.group.water	Vand
+workout.group.snow	Sne og is
+workout.group.sport	Bold og ketsjer
+workout.group.other	Andet
+workout.all_apps	Alle apps
+road.idle	Ingen navigation
+road.idle.hint	Ruten fra telefonen vises her.
+road.next	så
+road.eta	Fremme om %d min
+road.score	score %+d
+road.still	Der stadig
+road.gone	Væk
+road.vote.failed	Stemmen mislykkedes
+road.voted.still	Stemt: der stadig
+road.voted.gone	Stemt: væk
+alarm.none	Ingen alarmer
+alarm.none.hint	Urets alarmer står her.
+health.hr.none	Ingen måling endnu
+health.hr.recent	seneste måling
+hrnow.button	Mål nu
+hrnow.searching	Søger håndled…
+hrnow.nowrist	Intet håndled
+hrnow.still	Hold stille, prøv igen
+hrnow.weak	Svagt signal
+hrnow.busy	Sensoren er optaget
+hrnow.ok	%d bpm
+health.steps.none	Skridttæller fra
+health.sensors	Pulssensor
+health.sensor.on	Til
+health.sensor.off	Fra
+faces.default	Indbygget urskive
+faces.default.sub	Følger din accentfarve
+faces.custom	Installeret urskive
+faces.custom.sub	Fra telefonappen
+faces.none	Ingen anden urskive
+faces.none.hint	Send en fra appen.
+faces.reset	Brug den indbyggede
+faces.reset.title	Brug den indbyggede?
+faces.reset.body	Den installerede urskive fjernes.
+faces.reset.done	Indbygget urskive aktiv
+settings.savefail	Kunne ikke gemme
+set.display	Skærm
+set.appearance	Udseende
+set.sound	Lyd og vibration
+set.sound.short	Lyd
+set.notifications	Notifikationer
+set.battery	Batteri
+set.input	Knapper og krone
+set.input.short	Knapper
+set.tiles	Felter
+set.location	Sensorer
+app.x.installed	%s installeret
+app.x.loading	Åbner…
+app.x.missing	Appen er ikke installeret
+app.x.slow	Appen svarer ikke mere
+app.x.stopped	Appen holdt op med at virke
+set.apps	Apps
+set.apps.none	Ingen apps installeret
+set.apps.version	Version
+set.apps.size	Størrelse
+set.apps.can	Den kan:
+set.apps.author	Udgivet af
+set.apps.remove	Fjern
+set.apps.remove.body	%s og alt, den har gemt, slettes.
+set.apps.removed	App fjernet
+perm.none	tegne på skærmen, intet andet
+perm.vibrate	vibrere
+perm.stay_lit	holde skærmen tændt
+perm.steps	læse dine skridt
+perm.heart_rate	læse din puls
+set.storage	Lager
+set.privacy	Privatliv
+set.about	Om
+set.pair	Par telefon
+set.pair.short	Telefon
+pair.intro	Åbn SpellboundFit på telefonen, og tryk på »Par et ur«.
+pair.start	Start parring
+pair.waiting	Venter på telefonen…
+pair.time	%d:%02d tilbage
+pair.compare	Samme tal på telefonen?
+pair.same	Ens
+pair.differ	Forskellige
+pair.cancel	Stop
+pair.accepted	Venter på, at telefonen bekræfter…
+pair.done	Telefon parret
+pair.done.sub	Den gamle nøgle virker ikke mere.
+pair.again	Par en anden
+pair.fail	Ikke parret
+pair.why.timeout	Tiden løb ud.
+pair.why.rejected	Tallene var forskellige.
+pair.why.phone	Telefonen afbrød.
+pair.why.proof	Telefonen kunne ikke bevise nøglen.
+pair.why.attempts	For mange forsøg.
+pair.why.storage	Nøglen kunne ikke gemmes.
+set.timeout	Skærm slukker
+timeout.short	Kort
+timeout.normal	Normal
+timeout.long	Lang
+timeout.verylong	Meget lang
+set.autosleep.sub	Dyb dvale uden brug
+set.display.note	Kort tid sparer mest batteri.
+set.accent	Accentfarve
+set.accent.reset	Tilbage til orange
+set.preview	Eksempel
+set.textsize	Tekststørrelse
+set.contrast	Høj kontrast
+set.contrast.sub	Kraftigere tekst og kanter
+set.reducedmotion	Mindre bevægelse
+set.reducedmotion.sub	Ingen glidende animationer
+set.clock12h	12-timers ur
+set.language	Sprog
+set.resetlook	Nulstil udseende
+set.resetlook.title	Nulstil udseendet?
+set.resetlook.body	Accent, tekststørrelse og kontrast går tilbage til standard.
+set.haptics.sub	Vibrer ved notifikationer
+set.haptics.test	Test vibration
+set.haptics.level	Vibrationsstyrke
+set.sound.note	Uret har ingen højttaler, så der er ingen lyd.
+set.dnd.sub	Gem uden at vise
+set.fx	SpellboundFx
+set.fx.on	Animationer
+set.fx.sub	Ved zap, like og svar
+set.fx.reduced	Roligere effekter
+set.fx.noflash	Ingen glimt
+set.fx.noscale	Alle zaps lige store
+set.fx.noscale.sub	Ignorer beløbet
+set.fx.hideamount	Skjul zap-beløb
+set.fx.hideamount.sub	Vis kun »Zap«
+set.battery.level	Niveau
+set.battery.state	Tilstand
+set.saver.sub	Begrænser lysstyrken
+set.suspendcharge	Dvale ved opladning
+set.suspendcharge.sub	Dyb dvale på opladeren
+set.crown	Rul med kronen
+crown.off	Fra
+crown.low	Lav
+crown.normal	Normal
+crown.high	Høj
+set.crown.note	Ruller kun lister. Slået fra som standard.
+set.buttons.note	Siden: tilbage, hold for start. Kronen: start eller apps.
+set.tiles.note	Stryg til venstre på urskiven for at se felterne.
+set.hr	Pulssensor
+set.steps	Skridttæller
+set.gps.state	GPS
+set.sensors.note	Sensorer, der er slået fra, måler ikke og sparer batteri.
+set.storage.used	Brugt
+set.storage.budget	Grænse
+set.privacy.network	Direkte netværk
+set.privacy.on	Tilladt
+set.privacy.off	Fra
+set.privacy.console	USB-konsol
+set.privacy.console.open	Åben
+set.privacy.console.locked	Låst
+set.privacy.note	Ingen sporing, ingen reklamer. Data bliver på uret.
+set.about.os	System
+set.about.display	Skærm
+set.about.backlight	Baggrundslys
+set.about.theme	Tema
+set.about.font	Skrifttype
+set.about.note	Skrifttyperne Inter og Noto Sans CJK: SIL Open Font License.
+date.days	søn,man,tir,ons,tor,fre,lør
+date.months	jan,feb,mar,apr,maj,jun,jul,aug,sep,okt,nov,dec
+date.format	{w} {d}. {m}
+quick.1	Ja
+quick.2	Nej
+quick.3	Jeg ringer tilbage
+quick.4	På vej
+quick.5	Tak!
+quick.6	Har travlt nu, jeg skriver senere
+rhythm.alert.title	Uregelmæssig hjerterytme
+rhythm.alert.body	I %d af %d målinger over %d minutter var din puls uregelmæssig, som det kan ske ved atrieflimren. Det er ikke en diagnose: tal med en læge, som kan undersøge det med et EKG. Ved brystsmerter, åndenød, besvimelse eller pludselig svaghed skal du straks ringe 112.
+rate.high.title	Høj puls i hvile
+rate.low.title	Lav puls
+rate.high.body	Din puls var over %d bpm i mindst %d minutter, mens du var i ro (senest %.0f, yderpunkt %.0f bpm). Det er ikke en diagnose. Hvis du har det dårligt, har brystsmerter, åndenød eller er svimmel, så ring 112.
+rate.low.body	Din puls var under %d bpm i mindst %d minutter, mens du var i ro (senest %.0f, yderpunkt %.0f bpm). Det er ikke en diagnose. Hvis du har det dårligt, har brystsmerter, åndenød eller er svimmel, så ring 112.
+rhythm.last	Senest: %s · %d uregelmæssige af %d på 48 t
+rhythm.checking	kontrolleres
+rhythm.regular	regelmæssig
+rhythm.irregular	uregelmæssig
+rhythm.ectopy	ekstraslag
+road.cat.police	Politi
+road.cat.speed_camera	Fartkamera
+road.cat.traffic_jam	Kø
+road.cat.accident	Ulykke
+road.cat.road_closure	Vejen er lukket
+road.cat.construction	Vejarbejde
+road.cat.hazard	Fare
+road.cat.road_condition	Dårlig vej
+road.cat.pothole	Hul i vejen
+road.cat.fog	Tåge
+road.cat.ice	Glat vej
+road.cat.animal	Dyr
+road.cat.police_station	Politistation
+road.cat.surveillance_camera	Overvågningskamera
+road.cat.other	Andet
+nav.straight	Ligeud
+nav.left	Drej til venstre
+nav.right	Drej til højre
+nav.slight-left	Hold til venstre
+nav.slight-right	Hold til højre
+nav.sharp-left	Skarpt til venstre
+nav.sharp-right	Skarpt til højre
+nav.uturn	Vend om
+nav.roundabout	Rundkørsel
+nav.arrive	Du er fremme
+accent.0	Outkast-orange
+accent.1	Bitcoin-rav
+accent.2	Solnedgang
+accent.3	Guld
+accent.4	Skov
+accent.5	Smaragd
+accent.6	Mynte
+accent.7	Cyan
+accent.8	Gletsjer
+accent.9	Elektrisk blå
+accent.10	Indigo
+accent.11	Violet
+accent.12	Lavendel
+accent.13	Mialuna-pink
+accent.14	Karmoisin
+accent.15	Monokrom
+accent.custom	Egen
+sport.walking	Gang
+sport.running	Løb
+sport.trail_running	Trailløb
+sport.hiking	Vandring
+sport.nordic_walking	Stavgang
+sport.cycling	Cykling
+sport.mountain_biking	Mountainbike
+sport.inline_skating	Rulleskøjter
+sport.climbing	Klatring
+sport.indoor_running	Løbebånd
+sport.indoor_cycling	Motionscykel
+sport.elliptical	Crosstrainer
+sport.rowing_machine	Romaskine
+sport.stair_climbing	Trappetræning
+sport.jump_rope	Sjipning
+sport.strength	Styrke
+sport.hiit	HIIT
+sport.functional	Funktionel træning
+sport.core	Core
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Udstrækning
+sport.dance	Dans
+sport.boxing	Boksning
+sport.martial_arts	Kampsport
+sport.swimming_pool	Svømning i bassin
+sport.open_water	Svømning i åbent vand
+sport.rowing	Roning
+sport.kayaking	Kajak
+sport.paddleboarding	Paddleboard
+sport.surfing	Surfing
+sport.skiing	Skiløb
+sport.cross_country_skiing	Langrend
+sport.snowboarding	Snowboard
+sport.ice_skating	Skøjteløb
+sport.football	Fodbold
+sport.basketball	Basketball
+sport.volleyball	Volleyball
+sport.tennis	Tennis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Bordtennis
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	Generel
+sport.custom	Egen

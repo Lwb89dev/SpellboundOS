@@ -38,7 +38,7 @@ final class FaceCanvas extends View {
     FaceCanvas(Context context, Gestures gestures) {
         super(context);
         this.gestures = gestures;
-        setContentDescription("Anteprima circolare. Usa i controlli Livelli e Posizione per modificare.");
+        setContentDescription(context.getString(R.string.face_canvas));
         if (gestures != null) setClickable(true);
         try (DataInputStream font = new DataInputStream(context.getAssets().open("face/font.bin"))) {
             font.readFully(glyphs);

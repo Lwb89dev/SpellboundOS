@@ -17,8 +17,9 @@ import (
 )
 
 // System typography: Inter 4.0 (SIL OFL 1.1, see fonts/OFL-Inter.txt), four
-// weights subset to Latin, rasterised on demand by x/image into cached coverage
-// masks. The 5×7 bitmap font in display.go stays as the emergency renderer and
+// weights subset to Latin, Greek and Cyrillic, rasterised on demand by x/image
+// into cached coverage masks. Chinese and Japanese come from Noto Sans CJK in one
+// weight (ui_cjk.go). The 5×7 bitmap font in display.go stays as the emergency renderer and
 // is used here only if the fonts fail to load.
 
 //go:embed fonts/Inter-Regular.subset.ttf
@@ -93,6 +94,9 @@ type textFace struct {
 	glyphs   map[glyphKey]*glyph
 	adv      map[rune]fixed.Int26_6
 	has      map[rune]bool
+	cjk      map[rune]*cjkFace // runes Inter lacks and a CJK font has
+	engine   *textEngine
+	cjkFaces [2]*cjkFace
 
 	// Measuring is the hot path of every layout (wrapping asks for the width of
 	// each candidate line), and each face lookup is a font table walk: the
@@ -114,6 +118,7 @@ type textEngine struct {
 	faces  map[faceKey]*textFace
 	cached int
 	ok     bool
+	jp     bool // Japanese shapes before Chinese ones
 }
 
 var (
@@ -159,6 +164,8 @@ func (e *textEngine) faceFor(w FontWeight, px int) *textFace {
 		glyphs:  map[glyphKey]*glyph{},
 		adv:     map[rune]fixed.Int26_6{},
 		has:     map[rune]bool{},
+		cjk:     map[rune]*cjkFace{},
+		engine:  e,
 		kern:    map[[2]rune]fixed.Int26_6{},
 	}
 	for d := '0'; d <= '9'; d++ {
@@ -200,6 +207,9 @@ func (tf *textFace) resolve(r rune) rune {
 		return missingGlyph
 	}
 	_, ok := tf.face.GlyphAdvance(r)
+	if !ok {
+		ok = tf.findCJK(r)
+	}
 	tf.has[r] = ok
 	if r < 256 {
 		tf.hasLat[r] = 2
@@ -222,7 +232,10 @@ func (tf *textFace) kernOf(a, b rune) fixed.Int26_6 {
 	if v, ok := tf.kern[k]; ok {
 		return v
 	}
-	v := tf.face.Kern(a, b)
+	v := fixed.Int26_6(0)
+	if tf.cjk[a] == nil && tf.cjk[b] == nil {
+		v = tf.face.Kern(a, b)
+	}
 	tf.kern[k] = v
 	return v
 }
@@ -242,7 +255,7 @@ func (tf *textFace) advance(r rune, tabular bool) fixed.Int26_6 {
 		tf.adv[r] = a
 		return a
 	}
-	a, _ := tf.face.GlyphAdvance(r)
+	a, _ := tf.faceOf(r).GlyphAdvance(r)
 	tf.adv[r] = a
 	if r >= 0 && r < 256 {
 		tf.advLat[r], tf.advKnown[r] = a, true
@@ -263,7 +276,7 @@ func (e *textEngine) glyphAt(tf *textFace, r rune, q uint8) *glyph {
 		e.cached = 0
 	}
 	dot := fixed.Point26_6{X: fixed.Int26_6(int(q) * 64 / glyphSubpixels)}
-	dr, mask, maskp, _, ok := tf.face.Glyph(dot, r)
+	dr, mask, maskp, _, ok := tf.faceOf(r).Glyph(dot, r)
 	g := &glyph{}
 	if ok && dr.Dx() > 0 && dr.Dy() > 0 {
 		g.ox, g.oy, g.w, g.h = dr.Min.X, dr.Min.Y, dr.Dx(), dr.Dy()
@@ -558,13 +571,14 @@ func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string 
 	s = foldEmoji(s)
 	var lines []string
 	for _, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
-		words := strings.Fields(para)
+		words := lineWords(para)
 		if len(words) == 0 {
 			lines = append(lines, "")
 			continue
 		}
 		cur := ""
-		for _, w := range words {
+		for _, word := range words {
+			w, gap := word.text, word.gap()
 			for m.TextWidth(ts, w) > maxW { // hard-split an oversized word
 				head, rest := m.splitToFit(ts, w, maxW)
 				if cur != "" {
@@ -582,8 +596,8 @@ func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string 
 			}
 			if cur == "" {
 				cur = w
-			} else if m.TextWidth(ts, cur+" "+w) <= maxW {
-				cur += " " + w
+			} else if m.TextWidth(ts, cur+gap+w) <= maxW {
+				cur += gap + w
 			} else {
 				lines = append(lines, cur)
 				cur = w
@@ -594,7 +608,7 @@ func (m Metrics) wrapLines(ts TextStyle, s string, maxW, maxLines int) []string 
 		}
 	}
 	if maxLines > 0 && len(lines) > maxLines {
-		last := strings.Join(lines[maxLines-1:], " ")
+		last := joinLines(lines[maxLines-1:])
 		lines = append(lines[:maxLines-1], m.Ellipsize(ts, last, maxW))
 	}
 	return lines

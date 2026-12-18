@@ -202,19 +202,11 @@ func drawEdgeFades(dc *drawCtx, sc *uiScene) {
 
 // ---- text helpers ----------------------------------------------------------
 
-var (
-	weekdaysEN = [...]string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
-	monthsEN   = [...]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
-	weekdaysIT = [...]string{"dom", "lun", "mar", "mer", "gio", "ven", "sab"}
-	monthsIT   = [...]string{"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"}
-)
-
-// formatDate is "Fri 11 Dec" / "ven 11 dic".
+// formatDate is "Fri 11 Dec", "ven 11 dic", "12月11日 金".
 func formatDate(lang string, t time.Time) string {
-	if lang == "it" {
-		return fmt.Sprintf("%s %d %s", weekdaysIT[t.Weekday()], t.Day(), monthsIT[t.Month()-1])
-	}
-	return fmt.Sprintf("%s %d %s", weekdaysEN[t.Weekday()], t.Day(), monthsEN[t.Month()-1])
+	days, months := trList(lang, "date.days"), trList(lang, "date.months")
+	return strings.NewReplacer("{w}", days[t.Weekday()], "{d}", fmt.Sprint(t.Day()), "{m}", months[t.Month()-1]).
+		Replace(tr(lang, "date.format"))
 }
 
 // formatClock honours the 12/24-hour setting; digits stay tabular in the font.

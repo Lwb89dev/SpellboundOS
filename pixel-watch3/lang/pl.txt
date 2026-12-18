@@ -1,0 +1,429 @@
+common.cancel	Anuluj
+common.unavailable	Niedostępne
+state.on	Wł.
+state.off	Wył.
+state.na	–
+time.now	teraz
+time.min	min
+time.h	godz.
+time.d	dn.
+home.queued	Działania w kolejce: %d
+launcher.title	Aplikacje
+app.clock	Zegar
+app.alarms	Alarmy
+app.workouts	Treningi
+app.health	Zdrowie
+app.music	Muzyka
+app.roadstr	Roadstr
+app.faces	Tarcze
+app.flashlight	Latarka
+app.settings	Ustawienia
+qs.haptics	Wibracje
+qs.dnd	Nie przeszkadzać
+qs.autobright	Jasność auto
+qs.saver	Oszczędzanie
+qs.autosleep	Uśpienie auto
+qs.gps	GPS
+qs.touchlock	Blokada dotyku
+qs.flashlight	Latarka
+qs.power	Zasilanie
+qs.failed	błąd
+qs.brightfail	Jasność niezapisana
+qs.phone	Telefon
+qs.nophone	Brak telefonu
+qs.gps.off.title	Wyłączyć GPS?
+qs.gps.off.body	Trwa trening i straci swoją trasę.
+qs.gps.off.confirm	Wyłącz
+qs.autosleep.off.title	Nie usypiać zegarka?
+qs.autosleep.off.body	Bez automatycznego usypiania bateria zużywa się około dwa razy szybciej. Po godzinie włączy się samo.
+qs.autosleep.off.confirm	Nie usypiaj
+touchlock.on	Dotyk zablokowany
+touchlock.off	Dotyk odblokowany
+touchlock.how	Przytrzymaj przycisk, aby odblokować
+flashlight.hint	Dotknij, aby wyłączyć
+flashlight.timeout	Latarka wyłączona
+power.title	Zasilanie
+power.restart	Uruchom ponownie
+power.off	Wyłącz
+power.restart.title	Uruchomić ponownie?
+power.restart.body	Zegarek uruchomi się teraz ponownie.
+power.off.title	Wyłączyć?
+power.off.body	Zegarek się wyłączy.
+power.unavailable	Tutaj niedostępne
+notif.title	Powiadomienia
+notif.empty	Brak powiadomień
+notif.verified	sprawdzone
+notif.empty.hint	Tu pojawiają się zapy, polubienia i odpowiedzi.
+notif.clear	Wyczyść wszystko
+notif.clear.title	Wyczyścić wszystko?
+notif.clear.body	Wszystkie powiadomienia znikną z zegarka.
+notif.reply.title	Szybka odpowiedź
+hrlive.measuring	Mierzę…
+rhythm.title	Rytm serca
+common.off	Wył.
+set.rhythm	Nieregularny rytm
+set.rhythm.sub	Alert, mierzony w spoczynku
+set.hr.high	Wysokie tętno
+set.hr.low	Niskie tętno
+set.heart.note	Alert pojawia się dopiero, gdy kilka pomiarów w spoczynku się zgadza. To nie diagnoza i nie wykrywa zawału serca.
+dict.button	Dyktuj
+dict.title	Dyktuj
+dict.preparing	Włączam mikrofon…
+dict.listening	Mów teraz
+dict.writing	Piszę…
+dict.done	Gotowe
+dict.send	Wyślij
+dict.retry	Jeszcze raz
+dict.err.mic	Mikrofon się nie włączył
+dict.err.nothing	Nic nie było słychać
+dict.err.timeout	Telefon nie odpowiedział
+dict.err.recognizer	Rozpoznawanie mowy w telefonie nie powiodło się
+dict.err.model	Pobierz model mowy w aplikacji na telefonie
+dict.err.permission	Zezwól SpellboundFit na mikrofon w telefonie
+dict.err.busy	Dyktowanie już trwa
+set.calls	Połączenia
+set.calls.on	Na zegarku
+set.calls.sub	Odbieraj i rozmawiaj tutaj
+calls.phone	Telefon
+calls.status.none	Sparuj
+calls.status.pairing	Paruję…
+calls.status.ready	Gotowe
+calls.status.linking	Łączę
+calls.status.away	Niepołączony
+calls.forget	Zapomnij telefon
+calls.note	Sparuj w aplikacji SpellboundFit (Sparuj do połączeń) albo w ustawieniach Bluetooth telefonu. Głos trafia na zegarek tylko przy rozmowach odebranych na zegarku.
+calls.pair.hint	Widoczny przez 3 minuty: sparuj z telefonu
+calls.pair.title	Sparuj do połączeń
+calls.pair.body	Czy telefon pokazuje %03d %03d?
+calls.pair.yes	Tak, sparuj
+calls.paired	Sparowano do połączeń
+calls.pair.failed	Parowanie nieudane
+calls.app	Telefon
+calls.on.watch	Rozmowa · zegarek
+calls.on.phone	Rozmowa · telefon
+calls.moving	Przenoszę głos tutaj…
+calls.answered.watch	Odebrano na zegarku
+notif.reply.sent	Odpowiedź wysłana
+notif.sent	Wysłano do telefonu
+notif.action.failed	Niewysłane: otwórz w telefonie
+notif.phone.away	Telefon niepołączony
+call.incoming	Połączenie przychodzące
+call.unknown	Nieznany numer
+call.on.phone	Odbierz na telefonie
+call.answered	Głos w telefonie: brak parowania do połączeń
+call.declined	Połączenie odrzucone
+notif.zap	Zap
+notif.like	Polubienie
+notif.comment	Odpowiedź
+notif.mention	Wzmianka
+notif.generic	Powiadomienie
+notif.like.action	Też polub
+notif.like.queued	Polubienie w kolejce
+notif.like.failed	Nie dodano do kolejki
+tile.activity	Aktywność
+tile.heart	Tętno
+tile.media	Multimedia
+tile.workout	Trening
+tile.navigation	Nawigacja
+tile.battery	Bateria
+tile.alarm	Alarm
+tile.nodata	Brak danych
+tile.steps.hint	Włącz licznik kroków w Ustawieniach.
+tile.steps.today	kroki dzisiaj
+tile.hr.hint	Włącz czujnik tętna w Ustawieniach.
+tile.bpm	bpm
+tile.workout.open	Otwórz treningi
+tile.road.open	Otwórz Roadstr
+tile.clock.open	Otwórz zegar
+tile.battery.charging	Ładowanie
+tile.battery.discharging	Na baterii
+tile.battery.saver	Oszczędzanie włączone
+tile.alarm.none	Brak alarmu
+tile.alarm.hint	Tu widać alarmy z zegarka.
+media.none	Nic nie gra
+media.none.hint	Uruchom odtwarzanie w telefonie.
+media.source.phone	Telefon
+media.unavailable	Multimedia niedostępne
+workout.pause	Pauza
+workout.resume	Wznów
+workout.paused	Pauza
+workout.finish	Zakończ
+workout.keep	Kontynuuj
+workout.finish.title	Zakończyć trening?
+workout.finish.body	Zostanie zapisany na zegarku.
+workout.saved	Trening zapisany
+workout.error	Błąd treningu
+workout.gps.none	GPS: brak sygnału
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	Na zewnątrz
+workout.group.indoor	Kardio w domu
+workout.group.studio	Siłownia i studio
+workout.group.water	Woda
+workout.group.snow	Śnieg i lód
+workout.group.sport	Piłka i rakieta
+workout.group.other	Inne
+workout.all_apps	Wszystkie aplikacje
+road.idle	Brak nawigacji
+road.idle.hint	Tu pojawia się trasa z telefonu.
+road.next	potem
+road.eta	Na miejscu za %d min
+road.score	ocena %+d
+road.still	Nadal jest
+road.gone	Już nie ma
+road.vote.failed	Głos nieudany
+road.voted.still	Głos: nadal jest
+road.voted.gone	Głos: już nie ma
+alarm.none	Brak alarmów
+alarm.none.hint	Tu jest lista alarmów z zegarka.
+health.hr.none	Brak pomiaru
+health.hr.recent	ostatni pomiar
+hrnow.button	Zmierz teraz
+hrnow.searching	Szukam nadgarstka…
+hrnow.nowrist	Brak nadgarstka
+hrnow.still	Nie ruszaj się, ponów
+hrnow.weak	Słaby sygnał
+hrnow.busy	Czujnik zajęty
+hrnow.ok	%d bpm
+health.steps.none	Licznik kroków wył.
+health.sensors	Czujnik tętna
+health.sensor.on	Wł.
+health.sensor.off	Wył.
+faces.default	Tarcza wbudowana
+faces.default.sub	W kolorze akcentu
+faces.custom	Tarcza zainstalowana
+faces.custom.sub	Z aplikacji telefonu
+faces.none	Brak innej tarczy
+faces.none.hint	Wyślij ją z aplikacji.
+faces.reset	Użyj wbudowanej
+faces.reset.title	Użyć wbudowanej tarczy?
+faces.reset.body	Zainstalowana tarcza zostanie usunięta.
+faces.reset.done	Wbudowana tarcza włączona
+settings.savefail	Nie udało się zapisać
+set.display	Ekran
+set.appearance	Wygląd
+set.sound	Dźwięk i wibracje
+set.sound.short	Dźwięk
+set.notifications	Powiadomienia
+set.battery	Bateria
+set.input	Przyciski i koronka
+set.input.short	Przyciski
+set.tiles	Kafelki
+set.location	Czujniki
+app.x.installed	Zainstalowano: %s
+app.x.loading	Otwieram…
+app.x.missing	Aplikacji nie ma
+app.x.slow	Aplikacja przestała odpowiadać
+app.x.stopped	Aplikacja przestała działać
+set.apps	Aplikacje
+set.apps.none	Brak zainstalowanych
+set.apps.version	Wersja
+set.apps.size	Rozmiar
+set.apps.can	Może:
+set.apps.author	Wydawca
+set.apps.remove	Usuń
+set.apps.remove.body	%s i wszystko, co zapisała, zostanie usunięte.
+set.apps.removed	Aplikacja usunięta
+perm.none	rysować na ekranie, nic więcej
+perm.vibrate	wibrować
+perm.stay_lit	nie wygaszać ekranu
+perm.steps	czytać twoje kroki
+perm.heart_rate	czytać twoje tętno
+set.storage	Pamięć
+set.privacy	Prywatność
+set.about	Informacje
+set.pair	Sparuj telefon
+set.pair.short	Telefon
+pair.intro	Otwórz SpellboundFit na telefonie i dotknij „Sparuj zegarek”.
+pair.start	Rozpocznij
+pair.waiting	Czekam na telefon…
+pair.time	zostało %d:%02d
+pair.compare	Ta sama liczba w telefonie?
+pair.same	Taka sama
+pair.differ	Inna
+pair.cancel	Zatrzymaj
+pair.accepted	Czekam na potwierdzenie telefonu…
+pair.done	Telefon sparowany
+pair.done.sub	Stary klucz już nie działa.
+pair.again	Sparuj kolejny
+pair.fail	Niesparowany
+pair.why.timeout	Czas minął.
+pair.why.rejected	Liczby się nie zgadzały.
+pair.why.phone	Telefon przerwał.
+pair.why.proof	Telefon nie potwierdził klucza.
+pair.why.attempts	Za dużo prób.
+pair.why.storage	Nie udało się zapisać klucza.
+set.timeout	Wygaszanie ekranu
+timeout.short	Krótko
+timeout.normal	Normalnie
+timeout.long	Długo
+timeout.verylong	Bardzo długo
+set.autosleep.sub	Głęboki sen w bezczynności
+set.display.note	Krótki czas najbardziej oszczędza baterię.
+set.accent	Kolor akcentu
+set.accent.reset	Przywróć pomarańczowy
+set.preview	Podgląd
+set.textsize	Rozmiar tekstu
+set.contrast	Wysoki kontrast
+set.contrast.sub	Mocniejszy tekst i krawędzie
+set.reducedmotion	Mniej ruchu
+set.reducedmotion.sub	Bez animacji przesuwania
+set.clock12h	Zegar 12-godzinny
+set.language	Język
+set.resetlook	Przywróć wygląd
+set.resetlook.title	Przywrócić wygląd?
+set.resetlook.body	Akcent, rozmiar tekstu i kontrast wrócą do domyślnych.
+set.haptics.sub	Wibruj przy powiadomieniach
+set.haptics.test	Sprawdź wibracje
+set.haptics.level	Siła wibracji
+set.sound.note	Ten zegarek nie ma głośnika, więc nie ma dźwięku.
+set.dnd.sub	Zapisuj bez pokazywania
+set.fx	SpellboundFx
+set.fx.on	Animacje
+set.fx.sub	Zapy, polubienia, odpowiedzi
+set.fx.reduced	Spokojniejsze efekty
+set.fx.noflash	Bez błysków
+set.fx.noscale	Zapy tej samej wielkości
+set.fx.noscale.sub	Pomiń kwotę
+set.fx.hideamount	Ukryj kwotę zapa
+set.fx.hideamount.sub	Pokaż tylko „Zap”
+set.battery.level	Poziom
+set.battery.state	Stan
+set.saver.sub	Ogranicza jasność
+set.suspendcharge	Sen podczas ładowania
+set.suspendcharge.sub	Głęboki sen na ładowarce
+set.crown	Przewijanie koronką
+crown.off	Wył.
+crown.low	Niskie
+crown.normal	Normalne
+crown.high	Wysokie
+set.crown.note	Przewija tylko listy. Domyślnie wyłączone.
+set.buttons.note	Boczny: wstecz, przytrzymaj: ekran główny. Koronka: główny lub aplikacje.
+set.tiles.note	Przesuń tarczę w lewo, aby zobaczyć kafelki.
+set.hr	Czujnik tętna
+set.steps	Licznik kroków
+set.gps.state	GPS
+set.sensors.note	Wyłączone czujniki nie mierzą i oszczędzają baterię.
+set.storage.used	Użyte
+set.storage.budget	Limit
+set.privacy.network	Sieć bezpośrednia
+set.privacy.on	Dozwolona
+set.privacy.off	Wył.
+set.privacy.console	Konsola USB
+set.privacy.console.open	Otwarta
+set.privacy.console.locked	Zablokowana
+set.privacy.note	Bez śledzenia i reklam. Dane zostają na zegarku.
+set.about.os	System
+set.about.display	Ekran
+set.about.backlight	Podświetlenie
+set.about.theme	Motyw
+set.about.font	Krój pisma
+set.about.note	Kroje Inter i Noto Sans CJK: SIL Open Font License.
+date.days	niedz.,pon.,wt.,śr.,czw.,pt.,sob.
+date.months	sty,lut,mar,kwi,maj,cze,lip,sie,wrz,paź,lis,gru
+date.format	{w} {d} {m}
+quick.1	Tak
+quick.2	Nie
+quick.3	Oddzwonię
+quick.4	Już jadę
+quick.5	Dzięki!
+quick.6	Teraz nie mogę, napiszę później
+rhythm.alert.title	Nieregularny rytm serca
+rhythm.alert.body	W %d z %d pomiarów w ciągu %d minut tętno było nieregularne, jak bywa przy migotaniu przedsionków. To nie diagnoza: porozmawiaj z lekarzem, który sprawdzi to za pomocą EKG. Przy bólu w klatce piersiowej, duszności, omdleniu lub nagłym osłabieniu od razu dzwoń pod 112.
+rate.high.title	Wysokie tętno w spoczynku
+rate.low.title	Niskie tętno
+rate.high.body	Twoje tętno było powyżej %d bpm przez co najmniej %d min bez ruchu (ostatnie %.0f, skrajne %.0f bpm). To nie diagnoza. Jeśli źle się czujesz, masz ból w klatce piersiowej, duszność lub zawroty głowy, dzwoń pod 112.
+rate.low.body	Twoje tętno było poniżej %d bpm przez co najmniej %d min bez ruchu (ostatnie %.0f, skrajne %.0f bpm). To nie diagnoza. Jeśli źle się czujesz, masz ból w klatce piersiowej, duszność lub zawroty głowy, dzwoń pod 112.
+rhythm.last	Ostatnio: %s · nieregularne %d z %d w 48 godz.
+rhythm.checking	sprawdzam
+rhythm.regular	regularny
+rhythm.irregular	nieregularny
+rhythm.ectopy	dodatkowe uderzenia
+road.cat.police	Policja
+road.cat.speed_camera	Fotoradar
+road.cat.traffic_jam	Korek
+road.cat.accident	Wypadek
+road.cat.road_closure	Droga zamknięta
+road.cat.construction	Roboty drogowe
+road.cat.hazard	Zagrożenie
+road.cat.road_condition	Zła droga
+road.cat.pothole	Dziura
+road.cat.fog	Mgła
+road.cat.ice	Oblodzenie
+road.cat.animal	Zwierzę
+road.cat.police_station	Komisariat
+road.cat.surveillance_camera	Monitoring
+road.cat.other	Inne
+nav.straight	Prosto
+nav.left	Skręć w lewo
+nav.right	Skręć w prawo
+nav.slight-left	Trzymaj się lewej
+nav.slight-right	Trzymaj się prawej
+nav.sharp-left	Ostro w lewo
+nav.sharp-right	Ostro w prawo
+nav.uturn	Zawróć
+nav.roundabout	Rondo
+nav.arrive	Jesteś na miejscu
+accent.0	Pomarańcz Outkast
+accent.1	Bursztyn Bitcoin
+accent.2	Zachód słońca
+accent.3	Złoto
+accent.4	Las
+accent.5	Szmaragd
+accent.6	Mięta
+accent.7	Cyjan
+accent.8	Lodowiec
+accent.9	Elektryczny błękit
+accent.10	Indygo
+accent.11	Fiolet
+accent.12	Lawenda
+accent.13	Róż Mialuna
+accent.14	Karmazyn
+accent.15	Monochromatyczny
+accent.custom	Własny
+sport.walking	Spacer
+sport.running	Bieg
+sport.trail_running	Bieg terenowy
+sport.hiking	Wędrówka
+sport.nordic_walking	Nordic walking
+sport.cycling	Rower
+sport.mountain_biking	Rower górski
+sport.inline_skating	Rolki
+sport.climbing	Wspinaczka
+sport.indoor_running	Bieżnia
+sport.indoor_cycling	Rower stacjonarny
+sport.elliptical	Orbitrek
+sport.rowing_machine	Wioślarz
+sport.stair_climbing	Schody
+sport.jump_rope	Skakanka
+sport.strength	Siła
+sport.hiit	HIIT
+sport.functional	Trening funkcjonalny
+sport.core	Mięśnie głębokie
+sport.yoga	Joga
+sport.pilates	Pilates
+sport.stretching	Rozciąganie
+sport.dance	Taniec
+sport.boxing	Boks
+sport.martial_arts	Sztuki walki
+sport.swimming_pool	Pływanie w basenie
+sport.open_water	Pływanie w wodach otwartych
+sport.rowing	Wioślarstwo
+sport.kayaking	Kajak
+sport.paddleboarding	SUP
+sport.surfing	Surfing
+sport.skiing	Narty
+sport.cross_country_skiing	Narty biegowe
+sport.snowboarding	Snowboard
+sport.ice_skating	Łyżwy
+sport.football	Piłka nożna
+sport.basketball	Koszykówka
+sport.volleyball	Siatkówka
+sport.tennis	Tenis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Tenis stołowy
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	Ogólny
+sport.custom	Własny

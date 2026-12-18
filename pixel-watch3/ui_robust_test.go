@@ -95,6 +95,32 @@ func TestHostileTextNeverPanicsOrDrawsOutsideTheCircle(t *testing.T) {
 	}
 }
 
+// Every screen draws in every language, at the largest text size, inside the
+// circle: long German or Finnish words and Chinese or Japanese text included.
+func TestEveryLanguageDrawsEveryScreen(t *testing.T) {
+	routes := []string{
+		"home", "tile1", "tile2", "tile3", "tile4", "tile5", "tile6", "quick", "alerts", "launcher", "settings", "power",
+		"workout", "media", "road", "clock", "health", "faces", "settings/accent", routeLanguage,
+	} // not the flashlight, white to the edge by design
+	for _, p := range settingsPages {
+		routes = append(routes, p.route)
+	}
+	fx := newUIFixture(t, 456)
+	fx.rt.store.UpdateConfig(func(c *OSConfig) error { c.TextScale = textScaleSteps[len(textScaleSteps)-1]; return nil })
+	for _, l := range uiLanguages {
+		fx.rt.store.UpdateConfig(func(c *OSConfig) error { c.Language = l.Code; return nil })
+		for _, r := range routes {
+			fx.open(r)
+			if err := fx.ui.Render(); err != nil {
+				t.Fatalf("%s %s: %v", l.Code, r, err)
+			}
+			if n := outsideCircleDirty(fx.rt.display.canvas); n > 0 {
+				t.Errorf("%s %s: %d pixels drawn outside the circle", l.Code, r, n)
+			}
+		}
+	}
+}
+
 func TestConversionsMatchTheReferenceAndReuseTheBuffer(t *testing.T) {
 	c := newCanvas(37, 29) // odd sizes shake out stride and tail bugs
 	for i := range c.Pixels {

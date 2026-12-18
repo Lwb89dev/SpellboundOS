@@ -10,9 +10,9 @@ final class AppTheme {
     static final int MODE_LIGHT = 1;
     static final int MODE_DARK = 2;
 
-    static final String[] NAMES = {
-            "Brace", "Ambra", "Lime", "Smeraldo", "Turchese",
-            "Cielo", "Indaco", "Viola", "Rosa", "Ardesia"};
+    static final int[] NAMES = {
+            R.string.color_0, R.string.color_1, R.string.color_2, R.string.color_3, R.string.color_4,
+            R.string.color_5, R.string.color_6, R.string.color_7, R.string.color_8, R.string.color_9};
     /** Bright tones: the accent on dark surfaces, and the fill of primary buttons. */
     static final int[] BRIGHT = {
             0xFFFF6238, 0xFFFFB224, 0xFF9BD94A, 0xFF3DD68C, 0xFF2CCBC1,

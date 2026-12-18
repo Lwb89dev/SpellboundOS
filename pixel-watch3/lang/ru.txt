@@ -1,0 +1,429 @@
+common.cancel	Отмена
+common.unavailable	Недоступно
+state.on	Вкл.
+state.off	Выкл.
+state.na	–
+time.now	сейчас
+time.min	мин
+time.h	ч
+time.d	д
+home.queued	Действий в очереди: %d
+launcher.title	Приложения
+app.clock	Часы
+app.alarms	Будильники
+app.workouts	Тренировки
+app.health	Здоровье
+app.music	Музыка
+app.roadstr	Roadstr
+app.faces	Циферблаты
+app.flashlight	Фонарик
+app.settings	Настройки
+qs.haptics	Вибрация
+qs.dnd	Не беспокоить
+qs.autobright	Автояркость
+qs.saver	Экономия
+qs.autosleep	Автосон
+qs.gps	GPS
+qs.touchlock	Блок. касаний
+qs.flashlight	Фонарик
+qs.power	Питание
+qs.failed	ошибка
+qs.brightfail	Яркость не сохранена
+qs.phone	Телефон
+qs.nophone	Нет телефона
+qs.gps.off.title	Выключить GPS?
+qs.gps.off.body	Идёт тренировка, её маршрут будет потерян.
+qs.gps.off.confirm	Выключить
+qs.autosleep.off.title	Не давать часам спать?
+qs.autosleep.off.body	Без автосна батарея садится примерно вдвое быстрее. Через час он включится сам.
+qs.autosleep.off.confirm	Не спать
+touchlock.on	Касания заблокированы
+touchlock.off	Касания разблокированы
+touchlock.how	Удерживайте кнопку, чтобы разблокировать
+flashlight.hint	Коснитесь, чтобы выключить
+flashlight.timeout	Фонарик выключен
+power.title	Питание
+power.restart	Перезапуск
+power.off	Выключить
+power.restart.title	Перезапустить?
+power.restart.body	Часы сейчас перезапустятся.
+power.off.title	Выключить?
+power.off.body	Часы выключатся.
+power.unavailable	Здесь недоступно
+notif.title	Уведомления
+notif.empty	Нет уведомлений
+notif.verified	проверено
+notif.empty.hint	Здесь появятся запы, лайки и ответы.
+notif.clear	Очистить всё
+notif.clear.title	Очистить всё?
+notif.clear.body	Все уведомления будут удалены с часов.
+notif.reply.title	Быстрый ответ
+hrlive.measuring	Измерение…
+rhythm.title	Сердечный ритм
+common.off	Выкл.
+set.rhythm	Нерегулярный ритм
+set.rhythm.sub	Оповещение, проверка в покое
+set.hr.high	Высокий пульс
+set.hr.low	Низкий пульс
+set.heart.note	Оповещение приходит, только когда несколько измерений в покое совпадают. Это не диагноз, и инфаркт так не обнаружить.
+dict.button	Диктовка
+dict.title	Диктовка
+dict.preparing	Включаем микрофон…
+dict.listening	Говорите
+dict.writing	Пишем…
+dict.done	Готово
+dict.send	Отправить
+dict.retry	Ещё раз
+dict.err.mic	Микрофон не включился
+dict.err.nothing	Ничего не слышно
+dict.err.timeout	Телефон не ответил
+dict.err.recognizer	Телефон не смог распознать речь
+dict.err.model	Загрузите голосовую модель в приложении на телефоне
+dict.err.permission	Разрешите SpellboundFit микрофон на телефоне
+dict.err.busy	Диктовка уже идёт
+set.calls	Звонки
+set.calls.on	На часах
+set.calls.sub	Отвечать и говорить здесь
+calls.phone	Телефон
+calls.status.none	Связать
+calls.status.pairing	Сопряжение…
+calls.status.ready	Готово
+calls.status.linking	Подключение
+calls.status.away	Не подключено
+calls.forget	Забыть телефон
+calls.note	Свяжите из приложения SpellboundFit («Связать для звонков») или в настройках Bluetooth телефона. Голос идёт на часы только при звонках, принятых на часах.
+calls.pair.hint	Видны 3 минуты: свяжите с телефона
+calls.pair.title	Связать для звонков
+calls.pair.body	Телефон показывает %03d %03d?
+calls.pair.yes	Да, связать
+calls.paired	Связаны для звонков
+calls.pair.failed	Сопряжение не удалось
+calls.app	Телефон
+calls.on.watch	Звонок · часы
+calls.on.phone	Звонок · телефон
+calls.moving	Переводим голос сюда…
+calls.answered.watch	Принят на часах
+notif.reply.sent	Ответ отправлен
+notif.sent	Отправлено на телефон
+notif.action.failed	Не отправлено: откройте на телефоне
+notif.phone.away	Телефон не подключён
+call.incoming	Входящий звонок
+call.unknown	Неизвестный номер
+call.on.phone	Ответьте на телефоне
+call.answered	Голос на телефоне: нет связи для звонков
+call.declined	Звонок отклонён
+notif.zap	Zap
+notif.like	Лайк
+notif.comment	Ответ
+notif.mention	Упоминание
+notif.generic	Уведомление
+notif.like.action	Лайк в ответ
+notif.like.queued	Лайк в очереди
+notif.like.failed	Не удалось поставить в очередь
+tile.activity	Активность
+tile.heart	Пульс
+tile.media	Медиа
+tile.workout	Тренировка
+tile.navigation	Навигация
+tile.battery	Батарея
+tile.alarm	Будильник
+tile.nodata	Пока нет данных
+tile.steps.hint	Включите шагомер в настройках.
+tile.steps.today	шагов сегодня
+tile.hr.hint	Включите датчик пульса в настройках.
+tile.bpm	уд/мин
+tile.workout.open	Открыть тренировки
+tile.road.open	Открыть Roadstr
+tile.clock.open	Открыть часы
+tile.battery.charging	Заряжается
+tile.battery.discharging	От батареи
+tile.battery.saver	Экономия включена
+tile.alarm.none	Будильник не задан
+tile.alarm.hint	Здесь видны будильники, заданные на часах.
+media.none	Ничего не играет
+media.none.hint	Включите воспроизведение на телефоне.
+media.source.phone	Телефон
+media.unavailable	Медиа недоступно
+workout.pause	Пауза
+workout.resume	Продолжить
+workout.paused	На паузе
+workout.finish	Завершить
+workout.keep	Не завершать
+workout.finish.title	Завершить тренировку?
+workout.finish.body	Она сохранится на часах.
+workout.saved	Тренировка сохранена
+workout.error	Ошибка тренировки
+workout.gps.none	GPS: нет сигнала
+workout.gps.fix	GPS: %d спутн.
+workout.group.outdoor	На улице
+workout.group.indoor	Кардио в помещении
+workout.group.studio	Зал и студия
+workout.group.water	Вода
+workout.group.snow	Снег и лёд
+workout.group.sport	Игры с мячом и ракеткой
+workout.group.other	Другое
+workout.all_apps	Все приложения
+road.idle	Нет навигации
+road.idle.hint	Здесь появятся подсказки маршрута с телефона.
+road.next	затем
+road.eta	Прибытие через %d мин
+road.score	рейтинг %+d
+road.still	Ещё там
+road.gone	Уже нет
+road.vote.failed	Голос не отправлен
+road.voted.still	Голос: ещё там
+road.voted.gone	Голос: уже нет
+alarm.none	Нет будильников
+alarm.none.hint	Здесь перечислены будильники, заданные на часах.
+health.hr.none	Измерений пока нет
+health.hr.recent	последнее измерение
+hrnow.button	Измерить сейчас
+hrnow.searching	Ищем запястье…
+hrnow.nowrist	Запястье не найдено
+hrnow.still	Не двигайтесь, ещё раз
+hrnow.weak	Слабый сигнал
+hrnow.busy	Датчик занят
+hrnow.ok	%d уд/мин
+health.steps.none	Шагомер выключен
+health.sensors	Датчик пульса
+health.sensor.on	Вкл.
+health.sensor.off	Выкл.
+faces.default	Встроенный циферблат
+faces.default.sub	Следует цвету акцента
+faces.custom	Установленный циферблат
+faces.custom.sub	Из приложения-компаньона
+faces.none	Нет своего циферблата
+faces.none.hint	Отправьте его из приложения-компаньона.
+faces.reset	Взять встроенный
+faces.reset.title	Вернуть встроенный циферблат?
+faces.reset.body	Установленный циферблат будет удалён.
+faces.reset.done	Встроенный циферблат включён
+settings.savefail	Не удалось сохранить
+set.display	Экран
+set.appearance	Оформление
+set.sound	Звук и вибрация
+set.sound.short	Звук
+set.notifications	Уведомления
+set.battery	Батарея
+set.input	Кнопки и колёсико
+set.input.short	Кнопки
+set.tiles	Плитки
+set.location	Датчики
+app.x.installed	%s установлено
+app.x.loading	Открываем…
+app.x.missing	Приложение не установлено
+app.x.slow	Приложение перестало отвечать
+app.x.stopped	Приложение перестало работать
+set.apps	Приложения
+set.apps.none	Нет установленных приложений
+set.apps.version	Версия
+set.apps.size	Размер
+set.apps.can	Оно может:
+set.apps.author	Автор
+set.apps.remove	Удалить
+set.apps.remove.body	%s и всё, что оно сохранило, будет удалено.
+set.apps.removed	Приложение удалено
+perm.none	рисовать на экране, и только
+perm.vibrate	вибрировать
+perm.stay_lit	не гасить экран
+perm.steps	читать ваши шаги
+perm.heart_rate	читать ваш пульс
+set.storage	Память
+set.privacy	Конфиденциальность
+set.about	О часах
+set.pair	Связать телефон
+set.pair.short	Телефон
+pair.intro	Откройте SpellboundFit на телефоне и нажмите «Связать часы».
+pair.start	Начать сопряжение
+pair.waiting	Ждём телефон…
+pair.time	Осталось %d:%02d
+pair.compare	На телефоне то же число?
+pair.same	Совпадает
+pair.differ	Другое
+pair.cancel	Стоп
+pair.accepted	Ждём подтверждения телефона…
+pair.done	Телефон связан
+pair.done.sub	Старый ключ больше не работает.
+pair.again	Связать другой
+pair.fail	Не связано
+pair.why.timeout	Время вышло.
+pair.why.rejected	Числа не совпали.
+pair.why.phone	Телефон прервал сопряжение.
+pair.why.proof	Телефон не смог подтвердить ключ.
+pair.why.attempts	Слишком много попыток.
+pair.why.storage	Не удалось сохранить ключ.
+set.timeout	Отключение экрана
+timeout.short	Быстро
+timeout.normal	Обычно
+timeout.long	Долго
+timeout.verylong	Очень долго
+set.autosleep.sub	Глубокий сон в простое
+set.display.note	Быстрое отключение экрана экономит больше всего.
+set.accent	Цвет акцента
+set.accent.reset	Вернуть оранжевый
+set.preview	Просмотр
+set.textsize	Размер текста
+set.contrast	Высокий контраст
+set.contrast.sub	Чётче текст и рамки
+set.reducedmotion	Меньше движения
+set.reducedmotion.sub	Без анимаций сдвига
+set.clock12h	12-часовой формат
+set.language	Язык
+set.resetlook	Сбросить оформление
+set.resetlook.title	Сбросить оформление?
+set.resetlook.body	Акцент, размер текста и контраст вернутся к исходным.
+set.haptics.sub	Вибрация при уведомлениях
+set.haptics.test	Проверить вибрацию
+set.haptics.level	Сила вибрации
+set.sound.note	У этих часов нет динамика, поэтому звука нет.
+set.dnd.sub	Оповещения сохраняются, без всплывающих окон и вибрации
+set.fx	SpellboundFx
+set.fx.on	Анимации
+set.fx.sub	Эффекты запов, лайков и ответов
+set.fx.reduced	Спокойные эффекты
+set.fx.noflash	Без вспышек
+set.fx.noscale	Все запы одного размера
+set.fx.noscale.sub	Не учитывать сумму
+set.fx.hideamount	Скрыть сумму запа
+set.fx.hideamount.sub	Показывать только «Zap»
+set.battery.level	Уровень
+set.battery.state	Состояние
+set.saver.sub	Ограничивает яркость
+set.suspendcharge	Сон при зарядке
+set.suspendcharge.sub	Разрешить глубокий сон на зарядке
+set.crown	Прокрутка колёсиком
+crown.off	Выкл.
+crown.low	Слабая
+crown.normal	Обычная
+crown.high	Сильная
+set.crown.note	Прокручивает только списки. По умолчанию выключено.
+set.buttons.note	Боковая: назад, удержание — домой. Колёсико: домой или приложения.
+set.tiles.note	Смахните влево на циферблате, чтобы увидеть плитки.
+set.hr	Датчик пульса
+set.steps	Шагомер
+set.gps.state	GPS
+set.sensors.note	Выключенные датчики не измеряют и экономят батарею.
+set.storage.used	Занято
+set.storage.budget	Лимит
+set.privacy.network	Прямая сеть
+set.privacy.on	Разрешена
+set.privacy.off	Выкл.
+set.privacy.console	USB-консоль
+set.privacy.console.open	Открыта
+set.privacy.console.locked	Заблокирована
+set.privacy.note	Без слежки и рекламы. Данные остаются на часах.
+set.about.os	Система
+set.about.display	Экран
+set.about.backlight	Подсветка
+set.about.theme	Тема
+set.about.font	Шрифт
+set.about.note	Шрифты Inter и Noto Sans CJK: SIL Open Font License.
+date.days	Вс,Пн,Вт,Ср,Чт,Пт,Сб
+date.months	янв,фев,мар,апр,мая,июн,июл,авг,сен,окт,ноя,дек
+date.format	{w} {d} {m}
+quick.1	Да
+quick.2	Нет
+quick.3	Перезвоню
+quick.4	Уже еду
+quick.5	Спасибо!
+quick.6	Сейчас занят, напишу позже
+rhythm.alert.title	Нерегулярный сердечный ритм
+rhythm.alert.body	В %d из %d измерений за %d мин пульс был нерегулярным, как бывает при фибрилляции предсердий. Это не диагноз: обратитесь к врачу, он может проверить это с помощью ЭКГ. Если у вас боль в груди, одышка, обморок или внезапная слабость, сразу звоните в экстренные службы.
+rate.high.title	Высокий пульс в покое
+rate.low.title	Низкий пульс
+rate.high.body	Пульс был выше %d уд/мин не менее %d мин, пока вы не двигались (последний %.0f, крайний %.0f уд/мин). Это не диагноз. Если вам плохо, есть боль в груди, одышка или головокружение, звоните в экстренные службы.
+rate.low.body	Пульс был ниже %d уд/мин не менее %d мин, пока вы не двигались (последний %.0f, крайний %.0f уд/мин). Это не диагноз. Если вам плохо, есть боль в груди, одышка или головокружение, звоните в экстренные службы.
+rhythm.last	Последний: %s · %d нерегулярных из %d за 48 ч
+rhythm.checking	проверка
+rhythm.regular	регулярный
+rhythm.irregular	нерегулярный
+rhythm.ectopy	экстрасистолы
+road.cat.police	Полиция
+road.cat.speed_camera	Камера скорости
+road.cat.traffic_jam	Пробка
+road.cat.accident	Авария
+road.cat.road_closure	Дорога закрыта
+road.cat.construction	Дорожные работы
+road.cat.hazard	Опасность
+road.cat.road_condition	Плохая дорога
+road.cat.pothole	Яма
+road.cat.fog	Туман
+road.cat.ice	Гололёд
+road.cat.animal	Животное
+road.cat.police_station	Отделение полиции
+road.cat.surveillance_camera	Камера наблюдения
+road.cat.other	Другое
+nav.straight	Прямо
+nav.left	Налево
+nav.right	Направо
+nav.slight-left	Держитесь левее
+nav.slight-right	Держитесь правее
+nav.sharp-left	Резко налево
+nav.sharp-right	Резко направо
+nav.uturn	Развернитесь
+nav.roundabout	Круговое движение
+nav.arrive	Вы прибыли
+accent.0	Оранжевый Outkast
+accent.1	Янтарь Bitcoin
+accent.2	Закат
+accent.3	Золото
+accent.4	Лес
+accent.5	Изумруд
+accent.6	Мята
+accent.7	Циан
+accent.8	Ледник
+accent.9	Электрик
+accent.10	Индиго
+accent.11	Фиолетовый
+accent.12	Лаванда
+accent.13	Розовый Mialuna
+accent.14	Малиновый
+accent.15	Монохром
+accent.custom	Свой
+sport.walking	Ходьба
+sport.running	Бег
+sport.trail_running	Трейлраннинг
+sport.hiking	Поход
+sport.nordic_walking	Скандинавская ходьба
+sport.cycling	Велосипед
+sport.mountain_biking	Маунтинбайк
+sport.inline_skating	Ролики
+sport.climbing	Скалолазание
+sport.indoor_running	Беговая дорожка
+sport.indoor_cycling	Велотренажёр
+sport.elliptical	Эллипсоид
+sport.rowing_machine	Гребной тренажёр
+sport.stair_climbing	Степпер
+sport.jump_rope	Скакалка
+sport.strength	Силовая
+sport.hiit	HIIT
+sport.functional	Функциональный тренинг
+sport.core	Мышцы кора
+sport.yoga	Йога
+sport.pilates	Пилатес
+sport.stretching	Растяжка
+sport.dance	Танцы
+sport.boxing	Бокс
+sport.martial_arts	Единоборства
+sport.swimming_pool	Плавание в бассейне
+sport.open_water	Открытая вода
+sport.rowing	Гребля
+sport.kayaking	Каякинг
+sport.paddleboarding	Сапсёрфинг
+sport.surfing	Сёрфинг
+sport.skiing	Горные лыжи
+sport.cross_country_skiing	Беговые лыжи
+sport.snowboarding	Сноуборд
+sport.ice_skating	Коньки
+sport.football	Футбол
+sport.basketball	Баскетбол
+sport.volleyball	Волейбол
+sport.tennis	Теннис
+sport.padel	Падел
+sport.badminton	Бадминтон
+sport.table_tennis	Настольный теннис
+sport.golf	Гольф
+sport.rugby	Регби
+sport.baseball	Бейсбол
+sport.general	Общая
+sport.custom	Своя

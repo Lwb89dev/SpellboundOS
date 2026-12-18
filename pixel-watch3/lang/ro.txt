@@ -1,0 +1,429 @@
+common.cancel	Anulează
+common.unavailable	Indisponibil
+state.on	Pornit
+state.off	Oprit
+state.na	–
+time.now	acum
+time.min	min
+time.h	h
+time.d	z
+home.queued	%d acțiuni în așteptare
+launcher.title	Aplicații
+app.clock	Ceas
+app.alarms	Alarme
+app.workouts	Antrenamente
+app.health	Sănătate
+app.music	Muzică
+app.roadstr	Roadstr
+app.faces	Cadrane
+app.flashlight	Lanternă
+app.settings	Setări
+qs.haptics	Vibrații
+qs.dnd	Nu deranja
+qs.autobright	Luminozitate auto
+qs.saver	Economisire
+qs.autosleep	Somn automat
+qs.gps	GPS
+qs.touchlock	Blochează atingerea
+qs.flashlight	Lanternă
+qs.power	Alimentare
+qs.failed	eșuat
+qs.brightfail	Luminozitatea nu s-a salvat
+qs.phone	Telefon
+qs.nophone	Fără telefon
+qs.gps.off.title	Opriți GPS-ul?
+qs.gps.off.body	Un antrenament e în curs și își va pierde traseul.
+qs.gps.off.confirm	Oprește
+qs.autosleep.off.title	Ceasul rămâne treaz?
+qs.autosleep.off.body	Fără somn automat bateria se descarcă de circa două ori mai repede. Se reactivează singur după o oră.
+qs.autosleep.off.confirm	Rămâne treaz
+touchlock.on	Atingere blocată
+touchlock.off	Atingere deblocată
+touchlock.how	Țineți apăsat un buton pentru deblocare
+flashlight.hint	Atingeți pentru a opri
+flashlight.timeout	Lanterna s-a oprit
+power.title	Alimentare
+power.restart	Repornește
+power.off	Oprește
+power.restart.title	Reporniți?
+power.restart.body	Ceasul repornește acum.
+power.off.title	Opriți?
+power.off.body	Ceasul se oprește.
+power.unavailable	Indisponibil aici
+notif.title	Notificări
+notif.empty	Nicio notificare
+notif.verified	verificat
+notif.empty.hint	Zap-urile, aprecierile și răspunsurile apar aici.
+notif.clear	Șterge tot
+notif.clear.title	Ștergeți tot?
+notif.clear.body	Toate notificările sunt eliminate de pe ceas.
+notif.reply.title	Răspuns rapid
+hrlive.measuring	Se măsoară…
+rhythm.title	Ritm cardiac
+common.off	Oprit
+set.rhythm	Ritm neregulat
+set.rhythm.sub	Alertă, verificat în repaus
+set.hr.high	Puls ridicat
+set.hr.low	Puls scăzut
+set.heart.note	Alertele vin doar după ce mai multe citiri în repaus concordă. Nu sunt un diagnostic și nu pot detecta un infarct.
+dict.button	Dictare
+dict.title	Dictare
+dict.preparing	Pornesc microfonul…
+dict.listening	Vorbiți acum
+dict.writing	Se scrie…
+dict.done	Gata
+dict.send	Trimite
+dict.retry	Din nou
+dict.err.mic	Microfonul nu a pornit
+dict.err.nothing	Nu s-a auzit nimic
+dict.err.timeout	Telefonul nu a răspuns
+dict.err.recognizer	Recunoașterea vocii a eșuat pe telefon
+dict.err.model	Descărcați modelul vocal în aplicația de pe telefon
+dict.err.permission	Permiteți microfonul pentru SpellboundFit pe telefon
+dict.err.busy	O dictare este deja în curs
+set.calls	Apeluri
+set.calls.on	Pe ceas
+set.calls.sub	Răspundeți și vorbiți aici
+calls.phone	Telefon
+calls.status.none	Asociază
+calls.status.pairing	Asociere…
+calls.status.ready	Pregătit
+calls.status.linking	Conectare
+calls.status.away	Neconectat
+calls.forget	Uită telefonul
+calls.note	Asociați din aplicația SpellboundFit („Asociere pentru apeluri”) sau din setările Bluetooth ale telefonului. Vocea ajunge la ceas doar la apelurile preluate pe ceas.
+calls.pair.hint	Vizibil 3 minute: asociați de pe telefon
+calls.pair.title	Asociere pentru apeluri
+calls.pair.body	Telefonul arată %03d %03d?
+calls.pair.yes	Da, asociază
+calls.paired	Asociat pentru apeluri
+calls.pair.failed	Asocierea a eșuat
+calls.app	Telefon
+calls.on.watch	În apel · ceas
+calls.on.phone	În apel · telefon
+calls.moving	Aduc vocea aici…
+calls.answered.watch	Preluat pe ceas
+notif.reply.sent	Răspuns trimis
+notif.sent	Trimis la telefon
+notif.action.failed	Netrimis: deschideți pe telefon
+notif.phone.away	Telefonul nu e conectat
+call.incoming	Apel primit
+call.unknown	Apelant necunoscut
+call.on.phone	Răspundeți pe telefon
+call.answered	Vocea pe telefon: neasociat pentru apeluri
+call.declined	Apel respins
+notif.zap	Zap
+notif.like	Apreciere
+notif.comment	Răspuns
+notif.mention	Mențiune
+notif.generic	Notificare
+notif.like.action	Apreciază înapoi
+notif.like.queued	Apreciere în așteptare
+notif.like.failed	Nu s-a putut pune în așteptare
+tile.activity	Activitate
+tile.heart	Puls
+tile.media	Media
+tile.workout	Antrenament
+tile.navigation	Navigare
+tile.battery	Baterie
+tile.alarm	Alarmă
+tile.nodata	Încă nu sunt date
+tile.steps.hint	Activați contorul de pași în Setări.
+tile.steps.today	pași azi
+tile.hr.hint	Activați senzorul de puls în Setări.
+tile.bpm	bpm
+tile.workout.open	Deschide antrenamentele
+tile.road.open	Deschide Roadstr
+tile.clock.open	Deschide ceasul
+tile.battery.charging	Se încarcă
+tile.battery.discharging	Pe baterie
+tile.battery.saver	Economisire activă
+tile.alarm.none	Nicio alarmă setată
+tile.alarm.hint	Alarmele setate pe ceas apar aici.
+media.none	Nu se redă nimic
+media.none.hint	Porniți redarea pe telefon.
+media.source.phone	Telefon
+media.unavailable	Media indisponibilă
+workout.pause	Pauză
+workout.resume	Reia
+workout.paused	În pauză
+workout.finish	Încheie
+workout.keep	Continuă
+workout.finish.title	Încheiați antrenamentul?
+workout.finish.body	Se salvează pe ceas.
+workout.saved	Antrenament salvat
+workout.error	Eroare la antrenament
+workout.gps.none	GPS: fără semnal
+workout.gps.fix	GPS: %d sat.
+workout.group.outdoor	În aer liber
+workout.group.indoor	Cardio în interior
+workout.group.studio	Sală și studio
+workout.group.water	Apă
+workout.group.snow	Zăpadă și gheață
+workout.group.sport	Sporturi cu mingea și racheta
+workout.group.other	Altele
+workout.all_apps	Toate aplicațiile
+road.idle	Fără navigare
+road.idle.hint	Indicațiile de traseu de pe telefon apar aici.
+road.next	apoi
+road.eta	Sosire în %d min
+road.score	scor %+d
+road.still	Încă acolo
+road.gone	Dispărut
+road.vote.failed	Votul a eșuat
+road.voted.still	Votat: încă acolo
+road.voted.gone	Votat: dispărut
+alarm.none	Nicio alarmă
+alarm.none.hint	Alarmele setate pe ceas sunt listate aici.
+health.hr.none	Încă nicio citire
+health.hr.recent	ultima citire
+hrnow.button	Măsoară acum
+hrnow.searching	Caut încheietura…
+hrnow.nowrist	Nicio încheietură
+hrnow.still	Stați nemișcat, reîncercați
+hrnow.weak	Semnal slab
+hrnow.busy	Senzor ocupat
+hrnow.ok	%d bpm
+health.steps.none	Contor de pași oprit
+health.sensors	Senzor de puls
+health.sensor.on	Pornit
+health.sensor.off	Oprit
+faces.default	Cadran integrat
+faces.default.sub	Urmează culoarea de accent
+faces.custom	Cadran instalat
+faces.custom.sub	Din aplicația telefonului
+faces.none	Niciun cadran personal
+faces.none.hint	Trimiteți unul din aplicația telefonului.
+faces.reset	Folosește integratul
+faces.reset.title	Folosiți cadranul integrat?
+faces.reset.body	Cadranul instalat este eliminat.
+faces.reset.done	Cadran integrat activ
+settings.savefail	Nu s-a putut salva
+set.display	Ecran
+set.appearance	Aspect
+set.sound	Sunet și vibrații
+set.sound.short	Sunet
+set.notifications	Notificări
+set.battery	Baterie
+set.input	Butoane și coroană
+set.input.short	Butoane
+set.tiles	Plăci
+set.location	Senzori
+app.x.installed	%s instalat
+app.x.loading	Se deschide…
+app.x.missing	Aplicația nu este instalată
+app.x.slow	Aplicația nu mai răspunde
+app.x.stopped	Aplicația s-a oprit
+set.apps	Aplicații
+set.apps.none	Nicio aplicație instalată
+set.apps.version	Versiune
+set.apps.size	Dimensiune
+set.apps.can	Poate:
+set.apps.author	Publicată de
+set.apps.remove	Elimină
+set.apps.remove.body	%s și tot ce a salvat vor fi șterse.
+set.apps.removed	Aplicație eliminată
+perm.none	să deseneze pe ecran, nimic altceva
+perm.vibrate	să vibreze
+perm.stay_lit	să țină ecranul aprins
+perm.steps	să vă citească pașii
+perm.heart_rate	să vă citească pulsul
+set.storage	Stocare
+set.privacy	Confidențialitate
+set.about	Despre
+set.pair	Asociază telefonul
+set.pair.short	Telefon
+pair.intro	Deschideți SpellboundFit pe telefon și atingeți „Asociază un ceas”.
+pair.start	Începe asocierea
+pair.waiting	Aștept telefonul…
+pair.time	Mai sunt %d:%02d
+pair.compare	Același număr pe telefon?
+pair.same	Același
+pair.differ	Diferit
+pair.cancel	Oprește
+pair.accepted	Aștept confirmarea telefonului…
+pair.done	Telefon asociat
+pair.done.sub	Cheia veche nu mai funcționează.
+pair.again	Asociază altul
+pair.fail	Neasociat
+pair.why.timeout	Timpul a expirat.
+pair.why.rejected	Numerele nu s-au potrivit.
+pair.why.phone	Telefonul a oprit-o.
+pair.why.proof	Telefonul nu a putut dovedi cheia.
+pair.why.attempts	Prea multe încercări.
+pair.why.storage	Cheia nu a putut fi salvată.
+set.timeout	Stingere ecran
+timeout.short	Scurt
+timeout.normal	Normal
+timeout.long	Lung
+timeout.verylong	Foarte lung
+set.autosleep.sub	Somn profund în inactivitate
+set.display.note	Timpii scurți economisesc cel mai mult.
+set.accent	Culoare de accent
+set.accent.reset	Revino la portocaliu
+set.preview	Previzualizare
+set.textsize	Mărime text
+set.contrast	Contrast ridicat
+set.contrast.sub	Text și margini mai puternice
+set.reducedmotion	Mai puțină mișcare
+set.reducedmotion.sub	Fără animații de glisare
+set.clock12h	Ceas de 12 ore
+set.language	Limbă
+set.resetlook	Resetează aspectul
+set.resetlook.title	Resetați aspectul?
+set.resetlook.body	Accentul, mărimea textului și contrastul revin la valorile implicite.
+set.haptics.sub	Vibrează la notificări
+set.haptics.test	Test vibrație
+set.haptics.level	Intensitatea vibrației
+set.sound.note	Ceasul nu are difuzor; sunetul nu este disponibil.
+set.dnd.sub	Păstrează alertele, fără ferestre sau vibrații
+set.fx	SpellboundFx
+set.fx.on	Animații
+set.fx.sub	Efecte pentru zap, aprecieri și răspunsuri
+set.fx.reduced	Efecte mai calme
+set.fx.noflash	Fără sclipiri
+set.fx.noscale	Toate zap-urile la fel de mari
+set.fx.noscale.sub	Ignoră suma
+set.fx.hideamount	Ascunde suma zap
+set.fx.hideamount.sub	Arată doar „Zap”
+set.battery.level	Nivel
+set.battery.state	Stare
+set.saver.sub	Limitează luminozitatea
+set.suspendcharge	Somn la încărcare
+set.suspendcharge.sub	Permite somnul profund pe încărcător
+set.crown	Derulare cu coroana
+crown.off	Oprit
+crown.low	Slab
+crown.normal	Normal
+crown.high	Puternic
+set.crown.note	Derulează doar liste. Oprit implicit.
+set.buttons.note	Lateral: înapoi, ținut apăsat pentru Acasă. Coroană: Acasă sau aplicații.
+set.tiles.note	Glisați spre stânga pe cadran pentru plăci.
+set.hr	Senzor de puls
+set.steps	Contor de pași
+set.gps.state	GPS
+set.sensors.note	Senzorii opriți nu mai măsoară și economisesc bateria.
+set.storage.used	Folosit
+set.storage.budget	Limită
+set.privacy.network	Rețea directă
+set.privacy.on	Permisă
+set.privacy.off	Oprită
+set.privacy.console	Consolă USB
+set.privacy.console.open	Deschisă
+set.privacy.console.locked	Blocată
+set.privacy.note	Fără urmărire, fără reclame. Datele rămân pe ceas.
+set.about.os	Sistem
+set.about.display	Ecran
+set.about.backlight	Iluminare
+set.about.theme	Temă
+set.about.font	Font
+set.about.note	Fonturile Inter și Noto Sans CJK: SIL Open Font License.
+date.days	Dum,Lun,Mar,Mie,Joi,Vin,Sâm
+date.months	ian,feb,mar,apr,mai,iun,iul,aug,sep,oct,nov,dec
+date.format	{w} {d} {m}
+quick.1	Da
+quick.2	Nu
+quick.3	Te sun înapoi
+quick.4	Sunt pe drum
+quick.5	Mulțumesc!
+quick.6	Sunt ocupat acum, îți scriu mai târziu
+rhythm.alert.title	Ritm cardiac neregulat
+rhythm.alert.body	În %d din %d citiri în %d minute pulsul a fost neregulat, cum se poate întâmpla în fibrilația atrială. Nu este un diagnostic: vorbiți cu un medic, care poate verifica printr-o EKG. Dacă aveți durere în piept, lipsă de aer, leșin sau slăbiciune bruscă, sunați imediat la urgențe.
+rate.high.title	Puls ridicat în repaus
+rate.low.title	Puls scăzut
+rate.high.body	Pulsul a rămas peste %d bpm cel puțin %d minute cât ați stat nemișcat (ultimul %.0f, extrem %.0f bpm). Nu este un diagnostic. Dacă nu vă simțiți bine, aveți durere în piept, lipsă de aer sau amețeli, sunați la urgențe.
+rate.low.body	Pulsul a rămas sub %d bpm cel puțin %d minute cât ați stat nemișcat (ultimul %.0f, extrem %.0f bpm). Nu este un diagnostic. Dacă nu vă simțiți bine, aveți durere în piept, lipsă de aer sau amețeli, sunați la urgențe.
+rhythm.last	Ultima: %s · %d neregulate din %d în 48 h
+rhythm.checking	verificare
+rhythm.regular	regulat
+rhythm.irregular	neregulat
+rhythm.ectopy	bătăi în plus
+road.cat.police	Poliție
+road.cat.speed_camera	Radar
+road.cat.traffic_jam	Ambuteiaj
+road.cat.accident	Accident
+road.cat.road_closure	Drum închis
+road.cat.construction	Lucrări
+road.cat.hazard	Pericol
+road.cat.road_condition	Drum prost
+road.cat.pothole	Groapă
+road.cat.fog	Ceață
+road.cat.ice	Polei
+road.cat.animal	Animal
+road.cat.police_station	Secție de poliție
+road.cat.surveillance_camera	Cameră de supraveghere
+road.cat.other	Altele
+nav.straight	Înainte
+nav.left	Virați la stânga
+nav.right	Virați la dreapta
+nav.slight-left	Țineți stânga
+nav.slight-right	Țineți dreapta
+nav.sharp-left	Brusc la stânga
+nav.sharp-right	Brusc la dreapta
+nav.uturn	Întoarceți
+nav.roundabout	Sens giratoriu
+nav.arrive	Ați ajuns
+accent.0	Portocaliu Outkast
+accent.1	Chihlimbar Bitcoin
+accent.2	Apus
+accent.3	Auriu
+accent.4	Pădure
+accent.5	Smarald
+accent.6	Mentă
+accent.7	Cyan
+accent.8	Ghețar
+accent.9	Albastru electric
+accent.10	Indigo
+accent.11	Violet
+accent.12	Lavandă
+accent.13	Roz Mialuna
+accent.14	Carmin
+accent.15	Monocrom
+accent.custom	Personalizat
+sport.walking	Mers
+sport.running	Alergare
+sport.trail_running	Alergare montană
+sport.hiking	Drumeție
+sport.nordic_walking	Nordic walking
+sport.cycling	Ciclism
+sport.mountain_biking	Mountain bike
+sport.inline_skating	Role
+sport.climbing	Escaladă
+sport.indoor_running	Bandă de alergare
+sport.indoor_cycling	Bicicletă de interior
+sport.elliptical	Eliptică
+sport.rowing_machine	Aparat de vâslit
+sport.stair_climbing	Stepper
+sport.jump_rope	Coardă
+sport.strength	Forță
+sport.hiit	HIIT
+sport.functional	Antrenament funcțional
+sport.core	Abdomen și spate
+sport.yoga	Yoga
+sport.pilates	Pilates
+sport.stretching	Stretching
+sport.dance	Dans
+sport.boxing	Box
+sport.martial_arts	Arte marțiale
+sport.swimming_pool	Înot în bazin
+sport.open_water	Înot în ape deschise
+sport.rowing	Canotaj
+sport.kayaking	Caiac
+sport.paddleboarding	Paddleboard
+sport.surfing	Surf
+sport.skiing	Schi
+sport.cross_country_skiing	Schi fond
+sport.snowboarding	Snowboard
+sport.ice_skating	Patinaj
+sport.football	Fotbal
+sport.basketball	Baschet
+sport.volleyball	Volei
+sport.tennis	Tenis
+sport.padel	Padel
+sport.badminton	Badminton
+sport.table_tennis	Tenis de masă
+sport.golf	Golf
+sport.rugby	Rugby
+sport.baseball	Baseball
+sport.general	General
+sport.custom	Personalizat
