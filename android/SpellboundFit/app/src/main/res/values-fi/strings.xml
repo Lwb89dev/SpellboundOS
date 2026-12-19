@@ -402,6 +402,7 @@
     <string name="store_p_lit">pitää näytön päällä</string>
     <string name="store_p_steps">lukea päivän askeleet</string>
     <string name="store_p_heart">lukea viimeisimmän sykkeen</string>
+    <string name="store_p_workout_link">lukea treenitietoja puhelimesta</string>
     <string name="store_remove_title">Poistetaanko %s?</string>
     <string name="store_remove_text">Sovellus ja sen tallentamat tiedot poistetaan kellosta.</string>
     <string name="store_removing">Poistetaan %s…</string>

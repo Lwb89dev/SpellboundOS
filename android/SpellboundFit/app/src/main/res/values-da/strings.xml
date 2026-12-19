@@ -402,6 +402,7 @@
     <string name="store_p_lit">holde skærmen tændt</string>
     <string name="store_p_steps">læse dagens skridt</string>
     <string name="store_p_heart">læse den seneste puls</string>
+    <string name="store_p_workout_link">læse træningsdata fra telefonen</string>
     <string name="store_remove_title">Fjern %s?</string>
     <string name="store_remove_text">Appen og de data, den har gemt, slettes fra uret.</string>
     <string name="store_removing">Fjerner %s…</string>

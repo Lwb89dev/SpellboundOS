@@ -2,6 +2,7 @@ package watchapps
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -27,9 +28,27 @@ const (
 	EvDragEnd   = 4 // a, b: speed in units per second
 	EvCrown     = 5 // a: units scrolled, positive = towards the end of a list
 	EvTimer     = 6 // the timer set with timer()
-	EvPause     = 7 // the screen went dark or the app is closing: storage is saved after this
-	EvResume    = 8 // the screen is on again
+	EvPause         = 7 // the screen went dark or the app is closing: storage is saved after this
+	EvResume        = 8 // the screen is on again
+	EvWorkoutUpdate = 9 // fresh live workout telemetry arrived from the paired phone
 )
+
+// WorkoutSnapshot holds live phone-companion workout stats (Kratos / RUNSTR).
+// Contains only workout telemetry — never body profile metrics or GPS coordinates.
+type WorkoutSnapshot struct {
+	Flags        uint32 // bit0=active, bit1=paused, bit2=imperial, bit3=runstr, bit4=has_hr
+	Sport        uint32
+	DurationSec  uint32
+	DistanceM    uint32
+	AvgSpeedX100 uint32
+	CurSpeedX100 uint32
+	CaloriesKcal uint32
+	ElevGainM    uint32
+	PaceSecKm    uint32
+	HRBPM        uint32
+}
+
+const workoutSnapshotBytes = 40
 
 // OpKind is a drawing command.
 type OpKind uint8
@@ -88,6 +107,11 @@ type Host interface {
 	TextWidth(size, style int, text string) float32
 	Log(text string)
 	Random(b []byte)
+	// API level 2 (permission "workout_link"):
+	// WorkoutStats returns (snapshot, status) where status is 1=active/fresh, 0=idle/connected, -1=disconnected/stale.
+	WorkoutStats() (WorkoutSnapshot, int)
+	// SendWorkoutCmd sends a control command (1=pause, 2=resume, 3=lap, 4=stop) to the phone workout app.
+	SendWorkoutCmd(cmd int) bool
 }
 
 // cost estimates how many pixels painting op takes, so that an app cannot hold
@@ -270,6 +294,37 @@ var hostFuncs = []hostFunc{
 	}},
 	{"steps", nil, types(i32), PermSteps, getter(func(a *App) int32 { return int32(a.host.Steps()) })},
 	{"heart_rate", nil, types(i32), PermHeartRate, getter(func(a *App) int32 { return int32(a.host.HeartRate()) })},
+	{"workout_stats", types(i32, i32), types(i32), PermWorkoutLink, func(a *App, mem api.Memory, s stack) {
+		snap, status := a.host.WorkoutStats()
+		if uint32(s[1]) < workoutSnapshotBytes {
+			s[0] = api.EncodeI32(-2)
+			return
+		}
+		var buf [workoutSnapshotBytes]byte
+		le := binary.LittleEndian
+		le.PutUint32(buf[0:4], snap.Flags)
+		le.PutUint32(buf[4:8], snap.Sport)
+		le.PutUint32(buf[8:12], snap.DurationSec)
+		le.PutUint32(buf[12:16], snap.DistanceM)
+		le.PutUint32(buf[16:20], snap.AvgSpeedX100)
+		le.PutUint32(buf[20:24], snap.CurSpeedX100)
+		le.PutUint32(buf[24:28], snap.CaloriesKcal)
+		le.PutUint32(buf[28:32], snap.ElevGainM)
+		le.PutUint32(buf[32:36], snap.PaceSecKm)
+		le.PutUint32(buf[36:40], snap.HRBPM)
+		if !mem.Write(uint32(s[0]), buf[:]) {
+			stop("the app passed an address outside its memory")
+		}
+		s[0] = api.EncodeI32(int32(status))
+	}},
+	{"workout_cmd", types(i32), types(i32), PermWorkoutLink, func(a *App, _ api.Memory, s stack) {
+		cmd := int(int32(s[0]))
+		if cmd < 1 || cmd > 4 {
+			s[0] = api.EncodeI32(0)
+			return
+		}
+		s[0] = api.EncodeI32(boolInt(a.host.SendWorkoutCmd(cmd)))
+	}},
 }
 
 func boolInt(b bool) int32 {

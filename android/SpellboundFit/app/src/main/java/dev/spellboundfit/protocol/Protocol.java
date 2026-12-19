@@ -66,6 +66,21 @@ public final class Protocol {
     public static final int MSG_NAV_MAP_WANT = 0x32;
     /** Phone to watch: the position in a scene, as Roadstr wrote it. */
     public static final int MSG_NAV_MAP_POS = 0x33;
+    /** Watch to phone: u8 1 = a workout_link watch app is on screen, 0 = gone. */
+    public static final int MSG_WORKOUT_STATS_WANT = 0x34;
+    /** Phone to watch: live workout telemetry (Kratos / RUNSTR). */
+    public static final int MSG_WORKOUT_STATS = 0x35;
+    /** Watch to phone: u8 command (1=pause, 2=resume, 3=lap, 4=stop). */
+    public static final int MSG_WORKOUT_CMD = 0x36;
+    public static final int WK_FLAG_ACTIVE = 1;
+    public static final int WK_FLAG_PAUSED = 2;
+    public static final int WK_FLAG_IMPERIAL = 4;
+    public static final int WK_FLAG_RUNSTR = 8;
+    public static final int WK_FLAG_HAS_HR = 16;
+    public static final int WK_CMD_PAUSE = 1;
+    public static final int WK_CMD_RESUME = 2;
+    public static final int WK_CMD_LAP = 3;
+    public static final int WK_CMD_STOP = 4;
     public static final int MSG_CALL_STATE = 0x40;
     public static final int MSG_TELEMETRY = 0x50;
     public static final int MSG_MEDIA_STATE = 0x52;
@@ -537,6 +552,71 @@ public final class Protocol {
 
     public static byte[] encodeNavMapPosition(int seq, byte[] position) {
         return encodeFrame(MSG_NAV_MAP_POS, seq, position);
+    }
+
+    /** Live phone workout telemetry (Kratos / RUNSTR); never carries body profile or GPS coords. */
+    public static final class WorkoutStats {
+        public final int flags;
+        public final int sport;
+        public final long durationSec;
+        public final long distanceMeters;
+        public final int avgSpeedX100;
+        public final int curSpeedX100;
+        public final int caloriesKcal;
+        public final int elevGainM;
+        public final int paceSecKm;
+        public final int hrBpm;
+        public final String source;
+
+        public WorkoutStats(int flags, int sport, long durationSec, long distanceMeters,
+                            int avgSpeedX100, int curSpeedX100, int caloriesKcal,
+                            int elevGainM, int paceSecKm, int hrBpm, String source) {
+            this.flags = flags & 0xFF;
+            this.sport = sport & 0xFF;
+            this.durationSec = Math.max(0L, durationSec);
+            this.distanceMeters = Math.max(0L, distanceMeters);
+            this.avgSpeedX100 = Math.max(0, Math.min(avgSpeedX100, 0xFFFF));
+            this.curSpeedX100 = Math.max(0, Math.min(curSpeedX100, 0xFFFF));
+            this.caloriesKcal = Math.max(0, Math.min(caloriesKcal, 0xFFFF));
+            this.elevGainM = Math.max(0, Math.min(elevGainM, 0xFFFF));
+            this.paceSecKm = Math.max(0, Math.min(paceSecKm, 0xFFFF));
+            this.hrBpm = Math.max(0, Math.min(hrBpm, 0xFFFF));
+            this.source = source == null ? "" : source;
+        }
+    }
+
+    public static byte[] encodeWorkoutStats(int seq, WorkoutStats stats) {
+        byte[] src = truncateUtf8(stats.source, 16);
+        ByteBuffer p = ByteBuffer.allocate(24 + 1 + src.length).order(ByteOrder.LITTLE_ENDIAN);
+        p.put((byte) 1);
+        p.put((byte) (stats.flags & 0xFF));
+        p.put((byte) (stats.sport & 0xFF));
+        p.put((byte) 0);
+        p.putInt((int) (Math.min(stats.durationSec, 0xFFFFFFFFL) & 0xFFFFFFFFL));
+        p.putInt((int) (Math.min(stats.distanceMeters, 0xFFFFFFFFL) & 0xFFFFFFFFL));
+        p.putShort((short) (stats.avgSpeedX100 & 0xFFFF));
+        p.putShort((short) (stats.curSpeedX100 & 0xFFFF));
+        p.putShort((short) (stats.caloriesKcal & 0xFFFF));
+        p.putShort((short) (stats.elevGainM & 0xFFFF));
+        p.putShort((short) (stats.paceSecKm & 0xFFFF));
+        p.putShort((short) (stats.hrBpm & 0xFFFF));
+        p.put((byte) (src.length & 0xFF));
+        p.put(src);
+        return encodeFrame(MSG_WORKOUT_STATS, seq, p.array());
+    }
+
+    public static boolean decodeWorkoutStatsWant(byte[] payload) {
+        if (payload == null || payload.length != 1) {
+            throw new IllegalArgumentException("Malformed workout want");
+        }
+        return payload[0] == 1;
+    }
+
+    public static int decodeWorkoutCmd(byte[] payload) {
+        if (payload == null || payload.length != 1) {
+            throw new IllegalArgumentException("Malformed workout cmd");
+        }
+        return payload[0] & 0xFF;
     }
 
     public static byte[] encodeCallState(int seq, int callState, String caller, String number) {

@@ -160,7 +160,10 @@ func (u *WatchUIShell) startApp(next, before *runningApp) {
 			app, err = watchapps.Start(wasm, &appHost{u: u, run: next}, kv, func() { u.appChanged(next) })
 		}
 	}
-	u.with(func() { next.app, next.err = app, err })
+	u.with(func() {
+		next.app, next.err = app, err
+		u.syncWorkoutLinkLocked()
+	})
 	close(next.ready)
 	if err != nil {
 		u.rt.logs.Log("warn", "apps", "%s: %v", next.id, err)
@@ -300,6 +303,14 @@ func (h *appHost) TextWidth(size, style int, text string) float32 {
 func (h *appHost) Log(text string) { h.u.rt.logs.Log("info", "app", "%s: %q", h.run.id, text) }
 
 func (h *appHost) Random(b []byte) { _, _ = rand.Read(b) }
+
+func (h *appHost) WorkoutStats() (watchapps.WorkoutSnapshot, int) {
+	return h.u.phoneWorkoutSnapshot()
+}
+
+func (h *appHost) SendWorkoutCmd(cmd int) bool {
+	return h.u.sendPhoneWorkoutCmd(cmd)
+}
 
 // ---- screens ------------------------------------------------------------------
 

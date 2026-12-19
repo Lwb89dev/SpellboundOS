@@ -228,6 +228,7 @@ perm.vibrate	wibrować
 perm.stay_lit	nie wygaszać ekranu
 perm.steps	czytać twoje kroki
 perm.heart_rate	czytać twoje tętno
+perm.workout_link	czytać statystyki treningu z telefonu
 set.storage	Pamięć
 set.privacy	Prywatność
 set.about	Informacje

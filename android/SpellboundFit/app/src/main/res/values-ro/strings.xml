@@ -402,6 +402,7 @@
     <string name="store_p_lit">să țină ecranul aprins</string>
     <string name="store_p_steps">să citească pașii de azi</string>
     <string name="store_p_heart">să citească ultimul puls</string>
+    <string name="store_p_workout_link">să citească statisticile antrenamentului de pe telefon</string>
     <string name="store_remove_title">Eliminați %s?</string>
     <string name="store_remove_text">Aplicația și datele salvate de ea sunt șterse de pe ceas.</string>
     <string name="store_removing">Se elimină %s…</string>

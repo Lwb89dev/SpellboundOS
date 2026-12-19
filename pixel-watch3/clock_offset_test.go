@@ -44,3 +44,47 @@ func TestLoadRTCOffset(t *testing.T) {
 		t.Fatal("offset saved without a readable RTC")
 	}
 }
+
+func TestRestoredTimeFloor(t *testing.T) {
+	rtc := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	off := 8 * 24 * time.Hour
+	floor := time.Date(2026, 1, 10, 7, 20, 0, 0, time.UTC)
+
+	// The RTC restarted: rtc+offset lands before the last saved time.
+	got, src, behind := restoredTime(rtc, off, true, floor)
+	if !got.Equal(floor) || src != "rtc+offset+floor" || behind != floor.Sub(rtc.Add(off)) {
+		t.Fatalf("got %s %s %s", got, src, behind)
+	}
+	// A clock ahead of the floor is kept as it is.
+	got, src, behind = restoredTime(rtc, 10*24*time.Hour, true, floor)
+	if !got.Equal(rtc.Add(10*24*time.Hour)) || src != "rtc+offset" || behind != 0 {
+		t.Fatalf("got %s %s %s", got, src, behind)
+	}
+	// No floor, no offset: the bare RTC.
+	got, src, _ = restoredTime(rtc, 0, false, time.Time{})
+	if !got.Equal(rtc) || src != "rtc" {
+		t.Fatalf("got %s %s", got, src)
+	}
+}
+
+func TestWallFloorIsNewestFile(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	older := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	newer := time.Date(2026, 12, 19, 8, 19, 0, 0, time.UTC)
+	_ = os.Chtimes(a, older, older)
+	_ = os.Chtimes(b, newer, newer)
+	c := newClockManager("/nonexistent-rtc", "", false, nil)
+	if !c.wallFloor().IsZero() {
+		t.Fatal("floor without files")
+	}
+	c.SetWallFloorFiles(a, filepath.Join(dir, "missing"), b)
+	if got := c.wallFloor(); !got.Equal(newer) {
+		t.Fatalf("floor %s, want %s", got, newer)
+	}
+}

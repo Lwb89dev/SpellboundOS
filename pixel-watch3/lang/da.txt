@@ -228,6 +228,7 @@ perm.vibrate	vibrere
 perm.stay_lit	holde skærmen tændt
 perm.steps	læse dine skridt
 perm.heart_rate	læse din puls
+perm.workout_link	læse træningsdata fra telefonen
 set.storage	Lager
 set.privacy	Privatliv
 set.about	Om

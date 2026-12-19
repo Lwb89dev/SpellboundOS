@@ -402,6 +402,7 @@
     <string name="store_p_lit">hoida ekraani sees</string>
     <string name="store_p_steps">lugeda tänaseid samme</string>
     <string name="store_p_heart">lugeda viimast pulssi</string>
+    <string name="store_p_workout_link">lugeda telefonist treeningu andmeid</string>
     <string name="store_remove_title">Kas eemaldada %s?</string>
     <string name="store_remove_text">Rakendus ja selle salvestatud andmed kustutatakse kellast.</string>
     <string name="store_removing">Eemaldan: %s…</string>

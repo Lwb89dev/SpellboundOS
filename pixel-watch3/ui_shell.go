@@ -212,9 +212,10 @@ type WatchUIShell struct {
 	toastText   string
 	toastUntil  time.Time
 	toastDanger bool
-	nav         NavBanner
-	navMap      navMapState
-	roadReports []RoadSummary
+	nav          NavBanner
+	navMap       navMapState
+	phoneWorkout phoneWorkoutState
+	roadReports  []RoadSummary
 	call        CallBanner
 	dirty       bool
 	face        *WatchFace

@@ -24,6 +24,12 @@
         <package android:name="com.greenart7c3.nostrsigner" />
         <!-- Its map of the trip, for the watch (RoadstrMapLink). -->
         <package android:name="app.roadstr" />
+        <!-- Live workout stats for the Kratos / RUNSTR watch app (WorkoutTelemetryLink). -->
+        <package android:name="dev.spellboundfit.kratos" />
+        <package android:name="com.runstr" />
+        <package android:name="app.runstr" />
+        <package android:name="com.runstr.app" />
+        <package android:name="com.anonymous.runstr" />
         <!-- Without this Android hides the speech recognizer from the app. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -79,5 +85,12 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Local-only watch link status & live workout telemetry bridge for Kratos / RUNSTR.
+             Runtime caller package allowlist enforced inside WatchLinkProvider. -->
+        <provider
+            android:name=".workout.WatchLinkProvider"
+            android:authorities="dev.spellboundfit.watchlink"
+            android:exported="true" />
     </application>
 </manifest>

@@ -228,6 +228,7 @@ perm.vibrate	rezegni
 perm.stay_lit	ébren tartani a kijelzőt
 perm.steps	olvasni a lépéseidet
 perm.heart_rate	olvasni a pulzusodat
+perm.workout_link	olvasni az edzésadatokat a telefonról
 set.storage	Tárhely
 set.privacy	Adatvédelem
 set.about	Névjegy

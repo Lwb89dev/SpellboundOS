@@ -228,6 +228,7 @@ perm.vibrate	vibrira
 perm.stay_lit	ohranja zaslon prižgan
 perm.steps	bere tvoje korake
 perm.heart_rate	bere tvoj utrip
+perm.workout_link	bere podatke vadbe s telefona
 set.storage	Shramba
 set.privacy	Zasebnost
 set.about	O uri

@@ -21,6 +21,7 @@ import dev.spellboundfit.ble.BleWatchClient;
 import dev.spellboundfit.nostr.NostrEventModel;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.roadstr.RoadstrParser;
+import dev.spellboundfit.workout.RunstrWorkoutParser;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,9 @@ public final class WatchNotificationListener extends NotificationListenerService
     private static final Map<String, Long> notificationIds = new ConcurrentHashMap<>();
     /** Keys of notifications currently shown on the watch as turn-by-turn guidance. */
     private static final Set<String> navigationKeys = ConcurrentHashMap.newKeySet();
+    /** Most recent active Kratos / RUNSTR workout notification id, for watch-app command fallback. */
+    private static volatile long lastWorkoutNotifId = -1L;
+    private static volatile String lastRunstrNotifKey;
     /** What the watch last got for each notification, to tell an update from a new one. */
     private static final Map<String, Sent> sentToWatch = new ConcurrentHashMap<>();
     /** The least time between two silent updates of one notification. */
@@ -119,6 +123,45 @@ public final class WatchNotificationListener extends NotificationListenerService
             Log.w("SpellboundFit", "Watch action not run: " + e.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /**
+     * Fallback command router when the watch app taps Pause/Resume/Lap/Stop and
+     * no ContentProvider (e.g. an unmodified RUNSTR build) handled the command.
+     */
+    public static boolean executeWorkoutFallbackCommand(Context context, int cmd) {
+        long id = lastWorkoutNotifId;
+        if (id <= 0) return false;
+        Notification.Action[] actions = actionIntents.get(id);
+        if (actions == null) return false;
+        String[] needles;
+        switch (cmd) {
+            case Protocol.WK_CMD_PAUSE:
+                needles = new String[]{"pause", "pausa"};
+                break;
+            case Protocol.WK_CMD_RESUME:
+                needles = new String[]{"resume", "ripren", "continue"};
+                break;
+            case Protocol.WK_CMD_LAP:
+                needles = new String[]{"lap", "giro"};
+                break;
+            case Protocol.WK_CMD_STOP:
+                needles = new String[]{"stop", "end", "finish", "termina"};
+                break;
+            default:
+                return false;
+        }
+        for (int i = 0; i < actions.length; i++) {
+            Notification.Action a = actions[i];
+            if (a == null || a.title == null) continue;
+            String label = a.title.toString().toLowerCase(java.util.Locale.ROOT);
+            for (String needle : needles) {
+                if (label.contains(needle)) {
+                    return executeWatchAction(context, new Protocol.NotifyActionEvent(id, i));
+                }
+            }
+        }
+        return false;
     }
 
     /** The app's name as the launcher shows it ("WhatsApp", not "whatsapp"). */
@@ -338,6 +381,15 @@ public final class WatchNotificationListener extends NotificationListenerService
                 return;
             }
         }
+        // Passive RUNSTR compatibility: mirror live workout metrics from RUNSTR's ongoing
+        // or status notification into WorkoutTelemetryLink even without a RUNSTR provider.
+        if (RunstrWorkoutParser.isRunstrPackage(pkg)) {
+            Protocol.WorkoutStats runstrStats = RunstrWorkoutParser.parseNotification(title, body);
+            if (runstrStats != null) {
+                lastRunstrNotifKey = sbn.getKey();
+                CompanionForegroundService.notifyRunstrWorkoutStats(runstrStats);
+            }
+        }
         if (call && !ringing) return; // a call in progress, or dialling out
         // A saved contact's name instead of the number, for calls and missed calls.
         if (call || Notification.CATEGORY_MISSED_CALL.equals(n.category)) {
@@ -415,6 +467,9 @@ public final class WatchNotificationListener extends NotificationListenerService
         }
         if (sent && client == activeClient && kept != null) {
             actionIntents.put(id, kept);
+            if ("dev.spellboundfit.kratos".equals(pkg) || RunstrWorkoutParser.isRunstrPackage(pkg)) {
+                lastWorkoutNotifId = id;
+            }
         } else {
             actionIntents.remove(id);
         }
@@ -437,6 +492,10 @@ public final class WatchNotificationListener extends NotificationListenerService
         // parseable, so the dismissal below still runs.
         if (navigationKeys.remove(sbn.getKey())) {
             client.sendFrame(Protocol.encodeNavClear(client.nextSeq()));
+        }
+        if (sbn.getKey().equals(lastRunstrNotifKey)) {
+            lastRunstrNotifKey = null;
+            CompanionForegroundService.notifyRunstrWorkoutStats(null);
         }
         ringingCalls.removed(sbn.getKey());
         sentToWatch.remove(sbn.getKey());

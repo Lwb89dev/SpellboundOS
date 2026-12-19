@@ -402,6 +402,7 @@
     <string name="store_p_lit">画面を点灯したままにする</string>
     <string name="store_p_steps">今日の歩数を読み取る</string>
     <string name="store_p_heart">最新の心拍数を読み取る</string>
+    <string name="store_p_workout_link">スマホのワークアウト統計を読み取る</string>
     <string name="store_remove_title">%s を削除しますか？</string>
     <string name="store_remove_text">アプリと保存されたデータが時計から削除されます。</string>
     <string name="store_removing">%s を削除中…</string>

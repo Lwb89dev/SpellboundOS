@@ -228,6 +228,7 @@ perm.vibrate	vibreerida
 perm.stay_lit	hoida ekraani sees
 perm.steps	lugeda sinu samme
 perm.heart_rate	lugeda sinu pulssi
+perm.workout_link	lugeda telefonist treeningu andmeid
 set.storage	Salvestusruum
 set.privacy	Privaatsus
 set.about	Teave

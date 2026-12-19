@@ -402,6 +402,7 @@
     <string name="store_p_lit">ébren tartani a kijelzőt</string>
     <string name="store_p_steps">olvasni a mai lépéseket</string>
     <string name="store_p_heart">olvasni az utolsó pulzust</string>
+    <string name="store_p_workout_link">olvasni az edzésadatokat a telefonról</string>
     <string name="store_remove_title">Eltávolítod: %s?</string>
     <string name="store_remove_text">Az alkalmazás és a mentett adatai törlődnek az óráról.</string>
     <string name="store_removing">%s eltávolítása…</string>

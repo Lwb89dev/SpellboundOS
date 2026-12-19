@@ -402,6 +402,7 @@
     <string name="store_p_lit">ohranjala zaslon prižgan</string>
     <string name="store_p_steps">brala današnje korake</string>
     <string name="store_p_heart">brala zadnji utrip</string>
+    <string name="store_p_workout_link">bere podatke vadbe s telefona</string>
     <string name="store_remove_title">Odstranim %s?</string>
     <string name="store_remove_text">Aplikacija in podatki, ki jih je shranila, bodo izbrisani z ure.</string>
     <string name="store_removing">Odstranjujem %s…</string>

@@ -154,6 +154,12 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 				reply.kind = msgAck
 			}
 		}
+	case msgWorkoutStats:
+		if stats, err := decodePhoneWorkoutStats(frame.payload); err == nil {
+			if sink, ok := device.(watchWorkoutSink); ok && sink.updatePhoneWorkout(stats) == nil {
+				reply.kind = msgAck
+			}
+		}
 	case msgCallState:
 		if call, err := decodeCallState(frame.payload); err == nil {
 			if sink, ok := device.(watchEventSink); !ok || sink.updateCall(call) == nil {

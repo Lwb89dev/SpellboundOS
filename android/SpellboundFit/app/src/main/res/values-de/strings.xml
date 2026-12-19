@@ -402,6 +402,7 @@
     <string name="store_p_lit">den Bildschirm anlassen</string>
     <string name="store_p_steps">die Schritte von heute lesen</string>
     <string name="store_p_heart">den letzten Puls lesen</string>
+    <string name="store_p_workout_link">Trainingsdaten vom Telefon lesen</string>
     <string name="store_remove_title">%s entfernen?</string>
     <string name="store_remove_text">Die App und ihre gespeicherten Daten werden von der Uhr gelöscht.</string>
     <string name="store_removing">%s wird entfernt…</string>

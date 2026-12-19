@@ -402,6 +402,7 @@
     <string name="store_p_lit">nechat displej svítit</string>
     <string name="store_p_steps">číst dnešní kroky</string>
     <string name="store_p_heart">číst poslední tep</string>
+    <string name="store_p_workout_link">číst živé statistiky tréninku z telefonu</string>
     <string name="store_remove_title">Odstranit %s?</string>
     <string name="store_remove_text">Aplikace a data, která uložila, se smažou z hodinek.</string>
     <string name="store_removing">Odstraňuji %s…</string>

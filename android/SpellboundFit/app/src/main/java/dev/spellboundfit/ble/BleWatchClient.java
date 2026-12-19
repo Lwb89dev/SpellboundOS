@@ -48,6 +48,8 @@ public final class BleWatchClient {
         default void onHealthRecords(int seq, Protocol.HealthBatch batch) {}
         default void onAppEntry(int seq, Protocol.AppEntry entry) {}
         default void onNavMapWant(Protocol.NavMapWant want) {}
+        default void onWorkoutStatsWant(boolean on) {}
+        default void onWorkoutCmd(int cmd) {}
         default void onVoiceStart(Protocol.VoiceStart start) {}
         default void onVoiceData(Protocol.VoiceData data) {}
         default void onVoiceEnd(long session, int reason) {}
@@ -353,6 +355,12 @@ public final class BleWatchClient {
                             break;
                         case Protocol.MSG_NAV_MAP_WANT:
                             listener.onNavMapWant(Protocol.decodeNavMapWant(frame.payload));
+                            break;
+                        case Protocol.MSG_WORKOUT_STATS_WANT:
+                            listener.onWorkoutStatsWant(Protocol.decodeWorkoutStatsWant(frame.payload));
+                            break;
+                        case Protocol.MSG_WORKOUT_CMD:
+                            listener.onWorkoutCmd(Protocol.decodeWorkoutCmd(frame.payload));
                             break;
                         case Protocol.MSG_VOICE_START:
                             listener.onVoiceStart(Protocol.decodeVoiceStart(frame.payload));

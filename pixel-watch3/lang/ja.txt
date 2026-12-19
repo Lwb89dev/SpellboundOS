@@ -228,6 +228,7 @@ perm.vibrate	振動
 perm.stay_lit	画面を点灯したままにする
 perm.steps	歩数の読み取り
 perm.heart_rate	心拍数の読み取り
+perm.workout_link	スマホのワークアウト統計を読み取る
 set.storage	ストレージ
 set.privacy	プライバシー
 set.about	情報

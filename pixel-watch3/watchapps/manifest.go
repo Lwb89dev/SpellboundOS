@@ -23,7 +23,7 @@ import (
 
 const (
 	// APILevel is the newest interface this code offers to apps (docs/WATCH_APPS.md).
-	APILevel = 1
+	APILevel = 2
 	// MIMEType and Platform are the NIP-82 "m" and "f" tags of a watch app. The
 	// platform is not plain "wasm32": the module needs SpellboundOS around it.
 	MIMEType = "application/wasm"
@@ -40,14 +40,15 @@ const (
 type Permission string
 
 const (
-	PermVibrate   Permission = "vibrate"
-	PermSteps     Permission = "steps"
-	PermHeartRate Permission = "heart_rate"
-	PermScreen    Permission = "stay_lit"
+	PermVibrate     Permission = "vibrate"
+	PermSteps       Permission = "steps"
+	PermHeartRate   Permission = "heart_rate"
+	PermScreen      Permission = "stay_lit"
+	PermWorkoutLink Permission = "workout_link"
 )
 
 // Permissions lists every permission of this API level.
-var Permissions = []Permission{PermVibrate, PermScreen, PermSteps, PermHeartRate}
+var Permissions = []Permission{PermVibrate, PermScreen, PermSteps, PermHeartRate, PermWorkoutLink}
 
 // Manifest describes an app. It lives inside the module, so the hash the
 // publisher signs covers it.

@@ -402,6 +402,7 @@
     <string name="store_p_lit">het scherm aan houden</string>
     <string name="store_p_steps">de stappen van vandaag lezen</string>
     <string name="store_p_heart">de laatste hartslag lezen</string>
+    <string name="store_p_workout_link">trainingsstatistieken van je telefoon lezen</string>
     <string name="store_remove_title">%s verwijderen?</string>
     <string name="store_remove_text">De app en de gegevens die hij bewaarde worden van het horloge gewist.</string>
     <string name="store_removing">%s verwijderen…</string>

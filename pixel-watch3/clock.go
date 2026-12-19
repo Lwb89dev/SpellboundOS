@@ -210,6 +210,8 @@ type ClockManager struct {
 	// persistent storage: the PMIC RTC on the Pixel Watch 3 cannot be set,
 	// so (like Android) the offset is stored instead.
 	offsetFile string
+	// floorFiles: see SetWallFloorFiles.
+	floorFiles []string
 	privacy    *PrivacyPolicy
 	bus        *EventBus
 	logs       *RingLog
@@ -287,18 +289,58 @@ func (c *ClockManager) saveRTCOffset(wall time.Time) {
 	}
 }
 
+// SetWallFloorFiles names files on persistent storage that are written while
+// the watch runs (the battery log): the newest of their modification times is
+// a time the clock cannot be before. On 2026-12-19 the battery ran flat, the
+// PMIC RTC restarted, and rtc+offset brought the watch back eight days early.
+func (c *ClockManager) SetWallFloorFiles(paths ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.floorFiles = append([]string(nil), paths...)
+}
+
+// wallFloor is the newest modification time of the floor files.
+func (c *ClockManager) wallFloor() time.Time {
+	c.mu.Lock()
+	paths := c.floorFiles
+	c.mu.Unlock()
+	var floor time.Time
+	for _, p := range paths {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(floor) {
+			floor = fi.ModTime()
+		}
+	}
+	return floor
+}
+
+// restoredTime is the wall time a boot starts from: the RTC plus the stored
+// offset, but never before floor (an RTC that lost power counts from an
+// earlier value). It also tells how far the RTC was behind.
+func restoredTime(rtc time.Time, offset time.Duration, haveOffset bool, floor time.Time) (time.Time, string, time.Duration) {
+	t, source := rtc, "rtc"
+	if haveOffset {
+		t, source = rtc.Add(offset), "rtc+offset"
+	}
+	if !floor.IsZero() && t.Before(floor) {
+		return floor, source + "+floor", floor.Sub(t)
+	}
+	return t, source, 0
+}
+
 func (c *ClockManager) RestoreFromRTC() error {
-	t, err := readLinuxRTC(c.rtcDevice)
+	rtc, err := readLinuxRTC(c.rtcDevice)
 	if err != nil {
 		return err
 	}
-	source := "rtc"
-	if rec, ok := c.loadRTCOffset(); ok {
-		t = t.Add(time.Duration(rec.OffsetNS))
-		source = "rtc+offset"
+	rec, haveRec := c.loadRTCOffset()
+	if haveRec {
 		c.mu.Lock()
 		c.tzOffsetMin = rec.TZOffsetMin
 		c.mu.Unlock()
+	}
+	t, source, behind := restoredTime(rtc, time.Duration(rec.OffsetNS), haveRec, c.wallFloor())
+	if behind > 0 && c.logs != nil {
+		c.logs.Log("warn", "clock", "hardware RTC %s behind the last saved time (lost power?): starting from that time", behind.Truncate(time.Second))
 	}
 	if t.Year() < 2025 {
 		return fmt.Errorf("hardware RTC holds implausible year %d", t.Year())

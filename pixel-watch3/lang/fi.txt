@@ -228,6 +228,7 @@ perm.vibrate	väristä
 perm.stay_lit	pitää näytön päällä
 perm.steps	lukea askeleesi
 perm.heart_rate	lukea sykkeesi
+perm.workout_link	lukea treenitietoja puhelimesta
 set.storage	Tallennustila
 set.privacy	Tietosuoja
 set.about	Tietoja

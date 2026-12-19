@@ -402,6 +402,7 @@
     <string name="store_p_lit">nie wygaszać ekranu</string>
     <string name="store_p_steps">czytać dzisiejsze kroki</string>
     <string name="store_p_heart">czytać ostatnie tętno</string>
+    <string name="store_p_workout_link">czytać statystyki treningu z telefonu</string>
     <string name="store_remove_title">Usunąć %s?</string>
     <string name="store_remove_text">Aplikacja i zapisane przez nią dane zostaną usunięte z zegarka.</string>
     <string name="store_removing">Usuwam %s…</string>

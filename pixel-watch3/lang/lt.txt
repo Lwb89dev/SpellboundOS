@@ -228,6 +228,7 @@ perm.vibrate	vibruoti
 perm.stay_lit	laikyti ekraną įjungtą
 perm.steps	skaityti tavo žingsnius
 perm.heart_rate	skaityti tavo pulsą
+perm.workout_link	skaityti treniruotės statistiką iš telefono
 set.storage	Atmintinė
 set.privacy	Privatumas
 set.about	Apie

@@ -402,6 +402,7 @@
     <string name="store_p_lit">manter o ecrã ligado</string>
     <string name="store_p_steps">ler os passos de hoje</string>
     <string name="store_p_heart">ler o último pulso</string>
+    <string name="store_p_workout_link">ler estatísticas de treino do telemóvel</string>
     <string name="store_remove_title">Remover %s?</string>
     <string name="store_remove_text">A app e os dados que guardou são apagados do relógio.</string>
     <string name="store_removing">A remover %s…</string>

@@ -402,6 +402,7 @@
     <string name="store_p_lit">не гасить экран</string>
     <string name="store_p_steps">читать шаги за сегодня</string>
     <string name="store_p_heart">читать последний пульс</string>
+    <string name="store_p_workout_link">читать статистику тренировки с телефона</string>
     <string name="store_remove_title">Удалить %s?</string>
     <string name="store_remove_text">Приложение и сохранённые им данные будут удалены с часов.</string>
     <string name="store_removing">Удаление %s…</string>

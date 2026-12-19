@@ -34,6 +34,8 @@ func (h *fakeHost) Log(s string)          { h.mu.Lock(); h.lines = append(h.line
 func (h *fakeHost) TextWidth(size, _ int, s string) float32 {
 	return float32(size * len(s))
 }
+func (h *fakeHost) WorkoutStats() (WorkoutSnapshot, int) { return WorkoutSnapshot{}, 0 }
+func (h *fakeHost) SendWorkoutCmd(int) bool              { return true }
 
 func manifestJSON(version string, perms ...Permission) []byte {
 	raw, _ := json.Marshal(Manifest{ID: "org.example.probe", Name: "Probe", Version: version, API: 1, Permissions: perms, License: "MIT"})

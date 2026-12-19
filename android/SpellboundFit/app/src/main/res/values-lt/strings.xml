@@ -402,6 +402,7 @@
     <string name="store_p_lit">laikyti ekraną įjungtą</string>
     <string name="store_p_steps">skaityti šiandienos žingsnius</string>
     <string name="store_p_heart">skaityti paskutinį pulsą</string>
+    <string name="store_p_workout_link">skaityti treniruotės statistiką iš telefono</string>
     <string name="store_remove_title">Pašalinti %s?</string>
     <string name="store_remove_text">Programėlė ir jos išsaugoti duomenys bus ištrinti iš laikrodžio.</string>
     <string name="store_removing">Šalinama: %s…</string>

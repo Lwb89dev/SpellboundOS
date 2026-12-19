@@ -228,6 +228,7 @@ perm.vibrate	振动
 perm.stay_lit	保持屏幕常亮
 perm.steps	读取你的步数
 perm.heart_rate	读取你的心率
+perm.workout_link	读取手机上的运动统计数据
 set.storage	存储
 set.privacy	隐私
 set.about	关于

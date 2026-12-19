@@ -228,6 +228,7 @@ perm.vibrate	trillen
 perm.stay_lit	het scherm aan houden
 perm.steps	je stappen lezen
 perm.heart_rate	je hartslag lezen
+perm.workout_link	trainingsstatistieken van je telefoon lezen
 set.storage	Opslag
 set.privacy	Privacy
 set.about	Info

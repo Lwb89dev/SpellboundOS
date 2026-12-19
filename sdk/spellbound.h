@@ -39,7 +39,8 @@ enum {
   SB_CROWN = 5,      /* a: units scrolled, positive = further down a list */
   SB_TIMER = 6,      /* the timer of sb_timer() */
   SB_PAUSE = 7,      /* the screen goes dark, or the app closes: save now */
-  SB_RESUME = 8      /* the screen is on again; a redraw follows by itself */
+  SB_RESUME = 8,     /* the screen is on again; a redraw follows by itself */
+  SB_WORKOUT_UPDATE = 9 /* API 2 ("workout_link"): live workout stats updated from phone */
 };
 
 /* ---- drawing: only inside sb_frame() --------------------------------------
@@ -98,6 +99,54 @@ SB_IMPORT("stay_lit") void sb_stay_lit(i32 seconds);
 SB_IMPORT("steps") i32 sb_steps(void);
 /* Permission "heart_rate": the last valid measurement, -1 none */
 SB_IMPORT("heart_rate") i32 sb_heart_rate(void);
+
+/* ---- API level 2: live phone workout telemetry (permission "workout_link") - */
+enum {
+  SB_WK_ACTIVE   = 1 << 0, /* workout active (running or paused) */
+  SB_WK_PAUSED   = 1 << 1, /* workout paused */
+  SB_WK_IMPERIAL = 1 << 2, /* 1 = mi / mph, 0 = km / km/h */
+  SB_WK_RUNSTR   = 1 << 3, /* 1 = RUNSTR source, 0 = Kratos source */
+  SB_WK_HAS_HR   = 1 << 4  /* 1 = hr_bpm field is populated by phone */
+};
+
+enum {
+  SB_SPORT_UNKNOWN    = 0,
+  SB_SPORT_RUNNING    = 1,
+  SB_SPORT_MARATHON   = 2,
+  SB_SPORT_TRAIL      = 3,
+  SB_SPORT_CYCLING    = 4,
+  SB_SPORT_GRAVEL     = 5,
+  SB_SPORT_MTB        = 6,
+  SB_SPORT_HIKING     = 7,
+  SB_SPORT_WALKING    = 8,
+  SB_SPORT_NORDIC_SKI = 9,
+  SB_SPORT_SKIALP     = 10
+};
+
+enum {
+  SB_WK_CMD_PAUSE  = 1,
+  SB_WK_CMD_RESUME = 2,
+  SB_WK_CMD_LAP    = 3,
+  SB_WK_CMD_STOP   = 4
+};
+
+typedef struct {
+  u32 flags;          /* SB_WK_* bitmask */
+  u32 sport;          /* SB_SPORT_* */
+  u32 duration_sec;   /* elapsed active seconds */
+  u32 distance_m;     /* distance in meters */
+  u32 avg_speed_x100; /* average speed in km/h * 100 */
+  u32 cur_speed_x100; /* current speed in km/h * 100 */
+  u32 calories_kcal;  /* calories burned (kcal) */
+  u32 elev_gain_m;    /* elevation gain D+ in meters */
+  u32 pace_sec_km;    /* average pace in seconds per km (0 = unknown) */
+  u32 hr_bpm;         /* phone heart rate bpm (0 = unknown) */
+} sb_workout_t;
+
+/* Returns 1 = active/fresh workout stats, 0 = connected/idle, -1 = disconnected/stale. */
+SB_IMPORT("workout_stats") i32 sb_workout_stats(sb_workout_t *out, u32 cap);
+/* Sends SB_WK_CMD_* to the active phone workout app. Returns 1 if sent. */
+SB_IMPORT("workout_cmd") i32 sb_workout_cmd(i32 cmd);
 
 /* ---- private storage: 256 KiB, keys up to 64 bytes ------------------------- */
 

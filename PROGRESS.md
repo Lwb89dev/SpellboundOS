@@ -5935,3 +5935,33 @@ The owner asked for the languages of the European Union except Maltese and Irish
 - **On the watch (v80):** RAM boot first (all eleven services running, no restarts, no new crash record, the DRM display in use, the Italian setting kept), then flashed to `boot_b` on the owner's request. On-device hash `30b485eb4d8b50737655865a17c7eab6364869dd4b0bd223ffd7e26d56e1c8c8` as expected; it boots from flash with the same health. Same recipe as v79 (`stock-agm-probe-v69`, log shim, no CA bundle); the init is 3.4 MB larger because of the CJK fonts.
 - **Image:** `gate-e-v80-boot.img`, 42,962,944 bytes, SHA-256 `7cc0490fc60b43030f7c75bcb3101ce1ff7dfbe436358b1ec227b7e4c0c4c9c7`. Way back: v79.
 - **Not checked:** the phone did not connect to the watch during the checks (it was not at hand), so the link on v80 and a language change from the phone are still to try; the new APK on the phone or in an emulator; the new languages on the watch's own screen; the translations by a native speaker (written by Claude).
+
+## 2026-12-19 — The v80 day read: flat battery, wake storms while walking
+
+Read over the console after the watch had run flat (v80 on `boot_b`, booted again on the cradle at 11:01).
+
+- **Drain:** 77% at 14:30 → kernel 0% at 07:44, about 20 mA on average, asleep 81% of the time; the night floor (01:40–07:00, almost no wakes) about 17 mA. Same as v65–v66.
+- **Wake storms while walking:** 3,234 of 3,584 wakes come from the hub (`autobahn-irq`), and they bunch up at 19:50–20:10 and 00:20–01:10, when the heart-rate windows saw 60–72 steps: up to 525 wakes in ten minutes, each followed by ~0.8 s awake. Suspected source: the step counter, subscribed on-change without a report latency. Not yet proven (the step and wrist counters restart at every boot).
+- **Ran past empty:** after the kernel's 0% (3.40 V) the watch went on for 35 minutes down to 3.10 V and died. The PMIC clock lost eight days (it restarted at 2026-12-11 until the phone set it), and userdata went down without a sync. Fix in source: two empty readings are not enough; three over at least 30 s of boot time, at 0% and ≤ 3.45 V or at ≤ 3.35 V whatever the percentage, off the charger, take a wake lock, write a line to `battery.log` and power the watch off cleanly (`power_empty_test.go`).
+- **Charger not seen after a flat-battery boot:** `usb/online` stayed 0 while the battery charged, until the watch was lifted and put back, so the heart-rate windows ran and a wrist raise lit the screen on the cradle. Fix in source: a battery that is charging or full counts as on the charger.
+- **Clock floor:** at boot the clock no longer starts before the newest modification time of `clock/rtc_offset.json` and `power/battery.log` on userdata; a warning says how far the RTC was behind. After a flat battery the watch now starts at its last logged time (minutes or hours late) until the phone sets it, not days late (`restoredTime`, `clock_offset_test.go`).
+- **Open:** at boot `wifi.json` does not authenticate (the file is left alone, nothing lost); the cause needs a look at its header on the watch. The step-counter batching waits for the walk test.
+- **Fine:** no new crash record (the last one is from 2026-12-15), eleven services without restarts, 5 of 37 heart-rate windows shown (13 low quality, 6 moving, 6 too few estimates).
+- **Checks:** `go vet`, the whole watch suite with `-race`. Not built into an image, not on the watch.
+
+## 2026-12-19 (evening) — Wrist test of v80, and step-counter batching in source
+
+Read over the console at ~22:00, after about eight hours worn off the cradle (13:50–21:55; v80 on `boot_b`, booted at 11:01).
+
+- **Drain:** charge counter 441 → 324 mAh between 14:41 and 21:28, about **17 mA** worn (yesterday's 20 mA was a whole day with a night); asleep 77% of the time.
+- **Hub wakes:** 1,350 `autobahn-irq` wakes in eight hours (about 170 an hour), no storm like the 525 in ten minutes of 2026-12-18; the busiest ten minutes had 73. Since boot the hub sent 2,286 step reports (a day total of 4,536 steps, about two steps a report), 526 tilt and 791 gaze reports. The log cannot say which of them woke the watch.
+- **Screen lit by a wrist raise:** 70 times in the 156 minutes the RAM log covers (about 27 an hour); 53 of them went dark on the timer after 5–6 s, untouched. Screen on 5% of the time. Whether these were wanted raises is for the wearer to say.
+- **Heart rate:** 5 of 33 windows shown; nearly all rejected for low quality or too few estimates, with 0 steps (sitting).
+- **Fine:** eleven services without restarts, no panel safety-net lines in the window read, the phone link up.
+- **Step counter batched (source):** subscribed with a maximum report latency of 30 s (slot 2, as for the PPG); falls back to the plain request if the hub refuses. The total on the screen may lag by up to 30 s.
+- **Hub frames in the battery log (source):** every battery line ends with `hub=steps:…,tilt:…,gaze:…,hr:…,other:…`, the frames each sensor delivered since boot, so the next test can tell which sensor wakes the watch (`hub_frames.go`, `hub_frames_test.go`).
+- **Screen-facing check for the wrist raise (source + v81):** the owner says the raises were not wanted. A tilt + gaze pair no longer lights the screen at once: the watch reads one vector of the hub's `Gravity Sensor` (period 20 ms) and lights the screen only when z ≥ 3 m/s², i.e. the screen faces up within about 70° of level; an arm hanging at the side gives z ≈ 0. It fails open (no sensor, refused subscription, no vector within 600 ms). Decisions go to `battery.log` (`wrist face: …`, first 150 per boot) and to `sensors wrist`; `sensors gravity` reads one vector without touching the screen (`wrist_face.go`, `wrist_face_test.go`). Known limit: lying on one's back with the screen facing down stays dark.
+- **Checks:** `go vet`, the whole watch suite with `-race`.
+- **On the watch (v81):** RAM boot first: eleven services running, no new crash record, charger seen at boot, the hub lists `Step Counter 1s/30s` (batching accepted), `sensors gravity` gave (−0.8, 0.2, 9.8) after 48–63 ms with the watch face up on the cradle (so z leaves the screen, as assumed). Then flashed to `boot_b` on the owner's request; on-device hash `3b359ac95314ee6e31e257b996fe307a859c638c5334b1d1d6b4aef2dc17163e` as expected, same health from flash. v81 also carries the empty-battery poweroff, the charger fix, the clock floor and the phone-workout telemetry in the tree. Way back: v80.
+- **Image:** `gate-e-v81-boot.img`, 42,962,944 bytes, SHA-256 `f003b51c3321d52e50b4b903211ff266b8579d6125ec91629ba0a8053bd99550`.
+- **Not checked:** a raise on the wrist with the new check, the wake rate while walking with the batched step counter, the clean poweroff at empty.

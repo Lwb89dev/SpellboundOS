@@ -34,6 +34,7 @@ import dev.spellboundfit.media.MediaSessionBridge;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.roadstr.RoadstrMapLink;
+import dev.spellboundfit.workout.WorkoutTelemetryLink;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -82,6 +83,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
     private BleWatchClient client;
     private VoiceDictation voice;
     private RoadstrMapLink navMap;
+    private WorkoutTelemetryLink workoutLink;
     /** Pair for calls: the watch's answer to MSG_CALLS_PAIR, then the Classic bonding. */
     private int callsPairSeq = -1;
     private Consumer<String> callsStatus;
@@ -390,6 +392,32 @@ public final class CompanionForegroundService extends Service implements BleWatc
         return svc != null && svc.client != null && svc.client.sendFrame(frame);
     }
 
+    public static void pushExternalWorkoutStats(Protocol.WorkoutStats stats) {
+        CompanionForegroundService svc = instance;
+        if (svc != null && svc.workoutLink != null) {
+            svc.workoutLink.onPushedStats(stats);
+        }
+    }
+
+    public static void clearExternalWorkoutStats() {
+        CompanionForegroundService svc = instance;
+        if (svc != null && svc.workoutLink != null) {
+            svc.workoutLink.onClearPushedStats();
+        }
+    }
+
+    public static void notifyRunstrWorkoutStats(Protocol.WorkoutStats stats) {
+        CompanionForegroundService svc = instance;
+        if (svc != null && svc.workoutLink != null) {
+            svc.workoutLink.onRunstrNotification(stats);
+        }
+    }
+
+    public static boolean isWorkoutWatchAppActive() {
+        CompanionForegroundService svc = instance;
+        return svc != null && svc.workoutLink != null && svc.workoutLink.isWatchAppActive();
+    }
+
     public static void startConnection(Context context) {
         Intent intent = new Intent(context.getApplicationContext(), CompanionForegroundService.class);
         intent.setAction(ACTION_CONNECT);
@@ -423,6 +451,10 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 else startTransfer(Protocol.CHUNK_KIND_NAV_MAP, scene, R.string.tx_broken, percent -> {}, error -> done.accept(error == 0));
             }
         });
+        workoutLink = new WorkoutTelemetryLink(this, handler, new WorkoutTelemetryLink.Link() {
+            @Override public int nextSeq() { return client != null ? client.nextSeq() : -1; }
+            @Override public boolean sendFrame(byte[] frame) { return client != null && client.sendFrame(frame); }
+        }, cmd -> WatchNotificationListener.executeWorkoutFallbackCommand(this, cmd));
         ensureNotificationChannel();
     }
 
@@ -459,6 +491,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         if (callsBonding != null) callsBonding.cancel();
         closeLink();
         navMap.close();
+        if (workoutLink != null) workoutLink.close();
         if (instance == this) instance = null;
         super.onDestroy();
     }
@@ -621,6 +654,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
         handler.removeCallbacks(linkRefreshTask);
         if (voice != null) voice.cancel();
         navMap.stop();
+        if (workoutLink != null) workoutLink.stop();
         lastMediaState = null;
         finishFace(R.string.tx_broken);
         finishApps(false);
@@ -672,6 +706,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 HealthStore store = HealthStore.get(this);
                 healthWriter.execute(store::save); // keep what a cut-short sync brought
                 navMap.stop();
+                if (workoutLink != null) workoutLink.stop();
                 finishFace(R.string.tx_broken);
                 finishApps(false);
                 finishRemove(false);
@@ -773,6 +808,22 @@ public final class CompanionForegroundService extends Service implements BleWatc
     public void onNavMapWant(Protocol.NavMapWant want) {
         handler.post(() -> {
             if (client != null && latestState == BleWatchClient.State.READY) navMap.onWatchWants(want);
+        });
+    }
+
+    @Override
+    public void onWorkoutStatsWant(boolean on) {
+        handler.post(() -> {
+            if (client != null && latestState == BleWatchClient.State.READY && workoutLink != null) {
+                workoutLink.onWatchWants(on);
+            }
+        });
+    }
+
+    @Override
+    public void onWorkoutCmd(int cmd) {
+        handler.post(() -> {
+            if (workoutLink != null) workoutLink.onWatchCommand(cmd);
         });
     }
 

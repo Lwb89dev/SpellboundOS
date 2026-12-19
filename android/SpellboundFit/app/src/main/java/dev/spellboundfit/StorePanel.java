@@ -403,6 +403,7 @@ final class StorePanel {
             case "stay_lit" -> app.getString(R.string.store_p_lit);
             case "steps" -> app.getString(R.string.store_p_steps);
             case "heart_rate" -> app.getString(R.string.store_p_heart);
+            case "workout_link" -> app.getString(R.string.store_p_workout_link);
             default -> name;
         };
     }

@@ -228,6 +228,7 @@ perm.vibrate	vibrovať
 perm.stay_lit	nechať displej svietiť
 perm.steps	čítať tvoje kroky
 perm.heart_rate	čítať tvoj tep
+perm.workout_link	čítať štatistiky tréningu z telefónu
 set.storage	Úložisko
 set.privacy	Súkromie
 set.about	O hodinkách

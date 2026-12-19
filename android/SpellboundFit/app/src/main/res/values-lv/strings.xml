@@ -402,6 +402,7 @@
     <string name="store_p_lit">turēt ekrānu ieslēgtu</string>
     <string name="store_p_steps">lasīt šodienas soļus</string>
     <string name="store_p_heart">lasīt pēdējo pulsu</string>
+    <string name="store_p_workout_link">lasīt treniņa statistiku no tālruņa</string>
     <string name="store_remove_title">Noņemt %s?</string>
     <string name="store_remove_text">Lietotne un tās saglabātie dati tiks dzēsti no pulksteņa.</string>
     <string name="store_removing">Noņem %s…</string>

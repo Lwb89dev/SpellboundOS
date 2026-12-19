@@ -402,6 +402,7 @@
     <string name="store_p_lit">保持屏幕常亮</string>
     <string name="store_p_steps">读取今天的步数</string>
     <string name="store_p_heart">读取最近的心率</string>
+    <string name="store_p_workout_link">读取手机上的运动统计数据</string>
     <string name="store_remove_title">移除 %s？</string>
     <string name="store_remove_text">该应用及其保存的数据将从手表上删除。</string>
     <string name="store_removing">正在移除 %s…</string>

@@ -228,6 +228,7 @@ perm.vibrate	вибрира
 perm.stay_lit	държи екрана включен
 perm.steps	чете крачките ви
 perm.heart_rate	чете пулса ви
+perm.workout_link	чете данни за тренировка от телефона
 set.storage	Памет
 set.privacy	Поверителност
 set.about	Информация

@@ -405,6 +405,7 @@
     <string name="store_p_lit">keep the screen on</string>
     <string name="store_p_steps">read today’s steps</string>
     <string name="store_p_heart">read the last heart rate</string>
+    <string name="store_p_workout_link">read live workout stats from the phone</string>
     <string name="store_remove_title">Remove %s?</string>
     <string name="store_remove_text">The app and the data it saved are deleted from the watch.</string>
     <string name="store_removing">Removing %s…</string>

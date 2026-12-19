@@ -228,6 +228,7 @@ perm.vibrate	δονείται
 perm.stay_lit	κρατά την οθόνη αναμμένη
 perm.steps	διαβάζει τα βήματά σας
 perm.heart_rate	διαβάζει τους παλμούς σας
+perm.workout_link	διαβάζει στατιστικά προπόνησης από το τηλέφωνο
 set.storage	Αποθηκευτικός χώρος
 set.privacy	Απόρρητο
 set.about	Πληροφορίες

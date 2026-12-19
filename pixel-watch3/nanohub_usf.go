@@ -377,6 +377,12 @@ func usfStartSamplingPayload(mode uint32, client uint64) []byte {
 // request has slots for mode (0), period (1), client (10) and a flag (15);
 // the others are being probed (diag usf-batch).
 func usfStartSamplingPayloadExtra(mode uint32, client uint64, extraSlot int, extra int64) []byte {
+	return usfStartSamplingPayloadPeriod(mode, time.Second, client, extraSlot, extra)
+}
+
+// usfStartSamplingPayloadPeriod is usfStartSamplingPayloadExtra with the
+// sampling period (slot 1) given; the stock request asks for one second.
+func usfStartSamplingPayloadPeriod(mode uint32, period time.Duration, client uint64, extraSlot int, extra int64) []byte {
 	const vtableSize, tableOffset = 38, 48
 	tableSize := 32
 	flagAt := 24
@@ -396,7 +402,7 @@ func usfStartSamplingPayloadExtra(mode uint32, client uint64, extraSlot int, ext
 	}
 	binary.LittleEndian.PutUint32(data[tableOffset:], tableOffset-4)
 	binary.LittleEndian.PutUint32(data[tableOffset+4:], mode)
-	binary.LittleEndian.PutUint64(data[tableOffset+8:], uint64(time.Second))
+	binary.LittleEndian.PutUint64(data[tableOffset+8:], uint64(period))
 	binary.LittleEndian.PutUint64(data[tableOffset+16:], client)
 	if extraSlot >= 0 {
 		binary.LittleEndian.PutUint64(data[tableOffset+24:], uint64(extra))

@@ -322,10 +322,12 @@ func loadDevKey(path string) (nostr.SecretKey, error) {
 
 // toolHost stands in for the watch on a PC, with values that never change.
 type toolHost struct {
-	out   io.Writer
-	lang  string
-	size  int
-	start time.Time
+	out           io.Writer
+	lang          string
+	size          int
+	start         time.Time
+	workout       watchapps.WorkoutSnapshot
+	workoutStatus int
 }
 
 func (h *toolHost) NowMillis() int64 {
@@ -349,6 +351,76 @@ func (h *toolHost) TextWidth(size, style int, text string) float32 {
 	m := newMetrics(h.size, h.size, 1)
 	return float32(m.TextWidth(appTextStyle(size, uint8(style)), text)) * watchapps.ScreenUnits / float32(h.size)
 }
+func (h *toolHost) WorkoutStats() (watchapps.WorkoutSnapshot, int) {
+	return h.workout, h.workoutStatus
+}
+func (h *toolHost) SendWorkoutCmd(cmd int) bool {
+	fmt.Fprintf(h.out, "workout_cmd %d\n", cmd)
+	return h.workoutStatus >= 0
+}
+
+func presetShotWorkout(name string) (watchapps.WorkoutSnapshot, int, bool) {
+	switch name {
+	case "", "idle":
+		return watchapps.WorkoutSnapshot{}, 0, true
+	case "disconnected":
+		return watchapps.WorkoutSnapshot{}, -1, true
+	case "kratos_run":
+		return watchapps.WorkoutSnapshot{
+			Flags:        wkFlagActive | wkFlagHasHR,
+			Sport:        1,
+			DurationSec:  1945,
+			DistanceM:    6420,
+			AvgSpeedX100: 1188,
+			CurSpeedX100: 1240,
+			CaloriesKcal: 468,
+			ElevGainM:    142,
+			PaceSecKm:    303,
+			HRBPM:        154,
+		}, 1, true
+	case "runstr_bike":
+		return watchapps.WorkoutSnapshot{
+			Flags:        wkFlagActive | wkFlagRunstr,
+			Sport:        4,
+			DurationSec:  4215,
+			DistanceM:    31850,
+			AvgSpeedX100: 2720,
+			CurSpeedX100: 2940,
+			CaloriesKcal: 912,
+			ElevGainM:    485,
+			PaceSecKm:    132,
+			HRBPM:        0,
+		}, 1, true
+	case "paused":
+		return watchapps.WorkoutSnapshot{
+			Flags:        wkFlagActive | wkFlagPaused,
+			Sport:        3,
+			DurationSec:  2810,
+			DistanceM:    8910,
+			AvgSpeedX100: 1141,
+			CurSpeedX100: 0,
+			CaloriesKcal: 675,
+			ElevGainM:    390,
+			PaceSecKm:    315,
+			HRBPM:        138,
+		}, 1, true
+	case "imperial":
+		return watchapps.WorkoutSnapshot{
+			Flags:        wkFlagActive | wkFlagImperial,
+			Sport:        1,
+			DurationSec:  2410,
+			DistanceM:    8047,
+			AvgSpeedX100: 1202,
+			CurSpeedX100: 1250,
+			CaloriesKcal: 540,
+			ElevGainM:    95,
+			PaceSecKm:    299,
+			HRBPM:        149,
+		}, 1, true
+	default:
+		return watchapps.WorkoutSnapshot{}, -1, false
+	}
+}
 
 type lockedWriter struct {
 	mu sync.Mutex
@@ -361,7 +433,7 @@ func (l *lockedWriter) Write(b []byte) (int, error) {
 	return l.w.Write(b)
 }
 
-const shotUsage = `usage: apps shot [-size 456|408] [-lang en] [-do "<steps>"] <app.wasm> <out.png>
+const shotUsage = `usage: apps shot [-size 456|408] [-lang en] [-workout idle|disconnected|kratos_run|runstr_bike|paused|imperial] [-do "<steps>"] <app.wasm> <out.png>
 steps, in order: tap:x,y hold:x,y drag:dx,dy fling:vx,vy crown:n wait:ms pause resume`
 
 // appShot runs an app, plays a script of events and saves the last frame.
@@ -370,8 +442,13 @@ func appShot(out io.Writer, args []string) error {
 	fl.SetOutput(io.Discard)
 	size := fl.Int("size", 456, "")
 	lang := fl.String("lang", "en", "")
+	workout := fl.String("workout", "idle", "")
 	steps := fl.String("do", "", "")
 	if err := fl.Parse(args); err != nil || fl.NArg() != 2 || *size < 200 || *size > 1024 {
+		return errors.New(shotUsage)
+	}
+	wkSnap, wkStatus, ok := presetShotWorkout(*workout)
+	if !ok {
 		return errors.New(shotUsage)
 	}
 	app, err := os.ReadFile(fl.Arg(0))
@@ -382,7 +459,7 @@ func appShot(out io.Writer, args []string) error {
 		return err
 	}
 	kv, _ := watchapps.NewStore("", nil)
-	a, err := watchapps.Start(app, &toolHost{out: &lockedWriter{w: out}, lang: *lang, size: *size, start: time.Now()}, kv, nil)
+	a, err := watchapps.Start(app, &toolHost{out: &lockedWriter{w: out}, lang: *lang, size: *size, start: time.Now(), workout: wkSnap, workoutStatus: wkStatus}, kv, nil)
 	if err != nil {
 		return err
 	}

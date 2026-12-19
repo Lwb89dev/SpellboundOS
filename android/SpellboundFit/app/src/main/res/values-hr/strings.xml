@@ -402,6 +402,7 @@
     <string name="store_p_lit">držati zaslon upaljenim</string>
     <string name="store_p_steps">čitati današnje korake</string>
     <string name="store_p_heart">čitati zadnji puls</string>
+    <string name="store_p_workout_link">čitati statistiku treninga s telefona</string>
     <string name="store_remove_title">Ukloniti %s?</string>
     <string name="store_remove_text">Aplikacija i podaci koje je spremila bit će izbrisani sa sata.</string>
     <string name="store_removing">Uklanjam %s…</string>

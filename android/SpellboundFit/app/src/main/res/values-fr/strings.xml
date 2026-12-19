@@ -402,6 +402,7 @@
     <string name="store_p_lit">garder l’écran allumé</string>
     <string name="store_p_steps">lire les pas du jour</string>
     <string name="store_p_heart">lire le dernier pouls</string>
+    <string name="store_p_workout_link">lire les statistiques d’entraînement du téléphone</string>
     <string name="store_remove_title">Retirer %s ?</string>
     <string name="store_remove_text">L’app et les données qu’elle a enregistrées sont supprimées de la montre.</string>
     <string name="store_removing">Suppression de %s…</string>

@@ -402,6 +402,7 @@
     <string name="store_p_lit">държи екрана включен</string>
     <string name="store_p_steps">чете днешните крачки</string>
     <string name="store_p_heart">чете последния пулс</string>
+    <string name="store_p_workout_link">чете данни за тренировка от телефона</string>
     <string name="store_remove_title">Премахване на %s?</string>
     <string name="store_remove_text">Приложението и запазените от него данни се изтриват от часовника.</string>
     <string name="store_removing">Премахване на %s…</string>

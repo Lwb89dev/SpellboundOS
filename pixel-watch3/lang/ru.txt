@@ -228,6 +228,7 @@ perm.vibrate	вибрировать
 perm.stay_lit	не гасить экран
 perm.steps	читать ваши шаги
 perm.heart_rate	читать ваш пульс
+perm.workout_link	читать статистику тренировки с телефона
 set.storage	Память
 set.privacy	Конфиденциальность
 set.about	О часах

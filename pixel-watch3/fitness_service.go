@@ -47,6 +47,13 @@ const (
 	stepsMaxJump    = 20000
 	fitnessRetry    = 30 * time.Second
 	fitnessIdlePoll = 2 * time.Second
+	// stepsBatchLatency is the step counter's maximum report latency (slot 2
+	// of the request, as for the PPG). Without it the on-change counter
+	// reported about every second step (2,286 reports for a day total of
+	// 4,536 on 2026-12-19) and each report could wake the watch: up to 525
+	// hub wakes in ten minutes of walking on 2026-12-18. The total on the screen
+	// may lag the steps by this much.
+	stepsBatchLatency = 30 * time.Second
 )
 
 // hrWindowSensors are the USF sensors the stock stack enables for a PPG
@@ -296,11 +303,16 @@ func (s *fitnessSession) start(name string, mode uint32) (uint32, error) {
 // startWith is start with one extra 64-bit request field (see
 // usfStartSamplingPayloadExtra); extraSlot < 0 sends the stock request.
 func (s *fitnessSession) startWith(name string, mode uint32, extraSlot int, extra int64) (uint32, error) {
+	return s.startPeriod(name, mode, time.Second, extraSlot, extra)
+}
+
+// startPeriod is startWith with the sampling period given.
+func (s *fitnessSession) startPeriod(name string, mode uint32, period time.Duration, extraSlot int, extra int64) (uint32, error) {
 	sensor, ok := s.sensors[name]
 	if !ok {
 		return 0, fmt.Errorf("USF sensor %q not found", name)
 	}
-	reply, err := s.u.request(usfStartSampling, sensor.handle, usfStartSamplingPayloadExtra(mode, fitnessClient, extraSlot, extra))
+	reply, err := s.u.request(usfStartSampling, sensor.handle, usfStartSamplingPayloadPeriod(mode, period, fitnessClient, extraSlot, extra))
 	if err != nil {
 		return 0, err
 	}
@@ -431,7 +443,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 	hubCheckAt := bootTime().Add(hubCheckDelay)
 	var hubOn string
 
-	var stepID, tiltID, gazeID uint32
+	var stepID, tiltID, gazeID, gravID uint32
 	// tiltRetryAt is the boot time before which the tilt sensor is not
 	// subscribed again after a refusal or after it reported too fast.
 	var tiltRetryAt time.Time
@@ -443,8 +455,50 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		holdLock = ""
 	}
+	// faceLock keeps the SoC awake while a raise waits for a gravity vector.
+	var faceLock string
+	stopGravity := func() {
+		if gravID != 0 {
+			sess.stop(gravID)
+			gravID = 0
+		}
+		if faceLock != "" && rt != nil && rt.power != nil {
+			rt.power.ReleaseWakeLock(faceLock)
+		}
+		faceLock = ""
+	}
+	lightForRaise := func(kind string) {
+		if rt != nil && rt.sensors != nil {
+			rt.sensors.WristRaised("sensor:" + kind)
+		}
+	}
+	// beginFace starts the screen-facing check of a raise; false means no
+	// check can run and the caller lights the screen at once.
+	beginFace := func(kind string, probe bool) bool {
+		if _, ok := sess.sensors[gravitySensorName]; !ok {
+			return false
+		}
+		if gravID == 0 {
+			id, err := sess.startPeriod(gravitySensorName, 1, wristFacePeriod, -1, 0)
+			if err != nil {
+				wristFace.fail(err)
+				logf("warn", "wrist raise: gravity sensor not subscribed: %v; lighting without the check", err)
+				return false
+			}
+			gravID = id
+		}
+		wristFace.begin(bootTime(), kind, probe)
+		if faceLock == "" && rt != nil && rt.power != nil {
+			faceLock = rt.power.AcquireWakeLock("wrist", "screen-facing check", wristFaceWait+time.Second)
+		}
+		return true
+	}
 	stopWrist := func() {
 		releaseHold()
+		if _, waiting := wristFace.waiting(); waiting {
+			wristFace.timeout()
+		}
+		stopGravity()
 		if tiltID != 0 {
 			sess.stop(tiltID)
 		}
@@ -539,6 +593,16 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			return true, nil
 		}
 		now, boot := time.Now(), bootTime()
+		if wristFace.expired(boot) {
+			light, kind := wristFace.timeout()
+			stopGravity()
+			if light {
+				lightForRaise(kind)
+			}
+		}
+		if wristFaceProbe.Swap(false) && !beginFace("probe", true) {
+			logf("warn", "wrist raise: no gravity sensor to probe")
+		}
 		if hrCancel.Swap(false) && (win != nil || hrBenchRun == hrBenchNow) {
 			if win != nil {
 				hrLiveEnd()
@@ -550,14 +614,20 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		switch stepsOn := fitnessFeatureOn(rt, sensorFeatureSteps); {
 		case stepsOn && stepID == 0:
-			id, err := sess.start("step counter", 2)
+			batching := fmt.Sprintf("batched, latency %s", stepsBatchLatency)
+			id, err := sess.startWith("step counter", 2, hrBatchSlot, int64(stepsBatchLatency))
+			if err != nil {
+				logf("warn", "step counter: batching refused (%v); plain request", err)
+				batching = "not batched"
+				id, err = sess.start("step counter", 2)
+			}
 			if err != nil {
 				return true, fmt.Errorf("subscribe step counter: %w", err)
 			}
 			stepID = id
 			haveStepRaw = false
 			steps.resetBaseline()
-			logf("info", "step counter subscribed (sampling=%d)", id)
+			logf("info", "step counter subscribed (sampling=%d, %s)", id, batching)
 		case !stepsOn && stepID != 0:
 			sess.stop(stepID)
 			stepID = 0
@@ -699,6 +769,11 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				deadline = now.Add(max(left, 0))
 			}
 		}
+		if until, waiting := wristFace.waiting(); waiting {
+			if left := until.Sub(boot); now.Add(left).Before(deadline) {
+				deadline = now.Add(max(left, 0))
+			}
+		}
 		kind, payload, err := sess.u.receive(deadline)
 		if err == syscall.ETIMEDOUT {
 			continue
@@ -714,7 +789,25 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			continue
 		}
 		sensor, known := sess.active[sampling]
+		hubFrames.note(hubFrameKind(sampling, stepID, tiltID, gazeID, gravID, known, sensor.name))
 		switch {
+		case sampling == gravID && gravID != 0:
+			for i := len(samples) - 1; i >= 0; i-- {
+				x, y, z, ok := gravityVector(samples[i].body)
+				if !ok {
+					continue
+				}
+				light, kind, line := wristFace.answer(bootTime(), x, y, z)
+				stopGravity()
+				if line != "" {
+					appendBatteryLog(rt, line)
+					logf("info", "%s", line)
+				}
+				if light {
+					lightForRaise(kind)
+				}
+				break
+			}
 		case sampling == stepID && stepID != 0:
 			for _, s := range samples {
 				if c := binary.LittleEndian.Uint64(s.body); c < math.MaxUint32 {
@@ -759,8 +852,8 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				}
 				if wake {
 					releaseHold()
-					if rt != nil && rt.sensors != nil {
-						rt.sensors.WristRaised("sensor:" + kind)
+					if !beginFace(kind, false) {
+						lightForRaise(kind)
 					}
 				}
 			}

@@ -99,6 +99,12 @@ func readBatteryInfo(powerSupplyDir string) BatteryInfo {
 			}
 		}
 	}
+	// After a boot from a flat battery on the cradle, usb/online stayed 0
+	// while the battery charged (2026-12-19, until the watch was lifted and
+	// put back): a charging battery has a charger.
+	if info.Charging || info.Status == "Full" {
+		info.ChargerOnline = true
+	}
 	return applyGaugeFallback(info)
 }
 
@@ -329,6 +335,72 @@ type PowerManager struct {
 	// onAutoSleepLapsed persists the switch-back (the config store lives
 	// outside the power manager); the manager already re-enabled it in memory.
 	onAutoSleepLapsed func(off time.Duration)
+
+	// An empty battery powers the watch off before the cell gives out. On
+	// 2026-12-19 the watch ran on past 0% down to 3.1 V and died: the PMIC
+	// clock lost eight days and userdata went down without a sync.
+	// emptySince is the boot time of the first empty reading in a row;
+	// boot is the clock it is read on (suspended time counts).
+	emptySince time.Duration
+	emptyReads int
+	emptyFired bool
+	onEmpty    func(BatteryInfo)
+	boot       func() time.Duration
+}
+
+const (
+	// batteryEmptyMV powers the watch off at the kernel's 0% (3.40 V there
+	// on 2026-12-19, under a ~25 mA load); batteryCutoffMV whatever the
+	// percentage says.
+	batteryEmptyMV  = 3450
+	batteryCutoffMV = 3350
+	// An empty battery must read empty for batteryEmptyHold of boot time and
+	// batteryEmptyReads readings in a row: a voltage dip under load does not count.
+	batteryEmptyHold  = 30 * time.Second
+	batteryEmptyReads = 3
+)
+
+// batteryEmpty says whether bat is an empty battery off the charger. A
+// missing voltage is never empty (the percentage alone reads 0 early in a boot).
+func batteryEmpty(bat BatteryInfo, kernelCapacity int) bool {
+	if !bat.Present || bat.VoltageMV <= 0 || bat.Charging || bat.ChargerOnline {
+		return false
+	}
+	return bat.VoltageMV <= batteryCutoffMV || (kernelCapacity == 0 && bat.VoltageMV <= batteryEmptyMV)
+}
+
+// SetOnBatteryEmpty installs what powers the watch off once the battery is
+// empty. It is called once, outside the manager's lock.
+func (p *PowerManager) SetOnBatteryEmpty(fn func(BatteryInfo)) {
+	p.mu.Lock()
+	p.onEmpty = fn
+	p.mu.Unlock()
+}
+
+// noteEmptyLocked records one reading; it returns the hook to call when the
+// battery has now read empty long enough.
+func (p *PowerManager) noteEmptyLocked(bat BatteryInfo, kernelCapacity int) func(BatteryInfo) {
+	if !batteryEmpty(bat, kernelCapacity) {
+		p.emptyReads, p.emptyFired = 0, false
+		return nil
+	}
+	now := p.boot()
+	if p.emptyReads == 0 {
+		p.emptySince = now
+	}
+	p.emptyReads++
+	if p.emptyFired || p.onEmpty == nil || p.emptyReads < batteryEmptyReads || now-p.emptySince < batteryEmptyHold {
+		return nil
+	}
+	p.emptyFired = true
+	// The shutdown runs outside the lock: the watch must not sleep meanwhile.
+	token := fmt.Sprintf("wl-%d", p.lockSeq.Add(1))
+	at := p.now()
+	p.wakeLocks[token] = WakeLock{Token: token, Owner: "power", Reason: "battery empty", Acquired: at, ExpiresAt: at.Add(time.Minute)}
+	if p.logs != nil {
+		p.logs.Log("err", "power", "battery empty (%d mV, kernel %d%%): powering off", bat.VoltageMV, kernelCapacity)
+	}
+	return p.onEmpty
 }
 
 // autoSleepOffLimit is how long auto sleep may stay off.
@@ -406,6 +478,7 @@ func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspe
 
 		autoSleepOffLimit: defaultAutoSleepOffLimit,
 		mono:              monoNow,
+		boot:              func() time.Duration { return time.Duration(clockNS(clockBoottime)) },
 	}
 	pm.battery = readBatteryInfo(powerSupplyDir)
 	return pm
@@ -607,6 +680,14 @@ func (p *PowerManager) Step() error {
 	} else if !bat.Low() {
 		p.warnedLow = false
 	}
+	// The kernel's own percentage: bat.Capacity may be the voltage estimate.
+	kernelCap := -1
+	if bat.SourceName != "" {
+		if v, err := strconv.Atoi(readAttribute(filepath.Join(p.powerSupplyDir, bat.SourceName), "capacity")); err == nil {
+			kernelCap = v
+		}
+	}
+	emptyHook := p.noteEmptyLocked(bat, kernelCap)
 
 	// Auto sleep may stay off for autoSleepOffLimit, not for the rest of the day.
 	var lapsedAfter time.Duration
@@ -659,6 +740,9 @@ func (p *PowerManager) Step() error {
 
 	if lapsedHook != nil {
 		lapsedHook(lapsedAfter)
+	}
+	if emptyHook != nil {
+		go emptyHook(bat)
 	}
 
 	if next != prev && !trySuspend {

@@ -228,6 +228,7 @@ perm.vibrate	vibrar
 perm.stay_lit	manter o ecrã ligado
 perm.steps	ler os teus passos
 perm.heart_rate	ler o teu pulso
+perm.workout_link	ler estatísticas de treino do telemóvel
 set.storage	Memória
 set.privacy	Privacidade
 set.about	Acerca

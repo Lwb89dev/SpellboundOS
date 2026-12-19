@@ -228,6 +228,7 @@ perm.vibrate	să vibreze
 perm.stay_lit	să țină ecranul aprins
 perm.steps	să vă citească pașii
 perm.heart_rate	să vă citească pulsul
+perm.workout_link	să citească statisticile antrenamentului de pe telefon
 set.storage	Stocare
 set.privacy	Confidențialitate
 set.about	Despre

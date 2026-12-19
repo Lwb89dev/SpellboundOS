@@ -16,6 +16,7 @@ import dev.spellboundfit.service.NostrNotificationClassifier;
 import dev.spellboundfit.service.CallerNumber;
 import dev.spellboundfit.service.RingingCalls;
 import dev.spellboundfit.store.AppState;
+import dev.spellboundfit.workout.RunstrWorkoutParser;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -147,8 +148,37 @@ public final class SpellboundFitSelfTest {
         }
     }
 
+    private static void runWorkoutTelemetryChecks() {
+        Protocol.WorkoutStats ws = new Protocol.WorkoutStats(
+                Protocol.WK_FLAG_ACTIVE | Protocol.WK_FLAG_RUNSTR | Protocol.WK_FLAG_HAS_HR,
+                1, 1845, 6250, 1220, 1280, 462, 135, 295, 152, "RUNSTR");
+        byte[] frame = Protocol.encodeWorkoutStats(42, ws);
+        List<Protocol.Frame> decoded = new Protocol.StreamDecoder().feed(frame);
+        check(decoded.size() == 1 && decoded.get(0).type == Protocol.MSG_WORKOUT_STATS && decoded.get(0).seq == 42,
+                "workout stats frame round-trip");
+        byte[] p = decoded.get(0).payload;
+        check(p.length == 24 + 1 + 6 && p[0] == 1 && (p[1] & 0xFF) == ws.flags && p[2] == 1,
+                "workout stats header fields");
+        check(Protocol.decodeWorkoutStatsWant(new byte[]{1}) && !Protocol.decodeWorkoutStatsWant(new byte[]{0}),
+                "workout stats want decode");
+        check(Protocol.decodeWorkoutCmd(new byte[]{Protocol.WK_CMD_PAUSE}) == Protocol.WK_CMD_PAUSE,
+                "workout cmd decode");
+
+        Protocol.WorkoutStats parsed = RunstrWorkoutParser.parseNotification(
+                "Running • LIVE", "5.40 km • 27:00 • 5:00/km • 380 kcal");
+        check(parsed != null && parsed.distanceMeters == 5400 && parsed.durationSec == 1620
+                && parsed.caloriesKcal == 380 && parsed.avgSpeedX100 == 1200
+                && (parsed.flags & Protocol.WK_FLAG_RUNSTR) != 0,
+                "RUNSTR notification parser");
+        check(RunstrWorkoutParser.parseNotification("Alice", "zapped you 100 sats") == null,
+                "RUNSTR parser ignores social notifications");
+        check(RunstrWorkoutParser.isRunstrPackage("com.runstr.app") && !RunstrWorkoutParser.isRunstrPackage("dev.spellboundfit.kratos"),
+                "RUNSTR package matcher");
+    }
+
     private static void runUnitChecks() {
         storeChecks();
+        runWorkoutTelemetryChecks();
         runLocatorChecks();
         runNotificationChecks();
         // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)

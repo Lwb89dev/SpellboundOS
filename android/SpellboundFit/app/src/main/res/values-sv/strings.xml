@@ -402,6 +402,7 @@
     <string name="store_p_lit">hålla skärmen tänd</string>
     <string name="store_p_steps">läsa dagens steg</string>
     <string name="store_p_heart">läsa senaste pulsen</string>
+    <string name="store_p_workout_link">läsa träningsstatistik från telefonen</string>
     <string name="store_remove_title">Ta bort %s?</string>
     <string name="store_remove_text">Appen och de data den sparat raderas från klockan.</string>
     <string name="store_removing">Tar bort %s…</string>

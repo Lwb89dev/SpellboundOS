@@ -402,6 +402,7 @@
     <string name="store_p_lit">να κρατά την οθόνη αναμμένη</string>
     <string name="store_p_steps">να διαβάζει τα σημερινά βήματα</string>
     <string name="store_p_heart">να διαβάζει τους τελευταίους παλμούς</string>
+    <string name="store_p_workout_link">να διαβάζει στατιστικά προπόνησης από το τηλέφωνο</string>
     <string name="store_remove_title">Αφαίρεση του %s;</string>
     <string name="store_remove_text">Η εφαρμογή και τα δεδομένα που αποθήκευσε διαγράφονται από το ρολόι.</string>
     <string name="store_removing">Αφαίρεση του %s…</string>

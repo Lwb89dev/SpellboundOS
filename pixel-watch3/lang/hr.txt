@@ -228,6 +228,7 @@ perm.vibrate	vibrirati
 perm.stay_lit	držati zaslon upaljenim
 perm.steps	čitati tvoje korake
 perm.heart_rate	čitati tvoj puls
+perm.workout_link	čitati statistiku treninga s telefona
 set.storage	Pohrana
 set.privacy	Privatnost
 set.about	O satu

@@ -228,6 +228,7 @@ perm.vibrate	vibrieren
 perm.stay_lit	Bildschirm anlassen
 perm.steps	deine Schritte lesen
 perm.heart_rate	deinen Puls lesen
+perm.workout_link	Trainingsdaten vom Telefon lesen
 set.storage	Speicher
 set.privacy	Datenschutz
 set.about	Info

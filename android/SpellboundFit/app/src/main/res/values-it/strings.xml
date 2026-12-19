@@ -402,6 +402,7 @@
     <string name="store_p_lit">tenere acceso lo schermo</string>
     <string name="store_p_steps">leggere i passi di oggi</string>
     <string name="store_p_heart">leggere l’ultimo battito</string>
+    <string name="store_p_workout_link">leggere le statistiche di allenamento dal telefono</string>
     <string name="store_remove_title">Rimuovere %s?</string>
     <string name="store_remove_text">L’app e i dati che ha salvato vengono cancellati dall’orologio.</string>
     <string name="store_removing">Rimuovo %s…</string>

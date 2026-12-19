@@ -228,6 +228,7 @@ perm.vibrate	vibrēt
 perm.stay_lit	turēt ekrānu ieslēgtu
 perm.steps	lasīt tavus soļus
 perm.heart_rate	lasīt tavu pulsu
+perm.workout_link	lasīt treniņa statistiku no tālruņa
 set.storage	Krātuve
 set.privacy	Privātums
 set.about	Par

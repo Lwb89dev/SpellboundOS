@@ -228,6 +228,7 @@ perm.vibrate	vibrer
 perm.stay_lit	garder l’écran allumé
 perm.steps	lire tes pas
 perm.heart_rate	lire ton pouls
+perm.workout_link	lire les statistiques d’entraînement du téléphone
 set.storage	Stockage
 set.privacy	Vie privée
 set.about	À propos

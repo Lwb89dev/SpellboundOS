@@ -382,6 +382,7 @@ func (u *WatchUIShell) trackRouteLocked() {
 		u.syncAppLocked()
 	}
 	u.syncNavMapLocked()
+	u.syncWorkoutLinkLocked()
 	on := u.topRouteLocked() == routeApps+"flashlight"
 	if on == u.flashOn {
 		return

@@ -429,6 +429,10 @@ func runInit() {
 	rt := newOSRuntimeWithLogs(ctx, logs)
 	if userdataMounted {
 		rt.clock.SetRTCOffsetFile(filepath.Join(defaultStateDir, "clock", "rtc_offset.json"))
+		rt.clock.SetWallFloorFiles(
+			filepath.Join(defaultStateDir, "clock", "rtc_offset.json"),
+			filepath.Join(defaultStateDir, "power", "battery.log"),
+		)
 	}
 	_ = rt.clock.RestoreFromRTC()
 	rt.watchdog.RecordBootStart()
@@ -466,6 +470,12 @@ func runInit() {
 		_ = rt.watchdog.Disarm()
 		return gracefulShutdown(rt.sup, rt.logs, cmd)
 	}
+	rt.power.SetOnBatteryEmpty(func(bat BatteryInfo) {
+		appendBatteryLog(rt, fmt.Sprintf("battery empty at %d mV: powering off", bat.VoltageMV))
+		if err := rt.powerCtl(true); err != nil {
+			rt.logs.Log("err", "power", "power off failed: %v", err)
+		}
+	})
 
 	fmt.Println("SpellboundOS / Linux ARM64")
 	_ = runWithRuntime(os.Stdout, nil, rt)

@@ -653,8 +653,16 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		} else if len(args) != 1 {
 			return errors.New("usage: sensors wrist [policy both|gaze|tilt]")
 		}
-		fmt.Fprintf(out, "Wrist raise wake: policy %s; %s; %s; unpaired gaze=%d charger_skips=%d\n", wristDecider.current(),
-			wristWatch.status(), gazeWatch.status(), wristDecider.unpairedCount(), wristChargerSkips.Load())
+		fmt.Fprintf(out, "Wrist raise wake: policy %s; %s; %s; unpaired gaze=%d charger_skips=%d; %s\n", wristDecider.current(),
+			wristWatch.status(), gazeWatch.status(), wristDecider.unpairedCount(), wristChargerSkips.Load(), wristFace.status())
+		return nil
+	}
+	if len(args) == 1 && args[0] == "gravity" {
+		// One vector from the hub's gravity sensor, read by the fitness
+		// session as for a raise; the screen stays as it is.
+		wristFaceProbe.Store(true)
+		time.Sleep(wristFaceWait + 1500*time.Millisecond)
+		fmt.Fprintln(out, wristFace.status())
 		return nil
 	}
 	if len(args) >= 1 && args[0] == "hr-now" {
