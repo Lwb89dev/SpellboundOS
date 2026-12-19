@@ -170,6 +170,29 @@ public final class HealthStore {
         }
     }
 
+    /**
+     * Replaces every record with those of a backup and seals them under this
+     * phone's key. Call off the main thread.
+     */
+    public synchronized void restore(long savedCursor, long[] restoredTimes, byte[] restoredKinds, int[] restoredValues, int count) {
+        times = new long[0];
+        kinds = new byte[0];
+        values = new int[0];
+        size = 0;
+        seen.clear();
+        loaded = true;
+        error = ERROR_NONE;
+        for (int i = 0; i < count; i++) {
+            int kind = restoredKinds[i];
+            if (kind != Protocol.HEALTH_KIND_HEART_RATE && kind != Protocol.HEALTH_KIND_STEPS) continue;
+            if (restoredTimes[i] < 0 || restoredTimes[i] > 0xFFFFFFFFL || restoredValues[i] < 0 || restoredValues[i] > 0xFFFF) continue;
+            put(restoredTimes[i], kind, restoredValues[i]);
+        }
+        cursor = Math.max(0, savedCursor);
+        dirty = true;
+        save();
+    }
+
     /** Deletes every record and the key; the next sync starts over from the watch. */
     public synchronized void wipe() {
         times = new long[0];

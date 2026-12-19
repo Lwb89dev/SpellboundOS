@@ -85,6 +85,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int REQUEST_RECORD_AUDIO = 1003;
     private static final int REQUEST_CONTACTS = 1004;
+    private static final int BACKUP_EXPORT = 1301;
+    private static final int BACKUP_IMPORT = 1302;
     private static final int HOME = 0;
     private static final int SENSORS = 1;
     private static final int EFFECTS = 2;
@@ -1075,7 +1077,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (FaceStudio.handlesRequest(requestCode)) studio().onActivityResult(requestCode, resultCode, data);
+        if (requestCode == BACKUP_EXPORT || requestCode == BACKUP_IMPORT) {
+            Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            if (requestCode == BACKUP_EXPORT) writeBackup(uri);
+            else readBackup(uri);
+        } else if (FaceStudio.handlesRequest(requestCode)) studio().onActivityResult(requestCode, resultCode, data);
         else identity.onActivityResult(requestCode, resultCode, data);
     }
 
@@ -1098,8 +1104,187 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                         access ? muted : danger(), "arrow", access ? muted : danger(), () -> goTo(NOTIFY)),
                 row("palette", getString(R.string.page_look), modes[AppTheme.mode(this)] + " · " + getString(AppTheme.NAMES[AppTheme.accent(this)]),
                         () -> goTo(LOOK))), 8);
+        section(getString(R.string.set_data));
+        add(body, group(
+                act("key", getString(R.string.backup_export), getString(R.string.backup_export_sub), true, this::exportData),
+                act("refresh", getString(R.string.backup_import), getString(R.string.backup_import_sub), true, this::importData)), 8);
         section(getString(R.string.set_project));
         add(body, group(row("spark", getString(R.string.set_support), LIGHTNING_ADDRESS, this::donate)), 8);
+    }
+
+    /** The passphrase chosen for the export, kept only until the file is written. */
+    private char[] backupPassphrase;
+
+    private static char[] chars(EditText field) {
+        android.text.Editable text = field.getText();
+        char[] out = new char[text.length()];
+        text.getChars(0, text.length(), out, 0);
+        return out;
+    }
+
+    private static void wipe(char[] value) {
+        if (value != null) Arrays.fill(value, '\0');
+    }
+
+    private void exportData() {
+        int secret = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        EditText first = field(getString(R.string.backup_pass_hint), secret);
+        EditText again = field(getString(R.string.backup_pass_again), secret);
+        LinearLayout fields = column();
+        fields.setPadding(dp(22), dp(4), dp(22), 0);
+        add(fields, first, 0);
+        add(fields, again, 8);
+        new AlertDialog.Builder(this).setTitle(getString(R.string.backup_pass_title))
+                .setMessage(getString(R.string.backup_pass_text)).setView(fields)
+                .setNegativeButton(getString(R.string.cancel), null)
+                .setPositiveButton(getString(R.string.backup_export), (dialog, which) -> {
+                    char[] a = chars(first), b = chars(again);
+                    first.setText("");
+                    again.setText("");
+                    if (a.length < dev.spellboundfit.backup.BackupCrypto.MIN_PASSPHRASE) {
+                        message(getString(R.string.backup_pass_short));
+                        wipe(a);
+                    } else if (!Arrays.equals(a, b)) {
+                        message(getString(R.string.backup_pass_mismatch));
+                        wipe(a);
+                    } else {
+                        wipe(backupPassphrase);
+                        backupPassphrase = a;
+                        String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                                .putExtra(Intent.EXTRA_TITLE, "spellboundfit-" + day + ".sbfbackup"), BACKUP_EXPORT);
+                    }
+                    wipe(b);
+                }).show();
+    }
+
+    private void writeBackup(Uri uri) {
+        char[] passphrase = backupPassphrase;
+        backupPassphrase = null;
+        if (uri == null || passphrase == null) {
+            wipe(passphrase);
+            return;
+        }
+        message(getString(R.string.backup_working));
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            byte[] content = null;
+            boolean ok = false;
+            try {
+                content = DataBackup.collect(app);
+                byte[] sealed = dev.spellboundfit.backup.BackupCrypto.seal(content, passphrase);
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new IOException("no output");
+                    out.write(sealed);
+                }
+                ok = true;
+            } catch (Exception error) {
+                ok = false;
+            } finally {
+                if (content != null) Arrays.fill(content, (byte) 0);
+                wipe(passphrase);
+            }
+            boolean saved = ok;
+            runOnUiThread(() -> message(getString(saved ? R.string.backup_saved : R.string.backup_save_failed)));
+        }, "backup-export").start();
+    }
+
+    private void importData() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), BACKUP_IMPORT);
+    }
+
+    private void readBackup(Uri uri) {
+        if (uri == null) return;
+        new Thread(() -> {
+            byte[] file = null;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("no input");
+                java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[65536];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    if (all.size() + n > (80 << 20)) throw new IOException("too large");
+                    all.write(buf, 0, n);
+                }
+                file = all.toByteArray();
+            } catch (IOException | SecurityException ignored) {
+                // Reported below as not a backup.
+            }
+            byte[] read = file;
+            runOnUiThread(() -> {
+                if (!dev.spellboundfit.backup.BackupCrypto.looksLikeBackup(read)) message(getString(R.string.backup_not_ours));
+                else askBackupPassphrase(read);
+            });
+        }, "backup-read").start();
+    }
+
+    private void askBackupPassphrase(byte[] file) {
+        EditText pass = field(getString(R.string.backup_pass_hint), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout fields = column();
+        fields.setPadding(dp(22), dp(4), dp(22), 0);
+        add(fields, pass, 0);
+        new AlertDialog.Builder(this).setTitle(getString(R.string.backup_pass_title))
+                .setMessage(getString(R.string.backup_open_text)).setView(fields)
+                .setNegativeButton(getString(R.string.cancel), null)
+                .setPositiveButton(getString(R.string.backup_import), (dialog, which) -> {
+                    char[] passphrase = chars(pass);
+                    pass.setText("");
+                    message(getString(R.string.backup_working));
+                    new Thread(() -> {
+                        byte[] content = null;
+                        DataBackup.Summary summary = null;
+                        int problem = 0;
+                        try {
+                            content = dev.spellboundfit.backup.BackupCrypto.open(file, passphrase);
+                            summary = DataBackup.summarize(content);
+                        } catch (dev.spellboundfit.backup.BackupCrypto.WrongPassphrase wrong) {
+                            problem = R.string.backup_wrong_pass;
+                        } catch (Exception error) {
+                            problem = R.string.backup_not_ours;
+                        } finally {
+                            wipe(passphrase);
+                        }
+                        byte[] opened = content;
+                        DataBackup.Summary found = summary;
+                        int failure = problem;
+                        runOnUiThread(() -> {
+                            if (failure != 0 || opened == null || found == null) message(getString(failure != 0 ? failure : R.string.backup_not_ours));
+                            else confirmRestore(opened, found);
+                        });
+                    }, "backup-open").start();
+                }).show();
+    }
+
+    private void confirmRestore(byte[] content, DataBackup.Summary summary) {
+        String when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                .format(new java.util.Date(summary.created));
+        String yes = getString(R.string.backup_yes), no = getString(R.string.backup_no);
+        new AlertDialog.Builder(this).setTitle(getString(R.string.backup_confirm_title))
+                .setMessage(getString(R.string.backup_confirm_text, when, summary.settings, summary.healthRecords,
+                        summary.pairing ? yes : no, summary.nostr ? yes : no))
+                .setNegativeButton(getString(R.string.cancel), (dialog, which) -> Arrays.fill(content, (byte) 0))
+                .setOnCancelListener(dialog -> Arrays.fill(content, (byte) 0))
+                .setPositiveButton(getString(R.string.backup_replace), (dialog, which) -> {
+                    disconnect();
+                    android.content.Context app = getApplicationContext();
+                    new Thread(() -> {
+                        boolean ok;
+                        try {
+                            DataBackup.restore(app, content);
+                            ok = true;
+                        } catch (Exception error) {
+                            ok = false;
+                        } finally {
+                            Arrays.fill(content, (byte) 0);
+                        }
+                        boolean restored = ok;
+                        runOnUiThread(() -> {
+                            message(getString(restored ? R.string.backup_restored : R.string.backup_restore_failed));
+                            recreate();
+                        });
+                    }, "backup-restore").start();
+                }).show();
     }
 
     private String callsSummary() {

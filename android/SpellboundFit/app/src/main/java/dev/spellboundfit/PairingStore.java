@@ -20,6 +20,9 @@ public final class PairingStore {
     private static final String ALIAS = "dev.spellboundfit.pairing.aes";
     private static final String SEALED_KEY = "pairing_sealed";
     private static final String LEGACY_KEY = "psk_hex";
+    /** The preferences file, and its fields that only this phone's Keystore can open. */
+    static final String PREFS = "spellboundfit_prefs";
+    static final String[] SEALED_FIELDS = {SEALED_KEY, LEGACY_KEY};
     private static final String ADDRESS = "watch_mac";
     private static final int NONCE_SIZE = 12;
     private static final int TAG_BITS = 128;
@@ -30,7 +33,7 @@ public final class PairingStore {
     private final SharedPreferences preferences;
 
     public PairingStore(Context context) {
-        preferences = context.getSharedPreferences("spellboundfit_prefs", Context.MODE_PRIVATE);
+        preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     public String address() {

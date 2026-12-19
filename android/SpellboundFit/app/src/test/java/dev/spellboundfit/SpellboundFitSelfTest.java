@@ -176,7 +176,56 @@ public final class SpellboundFitSelfTest {
                 "RUNSTR package matcher");
     }
 
+    /** The passphrase-sealed backup file: round trip, wrong passphrase, tampering, foreign files. */
+    private static void backupChecks() {
+        try {
+            byte[] content = "{\"format\":\"spellboundfit-backup\",\"x\":\"ciao ✓\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            char[] pass = "correct horse".toCharArray();
+            byte[] file = dev.spellboundfit.backup.BackupCrypto.seal(content, pass);
+            check(dev.spellboundfit.backup.BackupCrypto.looksLikeBackup(file), "a backup looks like one");
+            check(java.util.Arrays.equals(dev.spellboundfit.backup.BackupCrypto.open(file, "correct horse".toCharArray()), content), "backup round trip");
+            byte[] again = dev.spellboundfit.backup.BackupCrypto.seal(content, pass);
+            check(!java.util.Arrays.equals(file, again), "two backups of the same data differ (salt, nonce)");
+            boolean refused = false;
+            try {
+                dev.spellboundfit.backup.BackupCrypto.open(file, "wrong horse!".toCharArray());
+            } catch (dev.spellboundfit.backup.BackupCrypto.WrongPassphrase expected) {
+                refused = true;
+            }
+            check(refused, "wrong passphrase refused");
+            byte[] tampered = file.clone();
+            tampered[tampered.length - 20] ^= 1;
+            refused = false;
+            try {
+                dev.spellboundfit.backup.BackupCrypto.open(tampered, pass);
+            } catch (java.security.GeneralSecurityException expected) {
+                refused = true;
+            }
+            check(refused, "tampered backup refused");
+            byte[] header = file.clone();
+            header[10] ^= 1; // the salt is authenticated too
+            refused = false;
+            try {
+                dev.spellboundfit.backup.BackupCrypto.open(header, pass);
+            } catch (java.security.GeneralSecurityException expected) {
+                refused = true;
+            }
+            check(refused, "changed header refused");
+            check(!dev.spellboundfit.backup.BackupCrypto.looksLikeBackup("PK\u0003\u0004 not ours at all, a zip file perhaps".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1)), "foreign file is not a backup");
+            refused = false;
+            try {
+                dev.spellboundfit.backup.BackupCrypto.seal(content, "short".toCharArray());
+            } catch (java.security.GeneralSecurityException expected) {
+                refused = true;
+            }
+            check(refused, "short passphrase refused");
+        } catch (Exception error) {
+            throw new AssertionError("backup checks: " + error, error);
+        }
+    }
+
     private static void runUnitChecks() {
+        backupChecks();
         storeChecks();
         runWorkoutTelemetryChecks();
         runLocatorChecks();

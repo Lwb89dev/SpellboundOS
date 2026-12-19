@@ -63,7 +63,7 @@ public final class NostrIdentity {
         this.message = message;
         this.authorize = authorize;
         this.pendingAmberEvent = pendingAmberEvent;
-        store = activity.getSharedPreferences("nostr_identity", Context.MODE_PRIVATE);
+        store = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     private native byte[] process(long id, byte[] request);
@@ -287,6 +287,32 @@ public final class NostrIdentity {
     private void save(String method, String pubkey, String npub, String secured) throws Exception {
         SharedPreferences.Editor edit = store.edit().clear().putString("method", method)
                 .putString("pubkey", pubkey).putString("npub", npub);
+        seal(edit, method, pubkey, secured);
+        if (!edit.commit()) throw new GeneralSecurityException("identity write failed");
+    }
+
+    /** The preferences file of the identity. */
+    public static final String PREFS = "nostr_identity";
+    /** Its fields that only this phone's Keystore can open. */
+    public static final String[] SEALED_FIELDS = {"iv", "ciphertext"};
+
+    /** The secret the identity keeps (an nsec or a bunker session), for a backup; empty when none. */
+    public static String exportSecret(Context context) throws Exception {
+        SharedPreferences store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!store.contains("ciphertext")) return "";
+        return unseal(store);
+    }
+
+    /** Seals a secret from a backup under this phone's key; method and pubkey are already written. */
+    public static void importSecret(Context context, String secret) throws Exception {
+        if (secret == null || secret.isEmpty()) return;
+        SharedPreferences store = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences.Editor edit = store.edit();
+        seal(edit, store.getString("method", ""), store.getString("pubkey", ""), secret);
+        if (!edit.commit()) throw new GeneralSecurityException("identity write failed");
+    }
+
+    private static void seal(SharedPreferences.Editor edit, String method, String pubkey, String secured) throws Exception {
         if (!secured.isEmpty()) {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key(true));
@@ -299,14 +325,17 @@ public final class NostrIdentity {
                 Arrays.fill(plaintext, (byte) 0);
             }
         }
-        if (!edit.commit()) throw new GeneralSecurityException("identity write failed");
     }
 
     private String decrypt() throws Exception {
+        return unseal(store);
+    }
+
+    private static String unseal(SharedPreferences store) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(false),
                 new GCMParameterSpec(128, Base64.decode(store.getString("iv", ""), Base64.NO_WRAP)));
-        cipher.updateAAD((method() + ":" + store.getString("pubkey", "")).getBytes(StandardCharsets.UTF_8));
+        cipher.updateAAD((store.getString("method", "") + ":" + store.getString("pubkey", "")).getBytes(StandardCharsets.UTF_8));
         byte[] bytes = cipher.doFinal(Base64.decode(store.getString("ciphertext", ""), Base64.NO_WRAP));
         try {
             return new String(bytes, StandardCharsets.UTF_8);
