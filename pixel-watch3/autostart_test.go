@@ -137,3 +137,16 @@ func TestAudioWarmReportsAFailureAndTriesAgain(t *testing.T) {
 		t.Fatalf("ready audio brought up again: err=%v tries=%d", err, tries)
 	}
 }
+
+// The display comes up in the first part of the bring-up, and the watch is
+// ready (the logo gives way) once buttons, crown and charger are loaded.
+func TestAutostartDisplayFirstThenReady(t *testing.T) {
+	last := autostartSteps[autostartDisplaySteps-1]
+	if strings.Join(last, " ") != "display reinit" {
+		t.Fatalf("the display part ends with %v", last)
+	}
+	ready := strings.Join(autostartSteps[autostartReadyAfter], " ")
+	if !strings.Contains(ready, "google-charger.ko") || !strings.Contains(ready, "pat9xxx.ko") {
+		t.Fatalf("ready after %q", ready)
+	}
+}

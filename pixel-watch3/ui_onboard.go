@@ -19,8 +19,6 @@ import (
 
 const (
 	routeOnboard = "onboard"
-	// splashFor is how long the splash stays on screen.
-	splashFor = 1800 * time.Millisecond
 	// onboardKeepLit keeps the screen lit this long after the last tap while
 	// the guide is open: its pages are read, not glanced at.
 	onboardKeepLit = 90 * time.Second
@@ -47,40 +45,41 @@ type onboardState struct {
 // onboardingPending reports whether this watch has never finished the guide.
 func onboardingPending(cfg OSConfig) bool { return cfg.Onboarding == onboardingPendingValue }
 
-// startStartupLocked shows the splash, then the guide when guide is set.
-// With the screen not fully on (always-on face, dark) there is no splash:
-// only the guide, which waits on the stack for the screen to light.
+// startStartupLocked shows the breathing logo (ui_intro.go), then opens the
+// watch onto the guide when guide is set, else onto the face. With the screen
+// not fully on (always-on face, dark) there is no intro: only the guide, which
+// waits on the stack for the screen to light.
 func (u *WatchUIShell) startStartupLocked(guide, splash bool) {
-	if !splash {
+	then := func() {
 		if guide {
 			u.startOnboardingLocked()
 		}
+	}
+	if !splash {
+		then()
 		return
 	}
-	end := func() {
-		if !u.splashOn {
-			return
-		}
-		u.splashOn = false
-		if guide {
-			u.startOnboardingLocked()
-		}
-		u.dirty = true
-	}
-	u.splashOn, u.splashP = true, 0
-	u.anim.start("splash", u.clk(), 0, 1, splashFor, easeOutCubic, func(v float64) { u.splashP = v }, end)
-	// The animation ends it; this ends it all the same if the frames stop
-	// (reduced motion, a clock that does not move).
-	time.AfterFunc(splashFor+500*time.Millisecond, func() {
-		u.with(func() {
-			u.anim.cancel("splash")
-			end()
+	wait := u.rt != nil && u.rt.bootWaits && !u.rt.bootDone.Load()
+	u.startBootLocked(wait, then)
+	if !wait {
+		// Nothing to wait for (a restart of the shell, a bare UI): the logo
+		// breathes a moment and opens, even if no frame moves the clock.
+		time.AfterFunc(bootMinShown+irisOpenDur+time.Second, func() {
+			u.with(func() {
+				if u.intro.waiting {
+					u.beginOpeningLocked(u.clk())
+				}
+				if u.intro.irisOn && !u.intro.burrow {
+					u.anim.cancel("iris")
+					u.intro.irisOn = false
+				}
+			})
 		})
-	})
-	u.dirty = true
+	}
 }
 
 func (u *WatchUIShell) startOnboardingLocked() {
+	u.logf("info", "first-start guide open")
 	u.onboard.active, u.onboard.page = true, onboardWelcome
 	u.onboard.litUntil = u.now().Add(onboardKeepLit)
 	u.goHomeLocked()
@@ -96,19 +95,42 @@ func (u *WatchUIShell) StartOnboarding() {
 }
 
 func (u *WatchUIShell) onboardGoLocked(page int) {
-	u.onboard.page = clampInt(page, 0, onboardPages-1)
+	w, h := u.displaySizeLocked()
+	x, y := float64(w)/2, float64(h)-float64(newMetrics(w, h, u.theme.TextScale).dp(120))
+	if page < u.onboard.page {
+		x, y = float64(w), float64(h)/2
+	}
+	u.onboardTurnLocked(page, x, y)
+}
+
+// onboardTurnLocked goes to page with the page turn growing from (x, y).
+func (u *WatchUIShell) onboardTurnLocked(page int, x, y float64) {
+	page = clampInt(page, 0, onboardPages-1)
+	if page != u.onboard.page && u.onboard.active && u.topRouteLocked() == routeOnboard {
+		u.startPageTurnLocked(u.onboard.page, page, x, y)
+	}
+	u.onboard.page = page
 	u.onboard.litUntil = u.now().Add(onboardKeepLit)
 	u.dirty = true
 }
 
-// finishOnboarding closes the guide for good and goes to the watch face.
-func (u *WatchUIShell) finishOnboarding() {
+// finishOnboarding closes the guide for good and goes into the watch: the
+// guide closes into the logo, and the face opens from it (ui_intro.go).
+func (u *WatchUIShell) finishOnboarding(how string) {
+	u.logf("info", "first-start guide finished (%s)", how)
 	u.setConfig(func(c *OSConfig) { c.Onboarding = onboardingDoneValue }, nil)
 	u.with(func() {
-		u.onboard.active = false
-		u.goHomeLocked()
+		if u.intro.irisOn {
+			return // already on the way in
+		}
+		u.startBurrowLocked(func() {
+			u.onboard.active = false
+			u.goHomeLocked()
+		})
 	})
-	u.initConsoleSetup() // held back while the guide was open; asks only if still unanswered
+	// Held back while the guide was open; asks only if still unanswered, and
+	// only once the way in is over.
+	time.AfterFunc(burrowDur+300*time.Millisecond, u.initConsoleSetup)
 }
 
 // onboardBackLocked moves one page back; false when there is nothing to go back to.
@@ -147,7 +169,8 @@ func (u *WatchUIShell) onboardSwipeLocked(dx int, vx float64, w int) {
 		u.onboardBackLocked()
 	case u.onboard.page < onboardPair,
 		u.onboard.page == onboardPair && phoneKnown(u.data):
-		u.onboardGoLocked(u.onboard.page + 1)
+		w, h := u.displaySizeLocked()
+		u.onboardTurnLocked(u.onboard.page+1, float64(w), float64(h)/2)
 	}
 }
 
@@ -175,9 +198,68 @@ func (u *WatchUIShell) onboardKeepLitLocked(now time.Time) bool {
 	return u.onboardOpenLocked() && now.Before(u.onboard.litUntil)
 }
 
-func (c *sceneCtx) onboardScene() *uiScene {
+func (c *sceneCtx) onboardScene() *uiScene { return c.onboardSceneFor(c.u.onboard.page) }
+
+// onboardLayersLocked is the guide on screen: its page, or two pages while
+// one turns into the other, and the page dots above them.
+func (u *WatchUIShell) onboardLayersLocked(c *sceneCtx) []uiLayer {
+	in := &u.intro
+	if !in.pageOn {
+		return []uiLayer{{sc: c.onboardSceneFor(u.onboard.page), name: "route"}, {sc: c.onboardDotsScene(float64(u.onboard.page)), name: "dots"}}
+	}
+	m := c.m
+	far := 0.0
+	for _, pt := range [][2]float64{{0, 0}, {float64(m.W), 0}, {0, float64(m.H)}, {float64(m.W), float64(m.H)}} {
+		far = math.Max(far, math.Hypot(pt[0]-in.pageX, pt[1]-in.pageY))
+	}
+	p := in.pageP
+	under, over, r := in.pageFrom, in.pageTo, far*p
+	if in.pageTo < in.pageFrom { // back: the page being left shrinks into the point
+		under, over, r = in.pageTo, in.pageFrom, far*(1-p)
+	}
+	dots := float64(in.pageFrom) + (float64(in.pageTo)-float64(in.pageFrom))*p
+	ring := &uiScene{id: "page-ring"}
+	ring.chrome = func(dc *drawCtx, ox, oy int) {
+		if r > 1 && r < far {
+			a := 200 * math.Sin(math.Pi*p)
+			dc.p.StrokeRing(in.pageX, in.pageY, r+float64(c.dp(3)), float64(c.dp(3)), 0, 1, c.th.Accent, uint8(a), false)
+		}
+	}
+	return []uiLayer{
+		{sc: c.onboardSceneFor(under), scrim: 0, name: "route-under"},
+		{sc: c.onboardSceneFor(over), clip: true, clipX: in.pageX, clipY: in.pageY, clipR: r, name: "route"},
+		{sc: ring, name: "page-ring"},
+		{sc: c.onboardDotsScene(dots), name: "dots"},
+	}
+}
+
+// onboardDotsScene draws the page dots with the current page at pos, which
+// moves between two dots while a page turns. None on the last page.
+func (c *sceneCtx) onboardDotsScene(pos float64) *uiScene {
+	m, th := c.m, c.th
+	sc := &uiScene{id: "onboard-dots"}
+	sc.chrome = func(dc *drawCtx, ox, oy int) {
+		n, gap, r := onboardPages-1, c.dp(16), float64(c.dp(4))
+		fade := clampF(float64(onboardDone)-pos, 0, 1) // fades out towards the last page
+		if fade <= 0 {
+			return
+		}
+		cx := m.W / 2
+		x0 := float64(cx - gap*(n-1)/2)
+		y := float64(c.dp(30))
+		for i := 0; i < n; i++ {
+			dc.p.FillCircle(x0+float64(i*gap), y, r, th.TextSecondary, uint8(110*fade))
+		}
+		// The current page: a dot that stretches as it travels.
+		at := x0 + pos*float64(gap)
+		stretch := math.Sin(math.Pi*(pos-math.Floor(pos))) * float64(gap) * 0.5
+		dc.p.FillRoundRect(Rect{int(at - r - stretch/2), int(y - r), int(2*r + stretch), int(2 * r)}, int(r), th.Accent, uint8(255*fade))
+	}
+	return sc
+}
+
+func (c *sceneCtx) onboardSceneFor(page int) *uiScene {
 	u, m, th := c.u, c.m, c.th
-	page := u.onboard.page
 	sc := &uiScene{id: routeOnboard, opaque: true}
 	cx := m.W / 2
 	wide := m.FitRect(c.dp(200), c.dp(30), c.dp(40)).W
@@ -200,17 +282,7 @@ func (c *sceneCtx) onboardScene() *uiScene {
 			r: Rect{cx - w/2, m.H - c.dp(84), w, c.dp(52)}, tap: tap}
 	}
 	next := func(to int) func() { return func() { u.with(func() { u.onboardGoLocked(to) }) } }
-	dots := func(dc *drawCtx, ox, oy int) {
-		n, gap, r := onboardPages, c.dp(16), float64(c.dp(4))
-		x0 := cx - gap*(n-1)/2
-		for i := 0; i < n; i++ {
-			col, a := th.TextSecondary, uint8(110)
-			if i == page {
-				col, a = th.Accent, 255
-			}
-			dc.p.FillCircle(float64(ox+x0+i*gap), float64(oy+c.dp(30)), r, col, a)
-		}
-	}
+	dots := func(dc *drawCtx, ox, oy int) {} // drawn by the dots layer (onboardDotsScene)
 	text := func(dc *drawCtx, ox, y int, lines []string, ts TextStyle, col RGB) int {
 		for _, ln := range lines {
 			dc.p.TextAligned(m, Rect{ox + c.dp(20), y, m.W - c.dp(40), m.LineHeight(ts)}, ln, ts, col, AlignCenter)
@@ -301,7 +373,7 @@ func (c *sceneCtx) onboardScene() *uiScene {
 		sc.items = append(sc.items,
 			&uiItem{id: "onboard-pair", kind: kButton, primary: true, enabled: hub != nil, label: c.t("pair.start"), small: true,
 				r: fit(c.t("pair.start"), primaryW, primaryY, primaryH), tap: pair},
-			secondary("onboard-later", IconNone, c.t("onboard.later"), func() { u.finishOnboarding() }))
+			secondary("onboard-later", IconNone, c.t("onboard.later"), func() { u.finishOnboarding("later") }))
 	default: // done
 		title := m.Wrap(tsTitle, c.t("onboard.done"), wide, 1)
 		body := m.Wrap(tsBody, c.t("onboard.done.sub"), wide, 3)
@@ -313,7 +385,7 @@ func (c *sceneCtx) onboardScene() *uiScene {
 			y := text(dc, ox, oy+c.dp(136), title, tsTitle, th.TextPrimary)
 			text(dc, ox, y+c.dp(4), body, tsBody, th.TextSecondary)
 		}
-		sc.items = append(sc.items, primary("onboard-start", c.t("onboard.start"), func() { u.finishOnboarding() }))
+		sc.items = append(sc.items, primary("onboard-start", c.t("onboard.start"), func() { u.finishOnboarding("start") }))
 	}
 	return sc
 }
@@ -324,26 +396,6 @@ func (rt *osRuntime) pairingHubOrNil() *pairingHub {
 		return nil
 	}
 	return rt.pairing
-}
-
-// splashScene is the logo and the name, fading in, over black.
-func (c *sceneCtx) splashScene() *uiScene {
-	u, m, th := c.u, c.m, c.th
-	sc := &uiScene{id: "splash", opaque: true}
-	p := clampF(u.splashP*1.6, 0, 1) // in over the first part, then it stays
-	sc.chrome = func(dc *drawCtx, ox, oy int) {
-		a := uint8(255 * p)
-		sz := c.dp(132)
-		cy := m.H/2 - c.dp(24)
-		drawLogo(dc.p, Rect{ox + m.W/2 - sz/2, oy + cy - sz/2, sz, sz}, a)
-		name, os := "Spellbound", "OS"
-		w := m.TextWidth(tsTitle, name+os)
-		x := ox + m.W/2 - w/2
-		base := oy + cy + c.dp(66) + c.dp(34)
-		dc.p.TextAlpha(m, x, base, name, tsTitle, th.TextPrimary, a)
-		dc.p.TextAlpha(m, x+m.TextWidth(tsTitle, name), base, os, tsTitle, th.Accent, a)
-	}
-	return sc
 }
 
 // drawQR draws a code on a white rounded square with a quiet zone.
@@ -366,5 +418,12 @@ func drawQR(p *Painter, q *qrCode, box Rect, radius int) {
 				p.FillRect(Rect{x0 + x*mod, y0 + y*mod, mod, mod}, black)
 			}
 		}
+	}
+}
+
+// logf writes a line to the system log, when there is one.
+func (u *WatchUIShell) logf(level, format string, args ...any) {
+	if u.rt != nil && u.rt.logs != nil {
+		u.rt.logs.Log(level, "ui-shell", format, args...)
 	}
 }

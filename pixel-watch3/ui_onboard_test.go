@@ -134,32 +134,28 @@ func TestPairingIsEasyToFind(t *testing.T) {
 	}
 }
 
-// The splash leaves by itself even when no frame moves its animation, and the
-// guide follows it.
-func TestSplashGivesWayToTheGuide(t *testing.T) {
+// The breathing logo opens by itself even when no frame moves its animation,
+// and the guide follows it.
+func TestBreathingLogoGivesWayToTheGuide(t *testing.T) {
 	fx, _ := pairingFixture(t)
 	fx.ui.mu.Lock()
 	fx.ui.manual = true // the fixture clock stands still: no frame finishes the animation
 	fx.ui.mu.Unlock()
 	fx.ui.with(func() { fx.ui.startStartupLocked(true, true) })
-	fx.ui.mu.Lock()
-	on := fx.ui.splashOn
-	fx.ui.mu.Unlock()
-	if !on {
-		t.Fatal("the splash is not on screen")
-	}
-	deadline := time.Now().Add(splashFor + 2*time.Second)
-	for time.Now().Before(deadline) {
+	busy := func() bool {
 		fx.ui.mu.Lock()
-		on = fx.ui.splashOn
-		fx.ui.mu.Unlock()
-		if !on {
-			break
-		}
+		defer fx.ui.mu.Unlock()
+		return fx.ui.introBusyLocked()
+	}
+	if !busy() {
+		t.Fatal("the logo is not on screen")
+	}
+	deadline := time.Now().Add(bootMinShown + irisOpenDur + 3*time.Second)
+	for time.Now().Before(deadline) && busy() {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if on || fx.snap().Route != routeOnboard {
-		t.Fatalf("after the splash: still on %v, route %q", on, fx.snap().Route)
+	if busy() || fx.snap().Route != routeOnboard {
+		t.Fatalf("after the logo: still on %v, route %q", busy(), fx.snap().Route)
 	}
 }
 

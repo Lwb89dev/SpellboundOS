@@ -11,9 +11,20 @@ import (
 )
 
 const (
-	autostartDelay       = 20 * time.Second
-	autostartStepTimeout = 90 * time.Second
-	autostartStepGap     = time.Second
+	autostartDelay = 20 * time.Second
+	// autostartDisplayAt is the kernel uptime from which the display steps
+	// run, ahead of the rest: the bootloader's logo stays on the panel until
+	// the display driver is up, and the shell's own logo takes over from then.
+	// At about 1 s after boot `display reinit` once never returned; the
+	// kernel's deferred probes settle by 10 s.
+	autostartDisplayAt = 12 * time.Second
+	// autostartDisplaySteps: the first steps of autostartSteps, up to the
+	// display; autostartReadyAfter: the step after which the watch is usable
+	// (buttons, crown, charger, Bluetooth driver), when the logo gives way.
+	autostartDisplaySteps = 3
+	autostartReadyAfter   = 4
+	autostartStepTimeout  = 90 * time.Second
+	autostartStepGap      = time.Second
 )
 
 // autostartSteps is the console bring-up sequence that RAM sessions ran by
@@ -68,13 +79,27 @@ func autostartEnabled(cmdline string) bool {
 // runAutostart executes the bring-up steps in order and records a summary
 // line per step in the system log (`sys log`).
 func runAutostart(rt *osRuntime) {
-	// Console sessions started the bring-up ~20 s after boot, once the
-	// boot-time module stage had settled; keep that timing.
-	time.Sleep(autostartDelay)
+	start := time.Now()
 	run := func(args []string) error { return runWithRuntime(new(bytes.Buffer), args, rt) }
-	runAutostartSteps(autostartSteps, run, func(format string, args ...any) {
-		rt.logs.Log("notice", "autostart", format, args...)
-	})
+	logf := func(format string, args ...any) { rt.logs.Log("notice", "autostart", format, args...) }
+	// The display first, as soon as the kernel has settled.
+	if up := time.Duration(clockNS(clockBoottime)); up < autostartDisplayAt {
+		time.Sleep(autostartDisplayAt - up)
+	}
+	runAutostartStepsTimeout(autostartSteps[:autostartDisplaySteps], run, logf, autostartStepTimeout, autostartStepGap)
+	// Console sessions started the rest of the bring-up ~20 s after boot,
+	// once the boot-time module stage had settled; keep that timing.
+	if left := autostartDelay - time.Since(start); left > 0 {
+		time.Sleep(left)
+	}
+	rest := autostartSteps[autostartDisplaySteps:]
+	ready := autostartReadyAfter - autostartDisplaySteps
+	runAutostartStepsTimeout(rest[:ready+1], run, logf, autostartStepTimeout, autostartStepGap)
+	rt.bootDone.Store(true)
+	if rt.ui != nil {
+		rt.ui.BootReady()
+	}
+	runAutostartSteps(rest[ready+1:], run, logf)
 	ctx := rt.rootCtx
 	if ctx == nil {
 		ctx = context.Background()

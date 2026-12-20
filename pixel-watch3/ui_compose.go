@@ -20,6 +20,11 @@ type uiLayer struct {
 	scrim  uint8 // black alpha laid over everything beneath before this layer
 	modal  bool  // swallows every touch that reaches it
 	name   string
+	// clip shows the layer only inside the circle (clipX, clipY, clipR); used
+	// by the intro and the guide's page turns (ui_intro.go). Only for a layer
+	// at rest on the origin.
+	clip                bool
+	clipX, clipY, clipR float64
 }
 
 func (l *uiLayer) covers(x, y, w, h int) bool {
@@ -121,6 +126,8 @@ func (u *WatchUIShell) layoutLocked() {
 		layers = append(layers,
 			uiLayer{sc: u.sceneForRoute(c, lower), ox: -int(0.25 * (1 - p) * float64(m.W)), name: "base"},
 			uiLayer{sc: u.sceneForRoute(c, top), ox: int(p * float64(m.W)), scrim: uint8(100 * (1 - p)), name: "route"})
+	} else if top == routeOnboard {
+		layers = append(layers, u.onboardLayersLocked(c)...)
 	} else if top != "" {
 		layers = append(layers, uiLayer{sc: u.sceneForRoute(c, top), name: "route"})
 	} else {
@@ -148,9 +155,9 @@ func (u *WatchUIShell) layoutLocked() {
 		layers = append(layers, uiLayer{sc: c.lockScene(), modal: true, name: "lock"})
 	}
 
-	// ---- splash: over everything while the watch starts ----
-	if u.splashOn {
-		layers = append(layers, uiLayer{sc: c.splashScene(), modal: true, name: "splash"})
+	// ---- the start, and the way into the watch: over everything ----
+	if u.introBusyLocked() {
+		layers = u.introLayersLocked(c, layers)
 	}
 	for _, l := range layers {
 		l.sc.freeze() // painting happens outside the lock: hand it a copy of the scroll state
@@ -286,7 +293,10 @@ func paintLayers(c *Canvas, scratch **Canvas, rs *renderState) {
 			dimCanvas(p, rs.m, l.scrim)
 			since(phScrim, t)
 		}
-		if l.ox == 0 && l.oy == 0 {
+		if l.clip && l.clipR <= 0 {
+			continue
+		}
+		if l.ox == 0 && l.oy == 0 && !l.clip {
 			drawScene(dc, l.sc, 0, 0, rs.indicator)
 			continue
 		}
@@ -301,7 +311,23 @@ func paintLayers(c *Canvas, scratch **Canvas, rs *renderState) {
 		sdc.p = newPainter(s)
 		drawScene(&sdc, l.sc, 0, 0, rs.indicator)
 		t = time.Now()
-		blit(c, s, l.ox, l.oy)
+		if l.clip {
+			// Through the scratch canvas, so even a watch face that paints the
+			// whole canvas itself stays inside the circle. The layers above it
+			// in the same circle are drawn there too, then copied once: a
+			// transparent one must not bring the scratch's background along.
+			for i+1 < len(rs.layers) {
+				n := &rs.layers[i+1]
+				if !n.clip || n.clipX != l.clipX || n.clipY != l.clipY || n.clipR != l.clipR {
+					break
+				}
+				drawScene(&sdc, n.sc, 0, 0, rs.indicator)
+				i++
+			}
+			blitCircle(c, s, l.clipX, l.clipY, l.clipR)
+		} else {
+			blit(c, s, l.ox, l.oy)
+		}
 		since(phScratch, t)
 	}
 	if rs.showPages {
@@ -322,7 +348,7 @@ var cullHiddenLayers = true
 // is what keeps a sheet at rest from repainting the watch face below it.
 func firstVisibleLayer(layers []uiLayer) int {
 	for i := len(layers) - 1; i > 0; i-- {
-		if l := &layers[i]; l.ox == 0 && l.oy == 0 && l.sc != nil && l.sc.opaque {
+		if l := &layers[i]; l.ox == 0 && l.oy == 0 && !l.clip && l.sc != nil && l.sc.opaque {
 			return i
 		}
 	}

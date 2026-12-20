@@ -143,8 +143,8 @@ func (u *WatchUIShell) goHomeLocked() {
 // face. It reports whether anything was handled.
 func (u *WatchUIShell) backLocked() bool {
 	switch {
-	case u.splashOn:
-		// The splash eats the gesture.
+	case u.introBusyLocked():
+		// The start and the way into the watch eat the gesture.
 	case u.modal != nil:
 		u.cancelModalLocked()
 	case u.onboardBackLocked():

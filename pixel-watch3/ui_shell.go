@@ -243,8 +243,8 @@ type WatchUIShell struct {
 	mixes         map[string]*mixState
 	touchLocked   bool
 	onboard       onboardState
-	splashOn      bool    // the start-up splash is on screen
-	splashP       float64 // its progress, 0..1
+	intro         introState // the start, the way into the watch, page turns (ui_intro.go)
+	realDisp      bool       // frames reach a panel; set by the frame loop
 	pressedID     string
 	post          []func() // work to run after mu is released
 	gx            gestureState
@@ -713,6 +713,9 @@ func (u *WatchUIShell) stepFrameLocked(now uiTime) (moving bool) {
 	if u.fxAnim != nil {
 		moving = true
 	}
+	if u.stepIntroLocked(now, u.realDisp) {
+		moving = true
+	}
 	return moving
 }
 
@@ -804,6 +807,28 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	u.mu.Lock()
 	u.startStartupLocked(guide, splash)
 	u.mu.Unlock()
+	if splash && u.rt != nil && u.rt.power != nil && u.rt.bootWaits {
+		// The screen stays on while the logo breathes: the bring-up takes
+		// longer than the screen timeout, and the display driver arrives late.
+		go func() {
+			t := time.NewTicker(time.Second)
+			defer t.Stop()
+			for {
+				u.mu.Lock()
+				busy := u.introBusyLocked()
+				u.mu.Unlock()
+				if !busy {
+					return
+				}
+				u.rt.power.NotifyActivity("boot")
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
+	}
 	u.async.Store(true)
 	defer u.async.Store(false)
 	if u.rt != nil && u.rt.apps != nil {
@@ -866,7 +891,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			}
 			hv := hrNowSnapshot(bootTime())
 			hrBusy := hv.Phase == hrNowWaiting || hv.Phase == hrNowSearching || hv.Phase == hrNowMeasuring
+			realDisp := u.realDisplay()
 			u.mu.Lock()
+			u.realDisp = realDisp
 			if hv.Seq != u.hrNowSeq {
 				u.hrNowSeq = hv.Seq
 				u.dirty = true

@@ -76,7 +76,8 @@ func (f *uiFix) resetForShot() {
 	f.ui.mu.Lock()
 	f.ui.modal, f.ui.touchLocked = nil, false
 	f.ui.overlay.active, f.ui.fxAnim = false, nil
-	f.ui.onboard.active, f.ui.splashOn = false, false
+	f.ui.onboard.active, f.ui.intro, f.ui.manual = false, introState{}, false
+	f.ui.anim.clear()
 	f.ui.mu.Unlock()
 	f.rt.pairing.Cancel()
 	hrLiveEnd()
@@ -88,6 +89,16 @@ func (f *uiFix) resetForShot() {
 	phoneCalls.v = callView{Level: 10}
 	phoneCalls.mu.Unlock()
 	f.open("home")
+}
+
+// introShot freezes the intro in the state set() gives it.
+func introShot(fx *uiFix, set func(in *introState)) {
+	fx.ui.mu.Lock()
+	fx.ui.manual = true
+	fx.ui.anim.clear()
+	set(&fx.ui.intro)
+	fx.ui.dirty = true
+	fx.ui.mu.Unlock()
 }
 
 // onboardShot opens the first-start guide on one page.
@@ -142,9 +153,35 @@ var gallerySteps = []gallerySetup{
 	{"tile-workout", func(fx *uiFix) { fx.open("tile4") }},
 	{"tile-battery", func(fx *uiFix) { fx.open("tile6") }},
 	{"quick-settings", func(fx *uiFix) { fx.open("quick") }},
-	{"splash", func(fx *uiFix) {
+	{"boot-breath", func(fx *uiFix) {
+		introShot(fx, func(in *introState) {
+			in.waiting, in.shownAt = true, fx.now-breathPeriod/2-time.Second
+		})
+	}},
+	{"boot-open-35", func(fx *uiFix) {
+		introShot(fx, func(in *introState) { in.irisOn, in.switched, in.irisP = true, true, 0.35 })
+	}},
+	{"boot-open-70", func(fx *uiFix) {
+		introShot(fx, func(in *introState) { in.irisOn, in.switched, in.irisP = true, true, 0.7 })
+	}},
+	{"burrow-close", func(fx *uiFix) {
+		onboardShot(fx, onboardDone)
+		introShot(fx, func(in *introState) { in.irisOn, in.burrow, in.irisP = true, true, 0.2 })
+	}},
+	{"burrow-dark", func(fx *uiFix) {
+		onboardShot(fx, onboardDone)
+		introShot(fx, func(in *introState) { in.irisOn, in.burrow, in.irisP = true, true, 0.4 })
+	}},
+	{"burrow-open", func(fx *uiFix) {
+		introShot(fx, func(in *introState) { in.irisOn, in.burrow, in.switched, in.irisP = true, true, true, 0.7 })
+	}},
+	{"onboard-turn", func(fx *uiFix) {
+		onboardShot(fx, onboardApp)
 		fx.ui.mu.Lock()
-		fx.ui.splashOn, fx.ui.splashP = true, 1
+		fx.ui.manual = true
+		fx.ui.anim.clear()
+		fx.ui.intro.pageOn, fx.ui.intro.pageFrom, fx.ui.intro.pageTo, fx.ui.intro.pageP = true, onboardWelcome, onboardApp, 0.45
+		fx.ui.intro.pageX, fx.ui.intro.pageY = float64(fx.size)/2, float64(fx.size)*0.75
 		fx.ui.dirty = true
 		fx.ui.mu.Unlock()
 	}},

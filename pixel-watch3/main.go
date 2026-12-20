@@ -70,6 +70,11 @@ type osRuntime struct {
 	// ble is the running GATT server, nil until the companion link starts. Its
 	// authenticated session is what the UI shows as "phone connected".
 	ble atomic.Pointer[HCIGATTServer]
+
+	// bootWaits: the autostart brings the hardware up after the shell
+	// starts; the shell's breathing logo waits for it (ui_intro.go).
+	bootWaits bool
+	bootDone  atomic.Bool // the autostart reached the usable point
 }
 
 // touchLink records inbound companion traffic.
@@ -437,6 +442,7 @@ func runInit() {
 	_ = rt.clock.RestoreFromRTC()
 	rt.watchdog.RecordBootStart()
 	startZombieReaper(ctx, rt.logs)
+	rt.bootWaits = autostartEnabled(cmdlineStr)
 	registerCoreServices(rt)
 	rt.sup.StartAll()
 	_ = rt.display.RenderStatusCard(rt.clock.LocalTime(time.Now()), rt.power.Snapshot(), len(rt.sup.Snapshot()), "BOOT OK")
