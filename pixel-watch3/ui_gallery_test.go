@@ -27,6 +27,9 @@ func TestUIGallery(t *testing.T) {
 	for _, size := range uiTestSizes {
 		fx := newUIFixture(t, size)
 		seedGallery(t, fx)
+		if lang := os.Getenv("SPELLBOUND_UI_GALLERY_LANG"); lang != "" { // e.g. it: the gallery in another language
+			fx.rt.store.UpdateConfig(func(c *OSConfig) error { c.Language = lang; return nil })
+		}
 		shot := func(name string) {
 			t.Helper()
 			if err := fx.ui.Render(); err != nil {
@@ -73,6 +76,7 @@ func (f *uiFix) resetForShot() {
 	f.ui.mu.Lock()
 	f.ui.modal, f.ui.touchLocked = nil, false
 	f.ui.overlay.active, f.ui.fxAnim = false, nil
+	f.ui.onboard.active, f.ui.splashOn = false, false
 	f.ui.mu.Unlock()
 	f.rt.pairing.Cancel()
 	hrLiveEnd()
@@ -84,6 +88,11 @@ func (f *uiFix) resetForShot() {
 	phoneCalls.v = callView{Level: 10}
 	phoneCalls.mu.Unlock()
 	f.open("home")
+}
+
+// onboardShot opens the first-start guide on one page.
+func onboardShot(fx *uiFix, page int) {
+	fx.ui.with(func() { fx.ui.startOnboardingLocked(); fx.ui.onboardGoLocked(page) })
 }
 
 // popupShot shows a phone notification pop-up (or a ringing call).
@@ -133,6 +142,16 @@ var gallerySteps = []gallerySetup{
 	{"tile-workout", func(fx *uiFix) { fx.open("tile4") }},
 	{"tile-battery", func(fx *uiFix) { fx.open("tile6") }},
 	{"quick-settings", func(fx *uiFix) { fx.open("quick") }},
+	{"splash", func(fx *uiFix) {
+		fx.ui.mu.Lock()
+		fx.ui.splashOn, fx.ui.splashP = true, 1
+		fx.ui.dirty = true
+		fx.ui.mu.Unlock()
+	}},
+	{"onboard-welcome", func(fx *uiFix) { onboardShot(fx, onboardWelcome) }},
+	{"onboard-app", func(fx *uiFix) { onboardShot(fx, onboardApp) }},
+	{"onboard-pair", func(fx *uiFix) { onboardShot(fx, onboardPair) }},
+	{"onboard-done", func(fx *uiFix) { onboardShot(fx, onboardDone) }},
 	{"quick-settings-more", func(fx *uiFix) {
 		fx.open("quick")
 		fx.scrollToItem("qs-power")

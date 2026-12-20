@@ -428,3 +428,11 @@ sport.rugby	Rugby
 sport.baseball	Baseball
 sport.general	Generel
 sport.custom	Egen
+onboard.welcome	Velkommen
+onboard.welcome.sub	SpellboundOS fungerer sammen med appen SpellboundFit på din telefon.
+onboard.next	Næste
+onboard.later	Senere
+onboard.done	Klar
+onboard.done.sub	Uret er klar. Parring finder du altid i Indstillinger.
+onboard.paired.sub	Uret kender allerede din telefon.
+onboard.start	Start

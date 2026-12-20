@@ -42,6 +42,9 @@ var settingsPages []settingsPage
 
 func init() {
 	settingsPages = []settingsPage{
+		// First: the phone is what the watch is for, and pairing used to be the
+		// twelfth of thirteen icons.
+		{"settings/pair", "set.pair", IconCompanion, nil, nil},
 		{"settings/display", "set.display", IconBrightness, (*sceneCtx).pageDisplay, nil},
 		{"settings/appearance", "set.appearance", IconPalette, (*sceneCtx).pageAppearance, nil},
 		{"settings/sound", "set.sound", IconVibration, (*sceneCtx).pageSound, nil},
@@ -53,7 +56,6 @@ func init() {
 		{"settings/location", "set.location", IconGPS, (*sceneCtx).pageSensors, func(c *sceneCtx) bool { return c.d.sensors.SupportedMask != 0 }},
 		{"settings/storage", "set.storage", IconStorage, (*sceneCtx).pageStorage, nil},
 		{"settings/privacy", "set.privacy", IconPrivacy, (*sceneCtx).pagePrivacy, nil},
-		{"settings/pair", "set.pair", IconBluetooth, nil, nil},
 		{"settings/about", "set.about", IconDeviceInfo, (*sceneCtx).pageAbout, nil},
 	}
 }

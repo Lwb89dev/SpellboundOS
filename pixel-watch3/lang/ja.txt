@@ -428,3 +428,11 @@ sport.rugby	ラグビー
 sport.baseball	野球
 sport.general	一般
 sport.custom	カスタム
+onboard.welcome	ようこそ
+onboard.welcome.sub	SpellboundOS はスマホの SpellboundFit アプリと連携して動作します。
+onboard.next	次へ
+onboard.later	後で
+onboard.done	準備完了
+onboard.done.sub	時計の準備ができました。ペア設定はいつでも設定にあります。
+onboard.paired.sub	この時計はすでにスマートフォンとつながっています。
+onboard.start	始める

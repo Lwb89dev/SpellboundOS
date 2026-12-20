@@ -207,24 +207,24 @@ type WatchUIShell struct {
 	manual bool             // tests: animations only move on stepFrame
 
 	// Legacy-compatible state.
-	overlay     uiOverlay
-	overlayTTL  time.Duration
-	toastText   string
-	toastUntil  time.Time
-	toastDanger bool
+	overlay      uiOverlay
+	overlayTTL   time.Duration
+	toastText    string
+	toastUntil   time.Time
+	toastDanger  bool
 	nav          NavBanner
 	navMap       navMapState
 	phoneWorkout phoneWorkoutState
 	roadReports  []RoadSummary
-	call        CallBanner
-	dirty       bool
-	face        *WatchFace
-	fxAnim      *FxEffect
-	fxStarted   time.Time
-	fxDuration  time.Duration
-	fxSurface   *fxSurface
-	fxWakeCh    chan struct{}
-	setup       consoleSetup
+	call         CallBanner
+	dirty        bool
+	face         *WatchFace
+	fxAnim       *FxEffect
+	fxStarted    time.Time
+	fxDuration   time.Duration
+	fxSurface    *fxSurface
+	fxWakeCh     chan struct{}
+	setup        consoleSetup
 
 	// Design system and navigation.
 	theme         Theme
@@ -242,6 +242,9 @@ type WatchUIShell struct {
 	qs            qsState
 	mixes         map[string]*mixState
 	touchLocked   bool
+	onboard       onboardState
+	splashOn      bool    // the start-up splash is on screen
+	splashP       float64 // its progress, 0..1
 	pressedID     string
 	post          []func() // work to run after mu is released
 	gx            gestureState
@@ -788,7 +791,19 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 	if u.rt != nil && u.rt.logs != nil {
 		u.rt.logs.Log("info", "ui-shell", "circular OLED watch shell ready")
 	}
-	u.initConsoleSetup()
+	guide := false
+	if u.rt != nil && u.rt.store != nil && userdataMounted {
+		// Without userdata the configuration is the default one: it would
+		// say "pending" on every start, so the guide waits for real storage.
+		guide = onboardingPending(u.rt.store.Config())
+	}
+	if !guide {
+		u.initConsoleSetup() // on a new watch the console question follows the guide
+	}
+	splash := u.rt == nil || u.rt.power == nil || u.rt.power.State() == PowerActive
+	u.mu.Lock()
+	u.startStartupLocked(guide, splash)
+	u.mu.Unlock()
 	u.async.Store(true)
 	defer u.async.Store(false)
 	if u.rt != nil && u.rt.apps != nil {
@@ -861,7 +876,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 					u.toastLocked(hrNowText(u.langLocked(), hv), hv.Outcome != hrNowOK)
 				}
 			}
-			keepLit := u.setupTickLocked(wall)
+			keepLit := u.setupTickLocked(wall) || u.onboardKeepLitLocked(wall)
 			if u.overlay.active && !u.overlay.expiresAt.IsZero() && !wall.Before(u.overlay.expiresAt) {
 				u.overlay.active = false
 				u.fxAnim = nil
@@ -1359,6 +1374,13 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		}
 		_, err := io.WriteString(out, rt.ui.perf.report())
 		return err
+	case "onboarding":
+		if len(args) != 1 {
+			return errors.New("usage: ui onboarding")
+		}
+		rt.ui.StartOnboarding()
+		fmt.Fprintln(out, "first-start guide opened")
+		return nil
 	case "render":
 		if len(args) != 2 {
 			return errors.New("usage: ui render <output.ppm>")
@@ -1372,6 +1394,6 @@ func runUICommand(out io.Writer, args []string, rt *osRuntime) error {
 		fmt.Fprintf(out, "Rendered UI (%s) to %s\n", rt.ui.Snapshot().Screen, args[1])
 		return nil
 	default:
-		return errors.New("usage: ui status | ui screen <name> | ui perf [reset] | ui render <output.ppm>")
+		return errors.New("usage: ui status | ui screen <name> | ui onboarding | ui perf [reset] | ui render <output.ppm>")
 	}
 }

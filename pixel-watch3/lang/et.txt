@@ -428,3 +428,11 @@ sport.rugby	Ragbi
 sport.baseball	Pesapall
 sport.general	Üldine
 sport.custom	Oma
+onboard.welcome	Tere tulemast
+onboard.welcome.sub	SpellboundOS töötab koos telefonis oleva rakendusega SpellboundFit.
+onboard.next	Edasi
+onboard.later	Hiljem
+onboard.done	Valmis
+onboard.done.sub	Kell on valmis. Sidumine on alati seadetes.
+onboard.paired.sub	Kell tunneb sinu telefoni juba.
+onboard.start	Alusta

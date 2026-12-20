@@ -143,8 +143,11 @@ func (u *WatchUIShell) goHomeLocked() {
 // face. It reports whether anything was handled.
 func (u *WatchUIShell) backLocked() bool {
 	switch {
+	case u.splashOn:
+		// The splash eats the gesture.
 	case u.modal != nil:
 		u.cancelModalLocked()
+	case u.onboardBackLocked():
 	case u.navS.sheet == sheetNotif && u.navS.sheetRoute != "":
 		// From the quick replies back to the notification, from it to the list.
 		var ts int64

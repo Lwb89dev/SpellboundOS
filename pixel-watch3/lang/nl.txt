@@ -428,3 +428,11 @@ sport.rugby	Rugby
 sport.baseball	Honkbal
 sport.general	Algemeen
 sport.custom	Eigen
+onboard.welcome	Welkom
+onboard.welcome.sub	SpellboundOS werkt samen met de app SpellboundFit op je telefoon.
+onboard.next	Volgende
+onboard.later	Later
+onboard.done	Klaar
+onboard.done.sub	Je horloge is klaar. Koppelen staat altijd in Instellingen.
+onboard.paired.sub	Het horloge kent je telefoon al.
+onboard.start	Beginnen

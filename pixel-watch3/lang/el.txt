@@ -428,3 +428,11 @@ sport.rugby	Ράγκμπι
 sport.baseball	Μπέιζμπολ
 sport.general	Γενική
 sport.custom	Προσαρμογή
+onboard.welcome	Καλώς ήρθατε
+onboard.welcome.sub	Το SpellboundOS λειτουργεί μαζί με την εφαρμογή SpellboundFit στο τηλέφωνο.
+onboard.next	Επόμενο
+onboard.later	Αργότερα
+onboard.done	Όλα έτοιμα
+onboard.done.sub	Το ρολόι είναι έτοιμο. Η σύζευξη είναι πάντα στις Ρυθμίσεις.
+onboard.paired.sub	Το ρολόι γνωρίζει ήδη το τηλέφωνό σου.
+onboard.start	Έναρξη

@@ -428,3 +428,11 @@ sport.rugby	橄榄球
 sport.baseball	棒球
 sport.general	综合
 sport.custom	自定义
+onboard.welcome	欢迎
+onboard.welcome.sub	SpellboundOS 需配合手机上的 SpellboundFit 应用使用。
+onboard.next	下一步
+onboard.later	稍后
+onboard.done	一切就绪
+onboard.done.sub	手表已准备好。配对始终在设置中。
+onboard.paired.sub	手表已经认识你的手机。
+onboard.start	开始

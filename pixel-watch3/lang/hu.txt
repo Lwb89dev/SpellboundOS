@@ -428,3 +428,11 @@ sport.rugby	Rögbi
 sport.baseball	Baseball
 sport.general	Általános
 sport.custom	Egyéni
+onboard.welcome	Üdvözöljük
+onboard.welcome.sub	A SpellboundOS a telefonon futó SpellboundFit alkalmazással működik együtt.
+onboard.next	Tovább
+onboard.later	Később
+onboard.done	Minden kész
+onboard.done.sub	Az óra kész. A párosítás mindig a Beállításokban van.
+onboard.paired.sub	Az óra már ismeri a telefonodat.
+onboard.start	Kezdés

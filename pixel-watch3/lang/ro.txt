@@ -428,3 +428,11 @@ sport.rugby	Rugby
 sport.baseball	Baseball
 sport.general	General
 sport.custom	Personalizat
+onboard.welcome	Bun venit
+onboard.welcome.sub	SpellboundOS funcționează împreună cu aplicația SpellboundFit de pe telefon.
+onboard.next	Înainte
+onboard.later	Mai târziu
+onboard.done	Gata
+onboard.done.sub	Ceasul este gata. Asocierea este mereu în Setări.
+onboard.paired.sub	Ceasul îți cunoaște deja telefonul.
+onboard.start	Începe

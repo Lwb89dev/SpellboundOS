@@ -125,7 +125,14 @@ func (rt *osRuntime) pairingChanged() {
 	u := rt.ui
 	buzz := false
 	u.with(func() {
-		if st.Phase == pairComparing && u.topRouteLocked() != routePair {
+		switch {
+		case st.Phase == pairSucceeded && u.onboardOpenLocked():
+			u.onboardPairedLocked()
+		case st.Phase == pairComparing && u.topRouteLocked() != routePair && u.onboardOpenLocked():
+			// The guide stays underneath: back from the number returns to it.
+			u.pushLocked(routePair, false)
+			buzz = true
+		case st.Phase == pairComparing && u.topRouteLocked() != routePair:
 			u.goHomeLocked()
 			u.pushLocked(routeSettings, false)
 			u.pushLocked(routePair, false)

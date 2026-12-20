@@ -428,3 +428,11 @@ sport.rugby	Regbis
 sport.baseball	Beisbolas
 sport.general	Bendra
 sport.custom	Sava
+onboard.welcome	Sveiki
+onboard.welcome.sub	SpellboundOS veikia kartu su telefono programėle SpellboundFit.
+onboard.next	Toliau
+onboard.later	Vėliau
+onboard.done	Viskas paruošta
+onboard.done.sub	Laikrodis paruoštas. Susiejimas visada yra nustatymuose.
+onboard.paired.sub	Laikrodis jau pažįsta tavo telefoną.
+onboard.start	Pradėti

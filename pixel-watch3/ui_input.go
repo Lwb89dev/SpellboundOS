@@ -34,6 +34,7 @@ type gestureState struct {
 	closing   bool    // the pull closes an open sheet
 	dismissID string  // card being swiped away
 	back      bool    // interactive swipe-back in progress
+	guide     bool    // a sideways swipe on the first-start guide turns its pages
 	pageStart float64 // pager offset at drag start
 }
 
@@ -566,8 +567,8 @@ func (s *uiSink) claim(g *gesture) gOwner {
 		return ownNone
 	case "route":
 		if horizontal {
-			if dx > 0 {
-				return ownPage // swipe back
+			if dx > 0 || u.topRouteLocked() == routeOnboard {
+				return ownPage // swipe back; on the guide, either way turns a page
 			}
 			if u.gx.sc != nil && u.gx.sc.app {
 				return ownApp
@@ -613,7 +614,9 @@ func (s *uiSink) dragStart(g *gesture) {
 	case ownNotif:
 		u.startSheetDragLocked(sheetNotif)
 	case ownPage:
-		if u.gx.layer == "route" {
+		if u.gx.layer == "route" && u.topRouteLocked() == routeOnboard {
+			u.gx.guide = true // its pages turn; swiping back must not drop the guide
+		} else if u.gx.layer == "route" {
 			u.gx.back = true
 			u.anim.cancel("back")
 			u.navS.backDrag = 0
@@ -724,6 +727,9 @@ func (s *uiSink) dragEnd(g *gesture) {
 		_ = h
 	case ownPage:
 		switch {
+		case u.gx.guide:
+			u.gx.guide = false
+			u.onboardSwipeLocked(g.dx(), g.vx, w)
 		case u.gx.back:
 			if u.navS.backDrag > 0.33 || g.vx > 700 {
 				u.commitBackLocked()

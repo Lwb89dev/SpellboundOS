@@ -428,3 +428,11 @@ sport.rugby	Ръгби
 sport.baseball	Бейзбол
 sport.general	Обща
 sport.custom	Собствена
+onboard.welcome	Добре дошли
+onboard.welcome.sub	SpellboundOS работи заедно с приложението SpellboundFit на телефона.
+onboard.next	Напред
+onboard.later	По-късно
+onboard.done	Готово
+onboard.done.sub	Часовникът е готов. Сдвояването винаги е в Настройки.
+onboard.paired.sub	Часовникът вече познава телефона ти.
+onboard.start	Започни

@@ -77,20 +77,51 @@ func (p *ppgEstimator) estimate() (bpm, quality float64, channel int, ok bool) {
 	return estimatePulse(p.chans, fs)
 }
 
+// ppgFlickerMargin is how close (bpm) a channel's rate may come to the
+// rhythm of the room light before it is taken for the light.
+const ppgFlickerMargin = 4.0
+
+// estimatePulse picks the channel with the strongest pulse. On the watch's
+// PPG (12 channels) the room-light channels never count: a lamp's flicker,
+// sampled at 25 Hz, folds down to a smooth wave near 1 Hz, and on 2026-12-20
+// almost every window that read 58-59 bpm (the owner's pulse was 75-78) had
+// taken channel 4, the ambient one, or channel 5 next to it. When the room
+// light has a clear rhythm, that rhythm is also struck from the other
+// channels, which then show their next peak, or nothing.
 func estimatePulse(chans [][]float64, fs float64) (bpm, quality float64, channel int, ok bool) {
 	n := int(ppgWindow.Seconds() * fs)
 	channel = -1
+	if n < 16 {
+		return 0, 0, -1, false
+	}
+	ambient := len(chans) >= ppgAmbientMinChannels
+	flicker := 0.0
+	if ambient {
+		var fq float64
+		for c, raw := range chans {
+			if !ppgAmbientChannels[c] || len(raw) < n {
+				continue
+			}
+			if b, q := pulseFromSeries(raw[len(raw)-n:], fs, 0); q >= ppgMinQuality && q > fq {
+				flicker, fq = b, q
+			}
+		}
+	}
 	for c, raw := range chans {
-		if len(raw) < n || n < 16 {
+		if len(raw) < n || ambient && ppgAmbientChannels[c] {
 			continue
 		}
-		b, q := pulseFromSeries(raw[len(raw)-n:], fs)
+		b, q := pulseFromSeries(raw[len(raw)-n:], fs, flicker)
 		if q > quality {
 			bpm, quality, channel = b, q, c
 		}
 	}
 	return bpm, quality, channel, channel >= 0 && quality >= ppgMinQuality
 }
+
+// ppgAmbientMinChannels: only a stream this wide is the watch's PPG, whose
+// channels ppgAmbientChannels names.
+const ppgAmbientMinChannels = 8
 
 func movingAverage(x []float64, w int) []float64 {
 	if w < 1 {
@@ -108,7 +139,10 @@ func movingAverage(x []float64, w int) []float64 {
 	return out
 }
 
-func pulseFromSeries(raw []float64, fs float64) (bpm, quality float64) {
+// pulseFromSeries estimates the rate of one channel. avoid, when not 0, is a
+// rate (bpm) known to be the room light: peaks within ppgFlickerMargin of it
+// do not count.
+func pulseFromSeries(raw []float64, fs float64, avoid float64) (bpm, quality float64) {
 	// First difference removes DC and slow drift; light smoothing then
 	// suppresses sample noise. The mean is removed before autocorrelation.
 	lo := movingAverage(raw, max(1, int(fs/6)))
@@ -156,10 +190,11 @@ func pulseFromSeries(raw []float64, fs float64) (bpm, quality float64) {
 			r[lag] = acf(lag)
 		}
 	}
+	light := func(lag int) bool { return avoid > 0 && math.Abs(60*fs/float64(lag)-avoid) < ppgFlickerMargin }
 	best := -1
 	for lag := minLag; lag <= maxLag; lag++ {
 		// Local maxima only, so a slow baseline ramp at maxLag is not a pulse.
-		if r[lag] >= r[lag-1] && r[lag] >= r[lag+1] && (best < 0 || r[lag] > r[best]) {
+		if !light(lag) && r[lag] >= r[lag-1] && r[lag] >= r[lag+1] && (best < 0 || r[lag] > r[best]) {
 			best = lag
 		}
 	}
@@ -171,7 +206,7 @@ func pulseFromSeries(raw []float64, fs float64) (bpm, quality float64) {
 	for {
 		half, found := best/2, -1
 		for lag := max(minLag, half-2); lag <= min(maxLag, half+2); lag++ {
-			if r[lag] >= r[lag-1] && r[lag] >= r[lag+1] && r[lag] >= 0.8*r[best] && (found < 0 || r[lag] > r[found]) {
+			if !light(lag) && r[lag] >= r[lag-1] && r[lag] >= r[lag+1] && r[lag] >= 0.8*r[best] && (found < 0 || r[lag] > r[found]) {
 				found = lag
 			}
 		}

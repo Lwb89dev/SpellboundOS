@@ -865,6 +865,7 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 		now = rt.clock.LocalTime(now)
 	}
 	appendHRWindowLog(now.Format(time.RFC3339) + " " + line)
+	keepHRRaw(now, line, rhT, rhX)
 	if ok && rt != nil && rt.sensors != nil {
 		rt.sensors.ingestPeriodicHeartRate(uint16(bpm+0.5), hrValidFor)
 	}

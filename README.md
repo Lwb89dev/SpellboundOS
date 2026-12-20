@@ -40,7 +40,8 @@ console is a root shell unless a passphrase is set. Details:
 [threat model](docs/THREAT_MODEL.md) · [audit](docs/SECURITY_AUDIT_2026-12-11.md).
 
 [First boot on the Pixel Watch 3](pixel-watch3/README.md#prima-prova-sul-watch) ·
-[Install and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·
+**[Install on your watch](docs/INSTALL_WATCH.md)** ·
+[Install record and restore](docs/PERSISTENT_INSTALL_MANIFEST.md) ·
 [Hardware support](docs/HARDWARE_SUPPORT_MATRIX.md) ·
 [Bootloader lock](docs/BOOTLOADER_LOCK.md) · [Pairing](docs/PAIRING.md) ·
 [Android companion](android/SpellboundFit/README.md) ·

@@ -63,6 +63,8 @@ func (u *WatchUIShell) sceneForRoute(c *sceneCtx, route string) *uiScene {
 		return u.pageScene(c, u.navS.page)
 	case route == routeLauncher:
 		return c.launcherScene()
+	case route == routeOnboard:
+		return c.onboardScene()
 	case route == routeSettings || strings.HasPrefix(route, routeSettings+"/"):
 		return c.settingsScene(route)
 	case route == routePower:
@@ -144,6 +146,11 @@ func (u *WatchUIShell) layoutLocked() {
 	// ---- touch lock ----
 	if u.touchLocked {
 		layers = append(layers, uiLayer{sc: c.lockScene(), modal: true, name: "lock"})
+	}
+
+	// ---- splash: over everything while the watch starts ----
+	if u.splashOn {
+		layers = append(layers, uiLayer{sc: c.splashScene(), modal: true, name: "splash"})
 	}
 	for _, l := range layers {
 		l.sc.freeze() // painting happens outside the lock: hand it a copy of the scroll state

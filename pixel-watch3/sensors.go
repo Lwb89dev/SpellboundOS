@@ -722,6 +722,22 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 		_, err = out.Write(raw)
 		return err
 	}
+	if len(args) >= 1 && args[0] == "hr-raw" {
+		// The raw PPG of the last windows, kept in RAM only (hr_raw.go).
+		const usage = "usage: sensors hr-raw [n]  (no n: the list; 0 = the newest)"
+		n := -1
+		if len(args) > 2 {
+			return errors.New(usage)
+		}
+		if len(args) == 2 {
+			v, err := strconv.Atoi(args[1])
+			if err != nil || v < 0 {
+				return errors.New(usage)
+			}
+			n = v
+		}
+		return writeHRRaw(out, n)
+	}
 	if len(args) == 1 && args[0] == "steps" {
 		fmt.Fprintln(out, formatStepsStatus())
 		return nil

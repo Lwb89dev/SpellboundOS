@@ -428,3 +428,11 @@ sport.rugby	Rugby
 sport.baseball	Béisbol
 sport.general	General
 sport.custom	Propio
+onboard.welcome	Bienvenido
+onboard.welcome.sub	SpellboundOS funciona junto con la app SpellboundFit del teléfono.
+onboard.next	Siguiente
+onboard.later	Más tarde
+onboard.done	Todo listo
+onboard.done.sub	El reloj está listo. La vinculación está siempre en Ajustes.
+onboard.paired.sub	El reloj ya conoce tu teléfono.
+onboard.start	Empezar

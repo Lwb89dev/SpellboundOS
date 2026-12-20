@@ -57,6 +57,10 @@ type OSConfig struct {
 	TilesOff        []string `json:"tiles_off,omitempty"`
 	DoNotDisturb    bool     `json:"dnd,omitempty"`
 	BatterySaver    bool     `json:"battery_saver,omitempty"`
+	// Onboarding is the first-start guide (ui_onboard.go): "pending" on a
+	// brand-new configuration, "done" once finished. A configuration written
+	// before the guide existed has "" and counts as done.
+	Onboarding string `json:"onboarding,omitempty"`
 
 	// Heart alerts (heart_rhythm.go). They are on unless switched off, so a
 	// config written before them gets them: 0 means the default limit, -1 off.
@@ -117,8 +121,14 @@ func defaultOSConfig() OSConfig {
 		SuspendTimeoutSec:    20,
 		AutoSuspend:          true, // wake sources verified off the cradle on 2026-12-11
 		SuspendWhileCharging: false,
+		Onboarding:           onboardingPendingValue,
 	}
 }
+
+const (
+	onboardingPendingValue = "pending"
+	onboardingDoneValue    = "done"
+)
 
 func (c *OSConfig) normalize() {
 	if c.ThemeVersion <= themeVersion {
@@ -726,6 +736,12 @@ func runConfigCommand(out io.Writer, args []string, rt *osRuntime) error {
 					return errors.New("geohash must be 4..6 characters")
 				}
 				c.Geohashes = append(c.Geohashes, val)
+			case "onboarding":
+				// "pending" shows the first-start guide at the next boot.
+				if val != onboardingPendingValue && val != onboardingDoneValue {
+					return errors.New("onboarding must be pending or done")
+				}
+				c.Onboarding = val
 			default:
 				return fmt.Errorf("unknown config key %q", key)
 			}

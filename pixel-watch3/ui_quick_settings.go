@@ -409,7 +409,14 @@ func (c *sceneCtx) quickSettingsScene() *uiScene {
 	chipY := row.CY() - chipH/2
 	sc.items = append(sc.items,
 		&uiItem{id: "qs-bat", kind: kChip, fixed: true, r: Rect{x, chipY, batW, chipH}, icon: batteryIcon(d.power), label: batteryText(d.power), on: d.power.Battery.Charging, danger: d.power.Battery.Present && d.power.Battery.Critical()},
-		&uiItem{id: "qs-link", kind: kChip, fixed: true, r: Rect{x + batW + c.dp(8), chipY, linkW, chipH}, icon: IconCompanion, label: linkText, on: linkOn},
+		// Without a phone the chip is the way to pair one.
+		&uiItem{id: "qs-link", kind: kChip, fixed: true, enabled: !linkOn, r: Rect{x + batW + c.dp(8), chipY, linkW, chipH}, icon: IconCompanion, label: linkText, on: linkOn,
+			tap: func() {
+				if linkOn {
+					return
+				}
+				u.with(func() { u.pushLocked(routeSettings, false); u.pushLocked(routePair, true); u.closeSheetLocked(false) })
+			}},
 		&uiItem{id: "qs-settings", kind: kIconBtn, fixed: true, enabled: true, primary: true, icon: IconSettings, r: Rect{x + batW + linkW + c.dp(16), row.CY() - gear/2, gear, gear},
 			tap: func() { u.with(func() { u.pushLocked(routeSettings, true); u.closeSheetLocked(false) }) }},
 		&uiItem{id: "qs-close", kind: kIconBtn, fixed: true, enabled: true, icon: IconChevronUp, r: Rect{m.W/2 - c.dp(26), m.H - c.dp(62), c.dp(52), c.dp(48)}, tap: func() { u.with(func() { u.closeSheetLocked(true) }) }},

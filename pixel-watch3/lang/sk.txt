@@ -428,3 +428,11 @@ sport.rugby	Ragby
 sport.baseball	Bejzbal
 sport.general	Všeobecné
 sport.custom	Vlastné
+onboard.welcome	Vitajte
+onboard.welcome.sub	SpellboundOS funguje spolu s aplikáciou SpellboundFit v telefóne.
+onboard.next	Ďalej
+onboard.later	Neskôr
+onboard.done	Hotovo
+onboard.done.sub	Hodinky sú pripravené. Párovanie nájdete vždy v Nastaveniach.
+onboard.paired.sub	Hodinky už tvoj telefón poznajú.
+onboard.start	Začať

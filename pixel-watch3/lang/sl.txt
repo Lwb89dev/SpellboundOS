@@ -428,3 +428,11 @@ sport.rugby	Ragbi
 sport.baseball	Bejzbol
 sport.general	Splošno
 sport.custom	Po meri
+onboard.welcome	Dobrodošli
+onboard.welcome.sub	SpellboundOS deluje skupaj z aplikacijo SpellboundFit v telefonu.
+onboard.next	Naprej
+onboard.later	Pozneje
+onboard.done	Vse je pripravljeno
+onboard.done.sub	Ura je pripravljena. Seznanjanje je vedno v Nastavitvah.
+onboard.paired.sub	Ura že pozna tvoj telefon.
+onboard.start	Začni

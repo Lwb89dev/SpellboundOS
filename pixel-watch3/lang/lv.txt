@@ -428,3 +428,11 @@ sport.rugby	Regbijs
 sport.baseball	Beisbols
 sport.general	Vispārīgs
 sport.custom	Savs
+onboard.welcome	Laipni lūdzam
+onboard.welcome.sub	SpellboundOS darbojas kopā ar tālruņa lietotni SpellboundFit.
+onboard.next	Tālāk
+onboard.later	Vēlāk
+onboard.done	Viss gatavs
+onboard.done.sub	Pulkstenis ir gatavs. Savienošana vienmēr ir Iestatījumos.
+onboard.paired.sub	Pulkstenis jau pazīst tavu tālruni.
+onboard.start	Sākt

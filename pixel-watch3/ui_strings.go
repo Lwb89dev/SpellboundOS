@@ -260,6 +260,15 @@ var stringsEN = map[string]string{
 	"set.pair":             "Pair phone",
 	"set.pair.short":       "Phone",
 
+	"onboard.welcome":     "Welcome",
+	"onboard.welcome.sub": "SpellboundOS works together with the SpellboundFit app on your phone.",
+	"onboard.next":        "Next",
+	"onboard.later":       "Later",
+	"onboard.done":        "All set",
+	"onboard.done.sub":    "Your watch is ready. Pairing is always in Settings.",
+	"onboard.paired.sub":  "This watch already knows your phone.",
+	"onboard.start":       "Start",
+
 	"pair.intro":        "Open SpellboundFit on the phone and tap Pair watch.",
 	"pair.start":        "Start pairing",
 	"pair.waiting":      "Waiting for the phone…",
@@ -720,6 +729,15 @@ var stringsIT = map[string]string{
 	"set.about":            "Info",
 	"set.pair":             "Associa telefono",
 	"set.pair.short":       "Telefono",
+
+	"onboard.welcome":     "Benvenuto",
+	"onboard.welcome.sub": "SpellboundOS funziona insieme all'app SpellboundFit sul telefono.",
+	"onboard.next":        "Avanti",
+	"onboard.later":       "Più tardi",
+	"onboard.done":        "Tutto pronto",
+	"onboard.done.sub":    "L'orologio è pronto. L'associazione è sempre nelle Impostazioni.",
+	"onboard.paired.sub":  "L'orologio conosce già il tuo telefono.",
+	"onboard.start":       "Inizia",
 
 	"pair.intro":        "Apri SpellboundFit sul telefono e tocca Associa orologio.",
 	"pair.start":        "Avvia associazione",

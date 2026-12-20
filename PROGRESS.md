@@ -5977,3 +5977,50 @@ The owner wanted to move the phone from the debug-signed app to the release-sign
 - **Checks:** `tests.test_android_companion` (4 tests), with new self-test checks for the file: round trip, a wrong passphrase, a changed byte in the content and in the header, a foreign file, a short passphrase.
 - **On the phone:** the new debug build was installed over the old one (data kept), the owner exported, then imported the same file into the same app as a rehearsal (data still there, watch connected). The debug app was then uninstalled, the release build installed (certificate SHA-256 `d9401071…81bce0`, not debuggable), and the owner imported the backup: "andata divinamente".
 - **APK:** `build/android/SpellboundFit-0.1.0.apk`, 19,367,430 bytes, SHA-256 `60398a83d04d426c1644e9a12506136f7e9af0839dc743f0465029df952bde78`.
+
+## 2026-12-19 (night) — Watch first-start guide, QR code to the phone app, pairing easier to find
+
+The owner wants a brand-new watch to lead its owner to the phone app and through the pairing, which used to be the twelfth of thirteen Settings icons.
+
+- **Splash** at every start (logo and "Spellbound**OS**", about 2 s), only when the screen is fully on; it ends by a wall timer as well as by its animation.
+- **Guide** (`ui_onboard.go`, route `onboard`): welcome (works with the SpellboundFit app; language button), the app (QR code with the link under it), pairing ("Start pairing" or "Later"), done. Pages turn with the buttons or a sideways swipe; back never drops the guide. When the phone sends the number, the pairing screen comes over the guide and returns to it; a finished pairing goes to the last page.
+- **When it shows:** only when `OSConfig.Onboarding` is `"pending"`, which only a brand-new configuration has, and only with userdata mounted. A configuration written before has no such key and counts as done. Console: `ui onboarding` replays it. On a new watch, the console-lock question now waits until the guide ends.
+- **QR code** (`qr.go`): own encoder, byte mode, level M, versions 1–10; the tests read codes of every version back with `zbarimg`, and the rendered screen at 456 and 408 px reads back too. The link (`companionAppURL`) is the Zapstore page `https://zapstore.dev/apps/dev.spellboundfit`, confirmed by the owner on 2026-12-20.
+- **Logo:** concept A (ring with a four-point sparkle, orange gradient), chosen by the owner. Source `assets/logo.svg`; `tools/build_logo.sh` renders the embedded `assets/logo.png`.
+- **Pairing easier to find:** "Phone" is the first Settings entry; the "No phone" chip of the quick settings opens the pairing.
+- **Texts** in all 25 languages; every guide page was looked at in every language at 408 px and fixed where a line was cut or touched a button.
+- **Checks:** `go vet ./...`, `go test -race ./...` green; new tests for the whole walk with a simulated pairing, back, Later, swipes, the splash and old configurations. The watch binary builds for arm64 (+196 KB against v81).
+- **Not done (then):** not committed, not in an image; built into v82 on 2026-12-20, see below.
+
+## 2026-12-20 — v81 day read; v82 (first-start guide) on boot_b
+
+Read over the console with the watch on the cradle (after a restart from Settings, see the USB note).
+
+- **Drain (v81):** 22:24 → 14:25, the charge counter went 378 → 144 mAh: **14.6 mA** on average over 16 h. Night 00:00–09:00 off the wrist (heart-rate search "no wrist" at 23:54, steps flat), asleep about 97 %, about 12 wakes an hour (RTC and gauge): **14 mA**. Worn 09:00–14:20: about 17 mA with about 100 sensor-hub wakes an hour (v80: about 170). `hub=` frames per worn hour: heart rate about 370, gaze 140, tilt 100, gravity 65, steps 3, so the 30 s step batching works.
+- **The floor is still the bulk.** The SoC sits in its lowest state for most of the sleep, so the 14 mA go elsewhere. `power bench` (in the image since v66) has never been run; the owner agreed to run it tonight.
+- **Heart rate:** 09:51–14:21 only 4 of 19 windows passed (low quality 7, estimates disagree 5, too few 3, moving 2). The median keeps landing on **58–59 bpm**, also in windows rejected for walking, while the owner's resting pulse is **75–78 bpm**: the 58–59 is an artifact of the sensor path, not the pulse. To find.
+- **Wrist raise:** lit 22, 62 and 15 times in the hours from 10, 11 and 12 (owner: worn from about 10 with mixed use); the gravity check rejected about one raise in ten.
+- **USB console:** at 14:25:01 the cradle woke the watch (`usbin-plugin`), the PC enumerated the serial port and lost it one second later. The watch stayed awake and charging, still reporting `usb=peripheral/active` for 20 minutes, so it was not a suspend. Lifting it and putting it back brought the port back. Idea: watch the UDC `state` and reconnect softly when it is not `configured`.
+- **Battery percentage** jumped from 55 % to 68 % across a restart while charging.
+
+**v82** = v81 + the first-start guide (entry above) + `config set onboarding pending|done` (shows the guide again at the next boot on a watch that is already set up; test `TestConfigSetOnboarding`).
+
+- **Checks:** `go vet`, `go test -race` green.
+- **Image:** `gate-e-v82-boot.img`, 43,094,016 bytes, SHA-256 `65cc30194a150215590efba7365f4a55e9140ebfaffba9e9e0b868517a3dadec`, helper `stock-agm-probe-v69` as in v81.
+- **RAM test:** eleven services running, no new crash record, charger seen, `ui onboarding` opens the guide and `ui screen home` leaves it.
+- **Flashed** to boot_b on the owner's request; on the watch `diag part-hash boot_b` = `557021c7…580a4e` = image + stock tail. With `onboarding` set to pending the watch started straight into the guide. Way back: v81.
+
+### Next work
+
+1. Tonight: `power bench start 45 2` on a desk, off the cradle; read `bench=` lines in `power log all` tomorrow.
+2. Heart rate: find the 58–59 bpm artifact; start windows only after a still stretch.
+3. USB: reconnect the gadget when the PC does not configure it.
+
+## 2026-12-20 (evening) — before the first release: room light read as pulse, guide pairing page, standby bench (v83 on boot_b)
+
+- **Heart rate, the 58–59 bpm:** in the v82 `sensors hr-log`, almost every window that read 58–59 bpm had taken channel 4 (an ambient channel, no LED) or channel 5 next to it; the one window at 73 bpm used channels 6–7. A lamp's flicker sampled at 25 Hz folds down to a smooth wave near 1 Hz (the skin-level note in `hr_monitor.go` had already seen it off the wrist at q 0.92). `estimatePulse` (`fieldtest.go`) now never uses the ambient channels 0 and 4 of the 12-channel PPG; when they show a clear rhythm, that rate (±4 bpm) is also struck from the other channels, which then give their next peak or nothing. `TestPulseIgnoresTheRoomLight` (12 channels, lamp at 58.5 bpm on 0/4 and leaking into 5, pulse 76 on 5–7) reads 58.5 bpm q 0.99 on channel 4 with the old code, exactly the field symptom, and 76 with the new one. A first idea (one-sample jumps once a second) was tried and dropped: these windows show a smooth wave, not jumps.
+- **Raw PPG for checking:** the last 3 measured windows stay in RAM only (never on flash). `sensors hr-raw` lists them, `sensors hr-raw <n>` prints one gzipped in base64 (`hr_raw.go`).
+- **Guide, pairing page:** on a watch that already has a phone (connected now, or one that has sent its language before) the page shows "Phone paired" with Next and "Pair another", and a swipe goes on. New text `onboard.paired.sub` in all 25 languages. Test `TestOnboardingPairingPageKnowsAPairedPhone`. Seen on the real watch by the owner (v83 in RAM, `ui onboarding` and two injected swipes).
+- **Standby bench (v82, 15:09–19:40, on a desk):** the charge counter moves in 9 mAh steps, too coarse for 45 min variants. Between counter steps, the quiet part (16:44–19:18) ran at 17–20 mA whatever the variant: no-hub about 17 mA, base and no-gesture 17–17.5 mA. **The sensor hub is not the floor** (1 mA at most). The first 1.5 h (base, no-gesture) had many unresolved `mpm` wakes (72 and 111) and 23–27 mA. The lowest instant readings while suspended were 11 mA in every variant.
+- **Checks:** `go vet`, full `go test` green; arm64 init builds (same size as v82).
+- **Image:** `gate-e-v83-boot.img`, 43,094,016 bytes, SHA-256 `1c75d1de3bf74e404101236ffb4c2efa38450ba41dca8c9f460149bb9da3a104`, helper `stock-agm-probe-v69`. RAM test: eleven services, no new crash record, phone link authenticated. **Flashed** to boot_b on the owner's word; `diag part-hash boot_b` = `4ed9145a…3906d7` = image + stock tail; boots from flash, phone reconnects. Way back: v82.

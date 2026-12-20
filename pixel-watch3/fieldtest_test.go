@@ -26,10 +26,51 @@ func synthPPG(bpm, fs float64, seconds int, noise float64, seed int64) []float64
 func TestPulseFromSeries(t *testing.T) {
 	for _, bpm := range []float64{48, 62, 75, 98, 130, 170} {
 		raw := synthPPG(bpm, 25, 10, 6, int64(bpm)+1)
-		got, q := pulseFromSeries(raw[len(raw)-200:], 25)
+		got, q := pulseFromSeries(raw[len(raw)-200:], 25, 0)
 		if math.Abs(got-bpm) > 3 || q < ppgMinQuality {
 			t.Errorf("bpm=%v: got %.1f q=%.2f", bpm, got, q)
 		}
+	}
+}
+
+// lampPPG is a 12-channel window near a lamp: the flicker folded down to
+// 58.5 bpm fills the ambient channels 0 and 4 and leaks into channel 5; the
+// LED channels carry a pulse of the given rate and size (0: no wrist).
+func lampPPG(pulse, size float64, seed int64) [][]float64 {
+	rng := rand.New(rand.NewSource(seed))
+	const fs, n = 25.0, 250
+	chans := make([][]float64, 12)
+	for c := range chans {
+		chans[c] = make([]float64, n)
+		for i := range chans[c] {
+			tt := float64(i) / fs
+			lamp := math.Sin(2*math.Pi*58.5/60*tt + 0.4)
+			beat := math.Sin(2*math.Pi*pulse/60*tt) + 0.3*math.Sin(4*math.Pi*pulse/60*tt+0.7)
+			v := 1000 + 6*rng.NormFloat64()
+			switch c {
+			case 0, 4:
+				v += 400 * lamp
+			case 5:
+				v += 120*lamp + 0.6*size*beat
+			case 6, 7:
+				v += size * beat
+			}
+			chans[c][i] = v
+		}
+	}
+	return chans
+}
+
+// The room light is never taken for a pulse: on 2026-12-20 the owner's
+// 75-78 bpm read as 58-59 from the ambient channel 4 and channel 5.
+func TestPulseIgnoresTheRoomLight(t *testing.T) {
+	bpm, q, ch, ok := estimatePulse(lampPPG(76, 40, 1), 25)
+	if !ok || math.Abs(bpm-76) > 3 || ch == 0 || ch == 4 {
+		t.Fatalf("pulse near a lamp: %.1f bpm q=%.2f ch=%d ok=%v", bpm, q, ch, ok)
+	}
+	bpm, q, ch, ok = estimatePulse(lampPPG(0, 0, 2), 25)
+	if ok && math.Abs(bpm-58.5) < ppgFlickerMargin {
+		t.Fatalf("the lamp alone read as %.1f bpm q=%.2f ch=%d", bpm, q, ch)
 	}
 }
 

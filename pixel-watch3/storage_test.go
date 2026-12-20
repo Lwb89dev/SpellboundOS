@@ -110,3 +110,26 @@ func TestDefaultScreenTimeouts(t *testing.T) {
 		t.Errorf("normal profile = %+v, %v; want dim 3 and off 5", spec, err)
 	}
 }
+
+// `config set onboarding pending` brings the first-start guide back at the
+// next boot on a watch that is already set up (2026-12-20).
+func TestConfigSetOnboarding(t *testing.T) {
+	rt := newOSRuntime(context.Background(), "")
+	rt.store = newStateStore(t.TempDir(), "", rt.logs)
+	var out bytes.Buffer
+	if err := runWithRuntime(&out, []string{"config", "set", "onboarding", "done"}, rt); err != nil {
+		t.Fatal(err)
+	}
+	if onboardingPending(rt.store.Config()) {
+		t.Fatal("done still pending")
+	}
+	if err := runWithRuntime(&out, []string{"config", "set", "onboarding", "pending"}, rt); err != nil {
+		t.Fatal(err)
+	}
+	if !onboardingPending(rt.store.Config()) {
+		t.Fatal("pending not stored")
+	}
+	if err := runWithRuntime(&out, []string{"config", "set", "onboarding", "maybe"}, rt); err == nil {
+		t.Fatal("bad value accepted")
+	}
+}
