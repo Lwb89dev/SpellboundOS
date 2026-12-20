@@ -54,6 +54,10 @@ trap 'rm -f -- "$work/init" "$work/Image.strings"; rmdir -- "$work" 2>/dev/null 
     $GO build -trimpath -ldflags="-s -w" -o "$root/$work/init" .)
 initramfs=$(sed -n 's/^CONFIG_INITRAMFS_SOURCE="\(.*\)"$/\1/p' "$KERNEL_OUT/.config")
 [[ -n $initramfs ]] || { echo "the kernel config embeds no initramfs" >&2; exit 1; }
+# The path is kept in the image (CONFIG_IKCONFIG): it must be relative, and
+# a relative one is read from the kernel's build directory.
+[[ $initramfs != /* ]] || { echo "CONFIG_INITRAMFS_SOURCE is an absolute path; make it relative to KERNEL_OUT" >&2; exit 1; }
+initramfs=$KERNEL_OUT/$initramfs
 python3 pixel-watch3/build_initramfs.py --init-name spellbound_init \
     --stock-agm-probe "$AGM" --stock-log-shim "$SHIM" "$work/init" "$initramfs" >/dev/null
 PATH="$NDK_BIN:$PWD/$B/first-boot/tools/usr/bin:$PATH" \
@@ -64,10 +68,12 @@ python3 $B/mkbootimg/mkbootimg.py --header_version 4 --kernel "$KERNEL_OUT/arch/
 cp "$KERNEL_OUT/.config" "$out/kernel.config"
 
 # 3. Nothing personal inside. The values are only compared, never printed.
-pats=("$(id -un)" "$(uname -n)" "$HOME" "$(git config user.name || true)" "$(git config user.email || true)")
+pats=("$(id -un)" "$(uname -n)" "$HOME" "/home/" "$(git config user.name || true)" "$(git config user.email || true)")
 strings -n 4 "$KERNEL_OUT/arch/arm64/boot/Image" > "$work/Image.strings"
+# The configuration inside the kernel is compressed: read it out as well.
+"$KERNEL_SRC/scripts/extract-ikconfig" "$KERNEL_OUT/arch/arm64/boot/Image" >> "$work/Image.strings"
 found=0
-for f in "$work/Image.strings" "$work/init" "$AGM" "$SHIM" "$img"; do
+for f in "$work/Image.strings" "$work/init" "$AGM" "$SHIM" "$img" "$out/kernel.config"; do
     for i in "${!pats[@]}"; do
         p=${pats[$i]}
         [[ ${#p} -ge 3 ]] || continue
