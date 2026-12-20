@@ -239,7 +239,36 @@ func (device linuxWatch) setTime(seconds int64) error {
 	return syscall.Settimeofday(&syscall.Timeval{Sec: seconds})
 }
 
+// readAttribute reads a small sysfs attribute; "" when it cannot be read.
+//
+// Not with os.ReadFile: sysfs files are pollable, so Go reads them through its
+// poller, and a driver that answers -EAGAIN (the battery gauge does while it
+// is still starting) then parks the reader until a sysfs_notify that never
+// comes. On 2026-12-20 that held the power manager's Step for half an hour
+// and the screen never went off. A plain blocking read returns the error.
 func readAttribute(dir, field string) string {
-	data, _ := os.ReadFile(filepath.Join(dir, field))
+	fd, err := syscall.Open(filepath.Join(dir, field), syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return ""
+	}
+	defer syscall.Close(fd)
+	var data []byte
+	buf := make([]byte, 4096)
+	for len(data) < 1<<16 {
+		n, err := syscall.Read(fd, buf)
+		if err == syscall.EINTR {
+			continue
+		}
+		if err != nil {
+			if errors.Is(err, syscall.EAGAIN) {
+				return "" // not ready yet: the next read asks again
+			}
+			break
+		}
+		if n <= 0 {
+			break
+		}
+		data = append(data, buf[:n]...)
+	}
 	return strings.TrimSpace(string(data))
 }
