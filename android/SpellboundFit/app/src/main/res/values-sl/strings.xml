@@ -4,7 +4,6 @@
     <string name="tab_watch">Ura</string>
     <string name="tab_settings">Nastavitve</string>
     <string name="page_sensors">Senzorji</string>
-    <string name="page_apps">Aplikacije za uro</string>
     <string name="page_calls">Klici in narekovanje</string>
     <string name="page_notifications">Obvestila</string>
     <string name="page_look">Videz</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Vklopljeni: %1$d od %2$d</string>
     <string name="set_link">Povezava</string>
     <string name="no_watch">Ni seznanjene ure</string>
-    <string name="set_apps_sub">Išči, nameščaj in posodabljaj</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Kot sistem</string>
     <string name="mode_system_short">Sistem</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Odstranjujem %s…</string>
     <string name="store_removed">%s odstranjena z ure</string>
     <string name="store_not_removed">Ura ni odstranila aplikacije.</string>
-    <string name="store_relays_title">Releji trgovine</string>
-    <string name="store_relays_text">Od enega do pet, vsak v svoji vrstici. Telefon se nanje obrne le, ko odpreš ta zaslon. wss:// je rele, https:// je katalog.</string>
-    <string name="store_relays_default">Privzeto</string>
     <string name="store_relay_bad">Neveljaven naslov: %s</string>
-    <string name="store_relay_count">Potrebnih je od enega do pet relejev.</string>
     <string name="id_no_amber">Amber v tem telefonu ni na voljo.</string>
     <string name="id_amber_cancelled">Zahteva Amber je bila preklicana.</string>
     <string name="id_amber_mismatch">Odgovor Amber se ne ujema z zahtevo.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Telefonski del SpellboundOS, prostega sistema na tvoji uri. Na zapestje prinaša obvestila, klice, navodila za pot in glasbo, hrani tvoje zdravstvene podatke v tem telefonu ter uri dodaja številčnice in aplikacije.</string>
     <string name="ob_begin">Začni</string>
     <string name="ob_nostr_title">Tvoja identiteta Nostr</string>
-    <string name="ob_nostr_text">SBStore, trgovina z aplikacijami za uro, deluje v omrežju Nostr: avtorji podpišejo svoje aplikacije, tvoja identiteta pa je tam tvoj račun, brez e‑pošte in gesla. Prijavi se zdaj ali pozneje na strani Nostr.</string>
+    <string name="ob_nostr_text">SBStore, trgovina z aplikacijami za uro, deluje v omrežju Nostr: avtorji podpišejo svoje aplikacije, tvoja identiteta pa je tam tvoj račun, brez e‑pošte in gesla. Prijavi se zdaj ali pozneje v Nastavitvah.</string>
     <string name="ob_nostr_other">Drugi načini prijave</string>
     <string name="ob_later">Ne zdaj</string>
     <string name="ob_perm_title">Kaj ura potrebuje</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Odpri podatke o aplikaciji</string>
     <string name="ob_allow">Daj dovoljenja</string>
     <string name="ob_start">Zaženi</string>
+    <string name="page_relays">Releji Nostr</string>
+    <string name="set_nostr">Identiteta Nostr</string>
+    <string name="set_nostr_none">Ni povezana</string>
+    <string name="relays_intro">Od tod prihajata trgovina in tvoje ime na Nostru. Releji (wss://) prenašajo podpisane sezname, katalogi (https://) hranijo tudi datoteke. Telefon se nanje obrne le, ko je odprta stran, ki jih potrebuje.</string>
+    <string name="relays_catalogs">Katalogi</string>
+    <string name="relays_suggested">Predlagano</string>
+    <string name="relay_address">Dodaj naslov</string>
+    <string name="relay_add">Dodaj</string>
+    <string name="relay_ok">Odgovarja</string>
+    <string name="relay_silent">Ne odgovarja</string>
+    <string name="relay_checking">Preverjanje…</string>
+    <string name="relay_known">Ta naslov je že na seznamu.</string>
+    <string name="relay_full">Največ %d naslovov.</string>
+    <string name="relay_last">Potreben je vsaj en naslov.</string>
 </resources>

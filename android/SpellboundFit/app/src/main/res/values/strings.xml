@@ -7,7 +7,6 @@
     <string name="tab_watch">Watch</string>
     <string name="tab_settings">Settings</string>
     <string name="page_sensors">Sensors</string>
-    <string name="page_apps">Apps for the watch</string>
     <string name="page_calls">Calls and dictation</string>
     <string name="page_notifications">Notifications</string>
     <string name="page_look">Appearance</string>
@@ -108,7 +107,6 @@
     <string name="active_of">Active: %1$d of %2$d</string>
     <string name="set_link">Connection</string>
     <string name="no_watch">No watch paired</string>
-    <string name="set_apps_sub">Search, install and update</string>
     <string name="set_phone">Phone</string>
     <string name="mode_system">As the system</string>
     <string name="mode_system_short">System</string>
@@ -407,11 +405,7 @@
     <string name="store_removing">Removing %s…</string>
     <string name="store_removed">%s removed from the watch</string>
     <string name="store_not_removed">The watch did not remove the app.</string>
-    <string name="store_relays_title">Relays of the store</string>
-    <string name="store_relays_text">From one to five, one per line. The phone contacts them only when you open this screen. wss:// is a relay, https:// a catalogue.</string>
-    <string name="store_relays_default">Default</string>
     <string name="store_relay_bad">Address not valid: %s</string>
-    <string name="store_relay_count">One to five relays are needed.</string>
     <string name="id_no_amber">Amber is not available on this phone.</string>
     <string name="id_amber_cancelled">Amber’s request was cancelled.</string>
     <string name="id_amber_mismatch">Amber’s answer does not match the request.</string>
@@ -482,7 +476,7 @@
     <string name="ob_text">The phone side of SpellboundOS, the free system on your watch. It brings notifications, calls, directions and music to your wrist, keeps your health data on this phone, and adds faces and apps to the watch.</string>
     <string name="ob_begin">Begin</string>
     <string name="ob_nostr_title">Your Nostr identity</string>
-    <string name="ob_nostr_text">SBStore, the store of apps for the watch, works on Nostr: authors sign their apps, and your identity is your account there, without e‑mail or password. Sign in now, or later from the Nostr page.</string>
+    <string name="ob_nostr_text">SBStore, the store of apps for the watch, works on Nostr: authors sign their apps, and your identity is your account there, without e‑mail or password. Sign in now, or later in Settings.</string>
     <string name="ob_nostr_other">Other ways to sign in</string>
     <string name="ob_later">Not now</string>
     <string name="ob_perm_title">What the watch needs</string>
@@ -499,4 +493,18 @@
     <string name="ob_app_info">Open the app info</string>
     <string name="ob_allow">Allow the permissions</string>
     <string name="ob_start">Start</string>
+    <string name="page_relays">Nostr relays</string>
+    <string name="set_nostr">Nostr identity</string>
+    <string name="set_nostr_none">Not linked</string>
+    <string name="relays_intro">The store and your Nostr name come from here. Relays (wss://) carry the signed lists, catalogues (https://) also keep the files. The phone contacts them only while a page that needs them is open.</string>
+    <string name="relays_catalogs">Catalogues</string>
+    <string name="relays_suggested">Suggested</string>
+    <string name="relay_address">Add an address</string>
+    <string name="relay_add">Add</string>
+    <string name="relay_ok">Answers</string>
+    <string name="relay_silent">Does not answer</string>
+    <string name="relay_checking">Checking…</string>
+    <string name="relay_known">This address is already in the list.</string>
+    <string name="relay_full">At most %d addresses.</string>
+    <string name="relay_last">At least one address is needed.</string>
 </resources>

@@ -4,7 +4,6 @@
     <string name="tab_watch">Klocka</string>
     <string name="tab_settings">Inställningar</string>
     <string name="page_sensors">Sensorer</string>
-    <string name="page_apps">Appar till klockan</string>
     <string name="page_calls">Samtal och diktering</string>
     <string name="page_notifications">Aviseringar</string>
     <string name="page_look">Utseende</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Aktiva: %1$d av %2$d</string>
     <string name="set_link">Anslutning</string>
     <string name="no_watch">Ingen klocka parkopplad</string>
-    <string name="set_apps_sub">Sök, installera och uppdatera</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Som systemet</string>
     <string name="mode_system_short">System</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Tar bort %s…</string>
     <string name="store_removed">%s borttagen från klockan</string>
     <string name="store_not_removed">Klockan tog inte bort appen.</string>
-    <string name="store_relays_title">Butikens reläer</string>
-    <string name="store_relays_text">Ett till fem, ett per rad. Telefonen kontaktar dem bara när du öppnar den här skärmen. wss:// är ett relä, https:// är en katalog.</string>
-    <string name="store_relays_default">Standard</string>
     <string name="store_relay_bad">Ogiltig adress: %s</string>
-    <string name="store_relay_count">Ett till fem reläer behövs.</string>
     <string name="id_no_amber">Amber är inte tillgänglig på den här telefonen.</string>
     <string name="id_amber_cancelled">Begäran från Amber avbröts.</string>
     <string name="id_amber_mismatch">Ambers svar stämmer inte med begäran.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Telefondelen av SpellboundOS, det fria systemet på din klocka. Den tar aviseringar, samtal, vägbeskrivningar och musik till handleden, behåller dina hälsodata på den här telefonen och lägger till urtavlor och appar på klockan.</string>
     <string name="ob_begin">Börja</string>
     <string name="ob_nostr_title">Din Nostr‑identitet</string>
-    <string name="ob_nostr_text">SBStore, butiken med appar för klockan, bygger på Nostr: upphovspersonerna signerar sina appar och din identitet är ditt konto där, utan e‑post eller lösenord. Logga in nu, eller senare från Nostr‑sidan.</string>
+    <string name="ob_nostr_text">SBStore, butiken med appar för klockan, bygger på Nostr: upphovspersonerna signerar sina appar och din identitet är ditt konto där, utan e‑post eller lösenord. Logga in nu, eller senare i Inställningar.</string>
     <string name="ob_nostr_other">Andra sätt att logga in</string>
     <string name="ob_later">Inte nu</string>
     <string name="ob_perm_title">Vad klockan behöver</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Öppna appinformationen</string>
     <string name="ob_allow">Ge behörigheterna</string>
     <string name="ob_start">Starta</string>
+    <string name="page_relays">Nostr-reläer</string>
+    <string name="set_nostr">Nostr-identitet</string>
+    <string name="set_nostr_none">Inte kopplad</string>
+    <string name="relays_intro">Härifrån kommer butiken och ditt Nostr-namn. Reläer (wss://) förmedlar de signerade listorna, kataloger (https://) sparar även filerna. Telefonen kontaktar dem bara medan en sida som behöver dem är öppen.</string>
+    <string name="relays_catalogs">Kataloger</string>
+    <string name="relays_suggested">Föreslagna</string>
+    <string name="relay_address">Lägg till en adress</string>
+    <string name="relay_add">Lägg till</string>
+    <string name="relay_ok">Svarar</string>
+    <string name="relay_silent">Svarar inte</string>
+    <string name="relay_checking">Kontrollerar…</string>
+    <string name="relay_known">Adressen finns redan i listan.</string>
+    <string name="relay_full">Högst %d adresser.</string>
+    <string name="relay_last">Minst en adress behövs.</string>
 </resources>

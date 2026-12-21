@@ -16,6 +16,7 @@ import dev.spellboundfit.service.NostrNotificationClassifier;
 import dev.spellboundfit.service.CallerNumber;
 import dev.spellboundfit.service.RingingCalls;
 import dev.spellboundfit.store.AppState;
+import dev.spellboundfit.store.Sources;
 import dev.spellboundfit.workout.RunstrWorkoutParser;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -98,6 +99,16 @@ public final class SpellboundFitSelfTest {
 
     private static void storeChecks() {
         String mine = "ab".repeat(32);
+        check("wss://relay.example.org".equals(Sources.normalize(" Relay.Example.org/ ")), "a bare name is a relay");
+        check("https://a.example.org/store".equals(Sources.normalize("https://a.example.org/store//")), "catalogue without its slash");
+        for (String bad : new String[]{"", "ws://relay.example.org", "http://a.example.org", "wss://", "relay", "wss://me@relay.example.org",
+                "https://a.example.org/?q=1", "wss://a b.org", "javascript:alert(1)", "nsec1.example/#x"}) {
+            check(Sources.normalize(bad) == null, "not an address: " + bad);
+        }
+        java.util.List<String> all = Sources.parse(Sources.DEFAULTS);
+        check(all.size() == 4 && Sources.only(all, true).equals(java.util.List.of(Sources.CATALOG)), "default sources");
+        check(Sources.suggested(all).isEmpty() && Sources.suggested(all.subList(1, 4)).equals(java.util.List.of(Sources.CATALOG)), "suggested sources");
+        check(Sources.parse("wss://a.example.org\nwss://a.example.org/\nnonsense").size() == 1, "one address once");
         check(AppState.of(null, null, "1.0.0", mine) == AppState.MISSING, "app not on the watch");
         check(AppState.of("1.9.0", mine, "1.10.0", mine) == AppState.UPDATE, "1.10 is newer than 1.9");
         check(AppState.of("1.0.0-beta.2", mine, "1.0.0", mine) == AppState.UPDATE, "a release follows its beta");

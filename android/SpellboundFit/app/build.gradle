@@ -12,8 +12,8 @@ android {
         minSdk 26
         targetSdk 35
         // build_apk.py reads these two. The code only ever grows, also when the name starts again.
-        versionCode 4
-        versionName "0.1.0"
+        versionCode 5
+        versionName "0.2.0"
     }
 
     // The release key lives outside the repository and its password is never written in it.

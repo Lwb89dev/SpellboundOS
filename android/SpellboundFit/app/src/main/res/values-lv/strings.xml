@@ -4,7 +4,6 @@
     <string name="tab_watch">Pulkstenis</string>
     <string name="tab_settings">Iestatījumi</string>
     <string name="page_sensors">Sensori</string>
-    <string name="page_apps">Lietotnes pulkstenim</string>
     <string name="page_calls">Zvani un diktēšana</string>
     <string name="page_notifications">Paziņojumi</string>
     <string name="page_look">Izskats</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Ieslēgti: %1$d no %2$d</string>
     <string name="set_link">Savienojums</string>
     <string name="no_watch">Nav savienota pulksteņa</string>
-    <string name="set_apps_sub">Meklē, uzstādi un atjaunini</string>
     <string name="set_phone">Tālrunis</string>
     <string name="mode_system">Kā sistēmā</string>
     <string name="mode_system_short">Sistēma</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Noņem %s…</string>
     <string name="store_removed">%s noņemta no pulksteņa</string>
     <string name="store_not_removed">Pulkstenis nenoņēma lietotni.</string>
-    <string name="store_relays_title">Veikala releji</string>
-    <string name="store_relays_text">No viena līdz pieciem, katrs savā rindā. Tālrunis ar tiem sazinās tikai tad, kad atver šo ekrānu. wss:// ir relejs, https:// ir katalogs.</string>
-    <string name="store_relays_default">Noklusējums</string>
     <string name="store_relay_bad">Nederīga adrese: %s</string>
-    <string name="store_relay_count">Vajadzīgs viens līdz pieci releji.</string>
     <string name="id_no_amber">Amber šajā tālrunī nav pieejams.</string>
     <string name="id_amber_cancelled">Amber pieprasījums atcelts.</string>
     <string name="id_amber_mismatch">Amber atbilde neatbilst pieprasījumam.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Tā ir SpellboundOS, tava pulksteņa brīvās sistēmas, tālruņa daļa. Tā nogādā uz plaukstas locītavas paziņojumus, zvanus, maršruta norādes un mūziku, glabā tavus veselības datus šajā tālrunī un pievieno pulkstenim ciparnīcas un lietotnes.</string>
     <string name="ob_begin">Sākt</string>
     <string name="ob_nostr_title">Tava Nostr identitāte</string>
-    <string name="ob_nostr_text">SBStore, pulksteņa lietotņu veikals, darbojas Nostr tīklā: autori paraksta savas lietotnes, un tava identitāte tur ir tavs konts, bez e‑pasta un paroles. Pieslēdzies tagad vai vēlāk Nostr lapā.</string>
+    <string name="ob_nostr_text">SBStore, pulksteņa lietotņu veikals, darbojas Nostr tīklā: autori paraksta savas lietotnes, un tava identitāte tur ir tavs konts, bez e‑pasta un paroles. Pieslēdzies tagad vai vēlāk iestatījumos.</string>
     <string name="ob_nostr_other">Citi pieslēgšanās veidi</string>
     <string name="ob_later">Ne tagad</string>
     <string name="ob_perm_title">Kas vajadzīgs pulkstenim</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Atvērt lietotnes informāciju</string>
     <string name="ob_allow">Piešķirt atļaujas</string>
     <string name="ob_start">Palaist</string>
+    <string name="page_relays">Nostr releji</string>
+    <string name="set_nostr">Nostr identitāte</string>
+    <string name="set_nostr_none">Nav piesaistīta</string>
+    <string name="relays_intro">No šejienes nāk veikals un tavs Nostr vārds. Releji (wss://) nogādā parakstītos sarakstus, katalogi (https://) glabā arī failus. Tālrunis ar tiem sazinās tikai tad, kad atvērta lapa, kurai tie vajadzīgi.</string>
+    <string name="relays_catalogs">Katalogi</string>
+    <string name="relays_suggested">Ieteiktie</string>
+    <string name="relay_address">Pievienot adresi</string>
+    <string name="relay_add">Pievienot</string>
+    <string name="relay_ok">Atbild</string>
+    <string name="relay_silent">Neatbild</string>
+    <string name="relay_checking">Pārbauda…</string>
+    <string name="relay_known">Šī adrese jau ir sarakstā.</string>
+    <string name="relay_full">Ne vairāk kā %d adreses.</string>
+    <string name="relay_last">Vajadzīga vismaz viena adrese.</string>
 </resources>

@@ -4,7 +4,6 @@
     <string name="tab_watch">Relógio</string>
     <string name="tab_settings">Definições</string>
     <string name="page_sensors">Sensores</string>
-    <string name="page_apps">Apps para o relógio</string>
     <string name="page_calls">Chamadas e ditado</string>
     <string name="page_notifications">Notificações</string>
     <string name="page_look">Aspeto</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Ativos: %1$d de %2$d</string>
     <string name="set_link">Ligação</string>
     <string name="no_watch">Nenhum relógio emparelhado</string>
-    <string name="set_apps_sub">Procura, instala e atualiza</string>
     <string name="set_phone">Telemóvel</string>
     <string name="mode_system">Como o sistema</string>
     <string name="mode_system_short">Sistema</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">A remover %s…</string>
     <string name="store_removed">%s removida do relógio</string>
     <string name="store_not_removed">O relógio não removeu a app.</string>
-    <string name="store_relays_title">Relays da loja</string>
-    <string name="store_relays_text">De um a cinco, um por linha. O telemóvel só os contacta quando abres este ecrã. wss:// é um relay, https:// é um catálogo.</string>
-    <string name="store_relays_default">Predefinidos</string>
     <string name="store_relay_bad">Endereço não válido: %s</string>
-    <string name="store_relay_count">São precisos um a cinco relays.</string>
     <string name="id_no_amber">O Amber não está disponível neste telemóvel.</string>
     <string name="id_amber_cancelled">Pedido do Amber cancelado.</string>
     <string name="id_amber_mismatch">A resposta do Amber não corresponde ao pedido.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">É a parte no telefone do SpellboundOS, o sistema livre do teu relógio. Leva ao pulso notificações, chamadas, direções e música, guarda os teus dados de saúde neste telefone e adiciona mostradores e apps ao relógio.</string>
     <string name="ob_begin">Começar</string>
     <string name="ob_nostr_title">A tua identidade Nostr</string>
-    <string name="ob_nostr_text">A SBStore, a loja de apps para o relógio, funciona sobre Nostr: os autores assinam as suas apps e a tua identidade é lá a tua conta, sem e‑mail nem palavra‑passe. Entra agora, ou mais tarde na página Nostr.</string>
+    <string name="ob_nostr_text">A SBStore, a loja de apps para o relógio, funciona sobre Nostr: os autores assinam as suas apps e a tua identidade é lá a tua conta, sem e‑mail nem palavra‑passe. Entra agora, ou mais tarde nas Definições.</string>
     <string name="ob_nostr_other">Outras formas de entrar</string>
     <string name="ob_later">Agora não</string>
     <string name="ob_perm_title">O que o relógio precisa</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Abrir as informações da app</string>
     <string name="ob_allow">Dar as permissões</string>
     <string name="ob_start">Iniciar</string>
+    <string name="page_relays">Relays Nostr</string>
+    <string name="set_nostr">Identidade Nostr</string>
+    <string name="set_nostr_none">Não ligada</string>
+    <string name="relays_intro">É daqui que vêm a loja e o teu nome Nostr. Os relays (wss://) levam as listas assinadas, os catálogos (https://) guardam também os ficheiros. O telemóvel só os contacta enquanto está aberta uma página que precisa deles.</string>
+    <string name="relays_catalogs">Catálogos</string>
+    <string name="relays_suggested">Sugeridos</string>
+    <string name="relay_address">Adicionar um endereço</string>
+    <string name="relay_add">Adicionar</string>
+    <string name="relay_ok">Responde</string>
+    <string name="relay_silent">Não responde</string>
+    <string name="relay_checking">A verificar…</string>
+    <string name="relay_known">Este endereço já está na lista.</string>
+    <string name="relay_full">No máximo %d endereços.</string>
+    <string name="relay_last">É preciso pelo menos um endereço.</string>
 </resources>

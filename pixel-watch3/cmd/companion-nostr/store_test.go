@@ -173,6 +173,27 @@ func TestStoreFromCatalogueAlone(t *testing.T) {
 	}
 }
 
+// One relay that accepts and then says nothing must not hold up the rest.
+func TestStoreDoesNotWaitForASilentRelay(t *testing.T) {
+	release := make(chan struct{})
+	silent := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer silent.Close()
+	defer close(release)
+	base := storeServer(t, func(string) []nostr.Event { return nil }, nil)
+	start := time.Now()
+	res := run(context.Background(), request{Operation: "store_list", Relays: []string{
+		strings.Replace(silent.URL, "https:", "wss:", 1), strings.Replace(base, "https:", "wss:", 1)}}, nil)
+	list, ok := res.Store.(storeList)
+	if !ok || len(list.Failed) != 1 || time.Since(start) > relayGrace+2*time.Second {
+		t.Fatalf("%+v after %v", res, time.Since(start))
+	}
+}
+
 func TestStoreErrors(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

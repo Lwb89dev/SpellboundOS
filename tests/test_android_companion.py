@@ -153,7 +153,7 @@ class AndroidCompanionTest(unittest.TestCase):
                         self.assertEqual(apk.read('assets/fx/' + script), src.read(),
                                          f'{script} must be the shared fx file')
             # Bunker uses phone-side networking, while the effects preview stays local.
-            self.assertRegex(res.stdout, r"name='dev.spellboundfit' versionCode='4' versionName='0\.1\.0'")
+            self.assertRegex(res.stdout, r"name='dev.spellboundfit' versionCode='5' versionName='0\.2\.0'")
             with zipfile.ZipFile(apk_path) as apk:
                 self.assertEqual(len(apk.read('assets/face/font.bin')), 95 * 7)
                 for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'):

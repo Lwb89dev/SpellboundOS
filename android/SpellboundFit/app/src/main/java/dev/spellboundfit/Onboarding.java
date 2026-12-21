@@ -227,7 +227,7 @@ final class Onboarding {
         logo(content, 64);
         words(content, R.string.ob_nostr_title, R.string.ob_nostr_text);
         if (!identity.method().isEmpty()) {
-            identity.refreshName();
+            identity.refreshName(dev.spellboundfit.store.Sources.only(RelaysPanel.load(app), false));
             String npub = identity.npub();
             String name = identity.name().isEmpty()
                     ? npub.substring(0, Math.min(12, npub.length())) + "…" : identity.name();

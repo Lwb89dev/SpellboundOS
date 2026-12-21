@@ -4,7 +4,6 @@
     <string name="tab_watch">時計</string>
     <string name="tab_settings">設定</string>
     <string name="page_sensors">センサー</string>
-    <string name="page_apps">時計のアプリ</string>
     <string name="page_calls">通話と音声入力</string>
     <string name="page_notifications">通知</string>
     <string name="page_look">外観</string>
@@ -105,7 +104,6 @@
     <string name="active_of">有効：%1$d / %2$d</string>
     <string name="set_link">接続</string>
     <string name="no_watch">ペア設定された時計はありません</string>
-    <string name="set_apps_sub">検索、インストール、更新</string>
     <string name="set_phone">スマホ</string>
     <string name="mode_system">システムに合わせる</string>
     <string name="mode_system_short">システム</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">%s を削除中…</string>
     <string name="store_removed">%s を時計から削除しました</string>
     <string name="store_not_removed">時計がアプリを削除しませんでした。</string>
-    <string name="store_relays_title">ストアのリレー</string>
-    <string name="store_relays_text">1～5 個、1 行に 1 つ。スマホがリレーに接続するのは、この画面を開いたときだけです。wss:// はリレー、https:// はカタログです。</string>
-    <string name="store_relays_default">デフォルト</string>
     <string name="store_relay_bad">無効なアドレス：%s</string>
-    <string name="store_relay_count">リレーは 1～5 個必要です。</string>
     <string name="id_no_amber">このスマホでは Amber を利用できません。</string>
     <string name="id_amber_cancelled">Amber のリクエストはキャンセルされました。</string>
     <string name="id_amber_mismatch">Amber の応答がリクエストと一致しません。</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">時計で動く自由なシステム SpellboundOS の、スマホ側のアプリです。通知、通話、道案内、音楽を手首に届け、健康データはこのスマホに保存し、時計に文字盤とアプリを追加します。</string>
     <string name="ob_begin">はじめる</string>
     <string name="ob_nostr_title">あなたの Nostr ID</string>
-    <string name="ob_nostr_text">時計用アプリのストア SBStore は Nostr で動きます。作者はアプリに署名し、あなたの ID がそこでのアカウントになります。メールもパスワードも不要です。今すぐ、または後で Nostr ページからログインできます。</string>
+    <string name="ob_nostr_text">時計用アプリのストア SBStore は Nostr で動きます。作者はアプリに署名し、あなたの ID がそこでのアカウントになります。メールもパスワードも不要です。今すぐ、または後で設定からログインできます。</string>
     <string name="ob_nostr_other">ほかのログイン方法</string>
     <string name="ob_later">今はしない</string>
     <string name="ob_perm_title">時計に必要なもの</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">アプリ情報を開く</string>
     <string name="ob_allow">権限を許可</string>
     <string name="ob_start">開始</string>
+    <string name="page_relays">Nostr リレー</string>
+    <string name="set_nostr">Nostr アイデンティティ</string>
+    <string name="set_nostr_none">未連携</string>
+    <string name="relays_intro">ストアと Nostr の名前はここから取得します。リレー（wss://）は署名済みの一覧を届け、カタログ（https://）はファイルも保管します。スマホが接続するのは、必要とするページを開いている間だけです。</string>
+    <string name="relays_catalogs">カタログ</string>
+    <string name="relays_suggested">おすすめ</string>
+    <string name="relay_address">アドレスを追加</string>
+    <string name="relay_add">追加</string>
+    <string name="relay_ok">応答あり</string>
+    <string name="relay_silent">応答なし</string>
+    <string name="relay_checking">確認中…</string>
+    <string name="relay_known">このアドレスはすでに一覧にあります。</string>
+    <string name="relay_full">アドレスは最大 %d 件です。</string>
+    <string name="relay_last">アドレスが少なくとも 1 つ必要です。</string>
 </resources>

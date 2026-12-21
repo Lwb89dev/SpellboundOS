@@ -4,7 +4,6 @@
     <string name="tab_watch">手表</string>
     <string name="tab_settings">设置</string>
     <string name="page_sensors">传感器</string>
-    <string name="page_apps">手表应用</string>
     <string name="page_calls">通话与听写</string>
     <string name="page_notifications">通知</string>
     <string name="page_look">外观</string>
@@ -105,7 +104,6 @@
     <string name="active_of">已启用：%1$d / %2$d</string>
     <string name="set_link">连接</string>
     <string name="no_watch">没有已配对的手表</string>
-    <string name="set_apps_sub">搜索、安装和更新</string>
     <string name="set_phone">手机</string>
     <string name="mode_system">跟随系统</string>
     <string name="mode_system_short">系统</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">正在移除 %s…</string>
     <string name="store_removed">已从手表移除 %s</string>
     <string name="store_not_removed">手表没有移除该应用。</string>
-    <string name="store_relays_title">商店中继</string>
-    <string name="store_relays_text">一到五个，每行一个。只有当你打开此界面时，手机才会连接它们。wss:// 是中继，https:// 是目录。</string>
-    <string name="store_relays_default">默认</string>
     <string name="store_relay_bad">地址无效：%s</string>
-    <string name="store_relay_count">需要一到五个中继。</string>
     <string name="id_no_amber">这部手机上没有 Amber。</string>
     <string name="id_amber_cancelled">Amber 请求已取消。</string>
     <string name="id_amber_mismatch">Amber 的回复与请求不符。</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">这是手表自由系统 SpellboundOS 的手机端。它把通知、来电、导航和音乐带到手腕，将健康数据保存在这部手机上，并为手表添加表盘和应用。</string>
     <string name="ob_begin">开始</string>
     <string name="ob_nostr_title">你的 Nostr 身份</string>
-    <string name="ob_nostr_text">手表应用商店 SBStore 基于 Nostr：作者为自己的应用签名，你的身份就是你在那里的账号，无需邮箱和密码。现在登录，或稍后在 Nostr 页面登录。</string>
+    <string name="ob_nostr_text">手表应用商店 SBStore 基于 Nostr：作者为自己的应用签名，你的身份就是你在那里的账号，无需邮箱和密码。现在登录，或稍后在设置中登录。</string>
     <string name="ob_nostr_other">其他登录方式</string>
     <string name="ob_later">暂不</string>
     <string name="ob_perm_title">手表需要什么</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">打开应用信息</string>
     <string name="ob_allow">授予权限</string>
     <string name="ob_start">启动</string>
+    <string name="page_relays">Nostr 中继</string>
+    <string name="set_nostr">Nostr 身份</string>
+    <string name="set_nostr_none">未关联</string>
+    <string name="relays_intro">商店和你的 Nostr 名称来自这里。中继（wss://）传送已签名的列表，目录（https://）还保存文件。只有在打开需要它们的页面时，手机才会连接。</string>
+    <string name="relays_catalogs">目录</string>
+    <string name="relays_suggested">推荐</string>
+    <string name="relay_address">添加地址</string>
+    <string name="relay_add">添加</string>
+    <string name="relay_ok">有响应</string>
+    <string name="relay_silent">无响应</string>
+    <string name="relay_checking">正在检查…</string>
+    <string name="relay_known">该地址已在列表中。</string>
+    <string name="relay_full">最多 %d 个地址。</string>
+    <string name="relay_last">至少需要一个地址。</string>
 </resources>

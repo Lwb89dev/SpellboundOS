@@ -68,6 +68,7 @@ import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
 import dev.spellboundfit.service.SpeechModel;
 import dev.spellboundfit.service.WatchNotificationListener;
+import dev.spellboundfit.store.Sources;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.LocalDate;
@@ -100,6 +101,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int CALLS = 9;
     private static final int NOTIFY = 10;
     private static final int LOOK = 11;
+    private static final int RELAYS = 12;
     private static final String LIGHTNING_ADDRESS = "lwb89@blink.sv";
     private static final String LINK_WANTED = "link_wanted";
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
@@ -124,9 +126,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
-    private final int[] scrollPositions = new int[12];
+    private final int[] scrollPositions = new int[13];
     private BiostatsPanel biostats;
     private StorePanel store;
+    private RelaysPanel relays;
     private NostrIdentity identity;
     private FaceStudio studio;
     /** The first-start pages, over the rest until they are finished. */
@@ -176,7 +179,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         line = dark ? 0xFF34373F : 0xFFD3CEC5;
         identity = new NostrIdentity(this, () -> {
                     if (onboarding != null) onboarding.refresh();
-                    if (tab == NOSTR) render();
+                    if (tab == NOSTR || tab == SETTINGS) render();
                 },
                 this::message, this::authorizeSigner, restored == null ? null : restored.getString("amber_event"));
         restoredExport = restored == null ? null : restored.getByteArray("face_export");
@@ -378,7 +381,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     private static boolean isRoot(int page) {
-        return page == HOME || page == STUDIO || page == BIOSTATS || page == NOSTR || page == SETTINGS;
+        return page == HOME || page == STUDIO || page == BIOSTATS || page == STORE || page == SETTINGS;
     }
 
     private void goTo(int destination) {
@@ -422,9 +425,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case EFFECTS -> "SpellboundFx";
             case SETTINGS -> getString(R.string.tab_settings);
             case STUDIO -> "Studio";
-            case NOSTR -> "Nostr";
+            case NOSTR -> getString(R.string.set_nostr);
+            case RELAYS -> getString(R.string.page_relays);
             case BIOSTATS -> "Biostats";
-            case STORE -> getString(R.string.page_apps);
+            case STORE -> "Store";
             case LINK -> getString(R.string.tab_watch);
             case CALLS -> getString(R.string.page_calls);
             case NOTIFY -> getString(R.string.page_notifications);
@@ -487,11 +491,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 || state == BleWatchClient.State.FAILED;
     }
 
-    private int good() {
+    int good() {
         return dark ? 0xFF6EE7A0 : 0xFF247A45;
     }
 
-    private int danger() {
+    int danger() {
         return dark ? 0xFFFF7B7B : 0xFFB3261E;
     }
 
@@ -505,6 +509,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             store.linkChanged();
             return;
         }
+        if (tab == RELAYS && relays != null && relays.panel.getParent() == body) return;
         if (tab == EFFECTS && effectsPanel != null && effectsPanel.getParent() == body) {
             rebuildEffectControls();
             return;
@@ -512,9 +517,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         int position = scroll.getScrollY();
         body.removeAllViews();
         navigation.removeAllViews();
-        int[] destinations = {HOME, STUDIO, BIOSTATS, NOSTR, SETTINGS};
-        String[] icons = {"watch", "studio", "bio", "nostr", "settings"};
-        String[] labels = {getString(R.string.tab_watch), "Studio", "Biostats", "Nostr", getString(R.string.tab_settings)};
+        int[] destinations = {HOME, STUDIO, BIOSTATS, STORE, SETTINGS};
+        String[] icons = {"watch", "studio", "bio", "store", "settings"};
+        String[] labels = {getString(R.string.tab_watch), "Studio", "Biostats", "Store", getString(R.string.tab_settings)};
         for (int i = 0; i < destinations.length; i++) {
             final int destination = destinations[i];
             boolean active = destination == root;
@@ -566,6 +571,11 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case CALLS -> renderCalls();
             case NOTIFY -> renderNotify();
             case LOOK -> renderAppearance();
+            case RELAYS -> {
+                if (relays == null) relays = new RelaysPanel(this);
+                body.addView(relays.panel);
+                relays.show();
+            }
             default -> { }
         }
         if (position != 0) scroll.post(() -> scroll.scrollTo(0, position));
@@ -632,7 +642,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 done ? good() : accent, done ? null : action);
     }
 
-    private LinearLayout row(String icon, String title, String detail, int detailColor, String trail, int trailColor, Runnable action) {
+    LinearLayout row(String icon, String title, String detail, int detailColor, String trail, int trailColor, Runnable action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(15), dp(12), dp(14), dp(12));
@@ -998,7 +1008,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         LinearLayout who = column();
         if (method.isEmpty()) who.addView(text(getString(R.string.nostr_link), 21, Color.WHITE, true));
         else {
-            identity.refreshName();
+            identity.refreshName(Sources.only(RelaysPanel.load(this), false));
             String npub = identity.npub();
             String name = identity.name().isEmpty() ? npub.substring(0, Math.min(12, npub.length())) + "…" : identity.name();
             TextView title = text(name, 23, Color.WHITE, true);
@@ -1139,6 +1149,15 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         else identity.onActivityResult(requestCode, resultCode, data);
     }
 
+    void openRelays() {
+        goTo(RELAYS);
+    }
+
+    /** The owner changed the relays: the store's list is out of date. */
+    void sourcesChanged() {
+        if (store != null) store.sourcesChanged();
+    }
+
     private void renderSettings() {
         boolean paired = pairing.hasPairing();
         String sensors = capabilities == null ? (state == BleWatchClient.State.READY ? getString(R.string.feature_waiting) : getString(R.string.chip_off_long))
@@ -1148,8 +1167,13 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, group(
                 row("watch", getString(R.string.set_link), paired ? status() : getString(R.string.no_watch), () -> goTo(LINK)),
                 row("phone", getString(R.string.page_calls), callsSummary(), () -> goTo(CALLS)),
-                row("pulse", getString(R.string.page_sensors), sensors, () -> goTo(SENSORS)),
-                row("apps", getString(R.string.page_apps), getString(R.string.set_apps_sub), () -> goTo(STORE))), 8);
+                row("pulse", getString(R.string.page_sensors), sensors, () -> goTo(SENSORS))), 8);
+        section("Nostr");
+        String method = identity.method();
+        add(body, group(
+                row("person", getString(R.string.set_nostr), method.isEmpty() ? getString(R.string.set_nostr_none)
+                        : (identity.name().isEmpty() ? "" : identity.name() + " · ") + identityMethod(method), () -> goTo(NOSTR)),
+                row("relay", getString(R.string.page_relays), RelaysPanel.summary(this), this::openRelays)), 8);
         section(getString(R.string.set_phone));
         boolean access = notificationAccess();
         String[] modes = {getString(R.string.mode_system), getString(R.string.mode_light), getString(R.string.mode_dark)};

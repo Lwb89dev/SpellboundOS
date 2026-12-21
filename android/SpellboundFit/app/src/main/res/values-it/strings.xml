@@ -4,7 +4,6 @@
     <string name="tab_watch">Orologio</string>
     <string name="tab_settings">Impostazioni</string>
     <string name="page_sensors">Sensori</string>
-    <string name="page_apps">App per l’orologio</string>
     <string name="page_calls">Chiamate e dettatura</string>
     <string name="page_notifications">Notifiche</string>
     <string name="page_look">Aspetto</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Attivi: %1$d su %2$d</string>
     <string name="set_link">Collegamento</string>
     <string name="no_watch">Nessun orologio associato</string>
-    <string name="set_apps_sub">Cerca, installa e aggiorna</string>
     <string name="set_phone">Telefono</string>
     <string name="mode_system">Come il sistema</string>
     <string name="mode_system_short">Sistema</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Rimuovo %s…</string>
     <string name="store_removed">%s rimossa dall’orologio</string>
     <string name="store_not_removed">L’orologio non ha rimosso l’app.</string>
-    <string name="store_relays_title">Relay dello store</string>
-    <string name="store_relays_text">Da uno a cinque, uno per riga. Il telefono li contatta solo quando apri questa schermata. wss:// è un relay, https:// un catalogo.</string>
-    <string name="store_relays_default">Predefiniti</string>
     <string name="store_relay_bad">Indirizzo non valido: %s</string>
-    <string name="store_relay_count">Servono da uno a cinque relay.</string>
     <string name="id_no_amber">Amber non è disponibile su questo telefono.</string>
     <string name="id_amber_cancelled">Richiesta Amber annullata.</string>
     <string name="id_amber_mismatch">Il risultato di Amber non corrisponde alla richiesta.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">È la parte su telefono di SpellboundOS, il sistema libero del tuo orologio. Porta al polso notifiche, chiamate, indicazioni e musica, tiene i dati sulla salute su questo telefono e aggiunge quadranti e app all’orologio.</string>
     <string name="ob_begin">Iniziamo</string>
     <string name="ob_nostr_title">La tua identità Nostr</string>
-    <string name="ob_nostr_text">SBStore, il negozio di app per l’orologio, funziona su Nostr: gli autori firmano le loro app e la tua identità lì è il tuo account, senza e‑mail né password. Accedi ora, o più tardi dalla pagina Nostr.</string>
+    <string name="ob_nostr_text">SBStore, il negozio di app per l’orologio, funziona su Nostr: gli autori firmano le loro app e la tua identità lì è il tuo account, senza e‑mail né password. Accedi ora, o più tardi dalle Impostazioni.</string>
     <string name="ob_nostr_other">Altri modi per accedere</string>
     <string name="ob_later">Non ora</string>
     <string name="ob_perm_title">Cosa serve all’orologio</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Apri le informazioni dell’app</string>
     <string name="ob_allow">Consenti i permessi</string>
     <string name="ob_start">Avvia</string>
+    <string name="page_relays">Relay Nostr</string>
+    <string name="set_nostr">Identità Nostr</string>
+    <string name="set_nostr_none">Non collegata</string>
+    <string name="relays_intro">Da qui arrivano lo store e il tuo nome Nostr. I relay (wss://) portano gli elenchi firmati, i cataloghi (https://) conservano anche i file. Il telefono li contatta solo mentre è aperta una pagina che ne ha bisogno.</string>
+    <string name="relays_catalogs">Cataloghi</string>
+    <string name="relays_suggested">Consigliati</string>
+    <string name="relay_address">Aggiungi un indirizzo</string>
+    <string name="relay_add">Aggiungi</string>
+    <string name="relay_ok">Risponde</string>
+    <string name="relay_silent">Non risponde</string>
+    <string name="relay_checking">Controllo…</string>
+    <string name="relay_known">Questo indirizzo è già nell’elenco.</string>
+    <string name="relay_full">Al massimo %d indirizzi.</string>
+    <string name="relay_last">Serve almeno un indirizzo.</string>
 </resources>

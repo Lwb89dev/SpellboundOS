@@ -4,7 +4,6 @@
     <string name="tab_watch">Часовник</string>
     <string name="tab_settings">Настройки</string>
     <string name="page_sensors">Сензори</string>
-    <string name="page_apps">Приложения за часовника</string>
     <string name="page_calls">Обаждания и диктовка</string>
     <string name="page_notifications">Известия</string>
     <string name="page_look">Външен вид</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Активни: %1$d от %2$d</string>
     <string name="set_link">Връзка</string>
     <string name="no_watch">Няма сдвоен часовник</string>
-    <string name="set_apps_sub">Търсене, инсталиране и актуализиране</string>
     <string name="set_phone">Телефон</string>
     <string name="mode_system">Като системата</string>
     <string name="mode_system_short">Система</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Премахване на %s…</string>
     <string name="store_removed">%s е премахнато от часовника</string>
     <string name="store_not_removed">Часовникът не премахна приложението.</string>
-    <string name="store_relays_title">Релета на магазина</string>
-    <string name="store_relays_text">От едно до пет, по едно на ред. Телефонът се свързва с тях само когато отворите този екран. wss:// е реле, https:// е каталог.</string>
-    <string name="store_relays_default">По подразбиране</string>
     <string name="store_relay_bad">Невалиден адрес: %s</string>
-    <string name="store_relay_count">Нужни са от едно до пет релета.</string>
     <string name="id_no_amber">Amber не е наличен на този телефон.</string>
     <string name="id_amber_cancelled">Заявката на Amber е отменена.</string>
     <string name="id_amber_mismatch">Отговорът на Amber не съответства на заявката.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Това е телефонната част на SpellboundOS, свободната система на вашия часовник. Пренася на китката известия, обаждания, упътвания и музика, пази здравните ви данни на този телефон и добавя циферблати и приложения към часовника.</string>
     <string name="ob_begin">Начало</string>
     <string name="ob_nostr_title">Вашата самоличност в Nostr</string>
-    <string name="ob_nostr_text">SBStore, магазинът за приложения за часовника, работи върху Nostr: авторите подписват приложенията си, а вашата самоличност е вашият профил там, без имейл и парола. Влезте сега или по-късно от страницата Nostr.</string>
+    <string name="ob_nostr_text">SBStore, магазинът за приложения за часовника, работи върху Nostr: авторите подписват приложенията си, а вашата самоличност е вашият профил там, без имейл и парола. Влезте сега или по-късно от Настройки.</string>
     <string name="ob_nostr_other">Други начини за вход</string>
     <string name="ob_later">Не сега</string>
     <string name="ob_perm_title">От какво се нуждае часовникът</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Отворете информацията за приложението</string>
     <string name="ob_allow">Дайте разрешенията</string>
     <string name="ob_start">Старт</string>
+    <string name="page_relays">Nostr релета</string>
+    <string name="set_nostr">Nostr самоличност</string>
+    <string name="set_nostr_none">Не е свързана</string>
+    <string name="relays_intro">Оттук идват магазинът и вашето име в Nostr. Релетата (wss://) пренасят подписаните списъци, каталозите (https://) пазят и файловете. Телефонът се свързва с тях само докато е отворена страница, която има нужда от тях.</string>
+    <string name="relays_catalogs">Каталози</string>
+    <string name="relays_suggested">Предложени</string>
+    <string name="relay_address">Добавяне на адрес</string>
+    <string name="relay_add">Добавяне</string>
+    <string name="relay_ok">Отговаря</string>
+    <string name="relay_silent">Не отговаря</string>
+    <string name="relay_checking">Проверка…</string>
+    <string name="relay_known">Този адрес вече е в списъка.</string>
+    <string name="relay_full">Най-много %d адреса.</string>
+    <string name="relay_last">Нужен е поне един адрес.</string>
 </resources>

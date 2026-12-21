@@ -32,9 +32,6 @@ public final class NostrIdentity {
     public static final int AMBER_SIGN = 1102;
     private static final String AMBER = "com.greenart7c3.nostrsigner";
     private static final String ALIAS = "spellboundfit.nostr.identity";
-    /** Public relays that keep profiles. They are asked only while the Nostr page is open. */
-    private static final String[] PROFILE_RELAYS =
-            {"wss://purplepag.es", "wss://relay.damus.io", "wss://nos.lol"};
     private static final long NAME_AGE = 24 * 60 * 60 * 1000L;
     private static final long NAME_RETRY = 60 * 1000L;
     private static final AtomicLong NEXT_CALL = new AtomicLong();
@@ -187,18 +184,18 @@ public final class NostrIdentity {
         }
     }
 
-    /** Looks up the name of the account, at most once a day; {@code changed} runs when it is known. */
-    public void refreshName() {
+    /** Looks up the name of the account on the owner's relays, at most once a day; {@code changed} runs when it is known. */
+    public void refreshName(java.util.List<String> relays) {
         String pubkey = store.getString("pubkey", "");
         long now = System.currentTimeMillis();
         long age = now - store.getLong("name_at", 0);
         boolean justAsked = pubkey.equals(nameAsked) && SystemClock.elapsedRealtime() - nameAskedAt < NAME_RETRY;
-        if (closed || nameLoading || pubkey.isEmpty() || justAsked || age >= 0 && age < NAME_AGE) return;
+        if (closed || nameLoading || pubkey.isEmpty() || relays.isEmpty() || justAsked || age >= 0 && age < NAME_AGE) return;
         nameLoading = true;
         nameAsked = pubkey;
         nameAskedAt = SystemClock.elapsedRealtime();
         JSONObject question = json("operation", "profile", "value", pubkey,
-                "relays", new JSONArray(Arrays.asList(PROFILE_RELAYS)));
+                "relays", new JSONArray(relays.subList(0, Math.min(5, relays.size()))));
         new Thread(() -> {
             JSONObject reply = ask(question);
             JSONObject profile = reply == null ? null : reply.optJSONObject("profile");

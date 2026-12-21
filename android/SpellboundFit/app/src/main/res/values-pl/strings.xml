@@ -4,7 +4,6 @@
     <string name="tab_watch">Zegarek</string>
     <string name="tab_settings">Ustawienia</string>
     <string name="page_sensors">Czujniki</string>
-    <string name="page_apps">Aplikacje na zegarek</string>
     <string name="page_calls">Połączenia i dyktowanie</string>
     <string name="page_notifications">Powiadomienia</string>
     <string name="page_look">Wygląd</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Włączone: %1$d z %2$d</string>
     <string name="set_link">Połączenie</string>
     <string name="no_watch">Brak sparowanego zegarka</string>
-    <string name="set_apps_sub">Szukaj, instaluj i aktualizuj</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Jak w systemie</string>
     <string name="mode_system_short">System</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Usuwam %s…</string>
     <string name="store_removed">%s usunięta z zegarka</string>
     <string name="store_not_removed">Zegarek nie usunął aplikacji.</string>
-    <string name="store_relays_title">Przekaźniki sklepu</string>
-    <string name="store_relays_text">Od jednego do pięciu, po jednym w wierszu. Telefon łączy się z nimi tylko po otwarciu tego ekranu. wss:// to przekaźnik, https:// to katalog.</string>
-    <string name="store_relays_default">Domyślne</string>
     <string name="store_relay_bad">Nieprawidłowy adres: %s</string>
-    <string name="store_relay_count">Potrzeba od jednego do pięciu przekaźników.</string>
     <string name="id_no_amber">Amber jest niedostępny w tym telefonie.</string>
     <string name="id_amber_cancelled">Prośba Amber anulowana.</string>
     <string name="id_amber_mismatch">Odpowiedź Amber nie pasuje do prośby.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">To telefoniczna część SpellboundOS, wolnego systemu na twoim zegarku. Przenosi na nadgarstek powiadomienia, połączenia, wskazówki trasy i muzykę, trzyma dane o zdrowiu na tym telefonie i dodaje do zegarka tarcze i aplikacje.</string>
     <string name="ob_begin">Zaczynamy</string>
     <string name="ob_nostr_title">Twoja tożsamość Nostr</string>
-    <string name="ob_nostr_text">SBStore, sklep z aplikacjami na zegarek, działa w sieci Nostr: autorzy podpisują swoje aplikacje, a twoja tożsamość jest tam twoim kontem, bez e‑maila i hasła. Zaloguj się teraz albo później na stronie Nostr.</string>
+    <string name="ob_nostr_text">SBStore, sklep z aplikacjami na zegarek, działa w sieci Nostr: autorzy podpisują swoje aplikacje, a twoja tożsamość jest tam twoim kontem, bez e‑maila i hasła. Zaloguj się teraz albo później w Ustawieniach.</string>
     <string name="ob_nostr_other">Inne sposoby logowania</string>
     <string name="ob_later">Nie teraz</string>
     <string name="ob_perm_title">Czego potrzebuje zegarek</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Otwórz informacje o aplikacji</string>
     <string name="ob_allow">Przyznaj uprawnienia</string>
     <string name="ob_start">Uruchom</string>
+    <string name="page_relays">Przekaźniki Nostr</string>
+    <string name="set_nostr">Tożsamość Nostr</string>
+    <string name="set_nostr_none">Niepołączona</string>
+    <string name="relays_intro">Stąd pochodzą sklep i twoja nazwa w Nostr. Przekaźniki (wss://) przenoszą podpisane listy, katalogi (https://) przechowują też pliki. Telefon łączy się z nimi tylko wtedy, gdy otwarta jest strona, która ich potrzebuje.</string>
+    <string name="relays_catalogs">Katalogi</string>
+    <string name="relays_suggested">Proponowane</string>
+    <string name="relay_address">Dodaj adres</string>
+    <string name="relay_add">Dodaj</string>
+    <string name="relay_ok">Odpowiada</string>
+    <string name="relay_silent">Nie odpowiada</string>
+    <string name="relay_checking">Sprawdzanie…</string>
+    <string name="relay_known">Ten adres jest już na liście.</string>
+    <string name="relay_full">Najwyżej %d adresów.</string>
+    <string name="relay_last">Potrzebny jest co najmniej jeden adres.</string>
 </resources>

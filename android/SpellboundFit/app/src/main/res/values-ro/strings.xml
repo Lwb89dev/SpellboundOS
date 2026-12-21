@@ -4,7 +4,6 @@
     <string name="tab_watch">Ceas</string>
     <string name="tab_settings">Setări</string>
     <string name="page_sensors">Senzori</string>
-    <string name="page_apps">Aplicații pentru ceas</string>
     <string name="page_calls">Apeluri și dictare</string>
     <string name="page_notifications">Notificări</string>
     <string name="page_look">Aspect</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Active: %1$d din %2$d</string>
     <string name="set_link">Conexiune</string>
     <string name="no_watch">Niciun ceas asociat</string>
-    <string name="set_apps_sub">Caută, instalează și actualizează</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Ca sistemul</string>
     <string name="mode_system_short">Sistem</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Se elimină %s…</string>
     <string name="store_removed">%s a fost eliminată de pe ceas</string>
     <string name="store_not_removed">Ceasul nu a eliminat aplicația.</string>
-    <string name="store_relays_title">Releele magazinului</string>
-    <string name="store_relays_text">Între unul și cinci, câte unul pe rând. Telefonul le contactează doar când deschideți acest ecran. wss:// este un releu, https:// este un catalog.</string>
-    <string name="store_relays_default">Implicite</string>
     <string name="store_relay_bad">Adresă nevalidă: %s</string>
-    <string name="store_relay_count">Sunt necesare între unul și cinci relee.</string>
     <string name="id_no_amber">Amber nu este disponibil pe acest telefon.</string>
     <string name="id_amber_cancelled">Cererea Amber a fost anulată.</string>
     <string name="id_amber_mismatch">Răspunsul Amber nu corespunde cererii.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Este partea de pe telefon a SpellboundOS, sistemul liber de pe ceasul dumneavoastră. Aduce la încheietură notificări, apeluri, indicații și muzică, păstrează datele dumneavoastră de sănătate pe acest telefon și adaugă cadrane și aplicații pe ceas.</string>
     <string name="ob_begin">Începeți</string>
     <string name="ob_nostr_title">Identitatea dumneavoastră Nostr</string>
-    <string name="ob_nostr_text">SBStore, magazinul de aplicații pentru ceas, funcționează pe Nostr: autorii își semnează aplicațiile, iar identitatea dumneavoastră este acolo contul dumneavoastră, fără e‑mail sau parolă. Conectați-vă acum sau mai târziu, din pagina Nostr.</string>
+    <string name="ob_nostr_text">SBStore, magazinul de aplicații pentru ceas, funcționează pe Nostr: autorii își semnează aplicațiile, iar identitatea dumneavoastră este acolo contul dumneavoastră, fără e‑mail sau parolă. Conectați-vă acum sau mai târziu, din Setări.</string>
     <string name="ob_nostr_other">Alte moduri de conectare</string>
     <string name="ob_later">Nu acum</string>
     <string name="ob_perm_title">De ce are nevoie ceasul</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Deschideți informațiile aplicației</string>
     <string name="ob_allow">Acordați permisiunile</string>
     <string name="ob_start">Porniți</string>
+    <string name="page_relays">Relee Nostr</string>
+    <string name="set_nostr">Identitate Nostr</string>
+    <string name="set_nostr_none">Neconectată</string>
+    <string name="relays_intro">De aici vin magazinul și numele dumneavoastră Nostr. Releele (wss://) poartă listele semnate, cataloagele (https://) păstrează și fișierele. Telefonul le contactează doar cât timp este deschisă o pagină care are nevoie de ele.</string>
+    <string name="relays_catalogs">Cataloage</string>
+    <string name="relays_suggested">Sugerate</string>
+    <string name="relay_address">Adăugați o adresă</string>
+    <string name="relay_add">Adăugați</string>
+    <string name="relay_ok">Răspunde</string>
+    <string name="relay_silent">Nu răspunde</string>
+    <string name="relay_checking">Se verifică…</string>
+    <string name="relay_known">Adresa este deja în listă.</string>
+    <string name="relay_full">Cel mult %d adrese.</string>
+    <string name="relay_last">Este nevoie de cel puțin o adresă.</string>
 </resources>

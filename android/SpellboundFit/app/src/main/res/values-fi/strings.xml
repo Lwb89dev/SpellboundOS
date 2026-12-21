@@ -4,7 +4,6 @@
     <string name="tab_watch">Kello</string>
     <string name="tab_settings">Asetukset</string>
     <string name="page_sensors">Anturit</string>
-    <string name="page_apps">Sovelluksia kelloon</string>
     <string name="page_calls">Puhelut ja sanelu</string>
     <string name="page_notifications">Ilmoitukset</string>
     <string name="page_look">Ulkoasu</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Päällä: %1$d/%2$d</string>
     <string name="set_link">Yhteys</string>
     <string name="no_watch">Kelloa ei ole yhdistetty</string>
-    <string name="set_apps_sub">Etsi, asenna ja päivitä</string>
     <string name="set_phone">Puhelin</string>
     <string name="mode_system">Järjestelmän mukaan</string>
     <string name="mode_system_short">Järjestelmä</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Poistetaan %s…</string>
     <string name="store_removed">%s poistettu kellosta</string>
     <string name="store_not_removed">Kello ei poistanut sovellusta.</string>
-    <string name="store_relays_title">Kaupan releet</string>
-    <string name="store_relays_text">Yhdestä viiteen, yksi riviä kohden. Puhelin ottaa niihin yhteyttä vain, kun avaat tämän näytön. wss:// on rele, https:// on luettelo.</string>
-    <string name="store_relays_default">Oletus</string>
     <string name="store_relay_bad">Osoite ei kelpaa: %s</string>
-    <string name="store_relay_count">Tarvitaan yhdestä viiteen relettä.</string>
     <string name="id_no_amber">Amber ei ole saatavilla tässä puhelimessa.</string>
     <string name="id_amber_cancelled">Amberin pyyntö peruttiin.</string>
     <string name="id_amber_mismatch">Amberin vastaus ei vastaa pyyntöä.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">SpellboundOS:n, kellosi vapaan järjestelmän, puhelinosa. Se tuo ilmoitukset, puhelut, reittiohjeet ja musiikin ranteeseen, säilyttää terveystietosi tässä puhelimessa ja lisää kelloon kellotauluja ja sovelluksia.</string>
     <string name="ob_begin">Aloita</string>
     <string name="ob_nostr_title">Nostr‑identiteettisi</string>
-    <string name="ob_nostr_text">SBStore, kellon sovelluskauppa, toimii Nostrissa: tekijät allekirjoittavat sovelluksensa, ja identiteettisi on siellä tilisi ilman sähköpostia tai salasanaa. Kirjaudu nyt tai myöhemmin Nostr‑sivulta.</string>
+    <string name="ob_nostr_text">SBStore, kellon sovelluskauppa, toimii Nostrissa: tekijät allekirjoittavat sovelluksensa, ja identiteettisi on siellä tilisi ilman sähköpostia tai salasanaa. Kirjaudu nyt tai myöhemmin Asetuksissa.</string>
     <string name="ob_nostr_other">Muut kirjautumistavat</string>
     <string name="ob_later">Ei nyt</string>
     <string name="ob_perm_title">Mitä kello tarvitsee</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Avaa sovelluksen tiedot</string>
     <string name="ob_allow">Anna luvat</string>
     <string name="ob_start">Käynnistä</string>
+    <string name="page_relays">Nostr-releet</string>
+    <string name="set_nostr">Nostr-identiteetti</string>
+    <string name="set_nostr_none">Ei liitetty</string>
+    <string name="relays_intro">Täältä tulevat kauppa ja Nostr-nimesi. Releet (wss://) välittävät allekirjoitetut luettelot, katalogit (https://) säilyttävät myös tiedostot. Puhelin ottaa niihin yhteyttä vain, kun niitä tarvitseva sivu on auki.</string>
+    <string name="relays_catalogs">Katalogit</string>
+    <string name="relays_suggested">Ehdotetut</string>
+    <string name="relay_address">Lisää osoite</string>
+    <string name="relay_add">Lisää</string>
+    <string name="relay_ok">Vastaa</string>
+    <string name="relay_silent">Ei vastaa</string>
+    <string name="relay_checking">Tarkistetaan…</string>
+    <string name="relay_known">Osoite on jo luettelossa.</string>
+    <string name="relay_full">Enintään %d osoitetta.</string>
+    <string name="relay_last">Tarvitaan ainakin yksi osoite.</string>
 </resources>

@@ -2,9 +2,7 @@ package dev.spellboundfit;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.text.InputType;
 import android.util.Base64;
@@ -18,7 +16,6 @@ import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
 import dev.spellboundfit.store.AppState;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.IntConsumer;
@@ -28,14 +25,10 @@ import org.json.JSONObject;
 
 /**
  * The store of watch apps. The apps are Nostr events (NIP-82, like Zapstore) on relays (wss://) and in
- * catalogues (https://, a plain copy of the same signed events with the files) that the owner can change; nothing is asked before this screen is open. The native code checks signatures and files with
+ * catalogues (https://, a plain copy of the same signed events with the files) that the owner can change (RelaysPanel); nothing is asked before this screen is open. The native code checks signatures and files with
  * the watch's own rules, and the watch checks them again: this screen only shows and passes on.
  */
 final class StorePanel {
-    private static final String PREFS = "spellboundfit_prefs";
-    private static final String KEY_RELAYS = "store_relays";
-    private static final String DEFAULT_RELAYS =
-            "https://spellbound-os.github.io/store\nwss://relay.damus.io\nwss://nos.lol\nwss://relay.primal.net";
     private static final long FRESH_MS = 10 * 60 * 1000L;
 
     /** One app a relay offers. */
@@ -71,6 +64,7 @@ final class StorePanel {
     private List<Protocol.AppEntry> installed;     // null while the watch has not said
     private long loadedAt;
     private boolean loading;
+    private int generation;                        // of the relays: an answer from the old ones does not count
     private String query = "";
     private String working;                        // id of the app being installed or removed
     private String problem;                        // why the relays' list is missing
@@ -115,20 +109,19 @@ final class StorePanel {
         }
     }
 
+    /** The owner changed where to look. The panel may not be on screen: it asks when it is shown. */
+    void sourcesChanged() {
+        offers = null;
+        loadedAt = 0;
+        generation++;
+    }
+
     private void askWatch() {
         CompanionForegroundService.listApps(found -> {
             if (found == null && CompanionForegroundService.canInstallApps() && installed != null) return;
             installed = found;
             rebuild();
         });
-    }
-
-    private String[] relays() {
-        return prefs().getString(KEY_RELAYS, DEFAULT_RELAYS).split("\n");
-    }
-
-    private SharedPreferences prefs() {
-        return app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     private static JSONObject request(String operation, String key, Object value) {
@@ -143,7 +136,8 @@ final class StorePanel {
         if (loading) return;
         loading = true;
         problem = null;
-        JSONObject question = request("store_list", "relays", new JSONArray(Arrays.asList(relays())));
+        int asked = generation;
+        JSONObject question = request("store_list", "relays", new JSONArray(RelaysPanel.load(app)));
         new Thread(() -> {
             JSONObject reply = app.nostr().ask(question);
             List<Offer> found = null;
@@ -164,6 +158,10 @@ final class StorePanel {
             int missing = silent;
             app.runOnUiThread(() -> {
                 loading = false;
+                if (asked != generation) {
+                    if (panel.isAttachedToWindow()) load();
+                    return;
+                }
                 if (result != null) {
                     offers = result;
                     loadedAt = android.os.SystemClock.elapsedRealtime();
@@ -252,7 +250,7 @@ final class StorePanel {
             rebuild();
         });
         Button edit = app.button(app.getString(R.string.store_relays), app.surface, app.accent);
-        edit.setOnClickListener(v -> editRelays());
+        edit.setOnClickListener(v -> app.openRelays());
         foot.addView(again, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, -2, 1);
         second.setMarginStart(app.dp(8));
@@ -355,7 +353,7 @@ final class StorePanel {
         if (!begin(offer.id, app.getString(R.string.store_fetching, offer.name))) return;
         JSONObject question = request("store_fetch", "event", offer.asset);
         try {
-            question.put("relays", new JSONArray(Arrays.asList(relays()))); // its catalogues have the files
+            question.put("relays", new JSONArray(RelaysPanel.load(app))); // its catalogues have the files
         } catch (JSONException impossible) {
             throw new IllegalArgumentException(impossible);
         }
@@ -424,42 +422,5 @@ final class StorePanel {
                     CompanionForegroundService.removeApp(id, done ->
                             end(done ? app.getString(R.string.store_removed, name) : app.getString(R.string.store_not_removed)));
                 }).show();
-    }
-
-    private void editRelays() {
-        EditText field = new EditText(app);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setMinLines(3);
-        field.setText(String.join("\n", relays()));
-        LinearLayout box = app.column();
-        box.setPadding(app.dp(22), app.dp(6), app.dp(22), 0);
-        box.addView(field);
-        new AlertDialog.Builder(app).setTitle(app.getString(R.string.store_relays_title))
-                .setMessage(app.getString(R.string.store_relays_text))
-                .setView(box)
-                .setNegativeButton(app.getString(R.string.cancel), null)
-                .setNeutralButton(app.getString(R.string.store_relays_default), (d, which) -> saveRelays(DEFAULT_RELAYS))
-                .setPositiveButton(app.getString(R.string.save), (d, which) -> saveRelays(field.getText().toString())).show();
-    }
-
-    private void saveRelays(String text) {
-        List<String> clean = new ArrayList<>();
-        for (String line : text.split("\\s+")) {
-            if (line.isEmpty() || clean.contains(line)) continue;
-            Uri uri = Uri.parse(line);
-            if (!("wss".equals(uri.getScheme()) || "https".equals(uri.getScheme())) || uri.getHost() == null || uri.getHost().isEmpty()) {
-                app.message(app.getString(R.string.store_relay_bad, line));
-                return;
-            }
-            clean.add(line);
-        }
-        if (clean.isEmpty() || clean.size() > 5) {
-            app.message(app.getString(R.string.store_relay_count));
-            return;
-        }
-        prefs().edit().putString(KEY_RELAYS, String.join("\n", clean)).apply();
-        load();
-        rebuild();
     }
 }

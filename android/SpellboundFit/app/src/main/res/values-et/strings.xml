@@ -4,7 +4,6 @@
     <string name="tab_watch">Kell</string>
     <string name="tab_settings">Seaded</string>
     <string name="page_sensors">Andurid</string>
-    <string name="page_apps">Kella rakendused</string>
     <string name="page_calls">Kõned ja dikteerimine</string>
     <string name="page_notifications">Teated</string>
     <string name="page_look">Välimus</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Sees: %1$d/%2$d</string>
     <string name="set_link">Ühendus</string>
     <string name="no_watch">Kella pole seotud</string>
-    <string name="set_apps_sub">Otsi, paigalda ja uuenda</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Nagu süsteemis</string>
     <string name="mode_system_short">Süsteem</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Eemaldan: %s…</string>
     <string name="store_removed">%s kellast eemaldatud</string>
     <string name="store_not_removed">Kell ei eemaldanud rakendust.</string>
-    <string name="store_relays_title">Poe releed</string>
-    <string name="store_relays_text">Üks kuni viis, igaüks omal real. Telefon võtab nendega ühendust ainult siis, kui avad selle kuva. wss:// on relee, https:// on kataloog.</string>
-    <string name="store_relays_default">Vaikimisi</string>
     <string name="store_relay_bad">Aadress ei kehti: %s</string>
-    <string name="store_relay_count">Vaja on üht kuni viit releed.</string>
     <string name="id_no_amber">Amber pole selles telefonis saadaval.</string>
     <string name="id_amber_cancelled">Amberi päring tühistati.</string>
     <string name="id_amber_mismatch">Amberi vastus ei klapi päringuga.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">See on SpellboundOS-i, sinu kella vaba süsteemi telefonipool. See toob randmele teavitused, kõned, teejuhised ja muusika, hoiab sinu terviseandmeid selles telefonis ning lisab kellale sihverplaate ja rakendusi.</string>
     <string name="ob_begin">Alusta</string>
     <string name="ob_nostr_title">Sinu Nostri identiteet</string>
-    <string name="ob_nostr_text">SBStore, kella rakenduste pood, töötab Nostris: autorid allkirjastavad oma rakendused ja sinu identiteet on seal sinu konto, ilma e‑posti ja paroolita. Logi sisse kohe või hiljem Nostri lehelt.</string>
+    <string name="ob_nostr_text">SBStore, kella rakenduste pood, töötab Nostris: autorid allkirjastavad oma rakendused ja sinu identiteet on seal sinu konto, ilma e‑posti ja paroolita. Logi sisse kohe või hiljem Seadetes.</string>
     <string name="ob_nostr_other">Muud sisselogimisviisid</string>
     <string name="ob_later">Mitte praegu</string>
     <string name="ob_perm_title">Mida kell vajab</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Ava rakenduse teave</string>
     <string name="ob_allow">Anna load</string>
     <string name="ob_start">Käivita</string>
+    <string name="page_relays">Nostri releed</string>
+    <string name="set_nostr">Nostri identiteet</string>
+    <string name="set_nostr_none">Sidumata</string>
+    <string name="relays_intro">Siit tulevad pood ja sinu Nostri nimi. Releed (wss://) kannavad allkirjastatud loendeid, kataloogid (https://) hoiavad ka faile. Telefon võtab nendega ühendust ainult siis, kui avatud on leht, mis neid vajab.</string>
+    <string name="relays_catalogs">Kataloogid</string>
+    <string name="relays_suggested">Soovitatud</string>
+    <string name="relay_address">Lisa aadress</string>
+    <string name="relay_add">Lisa</string>
+    <string name="relay_ok">Vastab</string>
+    <string name="relay_silent">Ei vasta</string>
+    <string name="relay_checking">Kontrollin…</string>
+    <string name="relay_known">See aadress on juba loendis.</string>
+    <string name="relay_full">Kõige rohkem %d aadressi.</string>
+    <string name="relay_last">Vaja on vähemalt üht aadressi.</string>
 </resources>

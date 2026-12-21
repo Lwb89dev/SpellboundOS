@@ -4,7 +4,6 @@
     <string name="tab_watch">Uhr</string>
     <string name="tab_settings">Einstellungen</string>
     <string name="page_sensors">Sensoren</string>
-    <string name="page_apps">Apps für die Uhr</string>
     <string name="page_calls">Anrufe und Diktat</string>
     <string name="page_notifications">Mitteilungen</string>
     <string name="page_look">Aussehen</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Aktiv: %1$d von %2$d</string>
     <string name="set_link">Verbindung</string>
     <string name="no_watch">Keine Uhr gekoppelt</string>
-    <string name="set_apps_sub">Suchen, installieren und aktualisieren</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Wie das System</string>
     <string name="mode_system_short">System</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">%s wird entfernt…</string>
     <string name="store_removed">%s von der Uhr entfernt</string>
     <string name="store_not_removed">Die Uhr hat die App nicht entfernt.</string>
-    <string name="store_relays_title">Relays des Stores</string>
-    <string name="store_relays_text">Eins bis fünf, je eins pro Zeile. Das Telefon kontaktiert sie nur, wenn du diese Seite öffnest. wss:// ist ein Relay, https:// ein Katalog.</string>
-    <string name="store_relays_default">Standard</string>
     <string name="store_relay_bad">Ungültige Adresse: %s</string>
-    <string name="store_relay_count">Es braucht ein bis fünf Relays.</string>
     <string name="id_no_amber">Amber ist auf diesem Telefon nicht verfügbar.</string>
     <string name="id_amber_cancelled">Die Amber-Anfrage wurde abgebrochen.</string>
     <string name="id_amber_mismatch">Die Antwort von Amber passt nicht zur Anfrage.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Der Telefon‑Teil von SpellboundOS, dem freien System auf deiner Uhr. Die App bringt Mitteilungen, Anrufe, Wegbeschreibungen und Musik ans Handgelenk, behält deine Gesundheitsdaten auf diesem Telefon und fügt der Uhr Zifferblätter und Apps hinzu.</string>
     <string name="ob_begin">Los geht’s</string>
     <string name="ob_nostr_title">Deine Nostr‑Identität</string>
-    <string name="ob_nostr_text">SBStore, der Store für Uhren‑Apps, läuft über Nostr: Autoren signieren ihre Apps, und deine Identität ist dort dein Konto, ohne E‑Mail und Passwort. Melde dich jetzt an oder später auf der Nostr‑Seite.</string>
+    <string name="ob_nostr_text">SBStore, der Store für Uhren‑Apps, läuft über Nostr: Autoren signieren ihre Apps, und deine Identität ist dort dein Konto, ohne E‑Mail und Passwort. Melde dich jetzt an oder später in den Einstellungen.</string>
     <string name="ob_nostr_other">Andere Anmeldearten</string>
     <string name="ob_later">Nicht jetzt</string>
     <string name="ob_perm_title">Was die Uhr braucht</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">App‑Info öffnen</string>
     <string name="ob_allow">Berechtigungen erlauben</string>
     <string name="ob_start">Starten</string>
+    <string name="page_relays">Nostr-Relays</string>
+    <string name="set_nostr">Nostr-Identität</string>
+    <string name="set_nostr_none">Nicht verbunden</string>
+    <string name="relays_intro">Von hier kommen der Store und dein Nostr-Name. Relays (wss://) übertragen die signierten Listen, Kataloge (https://) bewahren auch die Dateien auf. Das Telefon kontaktiert sie nur, solange eine Seite offen ist, die sie braucht.</string>
+    <string name="relays_catalogs">Kataloge</string>
+    <string name="relays_suggested">Vorgeschlagen</string>
+    <string name="relay_address">Adresse hinzufügen</string>
+    <string name="relay_add">Hinzufügen</string>
+    <string name="relay_ok">Antwortet</string>
+    <string name="relay_silent">Antwortet nicht</string>
+    <string name="relay_checking">Wird geprüft…</string>
+    <string name="relay_known">Diese Adresse steht schon in der Liste.</string>
+    <string name="relay_full">Höchstens %d Adressen.</string>
+    <string name="relay_last">Mindestens eine Adresse ist nötig.</string>
 </resources>

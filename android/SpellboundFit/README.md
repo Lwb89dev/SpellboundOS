@@ -3,8 +3,8 @@
 La companion Android di SpellboundOS usa la palette di OUTKAST in
 modalità chiara e scura. **Orologio** raccoglie associazione, stato e sensori.
 **Studio** contiene l’editor dei quadranti e le anteprime SpellboundFx.
-**Nostr** gestisce l’identità sul telefono. **Impostazioni** mantiene i
-controlli per associazione, notifiche e Roadstr.
+**Store** cerca e installa le app per il watch. **Impostazioni** contiene
+associazione, notifiche, identità Nostr, relay e dati.
 [Palette OUTKAST](https://github.com/Lwb89dev/outkast/blob/a71385232bc6b21d301de1c3720507cab7c8ea44/app/src/main/kotlin/net/primal/android/theme/colors/Outkast.kt)
 
 ## Build e avvio
@@ -79,8 +79,8 @@ Chi aggiorna vede la guida una volta.
   Nostr restano sul telefono.
 - La scheda mostra il **nome** scelto nel profilo Nostr (kind 0), non la
   `npub`, che si può sempre copiare. Quando la scheda è aperta, al massimo una
-  volta al giorno, l’app lo chiede a tre relay pubblici (`purplepag.es`,
-  `relay.damus.io`, `nos.lol`), che vedono quindi la chiave pubblica e
+  volta al giorno, l’app lo chiede ai relay dell’elenco (al massimo i
+  primi cinque), che vedono quindi la chiave pubblica e
   l’indirizzo IP. La firma del profilo viene controllata e il nome resta sul
   telefono.
 
@@ -189,9 +189,11 @@ Il servizio in primo piano riprova il collegamento ogni 15 s mentre l'app è in 
 
 ## App per l'orologio
 
-Orologio → **App per l'orologio** cerca le app pubblicate su Nostr (NIP-82, come
-Zapstore), le installa, le aggiorna e le rimuove. I relay vengono contattati solo
-quando la schermata è aperta e si possono cambiare. Firme e file sono controllati
+**Store**, nella barra in basso, cerca le app pubblicate su Nostr (NIP-82, come
+Zapstore), le installa, le aggiorna e le rimuove. Impostazioni → **Relay Nostr**
+mostra i relay e i cataloghi, dice quali rispondono e permette di aggiungerli e
+toglierli (al massimo dieci); vengono contattati solo quando è aperta una pagina
+che li usa. Firme e file sono controllati
 due volte, sul telefono e sull'orologio. Dettagli: `docs/WATCH_APPS.md`.
 
 Quando si apre, l'app si ricollega da sola al watch, a meno che non sia stato scollegato con **Disconnetti**.

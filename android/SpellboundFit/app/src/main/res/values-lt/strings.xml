@@ -4,7 +4,6 @@
     <string name="tab_watch">Laikrodis</string>
     <string name="tab_settings">Nustatymai</string>
     <string name="page_sensors">Jutikliai</string>
-    <string name="page_apps">Laikrodžio programėlės</string>
     <string name="page_calls">Skambučiai ir diktavimas</string>
     <string name="page_notifications">Pranešimai</string>
     <string name="page_look">Išvaizda</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Įjungta: %1$d iš %2$d</string>
     <string name="set_link">Ryšys</string>
     <string name="no_watch">Laikrodis nesusietas</string>
-    <string name="set_apps_sub">Ieškok, diek ir atnaujink</string>
     <string name="set_phone">Telefonas</string>
     <string name="mode_system">Kaip sistemoje</string>
     <string name="mode_system_short">Sistema</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Šalinama: %s…</string>
     <string name="store_removed">%s pašalinta iš laikrodžio</string>
     <string name="store_not_removed">Laikrodis programėlės nepašalino.</string>
-    <string name="store_relays_title">Parduotuvės relės</string>
-    <string name="store_relays_text">Nuo vienos iki penkių, po vieną eilutėje. Telefonas su jomis susisiekia tik atvėrus šį ekraną. wss:// yra relė, https:// – katalogas.</string>
-    <string name="store_relays_default">Numatytosios</string>
     <string name="store_relay_bad">Netinkamas adresas: %s</string>
-    <string name="store_relay_count">Reikia nuo vienos iki penkių relių.</string>
     <string name="id_no_amber">Amber šiame telefone nepasiekiama.</string>
     <string name="id_amber_cancelled">Amber prašymas atšauktas.</string>
     <string name="id_amber_mismatch">Amber atsakymas neatitinka prašymo.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Tai „SpellboundOS“, laisvos tavo laikrodžio sistemos, telefono dalis. Ji perkelia ant riešo pranešimus, skambučius, maršruto nurodymus ir muziką, laiko tavo sveikatos duomenis šiame telefone ir prideda laikrodžiui ciferblatų bei programėlių.</string>
     <string name="ob_begin">Pradėti</string>
     <string name="ob_nostr_title">Tavo „Nostr“ tapatybė</string>
-    <string name="ob_nostr_text">„SBStore“, laikrodžio programėlių parduotuvė, veikia „Nostr“ tinkle: autoriai pasirašo savo programėles, o tavo tapatybė ten yra tavo paskyra, be el. pašto ir slaptažodžio. Prisijunk dabar arba vėliau „Nostr“ puslapyje.</string>
+    <string name="ob_nostr_text">„SBStore“, laikrodžio programėlių parduotuvė, veikia „Nostr“ tinkle: autoriai pasirašo savo programėles, o tavo tapatybė ten yra tavo paskyra, be el. pašto ir slaptažodžio. Prisijunk dabar arba vėliau nustatymuose.</string>
     <string name="ob_nostr_other">Kiti prisijungimo būdai</string>
     <string name="ob_later">Ne dabar</string>
     <string name="ob_perm_title">Ko reikia laikrodžiui</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Atverti programėlės informaciją</string>
     <string name="ob_allow">Suteikti leidimus</string>
     <string name="ob_start">Paleisti</string>
+    <string name="page_relays">Nostr relės</string>
+    <string name="set_nostr">Nostr tapatybė</string>
+    <string name="set_nostr_none">Nesusieta</string>
+    <string name="relays_intro">Iš čia gaunama parduotuvė ir tavo Nostr vardas. Relės (wss://) perduoda pasirašytus sąrašus, katalogai (https://) saugo ir failus. Telefonas su jais susisiekia tik tada, kai atvertas puslapis, kuriam jų reikia.</string>
+    <string name="relays_catalogs">Katalogai</string>
+    <string name="relays_suggested">Siūlomi</string>
+    <string name="relay_address">Pridėti adresą</string>
+    <string name="relay_add">Pridėti</string>
+    <string name="relay_ok">Atsako</string>
+    <string name="relay_silent">Neatsako</string>
+    <string name="relay_checking">Tikrinama…</string>
+    <string name="relay_known">Šis adresas jau yra sąraše.</string>
+    <string name="relay_full">Daugiausia adresų: %d.</string>
+    <string name="relay_last">Reikia bent vieno adreso.</string>
 </resources>

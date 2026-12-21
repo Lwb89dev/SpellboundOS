@@ -4,7 +4,6 @@
     <string name="tab_watch">Óra</string>
     <string name="tab_settings">Beállítások</string>
     <string name="page_sensors">Érzékelők</string>
-    <string name="page_apps">Alkalmazások az órára</string>
     <string name="page_calls">Hívások és diktálás</string>
     <string name="page_notifications">Értesítések</string>
     <string name="page_look">Megjelenés</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Bekapcsolva: %1$d/%2$d</string>
     <string name="set_link">Kapcsolat</string>
     <string name="no_watch">Nincs párosított óra</string>
-    <string name="set_apps_sub">Keresés, telepítés, frissítés</string>
     <string name="set_phone">Telefon</string>
     <string name="mode_system">Rendszer szerint</string>
     <string name="mode_system_short">Rendszer</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">%s eltávolítása…</string>
     <string name="store_removed">%s eltávolítva az óráról</string>
     <string name="store_not_removed">Az óra nem távolította el az alkalmazást.</string>
-    <string name="store_relays_title">Bolt-relék</string>
-    <string name="store_relays_text">Egytől ötig, soronként egy. A telefon csak akkor keresi meg őket, ha megnyitod ezt a képernyőt. A wss:// relé, a https:// katalógus.</string>
-    <string name="store_relays_default">Alapértelmezés</string>
     <string name="store_relay_bad">Érvénytelen cím: %s</string>
-    <string name="store_relay_count">Egy–öt relé szükséges.</string>
     <string name="id_no_amber">Az Amber nem érhető el ezen a telefonon.</string>
     <string name="id_amber_cancelled">Amber-kérés megszakítva.</string>
     <string name="id_amber_mismatch">Az Amber válasza nem egyezik a kéréssel.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">A SpellboundOS, az órád szabad rendszerének telefonos része. A csuklódra hozza az értesítéseket, a hívásokat, az útvonalat és a zenét, ezen a telefonon tartja az egészségadataidat, és számlapokat meg appokat ad az órához.</string>
     <string name="ob_begin">Kezdjük</string>
     <string name="ob_nostr_title">A Nostr‑identitásod</string>
-    <string name="ob_nostr_text">Az SBStore, az óra alkalmazásboltja a Nostrra épül: a szerzők aláírják az appjaikat, az identitásod pedig ott a fiókod, e‑mail és jelszó nélkül. Jelentkezz be most, vagy később a Nostr oldalon.</string>
+    <string name="ob_nostr_text">Az SBStore, az óra alkalmazásboltja a Nostrra épül: a szerzők aláírják az appjaikat, az identitásod pedig ott a fiókod, e‑mail és jelszó nélkül. Jelentkezz be most, vagy később a Beállításokban.</string>
     <string name="ob_nostr_other">Más bejelentkezési módok</string>
     <string name="ob_later">Most nem</string>
     <string name="ob_perm_title">Amire az órának szüksége van</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Appinformáció megnyitása</string>
     <string name="ob_allow">Engedélyek megadása</string>
     <string name="ob_start">Indítás</string>
+    <string name="page_relays">Nostr-relék</string>
+    <string name="set_nostr">Nostr-identitás</string>
+    <string name="set_nostr_none">Nincs összekapcsolva</string>
+    <string name="relays_intro">Innen jön az áruház és a Nostr-neved. A relék (wss://) az aláírt listákat hozzák, a katalógusok (https://) a fájlokat is őrzik. A telefon csak addig keresi meg őket, amíg nyitva van egy oldal, amelyiknek kellenek.</string>
+    <string name="relays_catalogs">Katalógusok</string>
+    <string name="relays_suggested">Javasolt</string>
+    <string name="relay_address">Cím hozzáadása</string>
+    <string name="relay_add">Hozzáadás</string>
+    <string name="relay_ok">Válaszol</string>
+    <string name="relay_silent">Nem válaszol</string>
+    <string name="relay_checking">Ellenőrzés…</string>
+    <string name="relay_known">Ez a cím már a listán van.</string>
+    <string name="relay_full">Legfeljebb %d cím.</string>
+    <string name="relay_last">Legalább egy cím szükséges.</string>
 </resources>

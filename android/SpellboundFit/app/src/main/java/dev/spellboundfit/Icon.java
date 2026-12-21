@@ -75,6 +75,24 @@ final class Icon extends View {
                     canvas.drawCircle(x, y, 2, ink);
                 }
             }
+            case "store" -> {
+                poly(canvas, 4.6f, 8, 19.4f, 8, 20.4f, 20.5f, 3.6f, 20.5f, 4.6f, 8);
+                canvas.drawArc(8, 3, 16, 12.6f, 180, 180, false, ink);
+                line(canvas, 8, 7.8f, 8, 11);
+                line(canvas, 16, 7.8f, 16, 11);
+            }
+            case "relay" -> {
+                canvas.drawCircle(12, 10, 2, ink);
+                line(canvas, 12, 12, 12, 21);
+                canvas.drawArc(7, 5, 17, 15, -45, 90, false, ink);
+                canvas.drawArc(7, 5, 17, 15, 135, 90, false, ink);
+                canvas.drawArc(3, 1, 21, 19, -45, 90, false, ink);
+                canvas.drawArc(3, 1, 21, 19, 135, 90, false, ink);
+            }
+            case "plus" -> {
+                line(canvas, 12, 5, 12, 19);
+                line(canvas, 5, 12, 19, 12);
+            }
             case "apps" -> {
                 for (int i = 0; i < 4; i++) {
                     float x = i % 2 == 0 ? 3.5f : 13.5f;

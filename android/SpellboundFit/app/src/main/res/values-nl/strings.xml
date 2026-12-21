@@ -4,7 +4,6 @@
     <string name="tab_watch">Horloge</string>
     <string name="tab_settings">Instellingen</string>
     <string name="page_sensors">Sensoren</string>
-    <string name="page_apps">Apps voor het horloge</string>
     <string name="page_calls">Bellen en dicteren</string>
     <string name="page_notifications">Meldingen</string>
     <string name="page_look">Uiterlijk</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Actief: %1$d van %2$d</string>
     <string name="set_link">Verbinding</string>
     <string name="no_watch">Geen horloge gekoppeld</string>
-    <string name="set_apps_sub">Zoeken, installeren en bijwerken</string>
     <string name="set_phone">Telefoon</string>
     <string name="mode_system">Als het systeem</string>
     <string name="mode_system_short">Systeem</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">%s verwijderen…</string>
     <string name="store_removed">%s van het horloge verwijderd</string>
     <string name="store_not_removed">Het horloge heeft de app niet verwijderd.</string>
-    <string name="store_relays_title">Relays van de winkel</string>
-    <string name="store_relays_text">Een tot vijf, één per regel. De telefoon benadert ze alleen als je dit scherm opent. wss:// is een relay, https:// een catalogus.</string>
-    <string name="store_relays_default">Standaard</string>
     <string name="store_relay_bad">Ongeldig adres: %s</string>
-    <string name="store_relay_count">Er zijn een tot vijf relays nodig.</string>
     <string name="id_no_amber">Amber is op deze telefoon niet beschikbaar.</string>
     <string name="id_amber_cancelled">Verzoek van Amber geannuleerd.</string>
     <string name="id_amber_mismatch">Het antwoord van Amber past niet bij het verzoek.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Het telefoondeel van SpellboundOS, het vrije systeem op je horloge. Het brengt meldingen, oproepen, routes en muziek naar je pols, bewaart je gezondheidsgegevens op deze telefoon en voegt wijzerplaten en apps toe aan het horloge.</string>
     <string name="ob_begin">Beginnen</string>
     <string name="ob_nostr_title">Je Nostr‑identiteit</string>
-    <string name="ob_nostr_text">SBStore, de winkel met apps voor het horloge, werkt op Nostr: makers ondertekenen hun apps en jouw identiteit is daar je account, zonder e‑mail of wachtwoord. Log nu in, of later via de Nostr‑pagina.</string>
+    <string name="ob_nostr_text">SBStore, de winkel met apps voor het horloge, werkt op Nostr: makers ondertekenen hun apps en jouw identiteit is daar je account, zonder e‑mail of wachtwoord. Log nu in, of later via Instellingen.</string>
     <string name="ob_nostr_other">Andere manieren om in te loggen</string>
     <string name="ob_later">Niet nu</string>
     <string name="ob_perm_title">Wat het horloge nodig heeft</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">App‑info openen</string>
     <string name="ob_allow">Toestemmingen geven</string>
     <string name="ob_start">Starten</string>
+    <string name="page_relays">Nostr-relays</string>
+    <string name="set_nostr">Nostr-identiteit</string>
+    <string name="set_nostr_none">Niet gekoppeld</string>
+    <string name="relays_intro">Hier komen de store en je Nostr-naam vandaan. Relays (wss://) brengen de ondertekende lijsten, catalogi (https://) bewaren ook de bestanden. De telefoon benadert ze alleen zolang een pagina open is die ze nodig heeft.</string>
+    <string name="relays_catalogs">Catalogi</string>
+    <string name="relays_suggested">Voorgesteld</string>
+    <string name="relay_address">Adres toevoegen</string>
+    <string name="relay_add">Toevoegen</string>
+    <string name="relay_ok">Antwoordt</string>
+    <string name="relay_silent">Antwoordt niet</string>
+    <string name="relay_checking">Controleren…</string>
+    <string name="relay_known">Dit adres staat al in de lijst.</string>
+    <string name="relay_full">Hoogstens %d adressen.</string>
+    <string name="relay_last">Er is minstens één adres nodig.</string>
 </resources>

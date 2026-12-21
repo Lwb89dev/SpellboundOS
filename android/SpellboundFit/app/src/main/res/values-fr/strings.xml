@@ -4,7 +4,6 @@
     <string name="tab_watch">Montre</string>
     <string name="tab_settings">Réglages</string>
     <string name="page_sensors">Capteurs</string>
-    <string name="page_apps">Apps pour la montre</string>
     <string name="page_calls">Appels et dictée</string>
     <string name="page_notifications">Notifications</string>
     <string name="page_look">Apparence</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Actifs : %1$d sur %2$d</string>
     <string name="set_link">Connexion</string>
     <string name="no_watch">Aucune montre associée</string>
-    <string name="set_apps_sub">Chercher, installer et mettre à jour</string>
     <string name="set_phone">Téléphone</string>
     <string name="mode_system">Comme le système</string>
     <string name="mode_system_short">Système</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Suppression de %s…</string>
     <string name="store_removed">%s retirée de la montre</string>
     <string name="store_not_removed">La montre n’a pas retiré l’app.</string>
-    <string name="store_relays_title">Relais du store</string>
-    <string name="store_relays_text">De un à cinq, un par ligne. Le téléphone ne les contacte que quand tu ouvres cet écran. wss:// est un relais, https:// un catalogue.</string>
-    <string name="store_relays_default">Par défaut</string>
     <string name="store_relay_bad">Adresse non valide : %s</string>
-    <string name="store_relay_count">Il faut de un à cinq relais.</string>
     <string name="id_no_amber">Amber n’est pas disponible sur ce téléphone.</string>
     <string name="id_amber_cancelled">La demande d’Amber a été annulée.</string>
     <string name="id_amber_mismatch">La réponse d’Amber ne correspond pas à la demande.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">La partie téléphone de SpellboundOS, le système libre de ta montre. Elle apporte notifications, appels, itinéraires et musique au poignet, garde tes données de santé sur ce téléphone et ajoute cadrans et applis à la montre.</string>
     <string name="ob_begin">Commencer</string>
     <string name="ob_nostr_title">Ton identité Nostr</string>
-    <string name="ob_nostr_text">SBStore, la boutique d’applis pour la montre, fonctionne sur Nostr : les auteurs signent leurs applis et ton identité y est ton compte, sans e‑mail ni mot de passe. Connecte‑toi maintenant, ou plus tard depuis la page Nostr.</string>
+    <string name="ob_nostr_text">SBStore, la boutique d’applis pour la montre, fonctionne sur Nostr : les auteurs signent leurs applis et ton identité y est ton compte, sans e‑mail ni mot de passe. Connecte‑toi maintenant, ou plus tard dans les Réglages.</string>
     <string name="ob_nostr_other">Autres façons de se connecter</string>
     <string name="ob_later">Pas maintenant</string>
     <string name="ob_perm_title">Ce dont la montre a besoin</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Ouvrir les infos de l’appli</string>
     <string name="ob_allow">Donner les autorisations</string>
     <string name="ob_start">Démarrer</string>
+    <string name="page_relays">Relais Nostr</string>
+    <string name="set_nostr">Identité Nostr</string>
+    <string name="set_nostr_none">Non reliée</string>
+    <string name="relays_intro">Le store et ton nom Nostr viennent d’ici. Les relais (wss://) transportent les listes signées, les catalogues (https://) gardent aussi les fichiers. Le téléphone ne les contacte que lorsqu’une page qui en a besoin est ouverte.</string>
+    <string name="relays_catalogs">Catalogues</string>
+    <string name="relays_suggested">Suggérés</string>
+    <string name="relay_address">Ajouter une adresse</string>
+    <string name="relay_add">Ajouter</string>
+    <string name="relay_ok">Répond</string>
+    <string name="relay_silent">Ne répond pas</string>
+    <string name="relay_checking">Vérification…</string>
+    <string name="relay_known">Cette adresse est déjà dans la liste.</string>
+    <string name="relay_full">%d adresses au maximum.</string>
+    <string name="relay_last">Il faut au moins une adresse.</string>
 </resources>

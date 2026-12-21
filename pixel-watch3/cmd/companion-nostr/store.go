@@ -29,6 +29,7 @@ const (
 	maxRelayEvents = 1500     // of one relay, in one look
 	maxRelayBytes  = 16 << 20 // the same
 	relayWait      = 12 * time.Second
+	relayGrace     = 3 * time.Second // for the others, once one has answered
 )
 
 type storeList struct {
@@ -138,8 +139,8 @@ func catalogEvents(ctx context.Context, base string) ([]nostr.Event, error) {
 
 // storeSources checks the owner's list and tells relays from catalogues.
 func storeSources(addresses []string) (sources []string, err error) {
-	if len(addresses) == 0 || len(addresses) > 5 {
-		return nil, errors.New("expected one to five addresses")
+	if len(addresses) == 0 || len(addresses) > 10 {
+		return nil, errors.New("expected one to ten addresses")
 	}
 	for _, address := range addresses {
 		if !isCatalog(address) {
@@ -171,6 +172,7 @@ func listStore(ctx context.Context, addresses []string) response {
 	found := make([][]nostr.Event, len(clean))
 	failed := make([]bool, len(clean))
 	var wg sync.WaitGroup
+	var first sync.Once
 	for i, source := range clean {
 		wg.Add(1)
 		go func() {
@@ -183,6 +185,9 @@ func listStore(ctx context.Context, addresses []string) response {
 				events, err = relayEvents(ctx, source, appFilters()...)
 			}
 			found[i], failed[i] = events, err != nil
+			if err == nil {
+				first.Do(func() { time.AfterFunc(relayGrace, cancel) })
+			}
 		}()
 	}
 	wg.Wait()

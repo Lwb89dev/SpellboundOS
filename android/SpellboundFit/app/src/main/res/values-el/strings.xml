@@ -4,7 +4,6 @@
     <string name="tab_watch">Ρολόι</string>
     <string name="tab_settings">Ρυθμίσεις</string>
     <string name="page_sensors">Αισθητήρες</string>
-    <string name="page_apps">Εφαρμογές για το ρολόι</string>
     <string name="page_calls">Κλήσεις και υπαγόρευση</string>
     <string name="page_notifications">Ειδοποιήσεις</string>
     <string name="page_look">Εμφάνιση</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Ενεργές: %1$d από %2$d</string>
     <string name="set_link">Σύνδεση</string>
     <string name="no_watch">Δεν υπάρχει ρολόι σε σύζευξη</string>
-    <string name="set_apps_sub">Αναζήτηση, εγκατάσταση και ενημέρωση</string>
     <string name="set_phone">Τηλέφωνο</string>
     <string name="mode_system">Όπως το σύστημα</string>
     <string name="mode_system_short">Σύστημα</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Αφαίρεση του %s…</string>
     <string name="store_removed">Το %s αφαιρέθηκε από το ρολόι</string>
     <string name="store_not_removed">Το ρολόι δεν αφαίρεσε την εφαρμογή.</string>
-    <string name="store_relays_title">Relay του καταστήματος</string>
-    <string name="store_relays_text">Από ένα έως πέντε, ένα ανά γραμμή. Το τηλέφωνο επικοινωνεί μαζί τους μόνο όταν ανοίγετε αυτή την οθόνη. Το wss:// είναι relay, το https:// κατάλογος.</string>
-    <string name="store_relays_default">Προεπιλογή</string>
     <string name="store_relay_bad">Μη έγκυρη διεύθυνση: %s</string>
-    <string name="store_relay_count">Χρειάζονται από ένα έως πέντε relay.</string>
     <string name="id_no_amber">Το Amber δεν είναι διαθέσιμο σε αυτό το τηλέφωνο.</string>
     <string name="id_amber_cancelled">Το αίτημα του Amber ακυρώθηκε.</string>
     <string name="id_amber_mismatch">Η απάντηση του Amber δεν ταιριάζει με το αίτημα.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Είναι το μέρος του SpellboundOS στο τηλέφωνο, του ελεύθερου συστήματος στο ρολόι σας. Φέρνει στον καρπό ειδοποιήσεις, κλήσεις, οδηγίες και μουσική, κρατά τα δεδομένα υγείας σας σε αυτό το τηλέφωνο και προσθέτει καντράν και εφαρμογές στο ρολόι.</string>
     <string name="ob_begin">Ας ξεκινήσουμε</string>
     <string name="ob_nostr_title">Η ταυτότητά σας στο Nostr</string>
-    <string name="ob_nostr_text">Το SBStore, το κατάστημα εφαρμογών για το ρολόι, λειτουργεί στο Nostr: οι δημιουργοί υπογράφουν τις εφαρμογές τους και η ταυτότητά σας είναι εκεί ο λογαριασμός σας, χωρίς e‑mail και κωδικό. Συνδεθείτε τώρα ή αργότερα από τη σελίδα Nostr.</string>
+    <string name="ob_nostr_text">Το SBStore, το κατάστημα εφαρμογών για το ρολόι, λειτουργεί στο Nostr: οι δημιουργοί υπογράφουν τις εφαρμογές τους και η ταυτότητά σας είναι εκεί ο λογαριασμός σας, χωρίς e‑mail και κωδικό. Συνδεθείτε τώρα ή αργότερα από τις Ρυθμίσεις.</string>
     <string name="ob_nostr_other">Άλλοι τρόποι σύνδεσης</string>
     <string name="ob_later">Όχι τώρα</string>
     <string name="ob_perm_title">Τι χρειάζεται το ρολόι</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Άνοιγμα πληροφοριών εφαρμογής</string>
     <string name="ob_allow">Δώστε τις άδειες</string>
     <string name="ob_start">Έναρξη</string>
+    <string name="page_relays">Relay Nostr</string>
+    <string name="set_nostr">Ταυτότητα Nostr</string>
+    <string name="set_nostr_none">Δεν έχει συνδεθεί</string>
+    <string name="relays_intro">Από εδώ προέρχονται το κατάστημα και το όνομά σας στο Nostr. Τα relay (wss://) μεταφέρουν τις υπογεγραμμένες λίστες, οι κατάλογοι (https://) κρατούν και τα αρχεία. Το τηλέφωνο επικοινωνεί μαζί τους μόνο όσο είναι ανοιχτή μια σελίδα που τα χρειάζεται.</string>
+    <string name="relays_catalogs">Κατάλογοι</string>
+    <string name="relays_suggested">Προτεινόμενα</string>
+    <string name="relay_address">Προσθήκη διεύθυνσης</string>
+    <string name="relay_add">Προσθήκη</string>
+    <string name="relay_ok">Απαντά</string>
+    <string name="relay_silent">Δεν απαντά</string>
+    <string name="relay_checking">Έλεγχος…</string>
+    <string name="relay_known">Η διεύθυνση υπάρχει ήδη στη λίστα.</string>
+    <string name="relay_full">Έως %d διευθύνσεις.</string>
+    <string name="relay_last">Χρειάζεται τουλάχιστον μία διεύθυνση.</string>
 </resources>

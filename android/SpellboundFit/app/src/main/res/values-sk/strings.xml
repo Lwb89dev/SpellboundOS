@@ -4,7 +4,6 @@
     <string name="tab_watch">Hodinky</string>
     <string name="tab_settings">Nastavenia</string>
     <string name="page_sensors">Snímače</string>
-    <string name="page_apps">Aplikácie pre hodinky</string>
     <string name="page_calls">Hovory a diktovanie</string>
     <string name="page_notifications">Upozornenia</string>
     <string name="page_look">Vzhľad</string>
@@ -105,7 +104,6 @@
     <string name="active_of">Zapnuté: %1$d z %2$d</string>
     <string name="set_link">Pripojenie</string>
     <string name="no_watch">Žiadne spárované hodinky</string>
-    <string name="set_apps_sub">Hľadaj, inštaluj a aktualizuj</string>
     <string name="set_phone">Telefón</string>
     <string name="mode_system">Podľa systému</string>
     <string name="mode_system_short">Systém</string>
@@ -404,11 +402,7 @@
     <string name="store_removing">Odstraňujem %s…</string>
     <string name="store_removed">%s odstránená z hodiniek</string>
     <string name="store_not_removed">Hodinky aplikáciu neodstránili.</string>
-    <string name="store_relays_title">Relé obchodu</string>
-    <string name="store_relays_text">Jedno až päť, každé v svojom riadku. Telefón ich osloví, len keď otvoríš túto obrazovku. wss:// je relé, https:// je katalóg.</string>
-    <string name="store_relays_default">Predvolené</string>
     <string name="store_relay_bad">Neplatná adresa: %s</string>
-    <string name="store_relay_count">Treba jedno až päť relé.</string>
     <string name="id_no_amber">Amber v tomto telefóne nie je.</string>
     <string name="id_amber_cancelled">Žiadosť Amber bola zrušená.</string>
     <string name="id_amber_mismatch">Odpoveď Amber nezodpovedá žiadosti.</string>
@@ -479,7 +473,7 @@
     <string name="ob_text">Telefónna časť SpellboundOS, slobodného systému v tvojich hodinkách. Prenáša na zápästie upozornenia, hovory, navigáciu a hudbu, uchováva tvoje zdravotné údaje v tomto telefóne a pridáva do hodiniek ciferníky a aplikácie.</string>
     <string name="ob_begin">Začať</string>
     <string name="ob_nostr_title">Tvoja identita Nostr</string>
-    <string name="ob_nostr_text">SBStore, obchod s aplikáciami pre hodinky, funguje na sieti Nostr: autori svoje aplikácie podpisujú a tvoja identita je tam tvojím účtom, bez e‑mailu a hesla. Prihlás sa teraz alebo neskôr na stránke Nostr.</string>
+    <string name="ob_nostr_text">SBStore, obchod s aplikáciami pre hodinky, funguje na sieti Nostr: autori svoje aplikácie podpisujú a tvoja identita je tam tvojím účtom, bez e‑mailu a hesla. Prihlás sa teraz alebo neskôr v Nastaveniach.</string>
     <string name="ob_nostr_other">Iné spôsoby prihlásenia</string>
     <string name="ob_later">Teraz nie</string>
     <string name="ob_perm_title">Čo hodinky potrebujú</string>
@@ -496,4 +490,18 @@
     <string name="ob_app_info">Otvoriť informácie o aplikácii</string>
     <string name="ob_allow">Udeliť povolenia</string>
     <string name="ob_start">Spustiť</string>
+    <string name="page_relays">Relé Nostr</string>
+    <string name="set_nostr">Identita Nostr</string>
+    <string name="set_nostr_none">Neprepojená</string>
+    <string name="relays_intro">Odtiaľto pochádza obchod a tvoje meno na Nostri. Relé (wss://) prenášajú podpísané zoznamy, katalógy (https://) uchovávajú aj súbory. Telefón ich osloví, len keď je otvorená stránka, ktorá ich potrebuje.</string>
+    <string name="relays_catalogs">Katalógy</string>
+    <string name="relays_suggested">Odporúčané</string>
+    <string name="relay_address">Pridať adresu</string>
+    <string name="relay_add">Pridať</string>
+    <string name="relay_ok">Odpovedá</string>
+    <string name="relay_silent">Neodpovedá</string>
+    <string name="relay_checking">Kontrolujem…</string>
+    <string name="relay_known">Táto adresa už v zozname je.</string>
+    <string name="relay_full">Najviac %d adries.</string>
+    <string name="relay_last">Potrebná je aspoň jedna adresa.</string>
 </resources>
