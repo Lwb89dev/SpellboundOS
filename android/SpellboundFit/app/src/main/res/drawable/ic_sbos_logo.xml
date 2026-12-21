@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The SpellboundOS mark: pixel-watch3/assets/logo.svg, as an Android vector. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp" android:height="128dp"
+    android:viewportWidth="256" android:viewportHeight="256">
+    <path android:strokeWidth="18" android:strokeLineCap="round"
+        android:pathData="M210.46,87.21 A92,92 0 1 1 122.21,36.18">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="-2.1" android:startY="128" android:endX="258.1" android:endY="128">
+                <item android:offset="0" android:color="#FFFFC46B"/>
+                <item android:offset="0.5" android:color="#FFFF7A18"/>
+                <item android:offset="1" android:color="#FFE5391B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M128,66 L137.64,118.36 L190,128 L137.64,137.64 L128,190 L118.36,137.64 L66,128 L118.36,118.36 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="66" android:startY="66" android:endX="190" android:endY="190">
+                <item android:offset="0" android:color="#FFFFC46B"/>
+                <item android:offset="0.5" android:color="#FFFF7A18"/>
+                <item android:offset="1" android:color="#FFE5391B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFC46B"
+        android:pathData="M196,40 L199.11,56.89 L216,60 L199.11,63.11 L196,80 L192.89,63.11 L176,60 L192.89,56.89 Z"/>
+</vector>

@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Semnare la distanță prin NIP‑46</string>
     <string name="nostr_bunker_title">Conectează un bunker</string>
     <string name="nostr_bunker_text">Telefonul contactează releele semnatarului după ce confirmați.</string>
-    <string name="nostr_nsec">Cheie privată</string>
-    <string name="nostr_nsec_sub">Importă un nsec pe telefon</string>
-    <string name="nostr_nsec_title">Importă o cheie privată</string>
-    <string name="nostr_nsec_text">Cheia este criptată pe telefon cu Android Keystore.</string>
     <string name="nostr_npub">Doar citire</string>
     <string name="nostr_npub_sub">Autentificare cu un npub</string>
     <string name="nostr_npub_title">Deschide o identitate publică</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s a fost eliminată de pe ceas</string>
     <string name="store_not_removed">Ceasul nu a eliminat aplicația.</string>
     <string name="store_relays_title">Releele magazinului</string>
-    <string name="store_relays_text">Între unul și cinci, câte unul pe rând. Telefonul le contactează doar când deschideți acest ecran.</string>
+    <string name="store_relays_text">Între unul și cinci, câte unul pe rând. Telefonul le contactează doar când deschideți acest ecran. wss:// este un releu, https:// este un catalog.</string>
     <string name="store_relays_default">Implicite</string>
     <string name="store_relay_bad">Adresă nevalidă: %s</string>
     <string name="store_relay_count">Sunt necesare între unul și cinci relee.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Răspunsul Amber nu corespunde cererii.</string>
     <string name="id_linked">Identitatea Nostr a fost conectată.</string>
     <string name="id_bunker_failed">Bunkerul nu a confirmat. Verificați linkul și permisiunea semnatarului.</string>
-    <string name="id_bad_nsec">Cheie nsec nevalidă.</string>
     <string name="id_bad_npub">Cheie publică Nostr nevalidă.</string>
     <string name="id_sign_failed">Semnătură nevalidă sau semnatar indisponibil.</string>
     <string name="id_unreadable">Arhiva Nostr nu poate fi citită. Autentificați-vă din nou pentru a o restaura.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Înlocuiește</string>
     <string name="backup_restored">Date importate</string>
     <string name="backup_restore_failed">Importul a eșuat</string>
+    <string name="ob_title">Bun venit în SpellboundFit</string>
+    <string name="ob_text">Este partea de pe telefon a SpellboundOS, sistemul liber de pe ceasul dumneavoastră. Aduce la încheietură notificări, apeluri, indicații și muzică, păstrează datele dumneavoastră de sănătate pe acest telefon și adaugă cadrane și aplicații pe ceas.</string>
+    <string name="ob_begin">Începeți</string>
+    <string name="ob_nostr_title">Identitatea dumneavoastră Nostr</string>
+    <string name="ob_nostr_text">SBStore, magazinul de aplicații pentru ceas, funcționează pe Nostr: autorii își semnează aplicațiile, iar identitatea dumneavoastră este acolo contul dumneavoastră, fără e‑mail sau parolă. Conectați-vă acum sau mai târziu, din pagina Nostr.</string>
+    <string name="ob_nostr_other">Alte moduri de conectare</string>
+    <string name="ob_later">Nu acum</string>
+    <string name="ob_perm_title">De ce are nevoie ceasul</string>
+    <string name="ob_perm_text">Ceasul lucrează împreună cu acest telefon. Android vă întreabă pentru fiecare permisiune; iată la ce folosesc.</string>
+    <string name="ob_bt_ok">Telefonul găsește ceasul și comunică cu el</string>
+    <string name="ob_bt_ask">Permiteți, ca telefonul să găsească ceasul și să comunice cu el</string>
+    <string name="ob_location">Locație</string>
+    <string name="ob_location_ask">Permiteți: această versiune de Android o cere pentru a căuta ceasul</string>
+    <string name="ob_post">Notificare de stare</string>
+    <string name="ob_post_ok">Vedeți dacă ceasul este conectat</string>
+    <string name="ob_post_ask">Permiteți, ca să vedeți dacă ceasul este conectat</string>
+    <string name="ob_access_ask">Permiteți, ca notificările, indicațiile și muzica să ajungă pe ceas</string>
+    <string name="ob_restricted">Dacă Android blochează comutatorul: deschideți informațiile aplicației, atingeți ⋮ în partea de sus, permiteți setările restricționate și încercați din nou.</string>
+    <string name="ob_app_info">Deschideți informațiile aplicației</string>
+    <string name="ob_allow">Acordați permisiunile</string>
+    <string name="ob_start">Porniți</string>
 </resources>

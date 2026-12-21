@@ -85,6 +85,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int REQUEST_RECORD_AUDIO = 1003;
     private static final int REQUEST_CONTACTS = 1004;
+    static final int REQUEST_ONBOARDING = 1005;
     private static final int BACKUP_EXPORT = 1301;
     private static final int BACKUP_IMPORT = 1302;
     private static final int HOME = 0;
@@ -128,6 +129,8 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private StorePanel store;
     private NostrIdentity identity;
     private FaceStudio studio;
+    /** The first-start pages, over the rest until they are finished. */
+    private Onboarding onboarding;
     private byte[] restoredExport;
     private boolean dark;
 
@@ -171,7 +174,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         accent = dark ? bright : AppTheme.DEEP[accentIndex];
         tint = dark ? 0xFF292C33 : 0xFFEAE7E1;
         line = dark ? 0xFF34373F : 0xFFD3CEC5;
-        identity = new NostrIdentity(this, () -> { if (tab == NOSTR) render(); },
+        identity = new NostrIdentity(this, () -> {
+                    if (onboarding != null) onboarding.refresh();
+                    if (tab == NOSTR) render();
+                },
                 this::message, this::authorizeSigner, restored == null ? null : restored.getString("amber_event"));
         restoredExport = restored == null ? null : restored.getByteArray("face_export");
         pairing = new PairingStore(this);
@@ -184,17 +190,18 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
         shell = column();
         shell.setBackgroundColor(background);
-        shell.setOnApplyWindowInsetsListener((view, insets) -> {
+        View.OnApplyWindowInsetsListener bars = (view, insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
             } else {
                 view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                         insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             }
             return insets;
-        });
+        };
+        shell.setOnApplyWindowInsetsListener(bars);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
         }
@@ -215,7 +222,15 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         navigation.setBackgroundColor(surface);
         navigation.setPadding(dp(12), dp(5), dp(12), dp(5));
         shell.addView(navigation);
-        setContentView(shell);
+        FrameLayout stage = new FrameLayout(this);
+        stage.addView(shell);
+        setContentView(stage);
+        if (Onboarding.wanted(this)) {
+            onboarding = new Onboarding(this, restored == null ? 0 : restored.getInt("onboarding"), this::leaveOnboarding);
+            onboarding.panel.setOnApplyWindowInsetsListener(bars);
+            shell.setVisibility(View.INVISIBLE); // also out of reach of a screen reader
+            stage.addView(onboarding.panel);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
@@ -234,6 +249,35 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         if (restored == null) resumeLink();
     }
 
+    /** The guide opens onto the app: it shrinks into the middle, as the watch's own guide does. */
+    private void leaveOnboarding() {
+        Onboarding guide = onboarding;
+        onboarding = null;
+        shell.setVisibility(View.VISIBLE);
+        render();
+        resumeLink(); // the permission for Bluetooth may have come only now
+        Runnable away = () -> {
+            guide.close();
+            ViewGroup parent = (ViewGroup) guide.panel.getParent();
+            if (parent != null) parent.removeView(guide.panel);
+        };
+        int w = guide.panel.getWidth(), h = guide.panel.getHeight();
+        if (!guide.panel.isAttachedToWindow() || w == 0 || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            away.run();
+            return;
+        }
+        android.animation.Animator shrink = android.view.ViewAnimationUtils.createCircularReveal(
+                guide.panel, w / 2, h / 2, (float) Math.hypot(w, h) / 2, 0);
+        shrink.setDuration(420);
+        shrink.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                guide.panel.setVisibility(View.GONE);
+                guide.panel.post(away);
+            }
+        });
+        shrink.start();
+    }
+
     /** Opening the app brings the watch back, unless the user was the one who disconnected it. */
     private void resumeLink() {
         if (!pairing.hasPairing() || adapter == null || !adapter.isEnabled()
@@ -248,6 +292,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     protected void onSaveInstanceState(Bundle out) {
         out.putInt("tab", tab);
         out.putInt("root", root);
+        if (onboarding != null) out.putInt("onboarding", onboarding.page());
         out.putString("amber_event", identity.pendingAmberEvent());
         out.putByteArray("face_export", studio == null ? restoredExport : studio.pendingExport());
         super.onSaveInstanceState(out);
@@ -271,20 +316,21 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             lastNotificationAccess = listening;
             render();
         }
-        askPostNotificationsOnce();
+        if (onboarding != null) onboarding.refresh(); // it asks for the permissions itself
+        else askPostNotificationsOnce();
     }
 
     private boolean lastNotificationAccess = true;
     private boolean askedPostNotifications;
 
     /** Android drops notification access when the app is reinstalled: without it nothing reaches the watch. */
-    private boolean notificationAccess() {
+    boolean notificationAccess() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         return nm != null && nm.isNotificationListenerAccessGranted(
                 new ComponentName(this, WatchNotificationListener.class));
     }
 
-    private void openNotificationAccess() {
+    void openNotificationAccess() {
         Intent intent;
         if (Build.VERSION.SDK_INT >= 30) {
             intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
@@ -311,6 +357,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     protected void onDestroy() {
         identity.close();
+        if (onboarding != null) onboarding.close();
         if (effectsWeb != null) {
             ViewGroup parent = (ViewGroup) effectsWeb.getParent();
             if (parent != null) parent.removeView(effectsWeb);
@@ -362,7 +409,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     @Override
     public void onBackPressed() {
-        if (tab != root) goTo(root);
+        if (onboarding != null) {
+            if (!onboarding.back()) super.onBackPressed();
+        } else if (tab != root) goTo(root);
         else if (tab != HOME) goTo(HOME);
         else super.onBackPressed();
     }
@@ -547,7 +596,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     /** Rows in one card, with a hairline between them. */
-    private LinearLayout group(View... rows) {
+    LinearLayout group(View... rows) {
         LinearLayout card = column();
         card.setBackground(shape(surface, 24));
         card.setClipToOutline(true);
@@ -578,7 +627,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     }
 
     /** A permission or a download: a check mark once it is there. */
-    private LinearLayout need(String icon, String title, boolean done, String yes, String no, Runnable action) {
+    LinearLayout need(String icon, String title, boolean done, String yes, String no, Runnable action) {
         return row(icon, title, done ? yes : no, done ? muted : accent, done ? "check" : "arrow",
                 done ? good() : accent, done ? null : action);
     }
@@ -999,14 +1048,9 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         if (method.isEmpty()) {
             add(body, group(
                     act("nostr", "Bunker", getString(R.string.nostr_bunker_sub), !identity.busy(),
-                            () -> askIdentity("bunker", getString(R.string.nostr_bunker_title), "bunker://…",
-                                    getString(R.string.nostr_bunker_text))),
-                    act("key", getString(R.string.nostr_nsec), getString(R.string.nostr_nsec_sub), !identity.busy(),
-                            () -> askIdentity("nsec", getString(R.string.nostr_nsec_title), "nsec1…",
-                                    getString(R.string.nostr_nsec_text))),
+                            () -> askIdentity("bunker")),
                     act("person", getString(R.string.nostr_npub), getString(R.string.nostr_npub_sub), !identity.busy(),
-                            () -> askIdentity("npub", getString(R.string.nostr_npub_title), "npub1…",
-                                    getString(R.string.nostr_npub_text)))), 12);
+                            () -> askIdentity("npub"))), 12);
         } else {
             LinearLayout logout = act("power", getString(R.string.nostr_logout), getString(R.string.nostr_logout_sub), true,
                     () -> new AlertDialog.Builder(this).setTitle(getString(R.string.nostr_logout_title))
@@ -1022,13 +1066,23 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
     }
 
-    private String identityMethod(String method) {
+    String identityMethod(String method) {
         return switch (method) {
             case "amber" -> getString(R.string.nostr_by_amber);
             case "bunker" -> getString(R.string.nostr_by_bunker);
-            case "nsec" -> getString(R.string.nostr_by_nsec);
+            case "nsec" -> getString(R.string.nostr_by_nsec); // from an older version, see NostrIdentity.login
             default -> getString(R.string.nostr_by_npub);
         };
+    }
+
+    /** Asks for what a way to sign in needs: a bunker address or a public key. Never a private key. */
+    void askIdentity(String method) {
+        switch (method) {
+            case "bunker" -> askIdentity(method, getString(R.string.nostr_bunker_title), "bunker://…",
+                    getString(R.string.nostr_bunker_text));
+            default -> askIdentity(method, getString(R.string.nostr_npub_title), "npub1…",
+                    getString(R.string.nostr_npub_text));
+        }
     }
 
     private void askIdentity(String method, String title, String hint, String explanation) {
@@ -1754,6 +1808,10 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == REQUEST_ONBOARDING) {
+            if (onboarding != null) onboarding.onPermissions(permissions, results);
+            return;
+        }
         if (code == REQUEST_CONTACTS) {
             boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
             message(granted ? getString(R.string.contacts_granted) : getString(R.string.contacts_denied));

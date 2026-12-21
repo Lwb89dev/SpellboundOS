@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,8 +21,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-// The store of watch apps: the phone reads the NIP-82 events of the relays and
-// downloads the files. It applies the watch's own checks, so that what is bad
+// The store of watch apps: the phone reads the NIP-82 events of relays (wss://)
+// and of catalogues (https://, see watchapps.CatalogIndex), and downloads the files. It applies the watch's own checks, so that what is bad
 // is not offered; the watch checks everything again.
 
 const (
@@ -31,7 +33,7 @@ const (
 
 type storeList struct {
 	Apps   []watchapps.Offer `json:"apps"`
-	Failed []string          `json:"failed,omitempty"` // relays that did not answer
+	Failed []string          `json:"failed,omitempty"` // relays and catalogues that did not answer
 }
 
 type storeFile struct {
@@ -119,8 +121,48 @@ func relayEvents(ctx context.Context, relay string, filters ...nostr.Filter) ([]
 	return out, nil
 }
 
-func listStore(ctx context.Context, relays []string) response {
-	clean, err := relayList(relays)
+// catalogEvents reads the list of a catalogue.
+func catalogEvents(ctx context.Context, base string) ([]nostr.Event, error) {
+	client := storeClient()
+	defer client.CloseIdleConnections()
+	raw, err := download(ctx, client, base+"/"+watchapps.CatalogIndex, maxRelayBytes)
+	if err != nil {
+		return nil, err
+	}
+	var list watchapps.CatalogEvents
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	return list.Events[:min(len(list.Events), maxRelayEvents)], nil
+}
+
+// storeSources checks the owner's list and tells relays from catalogues.
+func storeSources(addresses []string) (sources []string, err error) {
+	if len(addresses) == 0 || len(addresses) > 5 {
+		return nil, errors.New("expected one to five addresses")
+	}
+	for _, address := range addresses {
+		if !isCatalog(address) {
+			relay, err := relayList([]string{address})
+			if err != nil {
+				return nil, err
+			}
+			sources = append(sources, relay[0])
+			continue
+		}
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(address) > 1024 {
+			return nil, errors.New("bad catalogue address")
+		}
+		sources = append(sources, strings.TrimRight(address, "/"))
+	}
+	return sources, nil
+}
+
+func isCatalog(address string) bool { return strings.HasPrefix(address, "https://") }
+
+func listStore(ctx context.Context, addresses []string) response {
+	clean, err := storeSources(addresses)
 	if err != nil {
 		return response{Error: "bad_relays"}
 	}
@@ -129,19 +171,29 @@ func listStore(ctx context.Context, relays []string) response {
 	found := make([][]nostr.Event, len(clean))
 	failed := make([]bool, len(clean))
 	var wg sync.WaitGroup
-	for i, relay := range clean {
+	for i, source := range clean {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			events, err := relayEvents(ctx, relay, appFilters()...)
+			var events []nostr.Event
+			var err error
+			if isCatalog(source) {
+				events, err = catalogEvents(ctx, source)
+			} else {
+				events, err = relayEvents(ctx, source, appFilters()...)
+			}
 			found[i], failed[i] = events, err != nil
 		}()
 	}
 	wg.Wait()
 	var list storeList
 	var events []nostr.Event
+	hosted := map[string]bool{}
 	for i := range clean {
 		events = append(events, found[i]...)
+		if isCatalog(clean[i]) {
+			maps.Copy(hosted, watchapps.Hosted(found[i]))
+		}
 		if failed[i] {
 			list.Failed = append(list.Failed, clean[i])
 		}
@@ -149,11 +201,11 @@ func listStore(ctx context.Context, relays []string) response {
 	if len(list.Failed) == len(clean) && len(events) == 0 {
 		return response{Error: "relays_unreachable"}
 	}
-	list.Apps = watchapps.Catalog(events)
+	list.Apps = watchapps.Catalog(events, hosted)
 	return response{Store: list}
 }
 
-func download(ctx context.Context, client *http.Client, address string) ([]byte, error) {
+func download(ctx context.Context, client *http.Client, address string, limit int64) ([]byte, error) {
 	if u, err := url.Parse(address); err != nil || u.Scheme != "https" {
 		return nil, errors.New("not an https address")
 	}
@@ -169,18 +221,34 @@ func download(ctx context.Context, client *http.Client, address string) ([]byte,
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, watchapps.MaxAppBytes+1))
-	if err == nil && len(raw) > watchapps.MaxAppBytes {
-		err = errors.New("larger than an app can be")
+	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err == nil && int64(len(raw)) > limit {
+		err = errors.New("too large")
 	}
 	return raw, err
 }
 
 // fetchApp downloads the file of a signed asset event and packs the two for the
 // watch. One server may be down or serve something else: the next one is tried.
-func fetchApp(ctx context.Context, raw string) response {
-	asset, urls, err := watchapps.ParseAsset(raw)
-	if err != nil || len(urls) == 0 {
+// The owner's catalogues come first: the author's server then never hears of it.
+func fetchApp(ctx context.Context, raw string, addresses []string) response {
+	asset, own, err := watchapps.ParseAsset(raw)
+	if err != nil {
+		return response{Error: "bad_event"}
+	}
+	var urls []string
+	if file := watchapps.CatalogFile(asset); file != "" && len(addresses) > 0 {
+		sources, err := storeSources(addresses)
+		if err != nil {
+			return response{Error: "bad_relays"}
+		}
+		for _, source := range sources {
+			if isCatalog(source) {
+				urls = append(urls, source+"/"+file)
+			}
+		}
+	}
+	if urls = append(urls, own...); len(urls) == 0 {
 		return response{Error: "bad_event"}
 	}
 	client := storeClient()
@@ -188,7 +256,7 @@ func fetchApp(ctx context.Context, raw string) response {
 	failure := "download_failed"
 	for _, address := range urls {
 		one, cancel := context.WithTimeout(ctx, 40*time.Second)
-		wasm, err := download(one, client, address)
+		wasm, err := download(one, client, address, watchapps.MaxAppBytes)
 		cancel()
 		if err != nil {
 			continue

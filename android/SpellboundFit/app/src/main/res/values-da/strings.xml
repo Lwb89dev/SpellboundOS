@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Ekstern signer via NIP‑46</string>
     <string name="nostr_bunker_title">Forbind en bunker</string>
     <string name="nostr_bunker_text">Telefonen kontakter signerens relays, når du har bekræftet.</string>
-    <string name="nostr_nsec">Privat nøgle</string>
-    <string name="nostr_nsec_sub">Importér en nsec på telefonen</string>
-    <string name="nostr_nsec_title">Importér en privat nøgle</string>
-    <string name="nostr_nsec_text">Nøglen krypteres på telefonen med Android Keystore.</string>
     <string name="nostr_npub">Kun læsning</string>
     <string name="nostr_npub_sub">Log ind med en npub</string>
     <string name="nostr_npub_title">Åbn en offentlig identitet</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s er fjernet fra uret</string>
     <string name="store_not_removed">Uret fjernede ikke appen.</string>
     <string name="store_relays_title">Butikkens relays</string>
-    <string name="store_relays_text">Fra et til fem, et pr. linje. Telefonen kontakter dem kun, når du åbner denne skærm.</string>
+    <string name="store_relays_text">Fra et til fem, et pr. linje. Telefonen kontakter dem kun, når du åbner denne skærm. wss:// er et relay, https:// er et katalog.</string>
     <string name="store_relays_default">Standard</string>
     <string name="store_relay_bad">Ugyldig adresse: %s</string>
     <string name="store_relay_count">Der skal bruges et til fem relays.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Ambers svar passer ikke til anmodningen.</string>
     <string name="id_linked">Nostr-identiteten er tilknyttet.</string>
     <string name="id_bunker_failed">Bunkeren bekræftede ikke. Tjek linket og signerens tilladelse.</string>
-    <string name="id_bad_nsec">Ugyldig nsec-nøgle.</string>
     <string name="id_bad_npub">Ugyldig offentlig Nostr-nøgle.</string>
     <string name="id_sign_failed">Ugyldig signatur, eller signeren er ikke tilgængelig.</string>
     <string name="id_unreadable">Nostr-arkivet kan ikke læses. Log ind igen for at gendanne det.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Erstat</string>
     <string name="backup_restored">Data importeret</string>
     <string name="backup_restore_failed">Importen mislykkedes</string>
+    <string name="ob_title">Velkommen til SpellboundFit</string>
+    <string name="ob_text">Telefondelen af SpellboundOS, det frie system på dit ur. Den bringer notifikationer, opkald, rutevejledning og musik til håndleddet, gemmer dine sundhedsdata på denne telefon og føjer urskiver og apps til uret.</string>
+    <string name="ob_begin">Begynd</string>
+    <string name="ob_nostr_title">Din Nostr‑identitet</string>
+    <string name="ob_nostr_text">SBStore, butikken med apps til uret, bygger på Nostr: udviklerne signerer deres apps, og din identitet er din konto der, uden e‑mail og adgangskode. Log ind nu, eller senere fra Nostr‑siden.</string>
+    <string name="ob_nostr_other">Andre måder at logge ind på</string>
+    <string name="ob_later">Ikke nu</string>
+    <string name="ob_perm_title">Det har uret brug for</string>
+    <string name="ob_perm_text">Uret arbejder sammen med denne telefon. Android spørger dig om hver tilladelse; her ser du, hvad de bruges til.</string>
+    <string name="ob_bt_ok">Telefonen finder uret og taler med det</string>
+    <string name="ob_bt_ask">Tillad, for at finde uret og tale med det</string>
+    <string name="ob_location">Placering</string>
+    <string name="ob_location_ask">Tillad: denne Android‑version kræver det for at søge efter uret</string>
+    <string name="ob_post">Statusnotifikation</string>
+    <string name="ob_post_ok">Du ser, om uret er forbundet</string>
+    <string name="ob_post_ask">Tillad, for at se, om uret er forbundet</string>
+    <string name="ob_access_ask">Tillad, for at få notifikationer, rutevejledning og musik på uret</string>
+    <string name="ob_restricted">Hvis Android låser kontakten: åbn appoplysningerne, tryk på ⋮ øverst, tillad begrænsede indstillinger, og prøv igen.</string>
+    <string name="ob_app_info">Åbn appoplysningerne</string>
+    <string name="ob_allow">Giv tilladelserne</string>
+    <string name="ob_start">Start</string>
 </resources>

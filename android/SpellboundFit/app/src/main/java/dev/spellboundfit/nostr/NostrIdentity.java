@@ -130,22 +130,19 @@ public final class NostrIdentity {
         }
     }
 
+    /**
+     * Signs in with a signer or a public key. A private key is no longer taken: it belongs in a signer.
+     * An identity saved with one by an older version stays until its owner leaves it, because this may
+     * be the only copy of the key.
+     */
     public void login(String method, String value) {
-        String operation = "bunker".equals(method) ? "connect" : "nsec".equals(method) ? "secret" : "public";
+        String operation = "bunker".equals(method) ? "connect" : "public";
         submit(json("operation", operation, "value", value), reply -> {
-            String protectedValue = switch (method) {
-                case "bunker" -> reply.getJSONObject("session").toString();
-                case "nsec" -> value.trim();
-                default -> "";
-            };
+            String protectedValue = "bunker".equals(method) ? reply.getJSONObject("session").toString() : "";
             save(method, reply.getString("pubkey"), reply.getString("npub"), protectedValue);
             signatureConfirmed = false;
             message.accept(activity.getString(R.string.id_linked));
-        }, switch (method) {
-            case "bunker" -> activity.getString(R.string.id_bunker_failed);
-            case "nsec" -> activity.getString(R.string.id_bad_nsec);
-            default -> activity.getString(R.string.id_bad_npub);
-        });
+        }, activity.getString("bunker".equals(method) ? R.string.id_bunker_failed : R.string.id_bad_npub));
     }
 
     public void checkSignature() {

@@ -4,9 +4,10 @@ Contents: [try it on your watch](#try-it-on-your-watch) ·
 [the listing](#the-listing) · [the file](#the-file) · [the events](#the-events) ·
 [sign](#sign) · [send](#send) · [updates](#updates) · [what can go wrong](#what-can-go-wrong)
 
-**State of things (2026-12-17):** the phone app has a store screen that reads the
-relays and installs. No app has been published yet, so the first one is also the
-first real test of the whole path. Say so to the user.
+**State of things (2026-12-21):** the phone app has a store screen that reads the
+public catalogue ([spellbound-os/store](https://github.com/spellbound-os/store))
+and Nostr relays, and installs. To publish, open a pull request there: a program
+checks it and merges it, and its README has the rules. Relays are an addition.
 
 ## Try it on your watch
 
@@ -72,7 +73,10 @@ author and time: so sign exactly these, changing nothing.
 
 ## Sign
 
-The user signs, in a tool of their choice that signs an event as it is (a NIP-07
+`go run ./cmd/store-sign build/events build/signed` (in `pixel-watch3/`) has the
+three signed by the user's own signer, such as Amber: the user runs it and types
+the `bunker://` address there, never in the chat. Or they sign in a tool of their
+choice that signs an event as it is (a NIP-07
 extension, a NIP-46 bunker such as Amber on the phone, a command-line signer that
 talks to a bunker). Save the signed events under the same names in a new
 directory and check them:
@@ -90,10 +94,14 @@ treat it as exposed.
 
 ## Send
 
+To the catalogue: a pull request that adds `apps/<npub>/<app id>/` with `app.wasm`
+and the three signed events. The catalogue then hosts the file too. To relays:
+
 Show the user what will go out and where, and wait for a clear yes: the file
 first, then asset, release, app, so that nobody sees a release without its file.
-Relays: the phone app looks on `wss://relay.zapstore.dev`, `wss://relay.damus.io`
-and `wss://nos.lol` unless its owner changed the list, so at least one of these
+Relays: the phone app looks on `wss://relay.damus.io`, `wss://nos.lol` and
+`wss://relay.primal.net` unless its owner changed the list (Zapstore's relay
+takes Android apps only), so at least one of these
 must have the events (publishing there is not tried yet; a relay may refuse). Afterwards read the three events back from a relay, and
 download the file and compare its hash.
 

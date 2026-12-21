@@ -50,6 +50,14 @@ debuggable o se contiene il percorso della home di chi compila. Anche Gradle
 Debug e release hanno firme diverse: per passare dall’una all’altra l’app va
 disinstallata, perdendo dati, accesso Nostr e associazione con il watch.
 
+## Primo avvio
+
+La prima volta l'app apre una guida di tre pagine (`Onboarding.java`): che cos'è, l'accesso con
+Nostr (servirà a SBStore, si può rimandare) e i permessi con il loro motivo. Chiede Bluetooth
+(posizione fino ad Android 11), notifica di stato, contatti e accesso alle notifiche. Il microfono
+si chiede solo dove il modello vocale locale non può girare. Un permesso negato non blocca l'app.
+Chi aggiorna vede la guida una volta.
+
 ## Identità Nostr
 
 - **Amber** richiede la chiave pubblica tramite NIP-55. Il controllo di firma
@@ -61,10 +69,12 @@ disinstallata, perdendo dati, accesso Nostr e associazione con il watch.
   companion chiede prima di aprire il browser. La sessione conserva la
   chiave client, la chiave del firmatario e i relay. Il token iniziale
   viene usato durante la procedura di accesso.
-- **nsec** importa una chiave NIP-19 e firma localmente. **Sola lettura**
-  accetta una `npub` o la corrispondente chiave pubblica esadecimale.
-- La chiave privata importata e la sessione bunker vengono entrambe cifrate
-  con Android Keystore. **Esci** rimuove l’identità e la chiave locale
+- **Sola lettura** accetta una `npub` o la corrispondente chiave pubblica
+  esadecimale.
+- L'app non chiede mai una chiave privata (`nsec`): sta nel firmatario. Chi
+  era entrato con una nsec in una versione precedente resta collegato finché
+  non esce, perché quella potrebbe essere la sua unica copia.
+- La sessione bunker (e un'eventuale vecchia nsec) è cifrata con Android Keystore. **Esci** rimuove l’identità e la chiave locale
   dall’app. La prova di firma non pubblica l’evento e le credenziali
   Nostr restano sul telefono.
 - La scheda mostra il **nome** scelto nel profilo Nostr (kind 0), non la

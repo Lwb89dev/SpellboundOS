@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Etäallekirjoittaja, NIP‑46</string>
     <string name="nostr_bunker_title">Yhdistä bunker</string>
     <string name="nostr_bunker_text">Puhelin ottaa yhteyttä allekirjoittajan releisiin, kun olet vahvistanut.</string>
-    <string name="nostr_nsec">Yksityinen avain</string>
-    <string name="nostr_nsec_sub">Tuo nsec puhelimeen</string>
-    <string name="nostr_nsec_title">Tuo yksityinen avain</string>
-    <string name="nostr_nsec_text">Avain salataan puhelimessa Android Keystorella.</string>
     <string name="nostr_npub">Vain luku</string>
     <string name="nostr_npub_sub">Kirjaudu npubilla</string>
     <string name="nostr_npub_title">Avaa julkinen identiteetti</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s poistettu kellosta</string>
     <string name="store_not_removed">Kello ei poistanut sovellusta.</string>
     <string name="store_relays_title">Kaupan releet</string>
-    <string name="store_relays_text">Yhdestä viiteen, yksi riviä kohden. Puhelin ottaa niihin yhteyttä vain, kun avaat tämän näytön.</string>
+    <string name="store_relays_text">Yhdestä viiteen, yksi riviä kohden. Puhelin ottaa niihin yhteyttä vain, kun avaat tämän näytön. wss:// on rele, https:// on luettelo.</string>
     <string name="store_relays_default">Oletus</string>
     <string name="store_relay_bad">Osoite ei kelpaa: %s</string>
     <string name="store_relay_count">Tarvitaan yhdestä viiteen relettä.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amberin vastaus ei vastaa pyyntöä.</string>
     <string name="id_linked">Nostr-identiteetti liitetty.</string>
     <string name="id_bunker_failed">Bunker ei vahvistanut. Tarkista linkki ja allekirjoittajan lupa.</string>
-    <string name="id_bad_nsec">nsec-avain ei kelpaa.</string>
     <string name="id_bad_npub">Julkinen Nostr-avain ei kelpaa.</string>
     <string name="id_sign_failed">Allekirjoitus ei kelpaa tai allekirjoittaja ei ole saatavilla.</string>
     <string name="id_unreadable">Nostr-arkistoa ei voi lukea. Palauta se kirjautumalla uudelleen.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Korvaa</string>
     <string name="backup_restored">Tiedot tuotu</string>
     <string name="backup_restore_failed">Tuonti epäonnistui</string>
+    <string name="ob_title">Tervetuloa SpellboundFitiin</string>
+    <string name="ob_text">SpellboundOS:n, kellosi vapaan järjestelmän, puhelinosa. Se tuo ilmoitukset, puhelut, reittiohjeet ja musiikin ranteeseen, säilyttää terveystietosi tässä puhelimessa ja lisää kelloon kellotauluja ja sovelluksia.</string>
+    <string name="ob_begin">Aloita</string>
+    <string name="ob_nostr_title">Nostr‑identiteettisi</string>
+    <string name="ob_nostr_text">SBStore, kellon sovelluskauppa, toimii Nostrissa: tekijät allekirjoittavat sovelluksensa, ja identiteettisi on siellä tilisi ilman sähköpostia tai salasanaa. Kirjaudu nyt tai myöhemmin Nostr‑sivulta.</string>
+    <string name="ob_nostr_other">Muut kirjautumistavat</string>
+    <string name="ob_later">Ei nyt</string>
+    <string name="ob_perm_title">Mitä kello tarvitsee</string>
+    <string name="ob_perm_text">Kello toimii yhdessä tämän puhelimen kanssa. Android kysyy jokaista lupaa; tästä näet, mihin niitä käytetään.</string>
+    <string name="ob_bt_ok">Puhelin löytää kellon ja on siihen yhteydessä</string>
+    <string name="ob_bt_ask">Salli, jotta puhelin löytää kellon ja saa siihen yhteyden</string>
+    <string name="ob_location">Sijainti</string>
+    <string name="ob_location_ask">Salli: tämä Android‑versio vaatii sen kellon etsimiseen</string>
+    <string name="ob_post">Tilailmoitus</string>
+    <string name="ob_post_ok">Näet, onko kello yhdistetty</string>
+    <string name="ob_post_ask">Salli, niin näet, onko kello yhdistetty</string>
+    <string name="ob_access_ask">Salli, jotta ilmoitukset, reittiohjeet ja musiikki tulevat kelloon</string>
+    <string name="ob_restricted">Jos Android lukitsee kytkimen: avaa sovelluksen tiedot, napauta ylhäällä ⋮, salli rajoitetut asetukset ja yritä uudelleen.</string>
+    <string name="ob_app_info">Avaa sovelluksen tiedot</string>
+    <string name="ob_allow">Anna luvat</string>
+    <string name="ob_start">Käynnistä</string>
 </resources>

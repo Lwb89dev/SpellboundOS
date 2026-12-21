@@ -3,6 +3,7 @@ package watchapps
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +32,8 @@ type Offer struct {
 	Asset       string   `json:"asset"` // the signed 3063 event, as JSON
 }
 
+var hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // maxOffers bounds the list: a relay can send any number of apps.
 const maxOffers = 500
 
@@ -57,8 +60,9 @@ func ShownText(s string, limit int, lines bool) string {
 
 // Catalog puts together what can be installed from the events of any number of
 // relays, newest release first. Whatever does not add up is left out: a relay
-// carries events of strangers.
-func Catalog(events []nostr.Event) []Offer {
+// carries events of strangers. hosted holds the hashes of the files a catalogue
+// has: those need no address of their own.
+func Catalog(events []nostr.Event, hosted map[string]bool) []Offer {
 	type key struct {
 		author nostr.PubKey
 		id     string
@@ -104,7 +108,7 @@ func Catalog(events []nostr.Event) []Offer {
 				if !ok {
 					continue
 				}
-				o, err := offer(app, rel, asset)
+				o, err := offer(app, rel, asset, hosted[first(asset.Tags, "x")])
 				if err == nil && (best == nil || CompareVersions(o.Version, best.Version) > 0) {
 					best = o
 				}
@@ -126,7 +130,7 @@ func Catalog(events []nostr.Event) []Offer {
 	return out[:min(len(out), maxOffers)]
 }
 
-func offer(app, release, asset nostr.Event) (*Offer, error) {
+func offer(app, release, asset nostr.Event, hosted bool) (*Offer, error) {
 	if err := VerifyRelease(app, release, asset); err != nil {
 		return nil, err
 	}
@@ -144,7 +148,7 @@ func offer(app, release, asset nostr.Event) (*Offer, error) {
 		return nil, errors.New("needs a newer watch")
 	case len(asset.String()) > 6<<10: // it goes back and forth inside the phone app
 		return nil, errors.New("event too large")
-	case first(asset.Tags, "m") != MIMEType || len(assetURLs(asset)) == 0:
+	case first(asset.Tags, "m") != MIMEType || (!hosted && len(assetURLs(asset)) == 0):
 		return nil, errors.New("nothing to download")
 	case !httpsURL(first(app.Tags, "repository")):
 		return nil, errors.New("no source code")
@@ -193,4 +197,43 @@ func ParseAsset(raw string) (asset nostr.Event, urls []string, err error) {
 		return asset, nil, err
 	}
 	return asset, assetURLs(asset), nil
+}
+
+// ---- a catalogue on the web ----------------------------------------------------
+
+// A catalogue is a plain web directory: the signed events in CatalogIndex, and
+// every file under its own hash. It needs no trust: it can leave an app out, but
+// not change one. Anyone can keep a copy.
+
+// PublicCatalog is the catalogue of the project: github.com/spellbound-os/store.
+const PublicCatalog = "https://spellbound-os.github.io/store"
+
+// CatalogIndex is the name of the list of events.
+const CatalogIndex = "catalog.json"
+
+// CatalogEvents is what CatalogIndex holds.
+type CatalogEvents struct {
+	Version int           `json:"version"`
+	Events  []nostr.Event `json:"events"`
+}
+
+// CatalogFile is where a catalogue keeps the file of an asset, or "" if the
+// event does not name one hash.
+func CatalogFile(asset nostr.Event) string {
+	x := all(asset.Tags, "x")
+	if len(x) != 1 || !hashPattern.MatchString(x[0]) {
+		return ""
+	}
+	return "files/" + x[0] + ".wasm"
+}
+
+// Hosted returns the hashes of the assets among the events of a catalogue.
+func Hosted(events []nostr.Event) map[string]bool {
+	out := map[string]bool{}
+	for _, ev := range events {
+		if ev.Kind == KindAsset && CatalogFile(ev) != "" {
+			out[first(ev.Tags, "x")] = true
+		}
+	}
+	return out
 }

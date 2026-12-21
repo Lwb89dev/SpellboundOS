@@ -120,6 +120,21 @@ it cannot change one.
 the first author you install from is who you think. Look at the author's profile
 and the source code.
 
+## The catalogue
+
+A relay may refuse or forget an app at any time, and a file server may go away.
+So the phone also reads a catalogue: a plain web directory with a copy of the
+signed events (`catalog.json`) and of the files (`files/<sha256>.wasm`). It needs
+no more trust than a relay, since every signature and hash is checked the same
+way, and anyone can keep a copy of it. An app in a catalogue needs no `url` tag;
+without one, `apps events` writes the address the file will have there.
+
+The public catalogue is [spellbound-os/store](https://github.com/spellbound-os/store).
+Authors open a pull request
+with `apps/<npub>/<app id>/`; `cmd/store-catalog` applies the rules of the phone
+and the watch, and what passes is merged and published without a person. What an
+app does is not reviewed.
+
 ## The developer tool
 
 `make pixel-watch3-host` builds `build/pixel-watch3/spellbound` (Linux, needs
@@ -152,8 +167,8 @@ data.
 
 ## The store screen
 
-In the phone app: Orologio, then «App per l’orologio». The phone asks its relays (one to five,
-the owner can change them) only while this screen is open, with the tag `f` of
+In the phone app: Orologio, then «App per l’orologio». The phone asks its relays and
+catalogues (one to five, the owner can change them) only while this screen is open, with the tag `f` of
 this platform. It drops events with a wrong signature, releases that do not
 belong together, apps that use a Google service, and anything without source
 code or a download address. Two authors with the same id are shown as two apps.

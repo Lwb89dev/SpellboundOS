@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">NIP‑46 によるリモート署名</string>
     <string name="nostr_bunker_title">bunker に接続</string>
     <string name="nostr_bunker_text">確認後、スマホが署名者のリレーに接続します。</string>
-    <string name="nostr_nsec">秘密鍵</string>
-    <string name="nostr_nsec_sub">nsec をスマホにインポート</string>
-    <string name="nostr_nsec_title">秘密鍵をインポート</string>
-    <string name="nostr_nsec_text">鍵はスマホ上で Android Keystore により暗号化されます。</string>
     <string name="nostr_npub">閲覧専用</string>
     <string name="nostr_npub_sub">npub でログイン</string>
     <string name="nostr_npub_title">公開アイデンティティを開く</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s を時計から削除しました</string>
     <string name="store_not_removed">時計がアプリを削除しませんでした。</string>
     <string name="store_relays_title">ストアのリレー</string>
-    <string name="store_relays_text">1～5 個、1 行に 1 つ。スマホがリレーに接続するのは、この画面を開いたときだけです。</string>
+    <string name="store_relays_text">1～5 個、1 行に 1 つ。スマホがリレーに接続するのは、この画面を開いたときだけです。wss:// はリレー、https:// はカタログです。</string>
     <string name="store_relays_default">デフォルト</string>
     <string name="store_relay_bad">無効なアドレス：%s</string>
     <string name="store_relay_count">リレーは 1～5 個必要です。</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amber の応答がリクエストと一致しません。</string>
     <string name="id_linked">Nostr アイデンティティを連携しました。</string>
     <string name="id_bunker_failed">bunker が確認しませんでした。リンクと署名者の許可を確認してください。</string>
-    <string name="id_bad_nsec">nsec 鍵が無効です。</string>
     <string name="id_bad_npub">Nostr の公開鍵が無効です。</string>
     <string name="id_sign_failed">署名が無効か、署名者を利用できません。</string>
     <string name="id_unreadable">Nostr のアーカイブを読み込めません。もう一度ログインして復元してください。</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">置き換える</string>
     <string name="backup_restored">データを読み込みました</string>
     <string name="backup_restore_failed">読み込みに失敗しました</string>
+    <string name="ob_title">SpellboundFit へようこそ</string>
+    <string name="ob_text">時計で動く自由なシステム SpellboundOS の、スマホ側のアプリです。通知、通話、道案内、音楽を手首に届け、健康データはこのスマホに保存し、時計に文字盤とアプリを追加します。</string>
+    <string name="ob_begin">はじめる</string>
+    <string name="ob_nostr_title">あなたの Nostr ID</string>
+    <string name="ob_nostr_text">時計用アプリのストア SBStore は Nostr で動きます。作者はアプリに署名し、あなたの ID がそこでのアカウントになります。メールもパスワードも不要です。今すぐ、または後で Nostr ページからログインできます。</string>
+    <string name="ob_nostr_other">ほかのログイン方法</string>
+    <string name="ob_later">今はしない</string>
+    <string name="ob_perm_title">時計に必要なもの</string>
+    <string name="ob_perm_text">時計はこのスマホと連携して動きます。Android が権限を一つずつ確認します。それぞれの用途は次のとおりです。</string>
+    <string name="ob_bt_ok">スマホが時計を見つけて通信します</string>
+    <string name="ob_bt_ask">許可すると、時計を見つけて通信できます</string>
+    <string name="ob_location">位置情報</string>
+    <string name="ob_location_ask">許可してください。このバージョンの Android では時計の検索に必要です</string>
+    <string name="ob_post">状態の通知</string>
+    <string name="ob_post_ok">時計が接続中かどうか分かります</string>
+    <string name="ob_post_ask">許可すると、時計が接続中かどうか分かります</string>
+    <string name="ob_access_ask">許可すると、通知、道案内、音楽が時計に届きます</string>
+    <string name="ob_restricted">Android がスイッチをロックしている場合は、アプリ情報を開き、上の ⋮ をタップして制限付き設定を許可してから、もう一度お試しください。</string>
+    <string name="ob_app_info">アプリ情報を開く</string>
+    <string name="ob_allow">権限を許可</string>
+    <string name="ob_start">開始</string>
 </resources>

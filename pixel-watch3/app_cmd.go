@@ -3,7 +3,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -202,6 +204,10 @@ func appEvents(out io.Writer, args []string) error {
 	author, err := parseAuthor(args[2])
 	if err != nil {
 		return err
+	}
+	if len(listing.URLs) == 0 { // where the file will be once the app is in the catalogue
+		sum := sha256.Sum256(app)
+		listing.URLs = []string{watchapps.PublicCatalog + "/files/" + hex.EncodeToString(sum[:]) + ".wasm"}
 	}
 	a, r, f, err := watchapps.Events(app, listing, author, nostr.Now())
 	if err != nil {

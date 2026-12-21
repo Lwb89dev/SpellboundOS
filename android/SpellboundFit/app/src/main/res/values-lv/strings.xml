@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Attāls parakstītājs ar NIP‑46</string>
     <string name="nostr_bunker_title">Savienot bunkeri</string>
     <string name="nostr_bunker_text">Tālrunis sazinās ar parakstītāja relejiem pēc tava apstiprinājuma.</string>
-    <string name="nostr_nsec">Privātā atslēga</string>
-    <string name="nostr_nsec_sub">Importēt nsec tālrunī</string>
-    <string name="nostr_nsec_title">Importēt privāto atslēgu</string>
-    <string name="nostr_nsec_text">Atslēga tālrunī tiek šifrēta ar Android Keystore.</string>
     <string name="nostr_npub">Tikai lasīšana</string>
     <string name="nostr_npub_sub">Pieslēgties ar npub</string>
     <string name="nostr_npub_title">Atvērt publisku identitāti</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s noņemta no pulksteņa</string>
     <string name="store_not_removed">Pulkstenis nenoņēma lietotni.</string>
     <string name="store_relays_title">Veikala releji</string>
-    <string name="store_relays_text">No viena līdz pieciem, katrs savā rindā. Tālrunis ar tiem sazinās tikai tad, kad atver šo ekrānu.</string>
+    <string name="store_relays_text">No viena līdz pieciem, katrs savā rindā. Tālrunis ar tiem sazinās tikai tad, kad atver šo ekrānu. wss:// ir relejs, https:// ir katalogs.</string>
     <string name="store_relays_default">Noklusējums</string>
     <string name="store_relay_bad">Nederīga adrese: %s</string>
     <string name="store_relay_count">Vajadzīgs viens līdz pieci releji.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amber atbilde neatbilst pieprasījumam.</string>
     <string name="id_linked">Nostr identitāte piesaistīta.</string>
     <string name="id_bunker_failed">Bunkeris neapstiprināja. Pārbaudi saiti un parakstītāja atļauju.</string>
-    <string name="id_bad_nsec">Nederīga nsec atslēga.</string>
     <string name="id_bad_npub">Nederīga Nostr publiskā atslēga.</string>
     <string name="id_sign_failed">Nederīgs paraksts vai parakstītājs nav pieejams.</string>
     <string name="id_unreadable">Nostr arhīvu nevar nolasīt. Pieslēdzies vēlreiz, lai to atjaunotu.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Aizstāt</string>
     <string name="backup_restored">Dati importēti</string>
     <string name="backup_restore_failed">Importēšana neizdevās</string>
+    <string name="ob_title">Laipni lūdzam SpellboundFit</string>
+    <string name="ob_text">Tā ir SpellboundOS, tava pulksteņa brīvās sistēmas, tālruņa daļa. Tā nogādā uz plaukstas locītavas paziņojumus, zvanus, maršruta norādes un mūziku, glabā tavus veselības datus šajā tālrunī un pievieno pulkstenim ciparnīcas un lietotnes.</string>
+    <string name="ob_begin">Sākt</string>
+    <string name="ob_nostr_title">Tava Nostr identitāte</string>
+    <string name="ob_nostr_text">SBStore, pulksteņa lietotņu veikals, darbojas Nostr tīklā: autori paraksta savas lietotnes, un tava identitāte tur ir tavs konts, bez e‑pasta un paroles. Pieslēdzies tagad vai vēlāk Nostr lapā.</string>
+    <string name="ob_nostr_other">Citi pieslēgšanās veidi</string>
+    <string name="ob_later">Ne tagad</string>
+    <string name="ob_perm_title">Kas vajadzīgs pulkstenim</string>
+    <string name="ob_perm_text">Pulkstenis strādā kopā ar šo tālruni. Android tev jautās par katru atļauju; šeit redzi, kam tās vajadzīgas.</string>
+    <string name="ob_bt_ok">Tālrunis atrod pulksteni un sazinās ar to</string>
+    <string name="ob_bt_ask">Atļauj, lai tālrunis atrastu pulksteni un sazinātos ar to</string>
+    <string name="ob_location">Atrašanās vieta</string>
+    <string name="ob_location_ask">Atļauj: šai Android versijai tā vajadzīga, lai meklētu pulksteni</string>
+    <string name="ob_post">Stāvokļa paziņojums</string>
+    <string name="ob_post_ok">Tu redzi, vai pulkstenis ir savienots</string>
+    <string name="ob_post_ask">Atļauj, lai redzētu, vai pulkstenis ir savienots</string>
+    <string name="ob_access_ask">Atļauj, lai paziņojumi, maršruta norādes un mūzika nonāktu pulkstenī</string>
+    <string name="ob_restricted">Ja Android bloķē slēdzi: atver lietotnes informāciju, augšā pieskaries ⋮, atļauj ierobežotos iestatījumus un mēģini vēlreiz.</string>
+    <string name="ob_app_info">Atvērt lietotnes informāciju</string>
+    <string name="ob_allow">Piešķirt atļaujas</string>
+    <string name="ob_start">Palaist</string>
 </resources>

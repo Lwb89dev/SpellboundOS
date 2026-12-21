@@ -31,18 +31,23 @@ func TestLocalIdentityAndSignature(t *testing.T) {
 	for name, req := range map[string]request{
 		"npub": {Operation: "public", Value: nip19.EncodeNpub(key.Public())},
 		"hex":  {Operation: "public", Value: key.Public().Hex()},
-		"nsec": {Operation: "secret", Value: nip19.EncodeNsec(key)},
 	} {
 		got := run(ctx, req, nil)
 		if got.Pubkey != key.Public().Hex() || len(got.Npub) != 63 || len(got.Session) > 0 {
 			t.Fatalf("%s login did not resolve expected public identity", name)
 		}
 	}
+	// A private key is no way to sign in, not even in the field for the public one.
+	for _, operation := range []string{"secret", "public"} {
+		if got := run(ctx, request{Operation: operation, Value: nip19.EncodeNsec(key)}, nil); got.Error == "" || got.Pubkey != "" {
+			t.Fatalf("%s took a private key", operation)
+		}
+	}
 	badKeys := []string{nip19.EncodeNpub(key.Public()), nip19.EncodeNsec(nostr.SecretKey{}),
 		nip19.EncodeNsec(nostr.MustSecretKeyFromHex(strings.Repeat("ff", 32)))}
 	for _, bad := range badKeys {
-		if got := run(ctx, request{Operation: "secret", Value: bad}, nil); got.Error != "invalid_secret" {
-			t.Fatal("accepted invalid nsec")
+		if got := run(ctx, request{Operation: "sign_local", Value: bad, Event: newChallenge(key.Public())}, nil); got.Error != "sign_failed" {
+			t.Fatal("signed with an invalid key")
 		}
 	}
 	challenge := newChallenge(key.Public())

@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Nuotolinis pasirašytojas per NIP‑46</string>
     <string name="nostr_bunker_title">Prijungti bunkerį</string>
     <string name="nostr_bunker_text">Telefonas susisieks su pasirašytojo relėmis, kai patvirtinsi.</string>
-    <string name="nostr_nsec">Privatusis raktas</string>
-    <string name="nostr_nsec_sub">Importuoti nsec į telefoną</string>
-    <string name="nostr_nsec_title">Importuoti privatųjį raktą</string>
-    <string name="nostr_nsec_text">Raktas telefone šifruojamas su „Android Keystore“.</string>
     <string name="nostr_npub">Tik skaityti</string>
     <string name="nostr_npub_sub">Prisijungti su npub</string>
     <string name="nostr_npub_title">Atverti viešą tapatybę</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s pašalinta iš laikrodžio</string>
     <string name="store_not_removed">Laikrodis programėlės nepašalino.</string>
     <string name="store_relays_title">Parduotuvės relės</string>
-    <string name="store_relays_text">Nuo vienos iki penkių, po vieną eilutėje. Telefonas su jomis susisiekia tik atvėrus šį ekraną.</string>
+    <string name="store_relays_text">Nuo vienos iki penkių, po vieną eilutėje. Telefonas su jomis susisiekia tik atvėrus šį ekraną. wss:// yra relė, https:// – katalogas.</string>
     <string name="store_relays_default">Numatytosios</string>
     <string name="store_relay_bad">Netinkamas adresas: %s</string>
     <string name="store_relay_count">Reikia nuo vienos iki penkių relių.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amber atsakymas neatitinka prašymo.</string>
     <string name="id_linked">Nostr tapatybė susieta.</string>
     <string name="id_bunker_failed">Bunkeris nepatvirtino. Patikrink nuorodą ir pasirašytojo leidimą.</string>
-    <string name="id_bad_nsec">Netinkamas nsec raktas.</string>
     <string name="id_bad_npub">Netinkamas Nostr viešasis raktas.</string>
     <string name="id_sign_failed">Netinkamas parašas arba pasirašytojas nepasiekiamas.</string>
     <string name="id_unreadable">Nostr archyvo perskaityti negalima. Prisijunk iš naujo, kad jį atkurtum.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Pakeisti</string>
     <string name="backup_restored">Duomenys importuoti</string>
     <string name="backup_restore_failed">Importuoti nepavyko</string>
+    <string name="ob_title">Sveiki atvykę į „SpellboundFit“</string>
+    <string name="ob_text">Tai „SpellboundOS“, laisvos tavo laikrodžio sistemos, telefono dalis. Ji perkelia ant riešo pranešimus, skambučius, maršruto nurodymus ir muziką, laiko tavo sveikatos duomenis šiame telefone ir prideda laikrodžiui ciferblatų bei programėlių.</string>
+    <string name="ob_begin">Pradėti</string>
+    <string name="ob_nostr_title">Tavo „Nostr“ tapatybė</string>
+    <string name="ob_nostr_text">„SBStore“, laikrodžio programėlių parduotuvė, veikia „Nostr“ tinkle: autoriai pasirašo savo programėles, o tavo tapatybė ten yra tavo paskyra, be el. pašto ir slaptažodžio. Prisijunk dabar arba vėliau „Nostr“ puslapyje.</string>
+    <string name="ob_nostr_other">Kiti prisijungimo būdai</string>
+    <string name="ob_later">Ne dabar</string>
+    <string name="ob_perm_title">Ko reikia laikrodžiui</string>
+    <string name="ob_perm_text">Laikrodis veikia kartu su šiuo telefonu. „Android“ paklaus dėl kiekvieno leidimo; čia matai, kam jų reikia.</string>
+    <string name="ob_bt_ok">Telefonas randa laikrodį ir su juo bendrauja</string>
+    <string name="ob_bt_ask">Leisk, kad telefonas rastų laikrodį ir su juo bendrautų</string>
+    <string name="ob_location">Vieta</string>
+    <string name="ob_location_ask">Leisk: šiai „Android“ versijai jos reikia laikrodžiui ieškoti</string>
+    <string name="ob_post">Būsenos pranešimas</string>
+    <string name="ob_post_ok">Matai, ar laikrodis prijungtas</string>
+    <string name="ob_post_ask">Leisk, kad matytum, ar laikrodis prijungtas</string>
+    <string name="ob_access_ask">Leisk, kad pranešimai, maršruto nurodymai ir muzika pasiektų laikrodį</string>
+    <string name="ob_restricted">Jei „Android“ užrakina jungiklį: atverk programėlės informaciją, viršuje paliesk ⋮, leisk apribotus nustatymus ir bandyk dar kartą.</string>
+    <string name="ob_app_info">Atverti programėlės informaciją</string>
+    <string name="ob_allow">Suteikti leidimus</string>
+    <string name="ob_start">Paleisti</string>
 </resources>

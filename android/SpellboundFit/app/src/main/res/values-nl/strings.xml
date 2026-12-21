@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Ondertekenaar op afstand via NIP‑46</string>
     <string name="nostr_bunker_title">Bunker verbinden</string>
     <string name="nostr_bunker_text">De telefoon benadert de relays van de ondertekenaar nadat je bevestigt.</string>
-    <string name="nostr_nsec">Privésleutel</string>
-    <string name="nostr_nsec_sub">Een nsec op de telefoon importeren</string>
-    <string name="nostr_nsec_title">Een privésleutel importeren</string>
-    <string name="nostr_nsec_text">De sleutel wordt op de telefoon versleuteld met Android Keystore.</string>
     <string name="nostr_npub">Alleen-lezen</string>
     <string name="nostr_npub_sub">Inloggen met een npub</string>
     <string name="nostr_npub_title">Een openbare identiteit openen</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s van het horloge verwijderd</string>
     <string name="store_not_removed">Het horloge heeft de app niet verwijderd.</string>
     <string name="store_relays_title">Relays van de winkel</string>
-    <string name="store_relays_text">Een tot vijf, één per regel. De telefoon benadert ze alleen als je dit scherm opent.</string>
+    <string name="store_relays_text">Een tot vijf, één per regel. De telefoon benadert ze alleen als je dit scherm opent. wss:// is een relay, https:// een catalogus.</string>
     <string name="store_relays_default">Standaard</string>
     <string name="store_relay_bad">Ongeldig adres: %s</string>
     <string name="store_relay_count">Er zijn een tot vijf relays nodig.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Het antwoord van Amber past niet bij het verzoek.</string>
     <string name="id_linked">Nostr-identiteit gekoppeld.</string>
     <string name="id_bunker_failed">De bunker bevestigde niet. Controleer de link en de toestemming van de ondertekenaar.</string>
-    <string name="id_bad_nsec">Ongeldige nsec-sleutel.</string>
     <string name="id_bad_npub">Ongeldige openbare Nostr-sleutel.</string>
     <string name="id_sign_failed">Ongeldige handtekening of ondertekenaar niet beschikbaar.</string>
     <string name="id_unreadable">Het Nostr-archief is onleesbaar. Log opnieuw in om het te herstellen.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Vervangen</string>
     <string name="backup_restored">Gegevens geïmporteerd</string>
     <string name="backup_restore_failed">Importeren mislukt</string>
+    <string name="ob_title">Welkom bij SpellboundFit</string>
+    <string name="ob_text">Het telefoondeel van SpellboundOS, het vrije systeem op je horloge. Het brengt meldingen, oproepen, routes en muziek naar je pols, bewaart je gezondheidsgegevens op deze telefoon en voegt wijzerplaten en apps toe aan het horloge.</string>
+    <string name="ob_begin">Beginnen</string>
+    <string name="ob_nostr_title">Je Nostr‑identiteit</string>
+    <string name="ob_nostr_text">SBStore, de winkel met apps voor het horloge, werkt op Nostr: makers ondertekenen hun apps en jouw identiteit is daar je account, zonder e‑mail of wachtwoord. Log nu in, of later via de Nostr‑pagina.</string>
+    <string name="ob_nostr_other">Andere manieren om in te loggen</string>
+    <string name="ob_later">Niet nu</string>
+    <string name="ob_perm_title">Wat het horloge nodig heeft</string>
+    <string name="ob_perm_text">Het horloge werkt samen met deze telefoon. Android vraagt je om elke toestemming; hier lees je waar ze voor zijn.</string>
+    <string name="ob_bt_ok">De telefoon vindt het horloge en praat ermee</string>
+    <string name="ob_bt_ask">Sta toe, om het horloge te vinden en ermee te praten</string>
+    <string name="ob_location">Locatie</string>
+    <string name="ob_location_ask">Sta toe: deze Android‑versie heeft dit nodig om het horloge te zoeken</string>
+    <string name="ob_post">Statusmelding</string>
+    <string name="ob_post_ok">Je ziet of het horloge verbonden is</string>
+    <string name="ob_post_ask">Sta toe, om te zien of het horloge verbonden is</string>
+    <string name="ob_access_ask">Sta toe, om meldingen, routes en muziek naar het horloge te brengen</string>
+    <string name="ob_restricted">Als Android de schakelaar blokkeert: open de app‑info, tik bovenaan op ⋮, sta beperkte instellingen toe en probeer het opnieuw.</string>
+    <string name="ob_app_info">App‑info openen</string>
+    <string name="ob_allow">Toestemmingen geven</string>
+    <string name="ob_start">Starten</string>
 </resources>

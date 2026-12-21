@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Oddaljeni podpisnik prek NIP‑46</string>
     <string name="nostr_bunker_title">Poveži bunker</string>
     <string name="nostr_bunker_text">Telefon se po tvoji potrditvi obrne na releje podpisnika.</string>
-    <string name="nostr_nsec">Zasebni ključ</string>
-    <string name="nostr_nsec_sub">Uvozi nsec v telefon</string>
-    <string name="nostr_nsec_title">Uvozi zasebni ključ</string>
-    <string name="nostr_nsec_text">Ključ se v telefonu šifrira z Android Keystore.</string>
     <string name="nostr_npub">Samo za branje</string>
     <string name="nostr_npub_sub">Prijava z npub</string>
     <string name="nostr_npub_title">Odpri javno identiteto</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s odstranjena z ure</string>
     <string name="store_not_removed">Ura ni odstranila aplikacije.</string>
     <string name="store_relays_title">Releji trgovine</string>
-    <string name="store_relays_text">Od enega do pet, vsak v svoji vrstici. Telefon se nanje obrne le, ko odpreš ta zaslon.</string>
+    <string name="store_relays_text">Od enega do pet, vsak v svoji vrstici. Telefon se nanje obrne le, ko odpreš ta zaslon. wss:// je rele, https:// je katalog.</string>
     <string name="store_relays_default">Privzeto</string>
     <string name="store_relay_bad">Neveljaven naslov: %s</string>
     <string name="store_relay_count">Potrebnih je od enega do pet relejev.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Odgovor Amber se ne ujema z zahtevo.</string>
     <string name="id_linked">Identiteta Nostr povezana.</string>
     <string name="id_bunker_failed">Bunker ni potrdil. Preveri povezavo in dovoljenje podpisnika.</string>
-    <string name="id_bad_nsec">Neveljaven ključ nsec.</string>
     <string name="id_bad_npub">Neveljaven javni ključ Nostr.</string>
     <string name="id_sign_failed">Neveljaven podpis ali podpisnik ni na voljo.</string>
     <string name="id_unreadable">Arhiva Nostr ni mogoče prebrati. Obnoviš ga z novo prijavo.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Zamenjaj</string>
     <string name="backup_restored">Podatki uvoženi</string>
     <string name="backup_restore_failed">Uvoz ni uspel</string>
+    <string name="ob_title">Dobrodošli v SpellboundFit</string>
+    <string name="ob_text">Telefonski del SpellboundOS, prostega sistema na tvoji uri. Na zapestje prinaša obvestila, klice, navodila za pot in glasbo, hrani tvoje zdravstvene podatke v tem telefonu ter uri dodaja številčnice in aplikacije.</string>
+    <string name="ob_begin">Začni</string>
+    <string name="ob_nostr_title">Tvoja identiteta Nostr</string>
+    <string name="ob_nostr_text">SBStore, trgovina z aplikacijami za uro, deluje v omrežju Nostr: avtorji podpišejo svoje aplikacije, tvoja identiteta pa je tam tvoj račun, brez e‑pošte in gesla. Prijavi se zdaj ali pozneje na strani Nostr.</string>
+    <string name="ob_nostr_other">Drugi načini prijave</string>
+    <string name="ob_later">Ne zdaj</string>
+    <string name="ob_perm_title">Kaj ura potrebuje</string>
+    <string name="ob_perm_text">Ura deluje skupaj s tem telefonom. Android te vpraša za vsako dovoljenje; tukaj vidiš, čemu služijo.</string>
+    <string name="ob_bt_ok">Telefon najde uro in se poveže z njo</string>
+    <string name="ob_bt_ask">Dovoli, da telefon najde uro in se poveže z njo</string>
+    <string name="ob_location">Lokacija</string>
+    <string name="ob_location_ask">Dovoli: ta različica Androida jo potrebuje za iskanje ure</string>
+    <string name="ob_post">Obvestilo o stanju</string>
+    <string name="ob_post_ok">Vidiš, ali je ura povezana</string>
+    <string name="ob_post_ask">Dovoli, da vidiš, ali je ura povezana</string>
+    <string name="ob_access_ask">Dovoli, da obvestila, navodila za pot in glasba pridejo na uro</string>
+    <string name="ob_restricted">Če Android zaklene stikalo: odpri podatke o aplikaciji, zgoraj se dotakni ⋮, dovoli omejene nastavitve in poskusi znova.</string>
+    <string name="ob_app_info">Odpri podatke o aplikaciji</string>
+    <string name="ob_allow">Daj dovoljenja</string>
+    <string name="ob_start">Zaženi</string>
 </resources>

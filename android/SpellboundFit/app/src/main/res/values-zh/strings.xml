@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">通过 NIP‑46 远程签名</string>
     <string name="nostr_bunker_title">连接 bunker</string>
     <string name="nostr_bunker_text">你确认后，手机会连接签名方的中继。</string>
-    <string name="nostr_nsec">私钥</string>
-    <string name="nostr_nsec_sub">在手机上导入 nsec</string>
-    <string name="nostr_nsec_title">导入私钥</string>
-    <string name="nostr_nsec_text">私钥在手机上使用 Android Keystore 加密。</string>
     <string name="nostr_npub">只读</string>
     <string name="nostr_npub_sub">使用 npub 登录</string>
     <string name="nostr_npub_title">打开公开身份</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">已从手表移除 %s</string>
     <string name="store_not_removed">手表没有移除该应用。</string>
     <string name="store_relays_title">商店中继</string>
-    <string name="store_relays_text">一到五个，每行一个。只有当你打开此界面时，手机才会连接它们。</string>
+    <string name="store_relays_text">一到五个，每行一个。只有当你打开此界面时，手机才会连接它们。wss:// 是中继，https:// 是目录。</string>
     <string name="store_relays_default">默认</string>
     <string name="store_relay_bad">地址无效：%s</string>
     <string name="store_relay_count">需要一到五个中继。</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amber 的回复与请求不符。</string>
     <string name="id_linked">Nostr 身份已关联。</string>
     <string name="id_bunker_failed">bunker 没有确认。请检查链接和签名方授权。</string>
-    <string name="id_bad_nsec">nsec 密钥无效。</string>
     <string name="id_bad_npub">Nostr 公钥无效。</string>
     <string name="id_sign_failed">签名无效，或签名方不可用。</string>
     <string name="id_unreadable">无法读取 Nostr 存档。请重新登录以恢复。</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">替换</string>
     <string name="backup_restored">数据已导入</string>
     <string name="backup_restore_failed">导入失败</string>
+    <string name="ob_title">欢迎使用 SpellboundFit</string>
+    <string name="ob_text">这是手表自由系统 SpellboundOS 的手机端。它把通知、来电、导航和音乐带到手腕，将健康数据保存在这部手机上，并为手表添加表盘和应用。</string>
+    <string name="ob_begin">开始</string>
+    <string name="ob_nostr_title">你的 Nostr 身份</string>
+    <string name="ob_nostr_text">手表应用商店 SBStore 基于 Nostr：作者为自己的应用签名，你的身份就是你在那里的账号，无需邮箱和密码。现在登录，或稍后在 Nostr 页面登录。</string>
+    <string name="ob_nostr_other">其他登录方式</string>
+    <string name="ob_later">暂不</string>
+    <string name="ob_perm_title">手表需要什么</string>
+    <string name="ob_perm_text">手表与这部手机协同工作。Android 会逐项询问权限，以下是它们的用途。</string>
+    <string name="ob_bt_ok">手机可以找到手表并与它通信</string>
+    <string name="ob_bt_ask">允许后，手机才能找到手表并与它通信</string>
+    <string name="ob_location">位置信息</string>
+    <string name="ob_location_ask">请允许：此版本的 Android 需要它来搜索手表</string>
+    <string name="ob_post">状态通知</string>
+    <string name="ob_post_ok">你可以看到手表是否已连接</string>
+    <string name="ob_post_ask">允许后，可以看到手表是否已连接</string>
+    <string name="ob_access_ask">允许后，通知、导航和音乐才能传到手表</string>
+    <string name="ob_restricted">如果 Android 锁定了开关：打开应用信息，点按顶部的 ⋮，允许受限制的设置，然后重试。</string>
+    <string name="ob_app_info">打开应用信息</string>
+    <string name="ob_allow">授予权限</string>
+    <string name="ob_start">启动</string>
 </resources>

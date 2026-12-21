@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Entfernter Signer über NIP‑46</string>
     <string name="nostr_bunker_title">Bunker verbinden</string>
     <string name="nostr_bunker_text">Das Telefon kontaktiert die Relays des Signers nach deiner Bestätigung.</string>
-    <string name="nostr_nsec">Privater Schlüssel</string>
-    <string name="nostr_nsec_sub">nsec auf das Telefon importieren</string>
-    <string name="nostr_nsec_title">Privaten Schlüssel importieren</string>
-    <string name="nostr_nsec_text">Der Schlüssel wird auf dem Telefon mit Android Keystore verschlüsselt.</string>
     <string name="nostr_npub">Nur lesen</string>
     <string name="nostr_npub_sub">Mit npub anmelden</string>
     <string name="nostr_npub_title">Öffentliche Identität öffnen</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s von der Uhr entfernt</string>
     <string name="store_not_removed">Die Uhr hat die App nicht entfernt.</string>
     <string name="store_relays_title">Relays des Stores</string>
-    <string name="store_relays_text">Eins bis fünf, je eins pro Zeile. Das Telefon kontaktiert sie nur, wenn du diese Seite öffnest.</string>
+    <string name="store_relays_text">Eins bis fünf, je eins pro Zeile. Das Telefon kontaktiert sie nur, wenn du diese Seite öffnest. wss:// ist ein Relay, https:// ein Katalog.</string>
     <string name="store_relays_default">Standard</string>
     <string name="store_relay_bad">Ungültige Adresse: %s</string>
     <string name="store_relay_count">Es braucht ein bis fünf Relays.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Die Antwort von Amber passt nicht zur Anfrage.</string>
     <string name="id_linked">Nostr-Identität verbunden.</string>
     <string name="id_bunker_failed">Der Bunker hat nicht bestätigt. Prüfe den Link und die Erlaubnis des Signers.</string>
-    <string name="id_bad_nsec">nsec-Schlüssel ungültig.</string>
     <string name="id_bad_npub">Öffentlicher Nostr-Schlüssel ungültig.</string>
     <string name="id_sign_failed">Signatur ungültig oder Signer nicht verfügbar.</string>
     <string name="id_unreadable">Das Nostr-Archiv ist unlesbar. Melde dich neu an, um es wiederherzustellen.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Ersetzen</string>
     <string name="backup_restored">Daten importiert</string>
     <string name="backup_restore_failed">Import fehlgeschlagen</string>
+    <string name="ob_title">Willkommen bei SpellboundFit</string>
+    <string name="ob_text">Der Telefon‑Teil von SpellboundOS, dem freien System auf deiner Uhr. Die App bringt Mitteilungen, Anrufe, Wegbeschreibungen und Musik ans Handgelenk, behält deine Gesundheitsdaten auf diesem Telefon und fügt der Uhr Zifferblätter und Apps hinzu.</string>
+    <string name="ob_begin">Los geht’s</string>
+    <string name="ob_nostr_title">Deine Nostr‑Identität</string>
+    <string name="ob_nostr_text">SBStore, der Store für Uhren‑Apps, läuft über Nostr: Autoren signieren ihre Apps, und deine Identität ist dort dein Konto, ohne E‑Mail und Passwort. Melde dich jetzt an oder später auf der Nostr‑Seite.</string>
+    <string name="ob_nostr_other">Andere Anmeldearten</string>
+    <string name="ob_later">Nicht jetzt</string>
+    <string name="ob_perm_title">Was die Uhr braucht</string>
+    <string name="ob_perm_text">Die Uhr arbeitet mit diesem Telefon zusammen. Android fragt dich nach jeder Berechtigung; hier steht, wofür sie da ist.</string>
+    <string name="ob_bt_ok">Das Telefon findet die Uhr und spricht mit ihr</string>
+    <string name="ob_bt_ask">Erlauben, um die Uhr zu finden und mit ihr zu sprechen</string>
+    <string name="ob_location">Standort</string>
+    <string name="ob_location_ask">Erlauben: Diese Android‑Version braucht ihn für die Suche nach der Uhr</string>
+    <string name="ob_post">Statusmitteilung</string>
+    <string name="ob_post_ok">Du siehst, ob die Uhr verbunden ist</string>
+    <string name="ob_post_ask">Erlauben, um zu sehen, ob die Uhr verbunden ist</string>
+    <string name="ob_access_ask">Erlauben, um Mitteilungen, Wegbeschreibungen und Musik auf die Uhr zu bringen</string>
+    <string name="ob_restricted">Wenn Android den Schalter sperrt: Öffne die App‑Info, tippe oben auf ⋮, erlaube eingeschränkte Einstellungen und versuche es erneut.</string>
+    <string name="ob_app_info">App‑Info öffnen</string>
+    <string name="ob_allow">Berechtigungen erlauben</string>
+    <string name="ob_start">Starten</string>
 </resources>

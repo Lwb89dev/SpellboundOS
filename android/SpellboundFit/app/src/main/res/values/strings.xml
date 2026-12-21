@@ -83,10 +83,6 @@
     <string name="nostr_bunker_sub">Remote signer over NIP‑46</string>
     <string name="nostr_bunker_title">Connect a bunker</string>
     <string name="nostr_bunker_text">The phone contacts the signer’s relays after you confirm.</string>
-    <string name="nostr_nsec">Private key</string>
-    <string name="nostr_nsec_sub">Import an nsec on the phone</string>
-    <string name="nostr_nsec_title">Import a private key</string>
-    <string name="nostr_nsec_text">The key is encrypted on the phone with Android Keystore.</string>
     <string name="nostr_npub">Read only</string>
     <string name="nostr_npub_sub">Sign in with an npub</string>
     <string name="nostr_npub_title">Open a public identity</string>
@@ -412,7 +408,7 @@
     <string name="store_removed">%s removed from the watch</string>
     <string name="store_not_removed">The watch did not remove the app.</string>
     <string name="store_relays_title">Relays of the store</string>
-    <string name="store_relays_text">From one to five, one per line. The phone contacts them only when you open this screen.</string>
+    <string name="store_relays_text">From one to five, one per line. The phone contacts them only when you open this screen. wss:// is a relay, https:// a catalogue.</string>
     <string name="store_relays_default">Default</string>
     <string name="store_relay_bad">Address not valid: %s</string>
     <string name="store_relay_count">One to five relays are needed.</string>
@@ -421,7 +417,6 @@
     <string name="id_amber_mismatch">Amber’s answer does not match the request.</string>
     <string name="id_linked">Nostr identity linked.</string>
     <string name="id_bunker_failed">The bunker did not confirm. Check the link and the signer’s permission.</string>
-    <string name="id_bad_nsec">nsec key not valid.</string>
     <string name="id_bad_npub">Nostr public key not valid.</string>
     <string name="id_sign_failed">Signature not valid, or signer not available.</string>
     <string name="id_unreadable">The Nostr archive cannot be read. Sign in again to restore it.</string>
@@ -483,4 +478,25 @@
     <string name="backup_replace">Replace</string>
     <string name="backup_restored">Data imported</string>
     <string name="backup_restore_failed">The import failed</string>
+    <string name="ob_title">Welcome to SpellboundFit</string>
+    <string name="ob_text">The phone side of SpellboundOS, the free system on your watch. It brings notifications, calls, directions and music to your wrist, keeps your health data on this phone, and adds faces and apps to the watch.</string>
+    <string name="ob_begin">Begin</string>
+    <string name="ob_nostr_title">Your Nostr identity</string>
+    <string name="ob_nostr_text">SBStore, the store of apps for the watch, works on Nostr: authors sign their apps, and your identity is your account there, without e‑mail or password. Sign in now, or later from the Nostr page.</string>
+    <string name="ob_nostr_other">Other ways to sign in</string>
+    <string name="ob_later">Not now</string>
+    <string name="ob_perm_title">What the watch needs</string>
+    <string name="ob_perm_text">The watch works together with this phone. Android asks you about each permission; here is what they are for.</string>
+    <string name="ob_bt_ok">The phone finds the watch and talks to it</string>
+    <string name="ob_bt_ask">Allow, to find the watch and talk to it</string>
+    <string name="ob_location">Location</string>
+    <string name="ob_location_ask">Allow: this version of Android needs it to search for the watch</string>
+    <string name="ob_post">Status notification</string>
+    <string name="ob_post_ok">You see whether the watch is connected</string>
+    <string name="ob_post_ask">Allow, to see whether the watch is connected</string>
+    <string name="ob_access_ask">Allow, to bring notifications, directions and music to the watch</string>
+    <string name="ob_restricted">If Android locks the switch: open the app info, tap ⋮ at the top, allow restricted settings, then try again.</string>
+    <string name="ob_app_info">Open the app info</string>
+    <string name="ob_allow">Allow the permissions</string>
+    <string name="ob_start">Start</string>
 </resources>

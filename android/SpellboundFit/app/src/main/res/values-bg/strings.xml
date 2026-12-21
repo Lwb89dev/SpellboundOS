@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Отдалечено подписване чрез NIP‑46</string>
     <string name="nostr_bunker_title">Свързване с бункер</string>
     <string name="nostr_bunker_text">Телефонът се свързва с релетата на подписващия, след като потвърдите.</string>
-    <string name="nostr_nsec">Частен ключ</string>
-    <string name="nostr_nsec_sub">Внасяне на nsec в телефона</string>
-    <string name="nostr_nsec_title">Внасяне на частен ключ</string>
-    <string name="nostr_nsec_text">Ключът се шифрова в телефона с Android Keystore.</string>
     <string name="nostr_npub">Само за четене</string>
     <string name="nostr_npub_sub">Вход с npub</string>
     <string name="nostr_npub_title">Отваряне на публична самоличност</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s е премахнато от часовника</string>
     <string name="store_not_removed">Часовникът не премахна приложението.</string>
     <string name="store_relays_title">Релета на магазина</string>
-    <string name="store_relays_text">От едно до пет, по едно на ред. Телефонът се свързва с тях само когато отворите този екран.</string>
+    <string name="store_relays_text">От едно до пет, по едно на ред. Телефонът се свързва с тях само когато отворите този екран. wss:// е реле, https:// е каталог.</string>
     <string name="store_relays_default">По подразбиране</string>
     <string name="store_relay_bad">Невалиден адрес: %s</string>
     <string name="store_relay_count">Нужни са от едно до пет релета.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Отговорът на Amber не съответства на заявката.</string>
     <string name="id_linked">Самоличността в Nostr е свързана.</string>
     <string name="id_bunker_failed">Бункерът не потвърди. Проверете връзката и разрешението на подписващия.</string>
-    <string name="id_bad_nsec">Невалиден ключ nsec.</string>
     <string name="id_bad_npub">Невалиден публичен ключ на Nostr.</string>
     <string name="id_sign_failed">Подписът е невалиден или подписващият не е наличен.</string>
     <string name="id_unreadable">Архивът на Nostr не може да се прочете. Влезте отново, за да го възстановите.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Замяна</string>
     <string name="backup_restored">Данните са импортирани</string>
     <string name="backup_restore_failed">Импортът не бе успешен</string>
+    <string name="ob_title">Добре дошли в SpellboundFit</string>
+    <string name="ob_text">Това е телефонната част на SpellboundOS, свободната система на вашия часовник. Пренася на китката известия, обаждания, упътвания и музика, пази здравните ви данни на този телефон и добавя циферблати и приложения към часовника.</string>
+    <string name="ob_begin">Начало</string>
+    <string name="ob_nostr_title">Вашата самоличност в Nostr</string>
+    <string name="ob_nostr_text">SBStore, магазинът за приложения за часовника, работи върху Nostr: авторите подписват приложенията си, а вашата самоличност е вашият профил там, без имейл и парола. Влезте сега или по-късно от страницата Nostr.</string>
+    <string name="ob_nostr_other">Други начини за вход</string>
+    <string name="ob_later">Не сега</string>
+    <string name="ob_perm_title">От какво се нуждае часовникът</string>
+    <string name="ob_perm_text">Часовникът работи заедно с този телефон. Android ви пита за всяко разрешение; тук виждате за какво служат.</string>
+    <string name="ob_bt_ok">Телефонът намира часовника и говори с него</string>
+    <string name="ob_bt_ask">Разрешете, за да намери телефонът часовника и да говори с него</string>
+    <string name="ob_location">Местоположение</string>
+    <string name="ob_location_ask">Разрешете: тази версия на Android го изисква, за да търси часовника</string>
+    <string name="ob_post">Известие за състоянието</string>
+    <string name="ob_post_ok">Виждате дали часовникът е свързан</string>
+    <string name="ob_post_ask">Разрешете, за да виждате дали часовникът е свързан</string>
+    <string name="ob_access_ask">Разрешете, за да стигат известия, упътвания и музика до часовника</string>
+    <string name="ob_restricted">Ако Android заключи превключвателя: отворете информацията за приложението, докоснете ⋮ горе, разрешете ограничените настройки и опитайте отново.</string>
+    <string name="ob_app_info">Отворете информацията за приложението</string>
+    <string name="ob_allow">Дайте разрешенията</string>
+    <string name="ob_start">Старт</string>
 </resources>

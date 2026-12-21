@@ -38,7 +38,7 @@ func TestCatalogOffersTheNewestRelease(t *testing.T) {
 	)
 	slices.Reverse(events) // relays promise no order
 	events = append(events, events...)
-	got := Catalog(events)
+	got := Catalog(events, nil)
 	if len(got) != 1 || got[0].Version != "1.10.0" || got[0].Notes != "notes 1.10.0" ||
 		got[0].Pubkey != key.Public().Hex() || !strings.HasPrefix(got[0].Author, "npub1") {
 		t.Fatalf("%+v", got)
@@ -54,7 +54,7 @@ func TestCatalogOffersTheNewestRelease(t *testing.T) {
 
 func TestCatalogKeepsTwoAuthorsApart(t *testing.T) {
 	a, b := nostr.Generate(), nostr.Generate()
-	got := Catalog(slices.Concat(publish(t, a, "1.0.0", 10, nil), publish(t, b, "9.0.0", 20, nil)))
+	got := Catalog(slices.Concat(publish(t, a, "1.0.0", 10, nil), publish(t, b, "9.0.0", 20, nil)), nil)
 	if len(got) != 2 || got[0].Pubkey != b.Public().Hex() || got[1].Version != "1.0.0" {
 		t.Fatalf("%+v", got)
 	}
@@ -77,15 +77,29 @@ func TestCatalogLeavesOutWhatDoesNotAddUp(t *testing.T) {
 		"changed author": changed(2, func(e *nostr.Event) { e.PubKey = thief.Public() }),
 		"no address":     publish(t, key, "1.0.0", 10, func(l *Listing) { l.URLs = nil }),
 	} {
-		if got := Catalog(events); len(got) != 0 {
+		if got := Catalog(events, nil); len(got) != 0 {
 			t.Errorf("%s: offered %+v", name, got)
 		}
 	}
 	// A forged copy with the id of a true event must not hide the true one.
 	forged := good[2]
 	forged.Content = "x"
-	if got := Catalog(append([]nostr.Event{forged}, good...)); len(got) != 1 {
+	if got := Catalog(append([]nostr.Event{forged}, good...), nil); len(got) != 1 {
 		t.Fatalf("hidden by a forgery: %+v", got)
+	}
+}
+
+func TestCatalogueHostsAFileWithoutAnAddress(t *testing.T) {
+	events := publish(t, nostr.Generate(), "1.0.0", 10, func(l *Listing) { l.URLs = nil })
+	if got := Catalog(events, Hosted(events)); len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if got := Catalog(events, Hosted(events[:2])); len(got) != 0 {
+		t.Fatalf("offered without a file: %+v", got)
+	}
+	bad := nostr.Event{Kind: KindAsset, Tags: nostr.Tags{{"x", "../../secret"}}}
+	if CatalogFile(bad) != "" || len(Hosted([]nostr.Event{bad})) != 0 {
+		t.Fatal("a hash that is a path was accepted")
 	}
 }
 

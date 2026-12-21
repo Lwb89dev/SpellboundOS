@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Удалённая подпись через NIP‑46</string>
     <string name="nostr_bunker_title">Подключить бункер</string>
     <string name="nostr_bunker_text">Телефон свяжется с релеями подписывающего после вашего подтверждения.</string>
-    <string name="nostr_nsec">Закрытый ключ</string>
-    <string name="nostr_nsec_sub">Импортировать nsec на телефон</string>
-    <string name="nostr_nsec_title">Импорт закрытого ключа</string>
-    <string name="nostr_nsec_text">Ключ шифруется на телефоне с помощью Android Keystore.</string>
     <string name="nostr_npub">Только чтение</string>
     <string name="nostr_npub_sub">Войти по npub</string>
     <string name="nostr_npub_title">Открыть публичную личность</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s удалено с часов</string>
     <string name="store_not_removed">Часы не удалили приложение.</string>
     <string name="store_relays_title">Релеи магазина</string>
-    <string name="store_relays_text">От одного до пяти, по одному в строке. Телефон обращается к ним, только когда вы открываете этот экран.</string>
+    <string name="store_relays_text">От одного до пяти, по одному в строке. Телефон обращается к ним, только когда вы открываете этот экран. wss:// — реле, https:// — каталог.</string>
     <string name="store_relays_default">По умолчанию</string>
     <string name="store_relay_bad">Неверный адрес: %s</string>
     <string name="store_relay_count">Нужно от одного до пяти релеев.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Ответ Amber не соответствует запросу.</string>
     <string name="id_linked">Личность Nostr привязана.</string>
     <string name="id_bunker_failed">Бункер не подтвердил. Проверьте ссылку и разрешение подписывающего.</string>
-    <string name="id_bad_nsec">Неверный ключ nsec.</string>
     <string name="id_bad_npub">Неверный открытый ключ Nostr.</string>
     <string name="id_sign_failed">Подпись недействительна или подписывающий недоступен.</string>
     <string name="id_unreadable">Архив Nostr не читается. Войдите снова, чтобы восстановить его.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Заменить</string>
     <string name="backup_restored">Данные импортированы</string>
     <string name="backup_restore_failed">Импорт не удался</string>
+    <string name="ob_title">Добро пожаловать в SpellboundFit</string>
+    <string name="ob_text">Это телефонная часть SpellboundOS, свободной системы ваших часов. Приложение передаёт на запястье уведомления, звонки, маршруты и музыку, хранит данные о здоровье на этом телефоне и добавляет на часы циферблаты и приложения.</string>
+    <string name="ob_begin">Начать</string>
+    <string name="ob_nostr_title">Ваша личность в Nostr</string>
+    <string name="ob_nostr_text">SBStore, магазин приложений для часов, работает на Nostr: авторы подписывают свои приложения, а ваша личность служит там учётной записью, без почты и пароля. Войдите сейчас или позже на странице Nostr.</string>
+    <string name="ob_nostr_other">Другие способы входа</string>
+    <string name="ob_later">Не сейчас</string>
+    <string name="ob_perm_title">Что нужно часам</string>
+    <string name="ob_perm_text">Часы работают вместе с этим телефоном. Android спросит о каждом разрешении; здесь видно, для чего они.</string>
+    <string name="ob_bt_ok">Телефон находит часы и связывается с ними</string>
+    <string name="ob_bt_ask">Разрешите, чтобы телефон нашёл часы и связался с ними</string>
+    <string name="ob_location">Местоположение</string>
+    <string name="ob_location_ask">Разрешите: этой версии Android оно нужно для поиска часов</string>
+    <string name="ob_post">Уведомление о состоянии</string>
+    <string name="ob_post_ok">Видно, подключены ли часы</string>
+    <string name="ob_post_ask">Разрешите, чтобы видеть, подключены ли часы</string>
+    <string name="ob_access_ask">Разрешите, чтобы уведомления, маршруты и музыка попадали на часы</string>
+    <string name="ob_restricted">Если Android блокирует переключатель: откройте сведения о приложении, нажмите ⋮ вверху, разрешите ограниченные настройки и попробуйте снова.</string>
+    <string name="ob_app_info">Открыть сведения о приложении</string>
+    <string name="ob_allow">Дать разрешения</string>
+    <string name="ob_start">Запустить</string>
 </resources>

@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Assinante remoto por NIP‑46</string>
     <string name="nostr_bunker_title">Ligar um bunker</string>
     <string name="nostr_bunker_text">O telemóvel contacta os relays do assinante depois de confirmares.</string>
-    <string name="nostr_nsec">Chave privada</string>
-    <string name="nostr_nsec_sub">Importar uma nsec para o telemóvel</string>
-    <string name="nostr_nsec_title">Importar uma chave privada</string>
-    <string name="nostr_nsec_text">A chave é cifrada no telemóvel com o Android Keystore.</string>
     <string name="nostr_npub">Só leitura</string>
     <string name="nostr_npub_sub">Entrar com uma npub</string>
     <string name="nostr_npub_title">Abrir uma identidade pública</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s removida do relógio</string>
     <string name="store_not_removed">O relógio não removeu a app.</string>
     <string name="store_relays_title">Relays da loja</string>
-    <string name="store_relays_text">De um a cinco, um por linha. O telemóvel só os contacta quando abres este ecrã.</string>
+    <string name="store_relays_text">De um a cinco, um por linha. O telemóvel só os contacta quando abres este ecrã. wss:// é um relay, https:// é um catálogo.</string>
     <string name="store_relays_default">Predefinidos</string>
     <string name="store_relay_bad">Endereço não válido: %s</string>
     <string name="store_relay_count">São precisos um a cinco relays.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">A resposta do Amber não corresponde ao pedido.</string>
     <string name="id_linked">Identidade Nostr ligada.</string>
     <string name="id_bunker_failed">O bunker não confirmou. Verifica a ligação e a autorização do assinante.</string>
-    <string name="id_bad_nsec">Chave nsec não válida.</string>
     <string name="id_bad_npub">Chave pública Nostr não válida.</string>
     <string name="id_sign_failed">Assinatura não válida ou assinante não disponível.</string>
     <string name="id_unreadable">O arquivo Nostr está ilegível. Entra de novo para o repor.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Substituir</string>
     <string name="backup_restored">Dados importados</string>
     <string name="backup_restore_failed">A importação falhou</string>
+    <string name="ob_title">Boas-vindas ao SpellboundFit</string>
+    <string name="ob_text">É a parte no telefone do SpellboundOS, o sistema livre do teu relógio. Leva ao pulso notificações, chamadas, direções e música, guarda os teus dados de saúde neste telefone e adiciona mostradores e apps ao relógio.</string>
+    <string name="ob_begin">Começar</string>
+    <string name="ob_nostr_title">A tua identidade Nostr</string>
+    <string name="ob_nostr_text">A SBStore, a loja de apps para o relógio, funciona sobre Nostr: os autores assinam as suas apps e a tua identidade é lá a tua conta, sem e‑mail nem palavra‑passe. Entra agora, ou mais tarde na página Nostr.</string>
+    <string name="ob_nostr_other">Outras formas de entrar</string>
+    <string name="ob_later">Agora não</string>
+    <string name="ob_perm_title">O que o relógio precisa</string>
+    <string name="ob_perm_text">O relógio trabalha em conjunto com este telefone. O Android pergunta-te por cada permissão; aqui vês para que servem.</string>
+    <string name="ob_bt_ok">O telefone encontra o relógio e fala com ele</string>
+    <string name="ob_bt_ask">Permite, para encontrar o relógio e falar com ele</string>
+    <string name="ob_location">Localização</string>
+    <string name="ob_location_ask">Permite: esta versão do Android precisa dela para procurar o relógio</string>
+    <string name="ob_post">Notificação de estado</string>
+    <string name="ob_post_ok">Vês se o relógio está ligado</string>
+    <string name="ob_post_ask">Permite, para veres se o relógio está ligado</string>
+    <string name="ob_access_ask">Permite, para levar notificações, direções e música ao relógio</string>
+    <string name="ob_restricted">Se o Android bloquear o interruptor: abre as informações da app, toca em ⋮ no topo, permite as definições restritas e tenta de novo.</string>
+    <string name="ob_app_info">Abrir as informações da app</string>
+    <string name="ob_allow">Dar as permissões</string>
+    <string name="ob_start">Iniciar</string>
 </resources>

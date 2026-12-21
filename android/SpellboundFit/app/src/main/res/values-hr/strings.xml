@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Udaljeni potpisnik putem NIP‑46</string>
     <string name="nostr_bunker_title">Poveži bunker</string>
     <string name="nostr_bunker_text">Telefon će se obratiti relejima potpisnika nakon tvoje potvrde.</string>
-    <string name="nostr_nsec">Privatni ključ</string>
-    <string name="nostr_nsec_sub">Uvezi nsec na telefon</string>
-    <string name="nostr_nsec_title">Uvezi privatni ključ</string>
-    <string name="nostr_nsec_text">Ključ se na telefonu šifrira s Android Keystoreom.</string>
     <string name="nostr_npub">Samo za čitanje</string>
     <string name="nostr_npub_sub">Prijava s npub</string>
     <string name="nostr_npub_title">Otvori javni identitet</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s uklonjena sa sata</string>
     <string name="store_not_removed">Sat nije uklonio aplikaciju.</string>
     <string name="store_relays_title">Releji trgovine</string>
-    <string name="store_relays_text">Od jednog do pet, svaki u svom retku. Telefon im se obraća samo kad otvoriš ovaj zaslon.</string>
+    <string name="store_relays_text">Od jednog do pet, svaki u svom retku. Telefon im se obraća samo kad otvoriš ovaj zaslon. wss:// je relej, https:// je katalog.</string>
     <string name="store_relays_default">Zadano</string>
     <string name="store_relay_bad">Nevažeća adresa: %s</string>
     <string name="store_relay_count">Treba od jednog do pet releja.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Odgovor Ambera ne odgovara zahtjevu.</string>
     <string name="id_linked">Nostr identitet povezan.</string>
     <string name="id_bunker_failed">Bunker nije potvrdio. Provjeri poveznicu i dopuštenje potpisnika.</string>
-    <string name="id_bad_nsec">Nevažeći nsec ključ.</string>
     <string name="id_bad_npub">Nevažeći Nostr javni ključ.</string>
     <string name="id_sign_failed">Nevažeći potpis ili potpisnik nije dostupan.</string>
     <string name="id_unreadable">Nostr arhiva ne može se pročitati. Prijavi se ponovno da je obnoviš.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Zamijeni</string>
     <string name="backup_restored">Podaci uvezeni</string>
     <string name="backup_restore_failed">Uvoz nije uspio</string>
+    <string name="ob_title">Dobro došli u SpellboundFit</string>
+    <string name="ob_text">Telefonski dio sustava SpellboundOS, slobodnog sustava na tvom satu. Na zapešće donosi obavijesti, pozive, upute za put i glazbu, čuva tvoje zdravstvene podatke na ovom telefonu te satu dodaje brojčanike i aplikacije.</string>
+    <string name="ob_begin">Počni</string>
+    <string name="ob_nostr_title">Tvoj identitet Nostr</string>
+    <string name="ob_nostr_text">SBStore, trgovina aplikacijama za sat, radi na Nostru: autori potpisuju svoje aplikacije, a tvoj je identitet ondje tvoj račun, bez e‑pošte i lozinke. Prijavi se sada ili kasnije na stranici Nostr.</string>
+    <string name="ob_nostr_other">Drugi načini prijave</string>
+    <string name="ob_later">Ne sada</string>
+    <string name="ob_perm_title">Što satu treba</string>
+    <string name="ob_perm_text">Sat radi zajedno s ovim telefonom. Android te pita za svako dopuštenje; ovdje vidiš čemu služe.</string>
+    <string name="ob_bt_ok">Telefon pronalazi sat i komunicira s njim</string>
+    <string name="ob_bt_ask">Dopusti, da telefon pronađe sat i komunicira s njim</string>
+    <string name="ob_location">Lokacija</string>
+    <string name="ob_location_ask">Dopusti: ova verzija Androida traži je za traženje sata</string>
+    <string name="ob_post">Obavijest o stanju</string>
+    <string name="ob_post_ok">Vidiš je li sat povezan</string>
+    <string name="ob_post_ask">Dopusti, da vidiš je li sat povezan</string>
+    <string name="ob_access_ask">Dopusti, da obavijesti, upute za put i glazba dođu na sat</string>
+    <string name="ob_restricted">Ako Android zaključa prekidač: otvori informacije o aplikaciji, dodirni ⋮ na vrhu, dopusti ograničene postavke i pokušaj ponovno.</string>
+    <string name="ob_app_info">Otvori informacije o aplikaciji</string>
+    <string name="ob_allow">Daj dopuštenja</string>
+    <string name="ob_start">Pokreni</string>
 </resources>

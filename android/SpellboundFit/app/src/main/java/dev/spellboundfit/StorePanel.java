@@ -27,14 +27,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The store of watch apps. The apps are Nostr events (NIP-82, like Zapstore) on relays the owner can
- * change; nothing is asked before this screen is open. The native code checks signatures and files with
+ * The store of watch apps. The apps are Nostr events (NIP-82, like Zapstore) on relays (wss://) and in
+ * catalogues (https://, a plain copy of the same signed events with the files) that the owner can change; nothing is asked before this screen is open. The native code checks signatures and files with
  * the watch's own rules, and the watch checks them again: this screen only shows and passes on.
  */
 final class StorePanel {
     private static final String PREFS = "spellboundfit_prefs";
     private static final String KEY_RELAYS = "store_relays";
-    private static final String DEFAULT_RELAYS = "wss://relay.zapstore.dev\nwss://relay.damus.io\nwss://nos.lol";
+    private static final String DEFAULT_RELAYS =
+            "https://spellbound-os.github.io/store\nwss://relay.damus.io\nwss://nos.lol\nwss://relay.primal.net";
     private static final long FRESH_MS = 10 * 60 * 1000L;
 
     /** One app a relay offers. */
@@ -352,8 +353,14 @@ final class StorePanel {
     /** Downloads and checks the file; only then are its permissions known for certain. */
     private void fetch(Offer offer) {
         if (!begin(offer.id, app.getString(R.string.store_fetching, offer.name))) return;
+        JSONObject question = request("store_fetch", "event", offer.asset);
+        try {
+            question.put("relays", new JSONArray(Arrays.asList(relays()))); // its catalogues have the files
+        } catch (JSONException impossible) {
+            throw new IllegalArgumentException(impossible);
+        }
         new Thread(() -> {
-            JSONObject reply = app.nostr().ask(request("store_fetch", "event", offer.asset));
+            JSONObject reply = app.nostr().ask(question);
             app.runOnUiThread(() -> {
                 if (app.isDestroyed()) return;
                 JSONObject file = reply == null ? null : reply.optJSONObject("store");
@@ -441,7 +448,7 @@ final class StorePanel {
         for (String line : text.split("\\s+")) {
             if (line.isEmpty() || clean.contains(line)) continue;
             Uri uri = Uri.parse(line);
-            if (!"wss".equals(uri.getScheme()) || uri.getHost() == null || uri.getHost().isEmpty()) {
+            if (!("wss".equals(uri.getScheme()) || "https".equals(uri.getScheme())) || uri.getHost() == null || uri.getHost().isEmpty()) {
                 app.message(app.getString(R.string.store_relay_bad, line));
                 return;
             }

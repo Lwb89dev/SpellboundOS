@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Fjärrsignerare via NIP‑46</string>
     <string name="nostr_bunker_title">Anslut en bunker</string>
     <string name="nostr_bunker_text">Telefonen kontaktar signerarens reläer när du har bekräftat.</string>
-    <string name="nostr_nsec">Privat nyckel</string>
-    <string name="nostr_nsec_sub">Importera en nsec till telefonen</string>
-    <string name="nostr_nsec_title">Importera en privat nyckel</string>
-    <string name="nostr_nsec_text">Nyckeln krypteras på telefonen med Android Keystore.</string>
     <string name="nostr_npub">Skrivskyddat</string>
     <string name="nostr_npub_sub">Logga in med en npub</string>
     <string name="nostr_npub_title">Öppna en offentlig identitet</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s borttagen från klockan</string>
     <string name="store_not_removed">Klockan tog inte bort appen.</string>
     <string name="store_relays_title">Butikens reläer</string>
-    <string name="store_relays_text">Ett till fem, ett per rad. Telefonen kontaktar dem bara när du öppnar den här skärmen.</string>
+    <string name="store_relays_text">Ett till fem, ett per rad. Telefonen kontaktar dem bara när du öppnar den här skärmen. wss:// är ett relä, https:// är en katalog.</string>
     <string name="store_relays_default">Standard</string>
     <string name="store_relay_bad">Ogiltig adress: %s</string>
     <string name="store_relay_count">Ett till fem reläer behövs.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Ambers svar stämmer inte med begäran.</string>
     <string name="id_linked">Nostr-identiteten kopplad.</string>
     <string name="id_bunker_failed">Bunkern bekräftade inte. Kontrollera länken och signerarens tillstånd.</string>
-    <string name="id_bad_nsec">Ogiltig nsec-nyckel.</string>
     <string name="id_bad_npub">Ogiltig offentlig Nostr-nyckel.</string>
     <string name="id_sign_failed">Ogiltig signatur, eller signeraren är inte tillgänglig.</string>
     <string name="id_unreadable">Nostr-arkivet går inte att läsa. Logga in igen för att återställa det.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Ersätt</string>
     <string name="backup_restored">Data importerad</string>
     <string name="backup_restore_failed">Importen misslyckades</string>
+    <string name="ob_title">Välkommen till SpellboundFit</string>
+    <string name="ob_text">Telefondelen av SpellboundOS, det fria systemet på din klocka. Den tar aviseringar, samtal, vägbeskrivningar och musik till handleden, behåller dina hälsodata på den här telefonen och lägger till urtavlor och appar på klockan.</string>
+    <string name="ob_begin">Börja</string>
+    <string name="ob_nostr_title">Din Nostr‑identitet</string>
+    <string name="ob_nostr_text">SBStore, butiken med appar för klockan, bygger på Nostr: upphovspersonerna signerar sina appar och din identitet är ditt konto där, utan e‑post eller lösenord. Logga in nu, eller senare från Nostr‑sidan.</string>
+    <string name="ob_nostr_other">Andra sätt att logga in</string>
+    <string name="ob_later">Inte nu</string>
+    <string name="ob_perm_title">Vad klockan behöver</string>
+    <string name="ob_perm_text">Klockan arbetar tillsammans med den här telefonen. Android frågar dig om varje behörighet; här ser du vad de är till för.</string>
+    <string name="ob_bt_ok">Telefonen hittar klockan och pratar med den</string>
+    <string name="ob_bt_ask">Tillåt, för att hitta klockan och prata med den</string>
+    <string name="ob_location">Plats</string>
+    <string name="ob_location_ask">Tillåt: den här Android‑versionen kräver det för att söka efter klockan</string>
+    <string name="ob_post">Statusavisering</string>
+    <string name="ob_post_ok">Du ser om klockan är ansluten</string>
+    <string name="ob_post_ask">Tillåt, för att se om klockan är ansluten</string>
+    <string name="ob_access_ask">Tillåt, för att få aviseringar, vägbeskrivningar och musik till klockan</string>
+    <string name="ob_restricted">Om Android låser reglaget: öppna appinformationen, tryck på ⋮ högst upp, tillåt begränsade inställningar och försök igen.</string>
+    <string name="ob_app_info">Öppna appinformationen</string>
+    <string name="ob_allow">Ge behörigheterna</string>
+    <string name="ob_start">Starta</string>
 </resources>

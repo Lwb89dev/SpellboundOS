@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Vzdialený podpisovač cez NIP‑46</string>
     <string name="nostr_bunker_title">Pripojiť bunker</string>
     <string name="nostr_bunker_text">Telefón osloví relé podpisovača, keď to potvrdíš.</string>
-    <string name="nostr_nsec">Súkromný kľúč</string>
-    <string name="nostr_nsec_sub">Importovať nsec do telefónu</string>
-    <string name="nostr_nsec_title">Importovať súkromný kľúč</string>
-    <string name="nostr_nsec_text">Kľúč sa v telefóne šifruje pomocou Android Keystore.</string>
     <string name="nostr_npub">Len na čítanie</string>
     <string name="nostr_npub_sub">Prihlásiť cez npub</string>
     <string name="nostr_npub_title">Otvoriť verejnú identitu</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s odstránená z hodiniek</string>
     <string name="store_not_removed">Hodinky aplikáciu neodstránili.</string>
     <string name="store_relays_title">Relé obchodu</string>
-    <string name="store_relays_text">Jedno až päť, každé v svojom riadku. Telefón ich osloví, len keď otvoríš túto obrazovku.</string>
+    <string name="store_relays_text">Jedno až päť, každé v svojom riadku. Telefón ich osloví, len keď otvoríš túto obrazovku. wss:// je relé, https:// je katalóg.</string>
     <string name="store_relays_default">Predvolené</string>
     <string name="store_relay_bad">Neplatná adresa: %s</string>
     <string name="store_relay_count">Treba jedno až päť relé.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Odpoveď Amber nezodpovedá žiadosti.</string>
     <string name="id_linked">Identita Nostr prepojená.</string>
     <string name="id_bunker_failed">Bunker nepotvrdil. Skontroluj odkaz a súhlas podpisovača.</string>
-    <string name="id_bad_nsec">Neplatný kľúč nsec.</string>
     <string name="id_bad_npub">Neplatný verejný kľúč Nostr.</string>
     <string name="id_sign_failed">Neplatný podpis alebo podpisovač nie je dostupný.</string>
     <string name="id_unreadable">Archív Nostr sa nedá prečítať. Obnovíš ho novým prihlásením.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Nahradiť</string>
     <string name="backup_restored">Údaje importované</string>
     <string name="backup_restore_failed">Import zlyhal</string>
+    <string name="ob_title">Vitaj v SpellboundFit</string>
+    <string name="ob_text">Telefónna časť SpellboundOS, slobodného systému v tvojich hodinkách. Prenáša na zápästie upozornenia, hovory, navigáciu a hudbu, uchováva tvoje zdravotné údaje v tomto telefóne a pridáva do hodiniek ciferníky a aplikácie.</string>
+    <string name="ob_begin">Začať</string>
+    <string name="ob_nostr_title">Tvoja identita Nostr</string>
+    <string name="ob_nostr_text">SBStore, obchod s aplikáciami pre hodinky, funguje na sieti Nostr: autori svoje aplikácie podpisujú a tvoja identita je tam tvojím účtom, bez e‑mailu a hesla. Prihlás sa teraz alebo neskôr na stránke Nostr.</string>
+    <string name="ob_nostr_other">Iné spôsoby prihlásenia</string>
+    <string name="ob_later">Teraz nie</string>
+    <string name="ob_perm_title">Čo hodinky potrebujú</string>
+    <string name="ob_perm_text">Hodinky pracujú spolu s týmto telefónom. Android sa opýta na každé povolenie; tu vidíš, na čo slúžia.</string>
+    <string name="ob_bt_ok">Telefón nájde hodinky a komunikuje s nimi</string>
+    <string name="ob_bt_ask">Povoľ, aby telefón našiel hodinky a komunikoval s nimi</string>
+    <string name="ob_location">Poloha</string>
+    <string name="ob_location_ask">Povoľ: táto verzia Androidu ju vyžaduje na hľadanie hodiniek</string>
+    <string name="ob_post">Upozornenie o stave</string>
+    <string name="ob_post_ok">Vidíš, či sú hodinky pripojené</string>
+    <string name="ob_post_ask">Povoľ, nech vidíš, či sú hodinky pripojené</string>
+    <string name="ob_access_ask">Povoľ, aby sa upozornenia, navigácia a hudba dostali do hodiniek</string>
+    <string name="ob_restricted">Ak Android prepínač zamkne: otvor informácie o aplikácii, ťukni hore na ⋮, povoľ obmedzené nastavenia a skús to znova.</string>
+    <string name="ob_app_info">Otvoriť informácie o aplikácii</string>
+    <string name="ob_allow">Udeliť povolenia</string>
+    <string name="ob_start">Spustiť</string>
 </resources>

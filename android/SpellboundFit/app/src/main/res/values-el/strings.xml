@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Απομακρυσμένη υπογραφή μέσω NIP‑46</string>
     <string name="nostr_bunker_title">Σύνδεση bunker</string>
     <string name="nostr_bunker_text">Το τηλέφωνο επικοινωνεί με τα relay της υπογραφής αφού επιβεβαιώσετε.</string>
-    <string name="nostr_nsec">Ιδιωτικό κλειδί</string>
-    <string name="nostr_nsec_sub">Εισαγωγή nsec στο τηλέφωνο</string>
-    <string name="nostr_nsec_title">Εισαγωγή ιδιωτικού κλειδιού</string>
-    <string name="nostr_nsec_text">Το κλειδί κρυπτογραφείται στο τηλέφωνο με το Android Keystore.</string>
     <string name="nostr_npub">Μόνο ανάγνωση</string>
     <string name="nostr_npub_sub">Σύνδεση με npub</string>
     <string name="nostr_npub_title">Άνοιγμα δημόσιας ταυτότητας</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">Το %s αφαιρέθηκε από το ρολόι</string>
     <string name="store_not_removed">Το ρολόι δεν αφαίρεσε την εφαρμογή.</string>
     <string name="store_relays_title">Relay του καταστήματος</string>
-    <string name="store_relays_text">Από ένα έως πέντε, ένα ανά γραμμή. Το τηλέφωνο επικοινωνεί μαζί τους μόνο όταν ανοίγετε αυτή την οθόνη.</string>
+    <string name="store_relays_text">Από ένα έως πέντε, ένα ανά γραμμή. Το τηλέφωνο επικοινωνεί μαζί τους μόνο όταν ανοίγετε αυτή την οθόνη. Το wss:// είναι relay, το https:// κατάλογος.</string>
     <string name="store_relays_default">Προεπιλογή</string>
     <string name="store_relay_bad">Μη έγκυρη διεύθυνση: %s</string>
     <string name="store_relay_count">Χρειάζονται από ένα έως πέντε relay.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Η απάντηση του Amber δεν ταιριάζει με το αίτημα.</string>
     <string name="id_linked">Η ταυτότητα Nostr συνδέθηκε.</string>
     <string name="id_bunker_failed">Το bunker δεν επιβεβαίωσε. Ελέγξτε τον σύνδεσμο και την άδεια της υπογραφής.</string>
-    <string name="id_bad_nsec">Μη έγκυρο κλειδί nsec.</string>
     <string name="id_bad_npub">Μη έγκυρο δημόσιο κλειδί Nostr.</string>
     <string name="id_sign_failed">Μη έγκυρη υπογραφή ή η υπογραφή δεν είναι διαθέσιμη.</string>
     <string name="id_unreadable">Το αρχείο Nostr δεν διαβάζεται. Συνδεθείτε ξανά για να το επαναφέρετε.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Αντικατάσταση</string>
     <string name="backup_restored">Τα δεδομένα εισήχθησαν</string>
     <string name="backup_restore_failed">Η εισαγωγή απέτυχε</string>
+    <string name="ob_title">Καλώς ήρθατε στο SpellboundFit</string>
+    <string name="ob_text">Είναι το μέρος του SpellboundOS στο τηλέφωνο, του ελεύθερου συστήματος στο ρολόι σας. Φέρνει στον καρπό ειδοποιήσεις, κλήσεις, οδηγίες και μουσική, κρατά τα δεδομένα υγείας σας σε αυτό το τηλέφωνο και προσθέτει καντράν και εφαρμογές στο ρολόι.</string>
+    <string name="ob_begin">Ας ξεκινήσουμε</string>
+    <string name="ob_nostr_title">Η ταυτότητά σας στο Nostr</string>
+    <string name="ob_nostr_text">Το SBStore, το κατάστημα εφαρμογών για το ρολόι, λειτουργεί στο Nostr: οι δημιουργοί υπογράφουν τις εφαρμογές τους και η ταυτότητά σας είναι εκεί ο λογαριασμός σας, χωρίς e‑mail και κωδικό. Συνδεθείτε τώρα ή αργότερα από τη σελίδα Nostr.</string>
+    <string name="ob_nostr_other">Άλλοι τρόποι σύνδεσης</string>
+    <string name="ob_later">Όχι τώρα</string>
+    <string name="ob_perm_title">Τι χρειάζεται το ρολόι</string>
+    <string name="ob_perm_text">Το ρολόι συνεργάζεται με αυτό το τηλέφωνο. Το Android σάς ρωτά για κάθε άδεια· εδώ βλέπετε σε τι χρησιμεύουν.</string>
+    <string name="ob_bt_ok">Το τηλέφωνο βρίσκει το ρολόι και επικοινωνεί μαζί του</string>
+    <string name="ob_bt_ask">Επιτρέψτε το, για να βρει το τηλέφωνο το ρολόι και να επικοινωνεί μαζί του</string>
+    <string name="ob_location">Τοποθεσία</string>
+    <string name="ob_location_ask">Επιτρέψτε την: αυτή η έκδοση του Android τη χρειάζεται για να αναζητήσει το ρολόι</string>
+    <string name="ob_post">Ειδοποίηση κατάστασης</string>
+    <string name="ob_post_ok">Βλέπετε αν το ρολόι είναι συνδεδεμένο</string>
+    <string name="ob_post_ask">Επιτρέψτε την, για να βλέπετε αν το ρολόι είναι συνδεδεμένο</string>
+    <string name="ob_access_ask">Επιτρέψτε την, για να φτάνουν ειδοποιήσεις, οδηγίες και μουσική στο ρολόι</string>
+    <string name="ob_restricted">Αν το Android κλειδώνει τον διακόπτη: ανοίξτε τις πληροφορίες εφαρμογής, πατήστε ⋮ επάνω, επιτρέψτε τις περιορισμένες ρυθμίσεις και δοκιμάστε ξανά.</string>
+    <string name="ob_app_info">Άνοιγμα πληροφοριών εφαρμογής</string>
+    <string name="ob_allow">Δώστε τις άδειες</string>
+    <string name="ob_start">Έναρξη</string>
 </resources>

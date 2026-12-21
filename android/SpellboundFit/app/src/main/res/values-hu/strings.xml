@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Távoli aláíró NIP‑46-tal</string>
     <string name="nostr_bunker_title">Bunker csatlakoztatása</string>
     <string name="nostr_bunker_text">A telefon a jóváhagyásod után felveszi a kapcsolatot az aláíró relékkel.</string>
-    <string name="nostr_nsec">Privát kulcs</string>
-    <string name="nostr_nsec_sub">nsec importálása a telefonra</string>
-    <string name="nostr_nsec_title">Privát kulcs importálása</string>
-    <string name="nostr_nsec_text">A kulcsot a telefon az Android Keystore-ral titkosítja.</string>
     <string name="nostr_npub">Csak olvasás</string>
     <string name="nostr_npub_sub">Belépés npubbal</string>
     <string name="nostr_npub_title">Nyilvános identitás megnyitása</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s eltávolítva az óráról</string>
     <string name="store_not_removed">Az óra nem távolította el az alkalmazást.</string>
     <string name="store_relays_title">Bolt-relék</string>
-    <string name="store_relays_text">Egytől ötig, soronként egy. A telefon csak akkor keresi meg őket, ha megnyitod ezt a képernyőt.</string>
+    <string name="store_relays_text">Egytől ötig, soronként egy. A telefon csak akkor keresi meg őket, ha megnyitod ezt a képernyőt. A wss:// relé, a https:// katalógus.</string>
     <string name="store_relays_default">Alapértelmezés</string>
     <string name="store_relay_bad">Érvénytelen cím: %s</string>
     <string name="store_relay_count">Egy–öt relé szükséges.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Az Amber válasza nem egyezik a kéréssel.</string>
     <string name="id_linked">Nostr-identitás összekapcsolva.</string>
     <string name="id_bunker_failed">A bunker nem hagyta jóvá. Ellenőrizd a linket és az aláíró engedélyét.</string>
-    <string name="id_bad_nsec">Érvénytelen nsec kulcs.</string>
     <string name="id_bad_npub">Érvénytelen Nostr nyilvános kulcs.</string>
     <string name="id_sign_failed">Érvénytelen aláírás, vagy az aláíró nem elérhető.</string>
     <string name="id_unreadable">A Nostr-archívum nem olvasható. Jelentkezz be újra a visszaállításhoz.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Csere</string>
     <string name="backup_restored">Adatok importálva</string>
     <string name="backup_restore_failed">Az importálás nem sikerült</string>
+    <string name="ob_title">Üdv a SpellboundFitben</string>
+    <string name="ob_text">A SpellboundOS, az órád szabad rendszerének telefonos része. A csuklódra hozza az értesítéseket, a hívásokat, az útvonalat és a zenét, ezen a telefonon tartja az egészségadataidat, és számlapokat meg appokat ad az órához.</string>
+    <string name="ob_begin">Kezdjük</string>
+    <string name="ob_nostr_title">A Nostr‑identitásod</string>
+    <string name="ob_nostr_text">Az SBStore, az óra alkalmazásboltja a Nostrra épül: a szerzők aláírják az appjaikat, az identitásod pedig ott a fiókod, e‑mail és jelszó nélkül. Jelentkezz be most, vagy később a Nostr oldalon.</string>
+    <string name="ob_nostr_other">Más bejelentkezési módok</string>
+    <string name="ob_later">Most nem</string>
+    <string name="ob_perm_title">Amire az órának szüksége van</string>
+    <string name="ob_perm_text">Az óra ezzel a telefonnal együtt működik. Az Android minden engedélyre rákérdez; itt látod, mire valók.</string>
+    <string name="ob_bt_ok">A telefon megtalálja az órát, és kapcsolatban van vele</string>
+    <string name="ob_bt_ask">Engedélyezd, hogy a telefon megtalálja az órát, és kapcsolódjon hozzá</string>
+    <string name="ob_location">Helyzet</string>
+    <string name="ob_location_ask">Engedélyezd: az Android ezen verziója ezt kéri az óra kereséséhez</string>
+    <string name="ob_post">Állapotértesítés</string>
+    <string name="ob_post_ok">Látod, hogy csatlakozik‑e az óra</string>
+    <string name="ob_post_ask">Engedélyezd, hogy lásd, csatlakozik‑e az óra</string>
+    <string name="ob_access_ask">Engedélyezd, hogy az értesítések, az útvonal és a zene eljussanak az órára</string>
+    <string name="ob_restricted">Ha az Android zárolja a kapcsolót: nyisd meg az appinformációt, koppints fent a ⋮ jelre, engedélyezd a korlátozott beállításokat, majd próbáld újra.</string>
+    <string name="ob_app_info">Appinformáció megnyitása</string>
+    <string name="ob_allow">Engedélyek megadása</string>
+    <string name="ob_start">Indítás</string>
 </resources>

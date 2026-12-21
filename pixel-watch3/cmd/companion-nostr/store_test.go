@@ -126,6 +126,53 @@ func TestStoreFromRelayToBundle(t *testing.T) {
 	}
 }
 
+func TestStoreFromCatalogueAlone(t *testing.T) {
+	raw, err := os.ReadFile("../../watchapps/testdata/tea.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := os.ReadFile("../../../sdk/examples/tea/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wasm, err := watchapps.Pack(raw, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := nostr.Generate()
+	app, rel, asset, err := watchapps.Events(wasm, watchapps.Listing{Summary: "Tea", Description: "Tea timer",
+		Repository: "https://codeberg.org/example/tea"}, key.Public(), nostr.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []*nostr.Event{&app, &rel, &asset} {
+		if err := ev.Sign(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	index, err := json.Marshal(watchapps.CatalogEvents{Version: 1, Events: []nostr.Event{app, rel, asset}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"/store/catalog.json": index, "/store/" + watchapps.CatalogFile(asset): wasm}
+	base := storeServer(t, nil, files) + "/store/"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	sources := []string{"wss://127.0.0.1:1", base} // every relay may be gone
+	list, ok := run(ctx, request{Operation: "store_list", Relays: sources}, nil).Store.(storeList)
+	if !ok || len(list.Apps) != 1 || len(list.Failed) != 1 {
+		t.Fatalf("%+v", list)
+	}
+	if file, ok := run(ctx, request{Operation: "store_fetch", Event: list.Apps[0].Asset, Relays: sources}, nil).Store.(storeFile); !ok || file.ID != "dev.spellbound.tea" {
+		t.Fatalf("%+v", file)
+	}
+	files["/store/"+watchapps.CatalogFile(asset)] = raw // the catalogue changes the file
+	if got := run(ctx, request{Operation: "store_fetch", Event: list.Apps[0].Asset, Relays: sources}, nil); got.Error != "file_refused" {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestStoreErrors(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

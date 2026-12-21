@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Firmante remoto por NIP‑46</string>
     <string name="nostr_bunker_title">Conectar un bunker</string>
     <string name="nostr_bunker_text">El teléfono contacta con los relays del firmante después de que confirmes.</string>
-    <string name="nostr_nsec">Clave privada</string>
-    <string name="nostr_nsec_sub">Importar una nsec al teléfono</string>
-    <string name="nostr_nsec_title">Importar una clave privada</string>
-    <string name="nostr_nsec_text">La clave se cifra en el teléfono con Android Keystore.</string>
     <string name="nostr_npub">Solo lectura</string>
     <string name="nostr_npub_sub">Entrar con una npub</string>
     <string name="nostr_npub_title">Abrir una identidad pública</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s quitada del reloj</string>
     <string name="store_not_removed">El reloj no quitó la app.</string>
     <string name="store_relays_title">Relays de la tienda</string>
-    <string name="store_relays_text">De uno a cinco, uno por línea. El teléfono los contacta solo cuando abres esta pantalla.</string>
+    <string name="store_relays_text">De uno a cinco, uno por línea. El teléfono los contacta solo cuando abres esta pantalla. wss:// es un relay, https:// es un catálogo.</string>
     <string name="store_relays_default">Por defecto</string>
     <string name="store_relay_bad">Dirección no válida: %s</string>
     <string name="store_relay_count">Hacen falta de uno a cinco relays.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">La respuesta de Amber no coincide con la petición.</string>
     <string name="id_linked">Identidad Nostr conectada.</string>
     <string name="id_bunker_failed">El bunker no confirmó. Comprueba el enlace y el permiso del firmante.</string>
-    <string name="id_bad_nsec">Clave nsec no válida.</string>
     <string name="id_bad_npub">Clave pública de Nostr no válida.</string>
     <string name="id_sign_failed">Firma no válida o firmante no disponible.</string>
     <string name="id_unreadable">El archivo de Nostr no se puede leer. Entra de nuevo para restaurarlo.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Sustituir</string>
     <string name="backup_restored">Datos importados</string>
     <string name="backup_restore_failed">La importación ha fallado</string>
+    <string name="ob_title">Te damos la bienvenida a SpellboundFit</string>
+    <string name="ob_text">Es la parte del teléfono de SpellboundOS, el sistema libre de tu reloj. Lleva a la muñeca notificaciones, llamadas, indicaciones y música, guarda tus datos de salud en este teléfono y añade esferas y apps al reloj.</string>
+    <string name="ob_begin">Empezar</string>
+    <string name="ob_nostr_title">Tu identidad Nostr</string>
+    <string name="ob_nostr_text">SBStore, la tienda de apps para el reloj, funciona sobre Nostr: los autores firman sus apps y tu identidad es allí tu cuenta, sin correo ni contraseña. Entra ahora, o más tarde desde la página Nostr.</string>
+    <string name="ob_nostr_other">Otras formas de entrar</string>
+    <string name="ob_later">Ahora no</string>
+    <string name="ob_perm_title">Lo que necesita el reloj</string>
+    <string name="ob_perm_text">El reloj trabaja junto con este teléfono. Android te pregunta por cada permiso; aquí ves para qué sirven.</string>
+    <string name="ob_bt_ok">El teléfono encuentra el reloj y habla con él</string>
+    <string name="ob_bt_ask">Permite, para encontrar el reloj y hablar con él</string>
+    <string name="ob_location">Ubicación</string>
+    <string name="ob_location_ask">Permite: esta versión de Android la necesita para buscar el reloj</string>
+    <string name="ob_post">Notificación de estado</string>
+    <string name="ob_post_ok">Ves si el reloj está conectado</string>
+    <string name="ob_post_ask">Permite, para ver si el reloj está conectado</string>
+    <string name="ob_access_ask">Permite, para llevar notificaciones, indicaciones y música al reloj</string>
+    <string name="ob_restricted">Si Android bloquea el interruptor: abre la información de la app, toca ⋮ arriba, permite los ajustes restringidos y vuelve a intentarlo.</string>
+    <string name="ob_app_info">Abrir la información de la app</string>
+    <string name="ob_allow">Dar los permisos</string>
+    <string name="ob_start">Iniciar</string>
 </resources>

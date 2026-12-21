@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Zdalny podpisujący przez NIP‑46</string>
     <string name="nostr_bunker_title">Połącz bunkier</string>
     <string name="nostr_bunker_text">Telefon skontaktuje się z przekaźnikami podpisującego po twoim potwierdzeniu.</string>
-    <string name="nostr_nsec">Klucz prywatny</string>
-    <string name="nostr_nsec_sub">Importuj nsec do telefonu</string>
-    <string name="nostr_nsec_title">Importuj klucz prywatny</string>
-    <string name="nostr_nsec_text">Klucz jest szyfrowany w telefonie przez Android Keystore.</string>
     <string name="nostr_npub">Tylko odczyt</string>
     <string name="nostr_npub_sub">Zaloguj przez npub</string>
     <string name="nostr_npub_title">Otwórz tożsamość publiczną</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s usunięta z zegarka</string>
     <string name="store_not_removed">Zegarek nie usunął aplikacji.</string>
     <string name="store_relays_title">Przekaźniki sklepu</string>
-    <string name="store_relays_text">Od jednego do pięciu, po jednym w wierszu. Telefon łączy się z nimi tylko po otwarciu tego ekranu.</string>
+    <string name="store_relays_text">Od jednego do pięciu, po jednym w wierszu. Telefon łączy się z nimi tylko po otwarciu tego ekranu. wss:// to przekaźnik, https:// to katalog.</string>
     <string name="store_relays_default">Domyślne</string>
     <string name="store_relay_bad">Nieprawidłowy adres: %s</string>
     <string name="store_relay_count">Potrzeba od jednego do pięciu przekaźników.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Odpowiedź Amber nie pasuje do prośby.</string>
     <string name="id_linked">Tożsamość Nostr połączona.</string>
     <string name="id_bunker_failed">Bunkier nie potwierdził. Sprawdź link i zgodę podpisującego.</string>
-    <string name="id_bad_nsec">Nieprawidłowy klucz nsec.</string>
     <string name="id_bad_npub">Nieprawidłowy klucz publiczny Nostr.</string>
     <string name="id_sign_failed">Nieprawidłowy podpis albo podpisujący niedostępny.</string>
     <string name="id_unreadable">Nie da się odczytać archiwum Nostr. Zaloguj się ponownie, aby je przywrócić.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Zastąp</string>
     <string name="backup_restored">Dane zaimportowane</string>
     <string name="backup_restore_failed">Import nie powiódł się</string>
+    <string name="ob_title">Witaj w SpellboundFit</string>
+    <string name="ob_text">To telefoniczna część SpellboundOS, wolnego systemu na twoim zegarku. Przenosi na nadgarstek powiadomienia, połączenia, wskazówki trasy i muzykę, trzyma dane o zdrowiu na tym telefonie i dodaje do zegarka tarcze i aplikacje.</string>
+    <string name="ob_begin">Zaczynamy</string>
+    <string name="ob_nostr_title">Twoja tożsamość Nostr</string>
+    <string name="ob_nostr_text">SBStore, sklep z aplikacjami na zegarek, działa w sieci Nostr: autorzy podpisują swoje aplikacje, a twoja tożsamość jest tam twoim kontem, bez e‑maila i hasła. Zaloguj się teraz albo później na stronie Nostr.</string>
+    <string name="ob_nostr_other">Inne sposoby logowania</string>
+    <string name="ob_later">Nie teraz</string>
+    <string name="ob_perm_title">Czego potrzebuje zegarek</string>
+    <string name="ob_perm_text">Zegarek współpracuje z tym telefonem. Android pyta o każde uprawnienie; tu widzisz, do czego służą.</string>
+    <string name="ob_bt_ok">Telefon znajduje zegarek i się z nim łączy</string>
+    <string name="ob_bt_ask">Zezwól, aby znaleźć zegarek i się z nim połączyć</string>
+    <string name="ob_location">Lokalizacja</string>
+    <string name="ob_location_ask">Zezwól: ta wersja Androida wymaga jej do szukania zegarka</string>
+    <string name="ob_post">Powiadomienie o stanie</string>
+    <string name="ob_post_ok">Widzisz, czy zegarek jest połączony</string>
+    <string name="ob_post_ask">Zezwól, aby widzieć, czy zegarek jest połączony</string>
+    <string name="ob_access_ask">Zezwól, aby przenosić powiadomienia, wskazówki trasy i muzykę na zegarek</string>
+    <string name="ob_restricted">Jeśli Android blokuje przełącznik: otwórz informacje o aplikacji, stuknij ⋮ u góry, zezwól na ustawienia z ograniczeniami i spróbuj ponownie.</string>
+    <string name="ob_app_info">Otwórz informacje o aplikacji</string>
+    <string name="ob_allow">Przyznaj uprawnienia</string>
+    <string name="ob_start">Uruchom</string>
 </resources>

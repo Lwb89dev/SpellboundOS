@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Signataire distant via NIP‑46</string>
     <string name="nostr_bunker_title">Connecter un bunker</string>
     <string name="nostr_bunker_text">Le téléphone contacte les relais du signataire après ta confirmation.</string>
-    <string name="nostr_nsec">Clé privée</string>
-    <string name="nostr_nsec_sub">Importer une nsec sur le téléphone</string>
-    <string name="nostr_nsec_title">Importer une clé privée</string>
-    <string name="nostr_nsec_text">La clé est chiffrée sur le téléphone avec Android Keystore.</string>
     <string name="nostr_npub">Lecture seule</string>
     <string name="nostr_npub_sub">Se connecter avec une npub</string>
     <string name="nostr_npub_title">Ouvrir une identité publique</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s retirée de la montre</string>
     <string name="store_not_removed">La montre n’a pas retiré l’app.</string>
     <string name="store_relays_title">Relais du store</string>
-    <string name="store_relays_text">De un à cinq, un par ligne. Le téléphone ne les contacte que quand tu ouvres cet écran.</string>
+    <string name="store_relays_text">De un à cinq, un par ligne. Le téléphone ne les contacte que quand tu ouvres cet écran. wss:// est un relais, https:// un catalogue.</string>
     <string name="store_relays_default">Par défaut</string>
     <string name="store_relay_bad">Adresse non valide : %s</string>
     <string name="store_relay_count">Il faut de un à cinq relais.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">La réponse d’Amber ne correspond pas à la demande.</string>
     <string name="id_linked">Identité Nostr reliée.</string>
     <string name="id_bunker_failed">Le bunker n’a pas confirmé. Vérifie le lien et l’autorisation du signataire.</string>
-    <string name="id_bad_nsec">Clé nsec non valide.</string>
     <string name="id_bad_npub">Clé publique Nostr non valide.</string>
     <string name="id_sign_failed">Signature non valide, ou signataire non disponible.</string>
     <string name="id_unreadable">L’archive Nostr est illisible. Reconnecte-toi pour la rétablir.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Remplacer</string>
     <string name="backup_restored">Données importées</string>
     <string name="backup_restore_failed">Échec de l’importation</string>
+    <string name="ob_title">Bienvenue dans SpellboundFit</string>
+    <string name="ob_text">La partie téléphone de SpellboundOS, le système libre de ta montre. Elle apporte notifications, appels, itinéraires et musique au poignet, garde tes données de santé sur ce téléphone et ajoute cadrans et applis à la montre.</string>
+    <string name="ob_begin">Commencer</string>
+    <string name="ob_nostr_title">Ton identité Nostr</string>
+    <string name="ob_nostr_text">SBStore, la boutique d’applis pour la montre, fonctionne sur Nostr : les auteurs signent leurs applis et ton identité y est ton compte, sans e‑mail ni mot de passe. Connecte‑toi maintenant, ou plus tard depuis la page Nostr.</string>
+    <string name="ob_nostr_other">Autres façons de se connecter</string>
+    <string name="ob_later">Pas maintenant</string>
+    <string name="ob_perm_title">Ce dont la montre a besoin</string>
+    <string name="ob_perm_text">La montre travaille avec ce téléphone. Android te demande chaque autorisation ; voici à quoi elles servent.</string>
+    <string name="ob_bt_ok">Le téléphone trouve la montre et lui parle</string>
+    <string name="ob_bt_ask">Autorise, pour trouver la montre et lui parler</string>
+    <string name="ob_location">Position</string>
+    <string name="ob_location_ask">Autorise : cette version d’Android l’exige pour chercher la montre</string>
+    <string name="ob_post">Notification d’état</string>
+    <string name="ob_post_ok">Tu vois si la montre est connectée</string>
+    <string name="ob_post_ask">Autorise, pour voir si la montre est connectée</string>
+    <string name="ob_access_ask">Autorise, pour envoyer notifications, itinéraires et musique à la montre</string>
+    <string name="ob_restricted">Si Android bloque l’interrupteur : ouvre les infos de l’appli, touche ⋮ en haut, autorise les paramètres restreints, puis réessaie.</string>
+    <string name="ob_app_info">Ouvrir les infos de l’appli</string>
+    <string name="ob_allow">Donner les autorisations</string>
+    <string name="ob_start">Démarrer</string>
 </resources>

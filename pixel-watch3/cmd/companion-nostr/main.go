@@ -187,12 +187,6 @@ func run(ctx context.Context, req request, auth func(string)) response {
 			return account(pk)
 		}
 		return response{Error: "invalid_public"}
-	case "secret":
-		key, err := secretKey(value)
-		if err == nil {
-			return account(key.Public())
-		}
-		return response{Error: "invalid_secret"}
 	case "connect":
 		return connect(ctx, value, auth)
 	case "profile":
@@ -200,7 +194,7 @@ func run(ctx context.Context, req request, auth func(string)) response {
 	case "store_list":
 		return listStore(ctx, req.Relays)
 	case "store_fetch":
-		return fetchApp(ctx, req.Event)
+		return fetchApp(ctx, req.Event, req.Relays)
 	case "verify", "sign_local", "sign_remote":
 		draft, err := parseChallenge(req.Event)
 		if err != nil {

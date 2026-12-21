@@ -80,10 +80,6 @@
     <string name="nostr_bunker_sub">Kaugallkirjastaja NIP‑46 kaudu</string>
     <string name="nostr_bunker_title">Ühenda bunker</string>
     <string name="nostr_bunker_text">Telefon võtab allkirjastaja releedega ühendust pärast sinu kinnitust.</string>
-    <string name="nostr_nsec">Privaatvõti</string>
-    <string name="nostr_nsec_sub">Impordi nsec telefoni</string>
-    <string name="nostr_nsec_title">Impordi privaatvõti</string>
-    <string name="nostr_nsec_text">Võti krüptitakse telefonis Android Keystore’iga.</string>
     <string name="nostr_npub">Ainult lugemine</string>
     <string name="nostr_npub_sub">Logi sisse npubiga</string>
     <string name="nostr_npub_title">Ava avalik identiteet</string>
@@ -409,7 +405,7 @@
     <string name="store_removed">%s kellast eemaldatud</string>
     <string name="store_not_removed">Kell ei eemaldanud rakendust.</string>
     <string name="store_relays_title">Poe releed</string>
-    <string name="store_relays_text">Üks kuni viis, igaüks omal real. Telefon võtab nendega ühendust ainult siis, kui avad selle kuva.</string>
+    <string name="store_relays_text">Üks kuni viis, igaüks omal real. Telefon võtab nendega ühendust ainult siis, kui avad selle kuva. wss:// on relee, https:// on kataloog.</string>
     <string name="store_relays_default">Vaikimisi</string>
     <string name="store_relay_bad">Aadress ei kehti: %s</string>
     <string name="store_relay_count">Vaja on üht kuni viit releed.</string>
@@ -418,7 +414,6 @@
     <string name="id_amber_mismatch">Amberi vastus ei klapi päringuga.</string>
     <string name="id_linked">Nostri identiteet seotud.</string>
     <string name="id_bunker_failed">Bunker ei kinnitanud. Kontrolli linki ja allkirjastaja luba.</string>
-    <string name="id_bad_nsec">nsec-võti ei kehti.</string>
     <string name="id_bad_npub">Nostri avalik võti ei kehti.</string>
     <string name="id_sign_failed">Allkiri ei kehti või allkirjastaja pole saadaval.</string>
     <string name="id_unreadable">Nostri arhiivi ei saa lugeda. Taastamiseks logi uuesti sisse.</string>
@@ -480,4 +475,25 @@
     <string name="backup_replace">Asenda</string>
     <string name="backup_restored">Andmed imporditud</string>
     <string name="backup_restore_failed">Import ebaõnnestus</string>
+    <string name="ob_title">Tere tulemast SpellboundFiti</string>
+    <string name="ob_text">See on SpellboundOS-i, sinu kella vaba süsteemi telefonipool. See toob randmele teavitused, kõned, teejuhised ja muusika, hoiab sinu terviseandmeid selles telefonis ning lisab kellale sihverplaate ja rakendusi.</string>
+    <string name="ob_begin">Alusta</string>
+    <string name="ob_nostr_title">Sinu Nostri identiteet</string>
+    <string name="ob_nostr_text">SBStore, kella rakenduste pood, töötab Nostris: autorid allkirjastavad oma rakendused ja sinu identiteet on seal sinu konto, ilma e‑posti ja paroolita. Logi sisse kohe või hiljem Nostri lehelt.</string>
+    <string name="ob_nostr_other">Muud sisselogimisviisid</string>
+    <string name="ob_later">Mitte praegu</string>
+    <string name="ob_perm_title">Mida kell vajab</string>
+    <string name="ob_perm_text">Kell töötab koos selle telefoniga. Android küsib iga luba eraldi; siit näed, milleks need on.</string>
+    <string name="ob_bt_ok">Telefon leiab kella ja suhtleb sellega</string>
+    <string name="ob_bt_ask">Luba, et telefon leiaks kella ja suhtleks sellega</string>
+    <string name="ob_location">Asukoht</string>
+    <string name="ob_location_ask">Luba: see Androidi versioon vajab seda kella otsimiseks</string>
+    <string name="ob_post">Olekuteavitus</string>
+    <string name="ob_post_ok">Näed, kas kell on ühendatud</string>
+    <string name="ob_post_ask">Luba, et näha, kas kell on ühendatud</string>
+    <string name="ob_access_ask">Luba, et teavitused, teejuhised ja muusika jõuaksid kella</string>
+    <string name="ob_restricted">Kui Android lukustab lüliti: ava rakenduse teave, puuduta üleval ⋮, luba piiratud seaded ja proovi uuesti.</string>
+    <string name="ob_app_info">Ava rakenduse teave</string>
+    <string name="ob_allow">Anna load</string>
+    <string name="ob_start">Käivita</string>
 </resources>
