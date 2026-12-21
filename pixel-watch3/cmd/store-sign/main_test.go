@@ -115,7 +115,11 @@ func TestSign(t *testing.T) {
 	same := func(*nostr.Event) {}
 
 	to := filepath.Join(t.TempDir(), "signed")
-	if err := sign(ctx, bunker(t, user, same), nil, from, to); err != nil {
+	second := filepath.Join(t.TempDir(), "second")
+	if err := sign(ctx, bunker(t, user, same), nil, from, to, from, second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(second, "app.json")); err != nil {
 		t.Fatal(err)
 	}
 	var got nostr.Event

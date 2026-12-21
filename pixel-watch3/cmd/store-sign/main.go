@@ -2,7 +2,9 @@
 // own signer (NIP-46: Amber on the phone, or any other bunker). The private key
 // never comes near it.
 //
-//	store-sign <directory with the unsigned events> <directory for the signed ones>
+//	store-sign <directory with the unsigned events> <directory for the signed ones> …
+//
+// Several pairs of directories are several apps, signed over one connection.
 //
 // It asks for the bunker:// address, which is not shown or stored: the address
 // can hold a secret, so it is not taken from the command line.
@@ -47,23 +49,40 @@ func (s signer) call(ctx context.Context, method string, params ...string) (stri
 	return "", last
 }
 
-func sign(ctx context.Context, address string, auth func(string), from, to string) error {
+// read loads the unsigned events of an app.
+func read(from string) (events [3]nostr.Event, err error) {
+	for i, name := range names {
+		path := filepath.Join(from, name)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return events, err
+		}
+		if err := json.Unmarshal(raw, &events[i]); err != nil {
+			return events, fmt.Errorf("%s: %w", path, err)
+		}
+		if !events[i].CheckID() || events[i].PubKey != events[0].PubKey {
+			return events, fmt.Errorf("%s was changed after it was made: run apps events again", path)
+		}
+	}
+	return events, nil
+}
+
+// sign has the events in dirs[0], dirs[2]… signed and writes them to dirs[1], dirs[3]…
+func sign(ctx context.Context, address string, auth func(string), dirs ...string) error {
 	bunker, err := nostrsigner.ParseBunkerURI(address)
 	if err != nil {
 		return errors.New("that is not a bunker:// address") // never repeat it: it can hold a secret
 	}
-	var events [3]nostr.Event
-	for i, name := range names {
-		raw, err := os.ReadFile(filepath.Join(from, name))
+	var apps [][3]nostr.Event
+	for i := 0; i < len(dirs); i += 2 {
+		events, err := read(dirs[i])
 		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal(raw, &events[i]); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+		if len(apps) > 0 && events[0].PubKey != apps[0][0].PubKey {
+			return errors.New("the apps have different authors")
 		}
-		if !events[i].CheckID() || events[i].PubKey != events[0].PubKey {
-			return fmt.Errorf("%s was changed after it was made: run apps events again", name)
-		}
+		apps = append(apps, events)
 	}
 	s := signer{bunker, nostr.Generate(), auth}
 	ok, err := s.call(ctx, "connect", bunker.RemotePubKey.Hex(), bunker.Secret, "sign_event:32267,sign_event:30063,sign_event:3063", `{"name":"SpellboundOS store"}`)
@@ -77,9 +96,19 @@ func sign(ctx context.Context, address string, auth func(string), from, to strin
 	if err != nil {
 		return err
 	}
-	if key != events[0].PubKey.Hex() {
+	if key != apps[0][0].PubKey.Hex() {
 		return errors.New("the signer holds another key than the npub the events were made for")
 	}
+	for i, events := range apps {
+		if err := s.signApp(ctx, events, dirs[2*i+1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// signApp writes nothing unless all three came back right.
+func (s signer) signApp(ctx context.Context, events [3]nostr.Event, to string) error {
 	for i := range events {
 		raw, err := s.call(ctx, "sign_event", events[i].String())
 		if err != nil {
@@ -109,24 +138,24 @@ func sign(ctx context.Context, address string, auth func(string), from, to strin
 }
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: store-sign <unsigned directory> <signed directory>")
+	if len(os.Args) < 3 || len(os.Args)%2 == 0 {
+		fmt.Fprintln(os.Stderr, "usage: store-sign <unsigned directory> <signed directory> …")
 		os.Exit(2)
 	}
 	fmt.Fprint(os.Stderr, "bunker:// address (not shown): ")
 	address, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err == nil {
-		fmt.Fprintln(os.Stderr, "Approve the connection and three signatures in your signer.")
+		fmt.Fprintln(os.Stderr, "Approve the connection and three signatures for each app in your signer.")
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		err = sign(ctx, string(address), func(page string) {
 			fmt.Fprintf(os.Stderr, "The signer asks you to open: %q\n", page)
-		}, os.Args[1], os.Args[2])
+		}, os.Args[1:]...)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("Signed:", os.Args[2])
+	fmt.Println("Signed.")
 }
