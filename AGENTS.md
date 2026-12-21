@@ -20,8 +20,9 @@ the Android APK. A build that would carry one is a broken build, not a warning.
   looks inside compressed kernel configurations, gzip and zip files.
 - Never write such a value into the repository to "test" for it: the check
   finds it at run time. Commit messages, documents and logs follow the same rule.
-- The project's public address (`github.com/<account>/SpellboundOS`) is not
-  personal data; it is the only place the account name belongs.
+- The project's public addresses (`github.com/<account>/SpellboundOS` and its
+  pages, `<account>.github.io/SpellboundOS`) are not personal data; they are the
+  only places the account name belongs.
 
 ## Before anything leaves the machine
 

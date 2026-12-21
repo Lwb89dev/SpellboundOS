@@ -18,7 +18,8 @@ ikconfig=$root/build/pixel-watch3/first-boot/common-6.6/scripts/extract-ikconfig
 pats=("$(id -un)" "$(uname -n)" "$HOME" "/home/")
 pats+=("$(git -C "$root" config user.name || true)" "$(git -C "$root" config user.email || true)")
 # The git name may be the public account the project lives under: inside the
-# project's own address (github.com/<name>/) it is meant to be there.
+# project's own addresses (github.com/<name>/, <name>.github.io/) it is meant
+# to be there.
 gitname=4
 
 # hit <stream-name> < data: reports every pattern found in stdin.
@@ -28,7 +29,7 @@ hit() {
     for i in "${!pats[@]}"; do
         [[ ${#pats[$i]} -ge 3 ]] || continue
         if grep -aiF -- "${pats[$i]}" <<<"$data" |
-            { if (( i == gitname )); then grep -aviF -- "github.com/${pats[$i]}/"; else cat; fi; } | grep -aq .; then
+            { if (( i == gitname )); then grep -aviF -e "github.com/${pats[$i]}/" -e "${pats[$i]}.github.io/"; else cat; fi; } | grep -aq .; then
             echo "  $name: personal string #$i" >&2
             bad=1
         fi
