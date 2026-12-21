@@ -1,6 +1,6 @@
 ---
 name: spellbound-watch-app
-description: Design, write, test, package and publish apps for SpellboundOS, the Google-free Linux system for the Pixel Watch 3. Apps are small WebAssembly modules drawn on a round 456-unit screen and published as signed NIP-82 events on Nostr relays, the way Zapstore does. Use it whenever someone asks for a watch app, game, timer, tracker or tool for SpellboundOS or "the watch", wants to port one, gets an error from `spellbound apps check`, or wants to release or update a watch app, even if they never say WebAssembly, Nostr or SpellboundOS SDK.
+description: Structure, design, write, test, package and publish apps for SpellboundOS, the Google-free Linux system for the Pixel Watch 3. Apps are open source, use no Google Play Services or any other Google service, and are small WebAssembly modules drawn on a round 456-unit screen, published as signed NIP-82 events in the public catalogue and on Nostr relays. Use it whenever someone asks for a watch app, game, timer, tracker or tool for SpellboundOS or "the watch", wants to port one, gets an error from `spellbound apps check`, or wants to release or update a watch app, even if they never say WebAssembly, Nostr or SpellboundOS SDK.
 license: MIT
 ---
 
@@ -11,7 +11,17 @@ seconds, on a 450 mAh battery. A good app here does one thing, shows it at once
 and works with one finger. Most of the quality comes from deciding what to leave
 out.
 
-## The one rule that is not negotiable: no Google
+## The two rules that are not negotiable
+
+1. **Zero Google.** No Google Play Services, and no other Google service, library
+   or file.
+2. **Open source.** A free licence, and the whole source in a public repository.
+
+An app that breaks either is not published, whatever else it does well. If a
+request cannot be met within them, say so before writing code. Never look for a
+way around the checks.
+
+### Zero Google
 
 The app must not depend on Google in any form. SpellboundOS exists so that a
 watch works without Google; one app that calls home undoes that for its wearer.
@@ -23,7 +33,7 @@ responsibility is yours.
 | Google Maps, Places, Routes, Street View | OpenStreetMap data |
 | Google Fonts, `gstatic`, Material icons fetched from Google | the watch's own text (Inter) and shapes you draw |
 | Firebase, Analytics, Crashlytics, AdMob, any tracking | nothing: apps do not phone home |
-| Google sign-in, Play Services, Play Store links | Nostr keys, NIP-82 publishing |
+| Google Play Services, Google sign-in, Play Store links | Nostr keys, NIP-82 publishing |
 | Gemini, ML Kit, Google speech or translation | code inside the module |
 | Libraries published by Google (`com.google.*`, `@google/*`, `github.com/google/*`, `firebase`, `googleapis`), also as a dependency of a dependency | a small open library, or the twenty lines you need |
 | Links, images or documentation hosted by Google or YouTube | your repository, Blossom, any other host |
@@ -36,12 +46,22 @@ past the check. The word "Google" in ordinary text is fine.
 The rule is about what the app uses and ships. Open-source compilers are tools,
 not dependencies: prefer stock LLVM, Rust or Zig.
 
+### Open source
+
+Settle it at the start: ask the user which licence (MIT if they have no wish) and
+where the public repository will be. The licence goes into `manifest.json` by its
+SPDX name and into `LICENSE` as text; the repository address goes into
+`listing.json`. Everything needed to build the app is in the repository, and
+whatever you took from others keeps its licence and author. The catalogue refuses
+an app without a free licence or whose repository does not open to the public.
+Details: [references/structure.md](references/structure.md#open-source-in-practice).
+
 ## Before writing: can it be done today?
 
 API level 1 gives an app: drawing, text, touch, crown, one timer, the clock,
 language, accent colour, battery level, 256 KiB of private storage, randomness,
 and with permission vibration, keeping the screen on, today's steps and the last
-heart rate.
+heart rate. API level 2 adds live workout figures from the phone (`workout_link`).
 
 It does **not** give: network, phone data, position, maps, microphone, sound,
 notifications, anything while the screen is off, other apps. There is no way
@@ -74,15 +94,16 @@ Keep the app in its own repository:
 
 ```text
 tides/
-├── tides.c          code
+├── app.c            code
 ├── manifest.json    goes inside the module
 ├── listing.json     what people read before installing
 ├── README.md  LICENSE
 └── build/           not committed
 ```
 
-Start from `sdk/examples/breathe/`: it is complete and shows saved settings, an
-animation, translation and a clean pause. C is the tested way. For Rust or Zig
+Start from a copy of `sdk/template/`: it has these files and the parts of the code
+in their order. `sdk/examples/tea/` shows a countdown that survives closing,
+`sdk/examples/breathe/` an animation and a clean pause. C is the tested way. For Rust or Zig
 read [references/languages.md](references/languages.md).
 
 ## How an app runs
@@ -115,6 +136,14 @@ place, and a frame can be drawn at any moment.
   WebAssembly instructions.
 - If one event needs more than about 50 ms of work, split it over timers. At
   500 ms the watch stops the app.
+
+## Structure
+
+Read [references/structure.md](references/structure.md) before the first line of
+code. In short, seven parts, always in this order: look, state, words, storage,
+actions, events, frame. Actions are the only place where the state changes; the
+frame only draws; one variable says which situation the app is in; texts live in
+one table. Someone who knows one SpellboundOS app then finds their way in yours.
 
 ## Drawing for a round screen
 
@@ -166,7 +195,8 @@ and the check refuses unused ones. Include the license file.
 ## Build, check, look
 
 ```sh
-$SDK/build.sh tides.c build/module.wasm
+mkdir -p build
+$SDK/build.sh app.c build/module.wasm
 $SB apps pack build/module.wasm manifest.json build/tides.wasm
 $SB apps check build/tides.wasm .
 $SB apps shot build/tides.wasm build/1.png
@@ -208,7 +238,11 @@ things matter before you open it:
 ## Done means
 
 - [ ] It does what was asked, and you said clearly what the platform cannot do.
-- [ ] `apps check <app> <source>` says OK: no Google anywhere.
+- [ ] Zero Google: `apps check <app> <source>` says OK, and you looked for what a
+      list of names cannot find.
+- [ ] Open source: free licence in the manifest, `LICENSE` in the repository, the
+      repository public, everything there to build it.
+- [ ] The code has the seven parts, and `sb_frame()` changes nothing.
 - [ ] You looked at screenshots of every state at 456 and 408.
 - [ ] Nothing moves or ticks when nothing is happening.
 - [ ] Everything works without the crown.

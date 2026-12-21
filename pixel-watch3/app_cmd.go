@@ -163,6 +163,9 @@ func appCheck(out io.Writer, args []string) error {
 		return err
 	}
 	describeApp(out, m, len(app))
+	if !watchapps.OpenLicense(m.License) {
+		return fmt.Errorf("license %q is not an open-source licence the catalogue knows", m.License)
+	}
 	if len(args) == 2 {
 		if err := watchapps.CheckSource(args[1]); err != nil {
 			return err

@@ -1,0 +1,9 @@
+{
+  "id": "org.example.counter",
+  "name": "Counter",
+  "names": {"it": "Contatore"},
+  "version": "1.0.0",
+  "api": 1,
+  "permissions": ["vibrate"],
+  "license": "MIT"
+}

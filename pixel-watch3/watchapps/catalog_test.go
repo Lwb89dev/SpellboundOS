@@ -103,6 +103,15 @@ func TestCatalogueHostsAFileWithoutAnAddress(t *testing.T) {
 	}
 }
 
+func TestOpenLicense(t *testing.T) {
+	for license, want := range map[string]bool{"MIT": true, "GPL-3.0-or-later": true, "MIT OR Apache-2.0": true, "MIT AND ISC": true,
+		"": false, "Proprietary": false, "MIT AND Proprietary": false, "LicenseRef-Mine": false, "CC-BY-NC-4.0": false, "(MIT)": false} {
+		if OpenLicense(license) != want {
+			t.Errorf("%q: %v", license, !want)
+		}
+	}
+}
+
 func TestShownText(t *testing.T) {
 	if got := ShownText(" a‮b\x00\tc\n"+strings.Repeat("x", 50), 8, false); got != "ab c xxx…" {
 		t.Fatalf("%q", got)

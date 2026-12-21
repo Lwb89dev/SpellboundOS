@@ -5,12 +5,12 @@ publish it on relays. There is no store owner and no account. This page is the
 reference; [the skill](../skills/spellbound-watch-app/SKILL.md) is the
 step-by-step guide for an agent (or a person) who builds one.
 
-**Status (2026-12-17).** Apps run on the watch: the two examples draw 30 frames
+**Status (2026-12-21).** Apps run on the watch: the two examples draw 30 frames
 a second, and an animation that never stops takes about 60% of one core, so
 draw only when something changes. The phone app has a store screen that searches
-relays, installs, updates and removes. Nobody has published an app for this
-platform yet, so an install from a public relay is untried; the path from relay
-to signed bundle is tested on a PC. Publishing is done with the developer tool.
+relays, installs, updates and removes. The two
+examples are in the public catalogue; installing them from there on a watch is
+still to be tried. Publishing is done with the developer tool.
 
 ## The pieces
 
@@ -52,6 +52,15 @@ covers code, manifest and pictures together.
 
 An unknown field is an error. The module may import only from `spellbound` (no
 WASI), must export its memory as `memory` and a function `sb_frame`.
+
+## Open source
+
+An app in the catalogue has a free licence (`license`, by its SPDX name) and its
+whole source at the public `repository` address. `apps check` refuses a licence
+that is not free; the catalogue also opens the repository. `sdk/template/` is a
+starting point, and
+[structure.md](../skills/spellbound-watch-app/references/structure.md) explains how
+the code of an app is put together.
 
 ## No Google dependencies
 

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"dev.spellboundfit/watch/watchapps"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"
+	"github.com/coder/websocket"
 )
 
 type store struct {
@@ -89,6 +93,21 @@ func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp,
 	return dir
 }
 
+func public(address string) error {
+	if strings.Contains(address, "private") {
+		return errors.New("HTTP 404")
+	}
+	return nil
+}
+
+func TestOpensOnlyPublicHosts(t *testing.T) {
+	for _, address := range []string{"https://127.0.0.1/", "https://[::1]/", "https://10.0.0.1/", "https://169.254.169.254/"} {
+		if err := opens(address); err == nil {
+			t.Errorf("%s was opened", address)
+		}
+	}
+}
+
 func TestCheck(t *testing.T) {
 	key, other := nostr.Generate(), nostr.Generate()
 	now := time.Now()
@@ -104,7 +123,10 @@ func TestCheck(t *testing.T) {
 		"older version":       {refuse, func(s *store) { s.release(key, "1.0.9", at, nil) }},
 		"older events":        {refuse, func(s *store) { s.release(key, "1.1.0", at-1000, nil) }},
 		"from the future":     {refuse, func(s *store) { s.release(key, "1.2.0", at+7200, nil) }},
-		"beta":                {refuse, func(s *store) { s.release(key, "1.2.0", at, func(l *watchapps.Listing) { l.Channel = "beta" }) }},
+		"private source": {refuse, func(s *store) {
+			s.release(other, "1.0.0", at, func(l *watchapps.Listing) { l.Repository = "https://example.org/private" })
+		}},
+		"beta": {refuse, func(s *store) { s.release(key, "1.2.0", at, func(l *watchapps.Listing) { l.Channel = "beta" }) }},
 		"changed file": {refuse, func(s *store) {
 			s.write(s.release(other, "1.0.0", at, nil)+"/app.wasm", []byte("\x00asm\x01\x00\x00\x00"), 0o644)
 		}},
@@ -148,7 +170,7 @@ func TestCheck(t *testing.T) {
 			base := s.commit()
 			s.git("checkout", "-q", "-b", "pr")
 			c.pr(s)
-			told, err := check(repo(s.dir), base, s.commit(), now)
+			told, err := check(repo(s.dir), base, s.commit(), now, public)
 			got := accept
 			var p person
 			switch {
@@ -178,7 +200,7 @@ func TestCheckLooksAtTheMergedResult(t *testing.T) {
 	base := s.commit()
 	s.git("checkout", "-q", "-b", "late", start)
 	s.release(key, "1.1.0", at-500, nil)
-	if _, err := check(repo(s.dir), base, s.commit(), time.Now()); err == nil || errors.As(err, new(broken)) {
+	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), public); err == nil || errors.As(err, new(broken)) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -192,7 +214,7 @@ func TestFloodWaitsForAPerson(t *testing.T) {
 	base := s.git("rev-parse", "HEAD")
 	s.release(nostr.Generate(), "1.0.0", nostr.Now(), nil)
 	var p person
-	if _, err := check(repo(s.dir), base, s.commit(), time.Now()); !errors.As(err, &p) {
+	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), public); !errors.As(err, &p) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -219,6 +241,62 @@ func TestBuild(t *testing.T) {
 	files, err := os.ReadDir(filepath.Join(out, "files"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("%v %v", files, err)
+	}
+}
+
+func TestSendToARelay(t *testing.T) {
+	s := newStore(t)
+	s.release(nostr.Generate(), "1.0.0", nostr.Now(), nil)
+	web := filepath.Join(t.TempDir(), "site")
+	if err := build(repo(s.dir), s.commit(), web, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	var got []nostr.Event
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer ws.CloseNow()
+		for {
+			_, raw, err := ws.Read(r.Context())
+			if err != nil {
+				return
+			}
+			var msg []json.RawMessage
+			var ev nostr.Event
+			if json.Unmarshal(raw, &msg) != nil || len(msg) != 2 || json.Unmarshal(msg[1], &ev) != nil {
+				t.Errorf("not an EVENT: %s", raw)
+				return
+			}
+			got = append(got, ev)
+			reply, _ := json.Marshal([]any{"OK", ev.ID.Hex(), ev.Kind != watchapps.KindApp, "blocked: no apps here"})
+			_ = ws.Write(r.Context(), websocket.MessageText, []byte(`["NOTICE","hi"]`))
+			_ = ws.Write(r.Context(), websocket.MessageText, reply)
+		}
+	}))
+	defer relay.Close()
+	var said []string
+	if err := sendAll(web, []string{strings.Replace(relay.URL, "http:", "wss:", 1)}, func(m string) { said = append(said, m) }); err != nil {
+		t.Fatal(err)
+	}
+	// wss:// to a plain server fails: the relay only counts when the line says so.
+	if len(said) != 1 || !strings.Contains(said[0], "0 of 3") {
+		t.Fatalf("%q", said)
+	}
+	events, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	raw, _ := os.ReadFile(filepath.Join(web, watchapps.CatalogIndex))
+	var list watchapps.CatalogEvents
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	kept, refused, err := send(events, strings.Replace(relay.URL, "http:", "ws:", 1), list.Events)
+	if err != nil || kept != 2 || len(refused) != 1 || !strings.Contains(refused[0], "no apps here") {
+		t.Fatalf("%d %q %v", kept, refused, err)
+	}
+	if len(got) != 3 || got[0].Kind != watchapps.KindAsset || got[2].Kind != watchapps.KindApp {
+		t.Fatalf("order %v", got)
 	}
 }
 

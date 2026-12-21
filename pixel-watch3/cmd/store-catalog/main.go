@@ -3,6 +3,7 @@
 //
 //	store-catalog check <repository> <base commit> <head commit>
 //	store-catalog build <repository> <commit> <new directory>
+//	store-catalog send <web directory> <wss://relay>...
 //
 // The catalogue keeps one directory per author and app, so nobody can take the
 // name or the place of somebody else:
@@ -15,9 +16,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,11 +30,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"dev.spellboundfit/watch/watchapps"
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"
+	"github.com/coder/websocket"
 )
 
 const (
@@ -162,6 +169,9 @@ func (r repo) load(files map[string]file, dir string) (*entry, error) {
 	if want := "apps/" + nip19.EncodeNpub(e.app.PubKey) + "/" + m.ID; dir != want {
 		return nil, fmt.Errorf("the directory must be %s", want)
 	}
+	if !watchapps.OpenLicense(m.License) {
+		return nil, fmt.Errorf("license %q: apps must be open source, with a free licence by its SPDX name", m.License)
+	}
 	events := []nostr.Event{e.app, e.release, e.asset}
 	offers := watchapps.Catalog(events, watchapps.Hosted(events))
 	if len(offers) != 1 {
@@ -172,7 +182,7 @@ func (r repo) load(files map[string]file, dir string) (*entry, error) {
 }
 
 // check decides about the changes between base and head as they would be merged.
-func check(r repo, base, head string, now time.Time) (string, error) {
+func check(r repo, base, head string, now time.Time, public func(string) error) (string, error) {
 	out, err := r.git("merge-tree", "--write-tree", "--no-messages", base, head)
 	if err != nil {
 		var exit *exec.ExitError
@@ -244,6 +254,9 @@ func check(r repo, base, head string, now time.Time) (string, error) {
 					return "", wrap(dir, err)
 				}
 			}
+		}
+		if err := public(e.offer.Repository); err != nil {
+			return "", fmt.Errorf("%s: the source code must be public, but %s does not open: %w", dir, e.offer.Repository, err)
 		}
 		told = append(told, e.offer.ID+" "+e.offer.Version)
 	}
@@ -343,16 +356,145 @@ func build(r repo, at, dir string, log func(string)) error {
 	return nil
 }
 
+// send gives every event of a built catalogue to a relay, file event first, so
+// that nobody sees a release without its file. The events are signed by their
+// authors: the relay checks them, and decides what it keeps. Events it has
+// already are no harm.
+func send(ctx context.Context, relay string, events []nostr.Event) (kept int, refused []string, err error) {
+	conn, _, err := websocket.Dial(ctx, relay, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(64 << 10)
+	for i := 0; i < len(events); i += 3 {
+		for _, ev := range []nostr.Event{events[i+2], events[i+1], events[i]} { // asset, release, app
+			raw, err := json.Marshal([]any{"EVENT", ev})
+			if err != nil {
+				return kept, refused, err
+			}
+			if err := conn.Write(ctx, websocket.MessageText, raw); err != nil {
+				return kept, refused, err
+			}
+			ok, why, err := answer(ctx, conn, ev.ID.Hex())
+			if err != nil {
+				return kept, refused, err
+			}
+			if ok {
+				kept++
+			} else {
+				refused = append(refused, fmt.Sprintf("kind %d: %s", ev.Kind, why))
+			}
+		}
+	}
+	_ = conn.Close(websocket.StatusNormalClosure, "")
+	return kept, refused, nil
+}
+
+// answer waits for the relay's OK about one event; what else it says is not for us.
+func answer(ctx context.Context, conn *websocket.Conn, id string) (bool, string, error) {
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return false, "", err
+		}
+		var msg []json.RawMessage
+		var verb, about, why string
+		var ok bool
+		if json.Unmarshal(data, &msg) != nil || len(msg) < 3 || json.Unmarshal(msg[0], &verb) != nil || verb != "OK" ||
+			json.Unmarshal(msg[1], &about) != nil || about != id || json.Unmarshal(msg[2], &ok) != nil {
+			continue
+		}
+		if len(msg) > 3 {
+			_ = json.Unmarshal(msg[3], &why)
+		}
+		return ok, why, nil
+	}
+}
+
+func sendAll(web string, relays []string, log func(string)) error {
+	raw, err := os.ReadFile(filepath.Join(web, watchapps.CatalogIndex))
+	if err != nil {
+		return err
+	}
+	var list watchapps.CatalogEvents
+	if err := json.Unmarshal(raw, &list); err != nil || len(list.Events)%3 != 0 {
+		return errors.New("not a catalogue built by this program")
+	}
+	for _, relay := range relays {
+		if !strings.HasPrefix(relay, "wss://") {
+			return fmt.Errorf("%s is not a wss:// relay", relay)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		kept, refused, err := send(ctx, relay, list.Events)
+		cancel()
+		msg := fmt.Sprintf("%s: %d of %d events kept", relay, kept, len(list.Events))
+		if err != nil {
+			msg += ", then: " + err.Error()
+		}
+		log(msg)
+		for _, r := range refused[:min(len(refused), 5)] {
+			log("  refused " + r)
+		}
+	}
+	return nil // a relay that says no does not stop the catalogue
+}
+
 // line makes a message fit for one line of a comment: it can quote a stranger.
 func line(s string) string {
 	return watchapps.ShownText(strings.NewReplacer("`", "'", "\r", " ").Replace(s), 600, false)
+}
+
+var errPrivateHost = errors.New("not a public host")
+
+// opens tells whether anyone can open a page. The address comes from a stranger:
+// only https, and only on public hosts.
+func opens(address string) error {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		to, err := netip.ParseAddrPort(address)
+		if ip := to.Addr().Unmap(); err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+			return errPrivateHost
+		}
+		return nil
+	}}
+	client := &http.Client{
+		Timeout:   20 * time.Second,
+		Transport: &http.Transport{DialContext: dialer.DialContext},
+		CheckRedirect: func(r *http.Request, via []*http.Request) error {
+			if r.URL.Scheme != "https" || len(via) > 4 {
+				return errors.New("redirect refused")
+			}
+			return nil
+		},
+	}
+	var last error
+	for try := range 3 {
+		time.Sleep(time.Duration(try) * 3 * time.Second)
+		res, err := client.Get(address)
+		if errors.Is(err, errPrivateHost) {
+			return errPrivateHost
+		}
+		if err != nil {
+			last = errors.New("no answer")
+			continue
+		}
+		_ = res.Body.Close()
+		if res.StatusCode == http.StatusOK {
+			return nil
+		}
+		last = fmt.Errorf("HTTP %d", res.StatusCode)
+		if res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests {
+			break
+		}
+	}
+	return last
 }
 
 func main() {
 	args := os.Args[1:]
 	switch {
 	case len(args) == 4 && args[0] == "check":
-		told, err := check(repo(args[1]), args[2], args[3], time.Now())
+		told, err := check(repo(args[1]), args[2], args[3], time.Now(), opens)
 		if err == nil {
 			fmt.Println(line(told))
 			return
@@ -371,8 +513,13 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(exitFailed)
 		}
+	case len(args) >= 3 && args[0] == "send":
+		if err := sendAll(args[1], args[2:], func(s string) { fmt.Println(line(s)) }); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(exitFailed)
+		}
 	default:
-		fmt.Fprintln(os.Stderr, "usage: store-catalog check <repository> <base> <head> | build <repository> <commit> <new directory>")
+		fmt.Fprintln(os.Stderr, "usage: store-catalog check <repository> <base> <head> | build <repository> <commit> <new directory> | send <web directory> <wss://relay>...")
 		os.Exit(2)
 	}
 }

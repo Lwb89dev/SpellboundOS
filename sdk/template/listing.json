@@ -1,0 +1,7 @@
+{
+  "summary": "Counts taps and remembers the number",
+  "description": "Tap anywhere to add one, hold to start again. The number stays when the app closes.",
+  "release_notes": "First version.",
+  "repository": "https://example.org/counter",
+  "tags": ["counter"]
+}
