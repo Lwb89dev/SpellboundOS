@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<title>Install SpellboundOS on a Pixel Watch 3</title>
+<meta name="description" content="Step by step, from Windows, macOS or Linux: try SpellboundOS from memory, keep a copy of your watch, install, and go back to Wear OS whenever you want.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Cpath d='M16 5a11 11 0 1 1-11 11' fill='none' stroke='%23ff7a1a' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(site/Inter-Regular.subset.ttf)}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(site/Inter-SemiBold.subset.ttf)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171615);--ink:light-dark(#161412,#f3efea);--soft:light-dark(#5d5751,#b0a89f);
+--panel:light-dark(#f4efe9,#24211f);--rule:light-dark(#d9d1c8,#403a35);--hot:#ff7a1a;--night:#161412;--warn:light-dark(#fff1e6,#33231a)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:90px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,20px)}
+.band>*{max-width:980px;margin-inline:auto}
+h1,h2,h3{font-weight:600;line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.2vw,60px);max-width:15ch}
+h2{font-size:clamp(24px,2.8vw,32px)}
+h3{font-size:18px;letter-spacing:-.01em;margin:22px 0 6px}
+p,li{max-width:68ch}p{margin:0 0 .9em}
+a{color:inherit;text-decoration-color:var(--hot);text-decoration-thickness:2px;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+code,pre,kbd{font:14.5px/1.6 ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace}
+:not(pre)>code{background:var(--panel);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+kbd{border:1px solid var(--rule);border-bottom-width:3px;border-radius:6px;padding:0 6px;font-size:13px}
+
+.top{background:var(--hot);color:var(--night);padding-top:22px}
+.top a{text-decoration-color:var(--night)}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;font-weight:600}
+nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+nav span{margin-right:auto;font-size:19px}
+.lead{padding-block:clamp(28px,4vw,52px) 8px}
+.lead p{font-size:19px;line-height:1.5;margin-top:18px;max-width:52ch}
+.facts{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 0;padding:0;list-style:none}
+.facts li{background:var(--night);color:#fff;border-radius:99px;padding:7px 15px;font-size:15px;font-weight:600}
+
+/* The system switch stays in sight while the commands change under it. */
+.os{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding:12px max(5vw,20px)}
+.os>div{max-width:980px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.os span{font-weight:600;margin-right:6px}
+.os button,.copy{font:600 15px/1 Inter,system-ui,sans-serif;color:var(--ink);background:none;border:2px solid var(--rule);border-radius:99px;padding:11px 18px;cursor:pointer;min-height:44px}
+.os button:hover,.copy:hover{border-color:var(--ink)}
+.os button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.os small{margin-left:auto;color:var(--soft);font-size:14px}
+[data-os]{display:none}
+body.windows [data-os~=windows],body.macos [data-os~=macos],body.linux [data-os~=linux]{display:revert}
+
+.warn{background:var(--warn);border-left:5px solid var(--hot);border-radius:0 16px 16px 0;padding:18px 22px;margin:18px 0}
+.warn p:last-child,.warn ul:last-child{margin-bottom:0}
+.warn>strong:first-child{display:block;margin-bottom:4px}
+
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:step}
+.step{counter-increment:step;display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 22px;padding:clamp(30px,4vw,48px) 0;border-top:1px solid var(--rule)}
+.step::before{content:counter(step);display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--panel);font-size:24px;font-weight:600}
+.step.done::before{content:"✓";background:var(--hot);color:var(--night)}
+.step>div>p:first-of-type{color:var(--soft)}
+.step ul,.step ol{padding-left:1.2em}.step li{margin-bottom:.4em}
+.done-box{display:inline-flex;gap:10px;align-items:center;margin-top:14px;font-weight:600;cursor:pointer;min-height:44px}
+.done-box input{width:22px;height:22px;accent-color:var(--hot)}
+.cmd{position:relative;margin:12px 0 16px}
+pre{overflow-x:auto;background:light-dark(#161412,#24211f);color:#f3efea;border-radius:16px;padding:18px 20px;margin:0;padding-right:96px}
+pre i{color:#a59b91;font-style:normal}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;padding:8px 14px;font-size:13px;background:#2c2825;color:#f3efea;border-color:#4a433e}
+.copy:hover{border-color:#f3efea}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px;margin:14px 0;padding:0;list-style:none}
+.files a{display:block;background:var(--panel);border-radius:14px;padding:13px 16px;text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+.files a:hover{box-shadow:inset 0 0 0 2px var(--hot)}
+.files small{display:block;font-weight:400;color:var(--soft);font-size:14px}
+.tree{background:var(--panel);color:var(--ink);padding-right:20px}
+
+.after{background:var(--panel)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:20px 56px}
+details{border-top:1px solid var(--rule);padding:4px 0}
+summary{cursor:pointer;font-weight:600;padding:12px 0}
+footer{color:var(--soft);font-size:15px}
+@media(max-width:600px){.step{grid-template-columns:1fr}.step::before{width:44px;height:44px;font-size:19px;margin-bottom:14px}.os small{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body class="linux">
+<header class="band top">
+  <nav><span><a href="./" style="text-decoration:none">SpellboundOS</a></span><a href="#steps">Steps</a><a href="#update">Update</a><a href="#back">Back to Wear OS</a><a href="#help">Help</a></nav>
+  <div class="lead">
+    <h1>Install SpellboundOS on your Pixel Watch 3</h1>
+    <p>Eight steps from a computer, with one script that checks the watch before it writes anything. You try the system from memory first, and you keep a copy of your watch to go back to Wear OS.</p>
+    <ul class="facts"><li>About an hour</li><li>Windows, macOS or Linux</li><li>Image v85</li></ul>
+  </div>
+</header>
+
+<div class="os" role="group" aria-label="Your computer">
+  <div><span>Your computer:</span>
+    <button type="button" data-pick="windows">Windows</button>
+    <button type="button" data-pick="macos">macOS</button>
+    <button type="button" data-pick="linux">Linux</button>
+    <small>The commands below follow your choice</small>
+  </div>
+</div>
+
+<main>
+<section class="band">
+  <h2>Before you start</h2>
+  <div class="warn">
+    <strong>Experimental software, tried on one watch.</strong>
+    <p>Installing erases everything on the watch. The only way back to Wear OS is the copy of <em>your own</em> watch that you make in step 5. You do this at your own risk.</p>
+  </div>
+  <h3>It works only on this watch</h3>
+  <ul>
+    <li><strong>Pixel Watch 3, 45 mm, Wi-Fi</strong> (Fastboot calls it <code>sol</code>). Not the 41 mm, not LTE.</li>
+    <li>With <strong>Wear OS CP2A.260603.001.S1</strong> (bootloader <code>seluna-5.28-15165501</code>). SpellboundOS uses the drivers already on the watch, and another build has others: the screen would stay dark. Step 3 checks this for you.</li>
+  </ul>
+  <h3>What you give up</h3>
+  <ul>
+    <li>Wear OS, Google services and payments on the watch, and everything stored on it.</li>
+    <li>While the bootloader is unlocked the watch shows an orange warning at every start. <strong>Never lock the bootloader again while SpellboundOS is on the watch</strong>: it would no longer start.</li>
+  </ul>
+  <h3>What you need</h3>
+  <ul>
+    <li>The watch's charging cradle and a USB cable that carries data.</li>
+    <li>A computer with Windows 10 or 11, macOS, or Linux.</li>
+    <li>An Android phone without Google services or with them: the SpellboundFit app needs neither.</li>
+  </ul>
+</section>
+
+<section class="band" id="steps" style="padding-top:0">
+<ol class="steps">
+
+<li class="step" id="s1"><div>
+  <h2>Get the tools</h2>
+  <p>Python, Google's Fastboot, and the files of this release, all in one folder.</p>
+
+  <h3>Python 3</h3>
+  <p data-os="windows">Install it from <a href="https://www.python.org/downloads/">python.org</a>. Then open <strong>Terminal</strong> and add the one library the copy in step 5 needs:</p>
+  <div class="cmd" data-os="windows"><pre>py -m pip install pyserial</pre></div>
+  <p data-os="windows">If Windows does not know <code>py</code>, write <code>python</code> instead, here and in every command below.</p>
+  <p data-os="macos">Open <strong>Terminal</strong> and type <code>python3 --version</code>. If macOS offers to install the developer tools, accept; or install Python from <a href="https://www.python.org/downloads/">python.org</a>.</p>
+  <p data-os="linux">It is almost certainly there already: <code>python3 --version</code>.</p>
+
+  <h3>Google's platform tools</h3>
+  <p>The official package with <code>fastboot</code>. Download it and unzip it: you get a folder called <code>platform-tools</code>.</p>
+  <ul class="files">
+    <li data-os="windows"><a href="https://dl.google.com/android/repository/platform-tools-latest-windows.zip">platform-tools for Windows<small>from developer.android.com</small></a></li>
+    <li data-os="macos"><a href="https://dl.google.com/android/repository/platform-tools-latest-darwin.zip">platform-tools for macOS<small>from developer.android.com</small></a></li>
+    <li data-os="linux"><a href="https://dl.google.com/android/repository/platform-tools-latest-linux.zip">platform-tools for Linux<small>from developer.android.com</small></a></li>
+  </ul>
+  <p data-os="windows">Windows also needs the <a href="https://developer.android.com/studio/run/win-usb">Google USB Driver</a> to see the watch in Fastboot. If <code>check</code> in step 3 finds no watch, install it: in Device Manager, right-click the watch, <em>Update driver</em>, and choose the unzipped driver folder.</p>
+  <p data-os="linux">To use Fastboot and the watch's console without <code>sudo</code>, install your distribution's Android udev rules (<code>android-udev</code> on Arch, <code>android-sdk-platform-tools-common</code> on Debian and Ubuntu), and add yourself to the group of serial ports (<code>uucp</code> on Arch, <code>dialout</code> elsewhere), then log out and in again:</p>
+  <div class="cmd" data-os="linux"><pre>sudo usermod -aG dialout "$USER"</pre></div>
+
+  <h3>This release</h3>
+  <p>Six files. The script checks the image against <code>SHA256SUMS</code> by itself.</p>
+  <ul class="files">
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/spellboundos-pw3-v85-boot.img">spellboundos-pw3-v85-boot.img<small>the system, 41 MB</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/SHA256SUMS">SHA256SUMS<small>fingerprints of the files</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/spellbound_flash.py">spellbound_flash.py<small>checks, tries, installs, restores</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/backup_boot.py">backup_boot.py<small>copies your boot partition</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/rebuild_part_dump.py">rebuild_part_dump.py<small>checks that copy</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/kernel.config">kernel.config<small>how the kernel was built</small></a></li>
+  </ul>
+
+  <h3>One folder for everything</h3>
+  <p>Make a folder called <code>SpellboundOS</code> and put the release files and the <code>platform-tools</code> folder in it:</p>
+  <pre class="tree">SpellboundOS/
+  platform-tools/
+  spellboundos-pw3-v85-boot.img
+  SHA256SUMS
+  spellbound_flash.py
+  backup_boot.py
+  rebuild_part_dump.py
+  kernel.config</pre>
+  <p style="margin-top:14px" data-os="windows">Open the folder in Explorer, right-click an empty spot, and choose <strong>Open in Terminal</strong>. Every command on this page runs there.</p>
+  <p style="margin-top:14px" data-os="macos">In Terminal type <code>cd</code> and a space, drag the folder onto the window, and press <kbd>Return</kbd>. Every command on this page runs there.</p>
+  <p style="margin-top:14px" data-os="linux">Open a terminal in that folder. Every command on this page runs there.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s2"><div>
+  <h2>Unlock the bootloader</h2>
+  <p>Only once, and it erases the watch. If yours is already unlocked, skip this step.</p>
+  <ol>
+    <li>On the watch, in Wear OS: <strong>Settings → System → About</strong>, tap <strong>Build number</strong> seven times. In <strong>Developer options</strong> turn on <strong>OEM unlocking</strong> if the watch offers it.</li>
+    <li>Start Fastboot (below) and run this command. Confirm on the watch.</li>
+  </ol>
+  <div class="cmd"><pre data-os="windows">platform-tools\fastboot flashing unlock</pre><pre data-os="macos linux">platform-tools/fastboot flashing unlock</pre></div>
+  <div class="warn" id="fastboot"><strong>How to start Fastboot</strong>
+    <p>Put the watch on the cradle, connected to the computer. Hold the <strong>crown and the side button</strong> together for 15–20 seconds, until the watch restarts and shows the Google <strong>G</strong>. Then touch and hold the upper-left and lower-right edges of the screen until the Fastboot screen appears.</p></div>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s3"><div>
+  <h2>Check the watch</h2>
+  <p>With the watch in Fastboot (<a href="#fastboot">how</a>), the script reads its model, Wear OS build, lock and slot. It writes nothing.</p>
+  <div class="cmd"><pre data-os="windows">py spellbound_flash.py check</pre><pre data-os="macos linux">python3 spellbound_flash.py check</pre></div>
+  <p>It should end with:</p>
+  <pre class="tree">This watch suits the image. Your boot partition is boot_b.</pre>
+  <p style="margin-top:14px">Note whether it says <code>boot_a</code> or <code>boot_b</code>: it is your slot. If the script stops, it says why, and nothing has changed.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s4"><div>
+  <h2>Try it from memory</h2>
+  <p>SpellboundOS starts without being installed. Nothing is written to the watch.</p>
+  <div class="cmd"><pre data-os="windows">py spellbound_flash.py try spellboundos-pw3-v85-boot.img</pre><pre data-os="macos linux">python3 spellbound_flash.py try spellboundos-pw3-v85-boot.img</pre></div>
+  <p>The watch shows the SpellboundOS logo, then a short guide. Settings are not kept in this test: that is normal.</p>
+  <div class="warn"><strong>If the screen stays dark</strong>
+    <p>Or the Google logo stays frozen for more than two minutes, this image does not suit your watch. Hold the crown and the side button for 15–20 seconds: Wear OS starts again, unchanged. <strong>Do not go on.</strong></p></div>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s5"><div>
+  <h2>Keep a copy of your watch</h2>
+  <p>While SpellboundOS runs from memory, copy the watch's own boot partition to the computer. It is your only way back to Wear OS.</p>
+  <p>Leave the watch on the cradle and wait about 30 seconds after the logo, so that the computer sees its console. Use your slot from step 3:</p>
+  <div class="cmd"><pre data-os="windows">py backup_boot.py boot_b-stock.img --partition boot_b</pre><pre data-os="macos linux">python3 backup_boot.py boot_b-stock.img --partition boot_b</pre></div>
+  <p>About 20 seconds. The script checks every part of the copy against the watch and keeps the file only if all of it matches. Then it puts the watch back into Fastboot by itself.</p>
+  <div class="warn"><strong>Keep <code>boot_b-stock.img</code> in two places</strong>
+    <p>On another disk, in your cloud, on a stick. Without it there is no way back to Wear OS.</p></div>
+  <p data-os="windows">If the console is not found: in Device Manager, under <em>Ports (COM &amp; LPT)</em>, the watch is a <em>USB Serial Device</em>. Lift the watch from the cradle, put it back, and try again; or give its port, for example <code>--port COM5</code>.</p>
+  <p data-os="macos linux">If the console is not found, lift the watch from the cradle, put it back, wait 30 seconds and try again.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s6"><div>
+  <h2>Install</h2>
+  <p>Writes SpellboundOS to your slot and prepares the data partition for it. This erases what Wear OS left on the watch.</p>
+  <div class="cmd"><pre data-os="windows">py spellbound_flash.py install spellboundos-pw3-v85-boot.img --backup boot_b-stock.img</pre><pre data-os="macos linux">python3 spellbound_flash.py install spellboundos-pw3-v85-boot.img --backup boot_b-stock.img</pre></div>
+  <p>Before writing, the script checks the image, the watch, and that your copy is whole. Then it asks you to type <code>ERASE</code>. About a minute later the watch restarts with SpellboundOS.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s7"><div>
+  <h2>Pair the phone</h2>
+  <p>The watch greets you with a short guide: the language, a QR code for the phone app, and the pairing.</p>
+  <ol>
+    <li>Install <strong>SpellboundFit</strong> on the phone: from <a href="https://zapstore.dev/apps/dev.spellboundfit">Zapstore</a>, or the APK from the <a href="https://github.com/Lwb89dev/SpellboundOS/releases">releases</a>. It needs no Google Play Services.</li>
+    <li>Open it. Its own first-start guide asks for the permissions the watch link needs, and offers to sign in with Nostr through a signer app such as Amber. Your private key never goes into the app.</li>
+    <li>Tap <strong>Pair watch</strong>, and check that the watch and the phone show the same six digits.</li>
+  </ol>
+  <p>From now on notifications, replies, steps and heart rate travel over an encrypted Bluetooth link.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+
+<li class="step" id="s8"><div>
+  <h2>Add apps</h2>
+  <p>In the phone app, open <strong>Store</strong>, choose an app and tap Install.</p>
+  <p>The apps come from the <a href="https://spellbound-os.github.io/store/">public catalogue</a> and from Nostr relays, signed by their authors. The phone shows what an app may do before it sends it; the watch checks signature and file again, and runs the app in a closed box with no network.</p>
+  <label class="done-box"><input type="checkbox"> Done</label>
+</div></li>
+</ol>
+</section>
+
+<section class="band after">
+  <div class="two">
+    <div id="update">
+      <h2>Update to a new image</h2>
+      <p>Download the new release into the same folder, start Fastboot, try it from memory, and if it works, write it. Settings, pairing and health data stay.</p>
+      <div class="cmd"><pre data-os="windows">py spellbound_flash.py try spellboundos-pw3-&lt;version&gt;-boot.img
+py spellbound_flash.py update spellboundos-pw3-&lt;version&gt;-boot.img</pre><pre data-os="macos linux">python3 spellbound_flash.py try spellboundos-pw3-&lt;version&gt;-boot.img
+python3 spellbound_flash.py update spellboundos-pw3-&lt;version&gt;-boot.img</pre></div>
+      <p>Between the two commands, start Fastboot again.</p>
+    </div>
+    <div id="back">
+      <h2>Back to Wear OS</h2>
+      <p>Start Fastboot, then write your copy back. The data partition is erased for Wear OS, which starts as on the first day.</p>
+      <div class="cmd"><pre data-os="windows">py spellbound_flash.py restore --backup boot_b-stock.img</pre><pre data-os="macos linux">python3 spellbound_flash.py restore --backup boot_b-stock.img</pre></div>
+      <p>The bootloader stays unlocked. Lock it only once Wear OS is fully back and working; unlocking it again erases the watch.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="help">
+  <h2>When something goes wrong</h2>
+  <details><summary>The watch does not respond</summary><p>Hold the crown and the side button for 15–20 seconds: it restarts.</p></details>
+  <details><summary>The script finds no watch in Fastboot</summary><p>Check that the cable carries data and that the watch shows the Fastboot screen. <span data-os="windows">On Windows install the Google USB Driver (step 1).</span><span data-os="linux">On Linux check the udev rules (step 1).</span><span data-os="macos">On macOS try another port or cable, without a hub.</span></p></details>
+  <details><summary>The script stops and says the watch has another Wear OS build</summary><p>This image was made for <code>seluna-5.28-15165501</code> only. Nothing was written. Wait for an image for your build.</p></details>
+  <details><summary>The phone does not find the watch</summary><p>Pair again from the watch: Settings, then Pairing.</p></details>
+  <details><summary>Something else</summary><p>Open an <a href="https://github.com/Lwb89dev/SpellboundOS/issues">issue</a> with what the script printed. These steps were tried from Linux; Windows and macOS use the same scripts and Google's own tools, but if you are the first to try them, tell us how it went.</p></details>
+  <p style="margin-top:28px">The same guide as a text file, with the commands behind the script: <a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/docs/INSTALL_WATCH.md">INSTALL_WATCH.md</a>.</p>
+</section>
+</main>
+
+<footer class="band"><p>SpellboundOS is MIT licensed; the kernel is Linux (GPL-2.0), and the firmware and drivers it uses stay on the watch, read-only. This page loads nothing from other sites and does not track you. SpellboundOS is an independent project, not affiliated with or endorsed by Google. Pixel Watch is a trademark of Google LLC.</p></footer>
+
+<script>
+{
+  const store = (key, value) => { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch { return null; } };
+  const guess = () => {
+    const p = (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent).toLowerCase();
+    return p.includes("win") ? "windows" : p.includes("mac") ? "macos" : "linux";
+  };
+  const buttons = [...document.querySelectorAll("[data-pick]")];
+  const pick = os => {
+    document.body.className = os;
+    buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.pick === os));
+    store("sbos-os", os);
+  };
+  buttons.forEach(b => b.addEventListener("click", () => pick(b.dataset.pick)));
+  const systems = ["windows", "macos", "linux"], asked = new URLSearchParams(location.search).get("os");
+  pick(systems.includes(asked) ? asked : systems.includes(store("sbos-os")) ? store("sbos-os") : guess());
+
+  // A copy button on each command; only what is visible for the chosen system.
+  for (const box of document.querySelectorAll(".cmd")) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+    b.addEventListener("click", async () => {
+      const pre = [...box.querySelectorAll("pre")].find(p => p.offsetParent !== null);
+      const text = pre.textContent.split("\n").map(l => l.replace(/\s+#.*$/, "")).join("\n").trim();
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Select it"; }
+      setTimeout(() => { b.textContent = "Copy"; }, 1600);
+    });
+    box.append(b);
+  }
+
+  // Steps ticked off stay ticked on this computer.
+  document.querySelectorAll(".step").forEach(step => {
+    const box = step.querySelector("input");
+    const mark = () => step.classList.toggle("done", box.checked);
+    box.checked = store("sbos-" + step.id) === "1";
+    mark();
+    box.addEventListener("change", () => { store("sbos-" + step.id, box.checked ? "1" : "0"); mark(); });
+  });
+}
+</script>
+</body>
+</html>

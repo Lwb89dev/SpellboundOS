@@ -3,6 +3,13 @@
 SpellboundOS replaces Wear OS on the watch. It goes on the watch as one boot
 image, and works with the SpellboundFit app on an Android phone.
 
+**The friendly version of this page, for Windows, macOS and Linux:
+[lwb89dev.github.io/SpellboundOS/install.html](https://lwb89dev.github.io/SpellboundOS/install.html).**
+It uses `pixel-watch3/tools/spellbound_flash.py`, which checks the watch and
+then runs the commands below for you (`check`, `try`, `install`, `update`,
+`restore`; `--dry-run` shows them without writing). This page keeps the
+commands themselves, for Linux.
+
 > [!WARNING]
 > **This is experimental software, tested on one watch.** Installing it erases
 > everything on the watch, and the only way back to Wear OS is a copy of
@@ -41,8 +48,9 @@ watch** ([why](BOOTLOADER_LOCK.md)).
 - The watch's charging cradle with a USB data cable.
 - Access to the watch's console port: `/dev/ttyACM0` belongs to the `uucp` group
   (Arch) or `dialout` group (Debian, Ubuntu). Add yourself to it and log in again.
-- A copy of this repository (for the two scripts in `pixel-watch3/tools/`) and
-  the release files: `spellboundos-pw3-<version>-boot.img` and `SHA256SUMS`.
+- The release files: `spellboundos-pw3-<version>-boot.img`, `SHA256SUMS`, and
+  the scripts `spellbound_flash.py`, `backup_boot.py` and `rebuild_part_dump.py`
+  (also in `pixel-watch3/tools/`).
   Check the download:
 
   ```sh
@@ -94,13 +102,15 @@ This copy is your way back to Wear OS; there is no other.
 python3 pixel-watch3/tools/backup_boot.py boot_b-stock.img --partition boot_b
 ```
 
-The script asks the watch for the partition's SHA-256, copies it in 8 MiB parts
-(about 20 seconds in all), checks every part, and keeps the file only when the
-whole copy matches the watch. Keep `boot_b-stock.img` in two places.
+The script finds the console by itself, asks the watch for the partition's
+SHA-256, copies it in 8 MiB parts (about 20 seconds in all), checks every part,
+and keeps the file only when the whole copy matches the watch. Then it puts the
+watch into Fastboot (`--stay` to leave it running). Keep `boot_b-stock.img` in
+two places. On Windows it needs pyserial (`py -m pip install pyserial`).
 
 ## 4. Install
 
-From the console, put the watch back into Fastboot (or use the buttons):
+If the watch is not in Fastboot yet, put it there from the console (or use the buttons):
 
 ```sh
 printf '\r\nreboot bootloader\r\n' > /dev/ttyACM0

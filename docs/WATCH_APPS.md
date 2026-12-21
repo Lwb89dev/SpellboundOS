@@ -176,9 +176,9 @@ data.
 
 ## The store screen
 
-In the phone app: Orologio, then «App per l’orologio». The phone asks its relays and
-catalogues (one to five, the owner can change them) only while this screen is open, with the tag `f` of
-this platform. It drops events with a wrong signature, releases that do not
+In the phone app: the **Store** tab of the bottom bar. The phone asks its relays and
+catalogues (up to ten, kept in Settings → Nostr → Relays) only while this screen is open, with the tag `f` of
+this platform, and stops waiting for a silent relay three seconds after the first answer. It drops events with a wrong signature, releases that do not
 belong together, apps that use a Google service, and anything without source
 code or a download address. Two authors with the same id are shown as two apps.
 Before it sends an app to the watch it downloads the file, checks it against the

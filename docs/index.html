@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self'; img-src 'self'">
 <title>SpellboundOS</title>
 <meta name="description" content="A free Linux system for the Pixel Watch 3, without Google software, with apps published on Nostr.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Cpath d='M16 5a11 11 0 1 1-11 11' fill='none' stroke='%23ff7a1a' stroke-width='4'/%3E%3C/svg%3E">
@@ -79,12 +80,12 @@ footer.band{padding-block:32px}
 </head>
 <body>
 <header class="band hero">
-  <nav><span>SpellboundOS</span><a href="#apps">Apps</a><a href="#build">Build one</a><a href="#state">Status</a><a href="https://github.com/Lwb89dev/SpellboundOS">Source</a></nav>
+  <nav><span>SpellboundOS</span><a href="install.html">Install</a><a href="#apps">Apps</a><a href="#build">Build one</a><a href="#state">Status</a><a href="https://github.com/Lwb89dev/SpellboundOS">Source</a></nav>
   <div class="lead">
     <div>
       <h1>A free system for the Pixel Watch 3</h1>
       <p>SpellboundOS replaces Wear OS with a small Linux system that runs without Google software and speaks Nostr. Its apps are single files, signed by the people who write them.</p>
-      <div class="go"><a href="#apps">How apps work</a><a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/docs/PERSISTENT_INSTALL_MANIFEST.md">Install and restore</a></div>
+      <div class="go"><a href="install.html">Install it, step by step</a><a href="#apps">How apps work</a></div>
     </div>
     <div class="wrist"><div class="watch"><img src="ui/gallery/456/watch-face.png" width="456" height="456" alt="The SpellboundOS watch face"></div></div>
   </div>
@@ -110,7 +111,7 @@ footer.band{padding-block:32px}
 <section class="band store" id="apps">
   <h2>A store with no owner</h2>
   <p>Apps are published on Nostr relays with the same events as <a href="https://zapstore.dev">Zapstore</a> (<a href="https://github.com/nostr-protocol/nips/blob/master/82.md">NIP-82</a>). Nobody approves them and nobody can swap them, because the watch itself checks what it installs.</p>
-  <p>The phone app searches the relays, checks the files and sends apps to the watch. Nobody has published one yet: yours can be the first.</p>
+  <p>The phone app reads the relays and the <a href="https://spellbound-os.github.io/store/">public catalogue</a>, checks the files and sends apps to the watch. In the catalogue an author opens a pull request and a program, not a person, checks it and publishes it, also to the relays. The rules are two: no Google, and open source.</p>
   <ol class="path" id="path">
     <li><h3>The author</h3><p>Builds one WebAssembly file and signs three events with their Nostr key: the app, the release and the file’s SHA-256.</p></li>
     <li><h3>Relays and file servers</h3><p>Relays carry the events. The file can sit on any server, since its hash says whether it is the right one.</p></li>
@@ -130,7 +131,7 @@ footer.band{padding-block:32px}
       <h2>Build an app</h2>
       <p>An app draws on a disc 456 units wide and answers to touch, the crown and a timer. These two are about 2 KB each, and their code is in the repository.</p>
       <p>Write it in C with one header and stock LLVM. Any language that compiles to plain WebAssembly can call the same functions; only C has been tested so far.</p>
-      <p>Working with a coding agent? Give it the <a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/skills/spellbound-watch-app/SKILL.md">spellbound-watch-app skill</a>. It covers design for a round screen, the code, the checks and publishing.</p>
+      <p>Working with a coding agent? Give it the <a href="https://github.com/Lwb89dev/SpellboundOS/blob/main/skills/spellbound-watch-app/SKILL.md">spellbound-watch-app skill</a>. It covers the structure of the code, design for a round screen, the checks and publishing. <a href="https://github.com/Lwb89dev/SpellboundOS/tree/main/sdk/template">sdk/template</a> is a starting point.</p>
       <div class="pair">
         <figure><div class="watch"><img loading="lazy" src="site/app-breathe.png" width="456" height="456" alt="Breathe, an example app: a disc that grows with the words Breathe in"></div><figcaption>Breathe</figcaption></figure>
         <figure><div class="watch"><img loading="lazy" src="site/app-tea.png" width="456" height="456" alt="Tea, an example app: a countdown with a ring"></div><figcaption>Tea</figcaption></figure>
@@ -179,11 +180,11 @@ spellbound apps shot -do "tap:228,228" taps.wasm out.png</pre>
 
 <section class="band" id="state">
   <h2>Where it stands</h2>
-  <p>Updated 16 December 2026. This is a project for people who are comfortable with fastboot: it needs an unlocked bootloader, which stays unlocked, and a mistake can cost you the watch.</p>
+  <p>Updated 21 December 2026, image v85. It is experimental and tried on one watch: it needs an unlocked bootloader, which stays unlocked, and the <a href="install.html">install guide</a> keeps a copy of your watch to go back to Wear OS.</p>
   <div class="state">
     <div><h3>Works on the watch</h3><ul><li>Display, touch, crown, buttons, charging</li><li>Steps and heart rate</li><li>Phone notifications, alarms</li><li>Speaker, microphone, outdoor GNSS fix</li></ul></div>
-    <div><h3>Built, needs real use</h3><ul><li>The app sandbox and the store: the example apps run on the watch, none is published yet</li><li>Dictation, with speech recognised on the phone</li><li>Answering calls from the wrist</li></ul></div>
-    <div><h3>Not there yet</h3><ul><li>Position, maps and network for apps</li><li>A walking, cycling and transit navigator that works offline</li><li>Battery life to match Wear OS</li></ul></div>
+    <div><h3>Built, needs real use</h3><ul><li>The app store: two apps published, in the catalogue and on relays</li><li>Dictation, with speech recognised on the phone</li><li>Answering calls from the wrist</li><li>Heart rate on the wrist: many measurements are still discarded</li></ul></div>
+    <div><h3>Not there yet</h3><ul><li>Position, maps and network for apps</li><li>A walking, cycling and transit navigator that works offline</li><li>Battery life to match Wear OS (about 14–17 mA on average today)</li></ul></div>
   </div>
 </section>
 </main>
