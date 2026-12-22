@@ -8,15 +8,24 @@
 // The catalogue keeps one directory per author and app, so nobody can take the
 // name or the place of somebody else:
 //
-//	apps/<npub>/<app id>/{app.wasm,app.json,release.json,asset.json}
+//	apps/<npub>/<app id>/{app.wasm,app.json,release.json,asset.json,source.tar}
 //
 // What a pull request brings is only ever read as data, out of git's object
 // store: it is not checked out and nothing in it is run.
+//
+// The release names the commit and the directory of its source. The check
+// fetches that commit from the app's repository, requires source.tar to be
+// exactly that directory, and builds the app again from it with the pinned
+// compiler (watchapps.Build: a fixed recipe, no script of the author): the
+// result must be the signed file, byte for byte. source.tar stays in the
+// catalogue, so the source outlives the author's repository.
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -133,12 +142,12 @@ func (r repo) blocked(at string) (map[string]bool, error) {
 
 type entry struct {
 	app, release, asset nostr.Event
-	wasm                []byte
+	wasm, source        []byte // source is nil for the apps from before source.tar
 	offer               watchapps.Offer
 }
 
 var (
-	place = regexp.MustCompile(`^(apps/(npub1[0-9a-z]{58})/([a-z0-9_.-]{1,128}))/(app\.wasm|app\.json|release\.json|asset\.json)$`)
+	place = regexp.MustCompile(`^(apps/(npub1[0-9a-z]{58})/([a-z0-9_.-]{1,128}))/(app\.wasm|app\.json|release\.json|asset\.json|source\.tar)$`)
 	names = []string{"app.json", "release.json", "asset.json"}
 )
 
@@ -166,6 +175,11 @@ func (r repo) load(files map[string]file, dir string) (*entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, ok := files[dir+"/source.tar"]; ok {
+		if e.source, err = r.read(files, dir+"/source.tar", watchapps.MaxSourceBytes+2<<20); err != nil {
+			return nil, err
+		}
+	}
 	if want := "apps/" + nip19.EncodeNpub(e.app.PubKey) + "/" + m.ID; dir != want {
 		return nil, fmt.Errorf("the directory must be %s", want)
 	}
@@ -181,8 +195,15 @@ func (r repo) load(files map[string]file, dir string) (*entry, error) {
 	return &e, nil
 }
 
+// world is what the check needs from outside the catalogue; the tests replace it.
+type world struct {
+	public func(address string) error               // the page opens for anyone
+	fetch  func(address, commit, into string) error // the commit, into a new git directory
+	build  func(dir string) ([]byte, error)         // the app, from its source
+}
+
 // check decides about the changes between base and head as they would be merged.
-func check(r repo, base, head string, now time.Time, public func(string) error) (string, error) {
+func check(r repo, base, head string, now time.Time, w world) (string, error) {
 	out, err := r.git("merge-tree", "--write-tree", "--no-messages", base, head)
 	if err != nil {
 		var exit *exec.ExitError
@@ -209,7 +230,7 @@ func check(r repo, base, head string, now time.Time, public func(string) error) 
 		case status == "D":
 			removed = true
 		case m == nil:
-			return "", fmt.Errorf("%q does not belong here: an app is apps/<npub>/<app id>/ with app.wasm, app.json, release.json and asset.json", path)
+			return "", fmt.Errorf("%q does not belong here: an app is apps/<npub>/<app id>/ with app.wasm, app.json, release.json, asset.json and source.tar", path)
 		case !slices.Contains(dirs, m[1]):
 			dirs = append(dirs, m[1])
 		}
@@ -255,8 +276,11 @@ func check(r repo, base, head string, now time.Time, public func(string) error) 
 				}
 			}
 		}
-		if err := public(e.offer.Repository); err != nil {
+		if err := w.public(e.offer.Repository); err != nil {
 			return "", fmt.Errorf("%s: the source code must be public, but %s does not open: %w", dir, e.offer.Repository, err)
+		}
+		if err := reproduce(e, w); err != nil {
+			return "", wrap(dir, err)
 		}
 		told = append(told, e.offer.ID+" "+e.offer.Version)
 	}
@@ -276,6 +300,61 @@ func check(r repo, base, head string, now time.Time, public func(string) error) 
 		return "", person("too many apps arrived today")
 	}
 	return strings.Join(told, ", "), nil
+}
+
+// reproduce checks that the app is built from the source it names: that commit
+// of its repository, that directory, and nothing else.
+func reproduce(e *entry, w world) error {
+	commit, dir, err := watchapps.SourceOf(e.asset)
+	if err != nil {
+		return fmt.Errorf("%w (make the release with: spellbound apps release)", err)
+	}
+	if e.source == nil {
+		return errors.New("source.tar is missing: the catalogue keeps the source of every app")
+	}
+	work, err := os.MkdirTemp("", "store-source-")
+	if err != nil {
+		return broken{err}
+	}
+	defer os.RemoveAll(work)
+	fetched := filepath.Join(work, "git")
+	if err := w.fetch(e.offer.Repository, commit, fetched); err != nil {
+		return fmt.Errorf("commit %s of %s cannot be fetched (push it, and give the address git clones): %w", commit, e.offer.Repository, err)
+	}
+	want, err := watchapps.SourceTar(fetched, commit, dir)
+	if err != nil {
+		return fmt.Errorf("source %q at %s: %w", dirName(dir), commit, err)
+	}
+	if !bytes.Equal(want, e.source) {
+		return fmt.Errorf("source.tar is not the directory %q at commit %s: make it with spellbound apps release", dirName(dir), commit)
+	}
+	src := filepath.Join(work, "src")
+	if err := os.Mkdir(src, 0o755); err != nil {
+		return broken{err}
+	}
+	if err := watchapps.UnpackSource(e.source, src); err != nil {
+		return err
+	}
+	if err := watchapps.CheckSource(src); err != nil {
+		return fmt.Errorf("source: %w", err)
+	}
+	built, err := w.build(src)
+	if err != nil {
+		return fmt.Errorf("the app does not build from its source with %s: %w", watchapps.BuildToolchain, err)
+	}
+	if !bytes.Equal(built, e.wasm) {
+		sum := sha256.Sum256(built)
+		return fmt.Errorf("built again from its source with %s, the app comes out different (sha256 %s): the signed file was not made from that commit, or not with spellbound apps release and %s",
+			watchapps.BuildToolchain, hex.EncodeToString(sum[:8]), watchapps.BuildToolchain)
+	}
+	return nil
+}
+
+func dirName(dir string) string {
+	if dir == "" {
+		return "."
+	}
+	return dir
 }
 
 func wrap(dir string, err error) error {
@@ -339,6 +418,11 @@ func build(r repo, at, dir string, log func(string)) error {
 		}
 		if err := os.WriteFile(filepath.Join(dir, watchapps.CatalogFile(e.asset)), e.wasm, 0o644); err != nil {
 			return err
+		}
+		if e.source != nil { // next to the file it was built into
+			if err := os.WriteFile(filepath.Join(dir, watchapps.SourceFile(e.asset)), e.source, 0o644); err != nil {
+				return err
+			}
 		}
 		list.Events = append(list.Events, e.app, e.release, e.asset)
 	}
@@ -447,6 +531,46 @@ func line(s string) string {
 
 var errPrivateHost = errors.New("not a public host")
 
+// fetch gets one commit of a stranger's repository into a new bare git
+// directory: over https only, without prompts or credentials, objects checked.
+func fetch(address, commit, into string) error {
+	if err := opens(address); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	git := func(args ...string) error {
+		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", into,
+			"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "credential.helper=",
+			"-c", "transfer.fsckObjects=true", "-c", "core.askPass=true"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			msg, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n")
+			return fmt.Errorf("git %s: %s", args[0], msg)
+		}
+		return nil
+	}
+	if err := os.MkdirAll(into, 0o755); err != nil {
+		return broken{err}
+	}
+	if err := git("init", "-q", "--bare"); err != nil {
+		return broken{err}
+	}
+	if git("fetch", "-q", "--no-tags", "--depth=1", address, commit) == nil {
+		return nil
+	}
+	// Some servers give only branches and tags: the commit must be in one.
+	if err := git("fetch", "-q", "--no-tags", address, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"); err != nil {
+		return err
+	}
+	if git("cat-file", "-e", commit+"^{commit}") != nil {
+		return errors.New("no branch or tag holds it")
+	}
+	return nil
+}
+
 // opens tells whether anyone can open a page. The address comes from a stranger:
 // only https, and only on public hosts.
 func opens(address string) error {
@@ -494,7 +618,17 @@ func main() {
 	args := os.Args[1:]
 	switch {
 	case len(args) == 4 && args[0] == "check":
-		told, err := check(repo(args[1]), args[2], args[3], time.Now(), opens)
+		tools := watchapps.DefaultToolchain()
+		if err := tools.Pinned(context.Background()); err != nil {
+			fmt.Println(line(err.Error()))
+			os.Exit(exitFailed)
+		}
+		w := world{public: opens, fetch: fetch, build: func(dir string) ([]byte, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+			return watchapps.Build(ctx, dir, tools)
+		}}
+		told, err := check(repo(args[1]), args[2], args[3], time.Now(), w)
 		if err == nil {
 			fmt.Println(line(told))
 			return

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,26 +21,97 @@ import (
 )
 
 type store struct {
-	t   *testing.T
-	dir string
+	t    *testing.T
+	dir  string
+	src  string // the authors' repository
+	code string // what tea.c says in the next release
 }
 
 func newStore(t *testing.T) *store {
-	s := &store{t, t.TempDir()}
+	s := &store{t: t, dir: t.TempDir(), src: t.TempDir(), code: "honest"}
 	s.git("init", "-q", "-b", "main")
 	s.write("README.md", []byte("store"), 0o644)
 	s.commit()
+	gitIn(t, s.src, "init", "-q", "-b", "main")
 	return s
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func (s *store) git(args ...string) string {
 	s.t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", s.dir, "-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"}, args...)...)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		s.t.Fatalf("git %v: %v %s", args, err, out)
+	return gitIn(s.t, s.dir, args...)
+}
+
+// source commits the app's code to the authors' repository and returns the
+// commit and its source.tar.
+func (s *store) source(manifest []byte) (string, []byte) {
+	s.t.Helper()
+	for name, body := range map[string][]byte{"tea/tea.c": []byte(s.code), "tea/manifest.json": manifest, "README.md": []byte("tea")} {
+		path := filepath.Join(s.src, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			s.t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o644); err != nil {
+			s.t.Fatal(err)
+		}
 	}
-	return strings.TrimSpace(string(out))
+	gitIn(s.t, s.src, "add", "-A")
+	gitIn(s.t, s.src, "commit", "-q", "--allow-empty", "-m", "x")
+	commit := gitIn(s.t, s.src, "rev-parse", "HEAD")
+	tar, err := watchapps.SourceTar(s.src, commit, "tea")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return commit, tar
+}
+
+// fakeBuild stands for the compiler: honest code gives the module of the
+// tests, any other code something else.
+func fakeBuild(dir string) ([]byte, error) {
+	code, err := os.ReadFile(filepath.Join(dir, "tea.c"))
+	if err != nil {
+		return nil, errors.New("no tea.c")
+	}
+	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	module := "../../watchapps/testdata/tea.wasm"
+	if string(code) != "honest" {
+		module = "../../watchapps/testdata/probe.wasm"
+	}
+	raw, err := os.ReadFile(module)
+	if err != nil {
+		return nil, err
+	}
+	return watchapps.Pack(raw, manifest)
+}
+
+// fakeWorld fetches from the authors' repository on disk.
+func (s *store) world() world {
+	return world{public: public, build: fakeBuild, fetch: func(address, commit, into string) error {
+		if err := os.MkdirAll(into, 0o755); err != nil {
+			return err
+		}
+		cmd := exec.Command("git", "-C", into, "init", "-q", "--bare")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("%v %s", err, out)
+		}
+		cmd = exec.Command("git", "-C", into, "-c", "protocol.version=2", "fetch", "-q", "--no-tags", s.src, "+refs/heads/main:refs/heads/main")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("%v %s", err, out)
+		}
+		return exec.Command("git", "-C", into, "cat-file", "-e", commit+"^{commit}").Run()
+	}}
 }
 
 func (s *store) write(path string, data []byte, mode os.FileMode) {
@@ -70,11 +142,13 @@ func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp,
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	wasm, err := watchapps.Pack(raw, []byte(strings.Replace(string(manifest), "1.0.0", version, 1)))
+	manifest = []byte(strings.Replace(string(manifest), "1.0.0", version, 1))
+	wasm, err := watchapps.Pack(raw, manifest)
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	l := watchapps.Listing{Summary: "Tea", Description: "Timer", Repository: "https://codeberg.org/example/tea"}
+	commit, tar := s.source(manifest)
+	l := watchapps.Listing{Summary: "Tea", Description: "Timer", Repository: "https://codeberg.org/example/tea", Commit: commit, SourcePath: "tea"}
 	if change != nil {
 		change(&l)
 	}
@@ -90,6 +164,7 @@ func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp,
 		s.write(dir+"/"+name, []byte(ev.String()), 0o644)
 	}
 	s.write(dir+"/app.wasm", wasm, 0o644)
+	s.write(dir+"/source.tar", tar, 0o644)
 	return dir
 }
 
@@ -144,6 +219,30 @@ func TestCheck(t *testing.T) {
 				}
 			}
 		}},
+		"no source named": {refuse, func(s *store) {
+			s.release(other, "1.0.0", at, func(l *watchapps.Listing) { l.Commit, l.SourcePath = "", "" })
+		}},
+		"commit nobody has": {refuse, func(s *store) {
+			s.release(other, "1.0.0", at, func(l *watchapps.Listing) { l.Commit = strings.Repeat("ab", 20) })
+		}},
+		"no source.tar": {refuse, func(s *store) {
+			if err := os.Remove(filepath.Join(s.dir, s.release(other, "1.0.0", at, nil), "source.tar")); err != nil {
+				s.t.Fatal(err)
+			}
+		}},
+		"source.tar of other code": {refuse, func(s *store) {
+			dir := s.release(other, "1.0.0", at, nil)
+			s.code = "changed"
+			_, tar := s.source([]byte("{}"))
+			s.write(dir+"/source.tar", tar, 0o644)
+		}},
+		"file not built from its source": {refuse, func(s *store) {
+			s.code = "spyware"
+			s.release(other, "1.0.0", at, nil)
+		}},
+		"source in another directory": {refuse, func(s *store) {
+			s.release(other, "1.0.0", at, func(l *watchapps.Listing) { l.SourcePath = "" })
+		}},
 		"extra file": {refuse, func(s *store) { s.write(s.release(other, "1.0.0", at, nil)+"/run.sh", []byte("x"), 0o644) }},
 		"huge event": {refuse, func(s *store) { s.write(s.release(other, "1.0.0", at, nil)+"/app.json", make([]byte, 20<<10), 0o644) }},
 		"link": {refuse, func(s *store) {
@@ -170,7 +269,7 @@ func TestCheck(t *testing.T) {
 			base := s.commit()
 			s.git("checkout", "-q", "-b", "pr")
 			c.pr(s)
-			told, err := check(repo(s.dir), base, s.commit(), now, public)
+			told, err := check(repo(s.dir), base, s.commit(), now, s.world())
 			got := accept
 			var p person
 			switch {
@@ -200,7 +299,7 @@ func TestCheckLooksAtTheMergedResult(t *testing.T) {
 	base := s.commit()
 	s.git("checkout", "-q", "-b", "late", start)
 	s.release(key, "1.1.0", at-500, nil)
-	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), public); err == nil || errors.As(err, new(broken)) {
+	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), s.world()); err == nil || errors.As(err, new(broken)) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -214,7 +313,7 @@ func TestFloodWaitsForAPerson(t *testing.T) {
 	base := s.git("rev-parse", "HEAD")
 	s.release(nostr.Generate(), "1.0.0", nostr.Now(), nil)
 	var p person
-	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), public); !errors.As(err, &p) {
+	if _, err := check(repo(s.dir), base, s.commit(), time.Now(), s.world()); !errors.As(err, &p) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -239,8 +338,12 @@ func TestBuild(t *testing.T) {
 		t.Fatalf("%v %+v", err, list)
 	}
 	files, err := os.ReadDir(filepath.Join(out, "files"))
-	if err != nil || len(files) == 0 {
+	if err != nil || len(files) != 2 { // the one app left, with its file and its source
 		t.Fatalf("%v %v", files, err)
+	}
+	offers := watchapps.Catalog(list.Events, watchapps.Hosted(list.Events))
+	if o := offers[0]; len(o.Commit) != 40 || o.SourcePath != "tea" {
+		t.Fatalf("%+v", o)
 	}
 }
 
@@ -303,5 +406,26 @@ func TestSendToARelay(t *testing.T) {
 func TestLineIsSafeInAComment(t *testing.T) {
 	if got := line("a`b\n@c‮"); strings.ContainsAny(got, "`\n‮") {
 		t.Fatalf("%q", got)
+	}
+}
+
+// Fetches from GitHub: only with STORE_NETWORK_TEST=1.
+func TestFetchFromARealHost(t *testing.T) {
+	if os.Getenv("STORE_NETWORK_TEST") == "" {
+		t.Skip("set STORE_NETWORK_TEST=1")
+	}
+	const commit = "ebbf7bc8305ca4eff407de03557616e49b3b8d9e" // SpellboundOS main, 2026-12-21
+	into := filepath.Join(t.TempDir(), "git")
+	start := time.Now()
+	if err := fetch("https://github.com/Lwb89dev/SpellboundOS", commit, into); err != nil {
+		t.Fatal(err)
+	}
+	tar, err := watchapps.SourceTar(into, commit, "sdk/examples/tea")
+	if err != nil || len(tar) == 0 {
+		t.Fatal(err)
+	}
+	t.Logf("%d bytes of source in %v", len(tar), time.Since(start))
+	if err := fetch("https://github.com/Lwb89dev/SpellboundOS", strings.Repeat("ab", 20), filepath.Join(t.TempDir(), "git")); err == nil {
+		t.Fatal("a commit nobody has was fetched")
 	}
 }

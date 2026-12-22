@@ -50,6 +50,24 @@ const (
 // Permissions lists every permission of this API level.
 var Permissions = []Permission{PermVibrate, PermScreen, PermSteps, PermHeartRate, PermWorkoutLink}
 
+// outbound holds the permissions that let an app send data off the watch:
+// none so far. workout_link is not one: it passes four fixed commands (pause,
+// resume, lap, stop) to the phone's workout. An app that asks for one must name
+// its source commit in the signed release (VerifyAsset), and before the first
+// one is added the watch must also check the catalogue's rebuild of the app:
+// TestNoOutboundPermissionYet stops anyone who forgets.
+var outbound = map[Permission]bool{}
+
+// Outbound names the first permission of the app that lets data leave the watch.
+func (m *Manifest) Outbound() Permission {
+	for _, p := range m.Permissions {
+		if outbound[p] {
+			return p
+		}
+	}
+	return ""
+}
+
 // Manifest describes an app. It lives inside the module, so the hash the
 // publisher signs covers it.
 type Manifest struct {

@@ -57,10 +57,38 @@ WASI), must export its memory as `memory` and a function `sb_frame`.
 
 An app in the catalogue has a free licence (`license`, by its SPDX name) and its
 whole source at the public `repository` address. `apps check` refuses a licence
-that is not free; the catalogue also opens the repository. `sdk/template/` is a
-starting point, and
+that is not free. `sdk/template/` is a starting point, and
 [structure.md](../skills/spellbound-watch-app/references/structure.md) explains how
 the code of an app is put together.
+
+### Built from its source
+
+A signature covers the file, not where it came from. So a release for the
+catalogue names its source too, inside the signed asset event: `commit` (the
+full git commit id) and `source_path` (the app's directory in the repository).
+The catalogue then:
+
+1. fetches that commit from `repository` with git (https only, no credentials);
+2. requires `source.tar` in the pull request to be exactly that directory at
+   that commit (a tar that comes out the same for everyone: names in order, no
+   times, plain files only; links and submodules are refused);
+3. builds the app again from it and refuses it unless the bytes are the signed
+   `app.wasm`;
+4. keeps `source.tar` in its repository and serves it next to the file, so the
+   source outlives the author's repository.
+
+The build recipe is fixed and the source cannot change it: every `.c` file
+directly in the app's directory, in name order, compiled with the flags of
+`sdk/build.sh` by the clang of [wasi-sdk 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35)
+(LLVM 23.1.6), linked by its `wasm-ld` and packed with `manifest.json`. No
+script, makefile or build file of the author runs. The code may include files of
+its own directory and the compiler's headers, nothing else, so the directory
+carries a copy of `spellbound.h`; that is checked before anything is compiled.
+
+`spellbound apps release <clone> <commit> <app directory> <npub> <out>` does
+the same on the author's computer and writes `app.wasm`, `source.tar` and the
+three unsigned events. With another compiler it warns: the bytes will differ
+and the catalogue will refuse them.
 
 ## No Google dependencies
 
@@ -125,9 +153,20 @@ page, and that an update comes from the **same author** as the installed app
 (trust on first install). A phone or a relay that lies can withhold an app, but
 it cannot change one.
 
+**What the catalogue verifies besides:** that the file is built from the source
+the release names (see [Built from its source](#built-from-its-source)). An app
+that comes only from a relay has had no such check.
+
 **What nobody verifies:** that an app does what its description says, and that
 the first author you install from is who you think. Look at the author's profile
 and the source code.
+
+**Permissions that let data out.** No permission of today lets an app send data
+off the watch (`workout_link` passes four fixed commands to the phone's workout).
+An app asking for such a permission must name its source in the signed release,
+or the watch refuses it; and before the first one is added, the watch must also
+check the catalogue's rebuild of the app. A test (`TestNoOutboundPermissionYet`)
+fails until that check exists.
 
 ## The catalogue
 

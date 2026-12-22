@@ -3,6 +3,8 @@
 package main
 
 import (
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -15,6 +17,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -31,7 +34,7 @@ import (
 
 var appTools = map[string]func(io.Writer, []string) error{
 	"pack": appPack, "check": appCheck, "shot": appShot, "events": appEvents,
-	"verify": appVerify, "bundle": appBundle, "info": appInfo,
+	"verify": appVerify, "bundle": appBundle, "info": appInfo, "release": appRelease,
 }
 
 var sideload struct { // pieces of a bundle typed on the console
@@ -208,6 +211,10 @@ func appEvents(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
+	return writeEvents(out, app, listing, author, args[3])
+}
+
+func writeEvents(out io.Writer, app []byte, listing watchapps.Listing, author nostr.PubKey, dir string) error {
 	if len(listing.URLs) == 0 { // where the file will be once the app is in the catalogue
 		sum := sha256.Sum256(app)
 		listing.URLs = []string{watchapps.PublicCatalog + "/files/" + hex.EncodeToString(sum[:]) + ".wasm"}
@@ -216,20 +223,102 @@ func appEvents(out io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(args[3], 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	for _, e := range []struct {
 		name string
 		ev   nostr.Event
 	}{{"app", a}, {"release", r}, {"asset", f}} {
-		path := filepath.Join(args[3], e.name+".json")
+		path := filepath.Join(dir, e.name+".json")
 		if err := os.WriteFile(path, []byte(e.ev.String()+"\n"), 0o644); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "%s: kind %d, id %s\n", path, e.ev.Kind, e.ev.ID.Hex())
 	}
 	fmt.Fprintln(out, "Sign the three without changing anything else, or their ids no longer match.")
+	return nil
+}
+
+// appRelease makes everything the catalogue wants for one release out of a
+// commit, the way the catalogue will check it: source.tar (the app's directory
+// at that commit), app.wasm (built from it by the fixed recipe) and the three
+// unsigned events, which name the commit and the directory.
+func appRelease(out io.Writer, args []string) error {
+	if len(args) != 5 {
+		return errors.New("usage: apps release <git repository> <commit> <app directory in it, or .> <npub or hex> <output directory>")
+	}
+	repo, dir := args[0], filepath.ToSlash(filepath.Clean(args[2]))
+	if dir == "." {
+		dir = ""
+	}
+	author, err := parseAuthor(args[3])
+	if err != nil {
+		return err
+	}
+	if entries, err := os.ReadDir(args[4]); err == nil && len(entries) > 0 {
+		return fmt.Errorf("%s is not empty", args[4])
+	}
+	id, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "--end-of-options", args[1]+"^{commit}").Output()
+	if err != nil {
+		return fmt.Errorf("%s is not a commit of %s", args[1], repo)
+	}
+	commit := strings.TrimSpace(string(id))
+	source, err := watchapps.SourceTar(repo, commit, dir)
+	if err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp("", "spellbound-release-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	if err := watchapps.UnpackSource(source, work); err != nil {
+		return err
+	}
+	var listing watchapps.Listing
+	if err := readJSON(filepath.Join(work, "listing.json"), &listing); err != nil {
+		return fmt.Errorf("listing.json must be in the app's directory at that commit: %w", err)
+	}
+	if listing.Commit != "" || listing.SourcePath != "" {
+		return errors.New("listing.json: leave out commit and source_path, this command fills them in")
+	}
+	listing.Commit, listing.SourcePath = commit, dir
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	tools := watchapps.DefaultToolchain()
+	if err := tools.Pinned(ctx); err != nil {
+		fmt.Fprintf(out, "warning: %v\nThe catalogue refuses the app unless it gets the same bytes: build with %s.\n", err, watchapps.BuildToolchain)
+	}
+	app, err := watchapps.Build(ctx, work, tools)
+	if err != nil {
+		return err
+	}
+	m, err := watchapps.Check(app)
+	if err != nil {
+		return err
+	}
+	describeApp(out, m, len(app))
+	if !watchapps.OpenLicense(m.License) {
+		return fmt.Errorf("license %q is not an open-source licence the catalogue knows", m.License)
+	}
+	if err := watchapps.CheckSource(work); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(args[4], 0o755); err != nil {
+		return err
+	}
+	for name, body := range map[string][]byte{"app.wasm": app, "source.tar": source} {
+		if err := os.WriteFile(filepath.Join(args[4], name), body, 0o644); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(out, "source: %s at %s, %d bytes\n", cmp.Or(dir, "."), commit, len(source))
+	if err := writeEvents(out, app, listing, author, args[4]); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Push the commit to the public repository first: the catalogue fetches it and builds the app again.")
 	return nil
 }
 

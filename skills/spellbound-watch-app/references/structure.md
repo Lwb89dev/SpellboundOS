@@ -109,10 +109,13 @@ It is a condition for the catalogue, and a program checks what it can:
 - **The licence** in `manifest.json` is a free one by its SPDX name (MIT, ISC,
   Apache-2.0, MPL-2.0, GPL-3.0-or-later, AGPL-3.0-or-later …) and `LICENSE` holds
   its text. "Source available" and "non-commercial" are not open source.
-- **The repository** in `listing.json` is public before you publish: the check
-  opens the address without an account.
-- **All of the source** is there, for this version: tag the commit (`v1.0.0`) and
-  put its hash in `commit` of the listing. No part comes only as a binary.
+- **The repository** in `listing.json` is public before you publish, at an
+  address git can clone without an account: the catalogue fetches from it.
+- **All of the source** is there, for this version, in the app's own directory:
+  tag the commit (`v1.0.0`) and make the release from it with `apps release`,
+  which puts the commit into the signed events. The catalogue builds the app
+  again from that commit and keeps a copy of the directory. No part comes only
+  as a binary.
 - **What you took from others** keeps its licence and its author's name, and the
   licences fit together. This includes fonts, pictures, sounds and code written
   by an agent from an example it had read.

@@ -51,9 +51,11 @@ not dependencies: prefer stock LLVM, Rust or Zig.
 Settle it at the start: ask the user which licence (MIT if they have no wish) and
 where the public repository will be. The licence goes into `manifest.json` by its
 SPDX name and into `LICENSE` as text; the repository address goes into
-`listing.json`. Everything needed to build the app is in the repository, and
-whatever you took from others keeps its licence and author. The catalogue refuses
-an app without a free licence or whose repository does not open to the public.
+`listing.json`. Everything needed to build the app is in its own directory of the
+repository, including a copy of `spellbound.h`, and whatever you took from others
+keeps its licence and author. The catalogue refuses an app without a free licence,
+and it builds every app again from the commit the release names: if the bytes
+differ from the signed file, it refuses that too.
 Details: [references/structure.md](references/structure.md#open-source-in-practice).
 
 ## Before writing: can it be done today?
@@ -194,6 +196,10 @@ and the check refuses unused ones. Include the license file.
 
 ## Build, check, look
 
+Copy `$SDK/spellbound.h` next to `app.c`: the release is built from the app's
+directory alone, and only its `.c` files are compiled (split larger apps into
+`.h` files included by `app.c`).
+
 ```sh
 mkdir -p build
 $SDK/build.sh app.c build/module.wasm
@@ -234,6 +240,9 @@ things matter before you open it:
   the user signs them in their signer.
 - The watch trusts the first author it installs an app from. An update signed by
   another key is refused on every watch, so the user must keep that key.
+- A release for the catalogue is made from a pushed commit with
+  `$SB apps release`, and built with wasi-sdk 35: the catalogue builds it again
+  and wants the same bytes.
 
 ## Done means
 
@@ -241,7 +250,8 @@ things matter before you open it:
 - [ ] Zero Google: `apps check <app> <source>` says OK, and you looked for what a
       list of names cannot find.
 - [ ] Open source: free licence in the manifest, `LICENSE` in the repository, the
-      repository public, everything there to build it.
+      repository public, and the app's directory enough to build it on its own
+      (`.c` files, `spellbound.h`, `manifest.json`, `listing.json`).
 - [ ] The code has the seven parts, and `sb_frame()` changes nothing.
 - [ ] You looked at screenshots of every state at 456 and 408.
 - [ ] Nothing moves or ticks when nothing is happening.

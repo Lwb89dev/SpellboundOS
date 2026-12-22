@@ -23,6 +23,8 @@ type Offer struct {
 	Author      string   `json:"author"` // npub
 	Pubkey      string   `json:"pubkey"` // the same key in hex
 	Repository  string   `json:"repository"`
+	Commit      string   `json:"commit,omitempty"`      // the source the file was built from,
+	SourcePath  string   `json:"source_path,omitempty"` // when the release names it
 	License     string   `json:"license"`
 	Tags        []string `json:"tags,omitempty"`
 	Version     string   `json:"version"`
@@ -155,6 +157,10 @@ func offer(app, release, asset nostr.Event, hosted bool) (*Offer, error) {
 	case GoogleMark([]byte(app.String())) != "" || GoogleMark([]byte(asset.String())) != "":
 		return nil, errors.New("uses a Google service")
 	}
+	commit, dir, err := SourceOf(asset)
+	if err != nil {
+		commit, dir = "", ""
+	}
 	var tags []string
 	for _, t := range all(app.Tags, "t") {
 		if t = ShownText(t, 30, false); t != "" && len(tags) < 8 {
@@ -169,6 +175,8 @@ func offer(app, release, asset nostr.Event, hosted bool) (*Offer, error) {
 		Author:      nip19.EncodeNpub(app.PubKey),
 		Pubkey:      app.PubKey.Hex(),
 		Repository:  first(app.Tags, "repository"),
+		Commit:      commit,
+		SourcePath:  dir,
 		License:     ShownText(first(app.Tags, "license"), 64, false),
 		Published:   int64(release.CreatedAt),
 		Asset:       asset.String(),
@@ -225,6 +233,15 @@ func CatalogFile(asset nostr.Event) string {
 		return ""
 	}
 	return "files/" + x[0] + ".wasm"
+}
+
+// SourceFile is where a catalogue keeps the source the file of an asset was
+// built from (source.tar), or "" as for CatalogFile.
+func SourceFile(asset nostr.Event) string {
+	if f := CatalogFile(asset); f != "" {
+		return strings.TrimSuffix(f, ".wasm") + ".source.tar"
+	}
+	return ""
 }
 
 // Hosted returns the hashes of the assets among the events of a catalogue.

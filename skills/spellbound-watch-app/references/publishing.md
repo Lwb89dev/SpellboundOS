@@ -63,12 +63,25 @@ written before the upload: the hash does not change.
 
 ## The events
 
+For the catalogue, commit the app, push the commit to the public repository, and
+make the release from it:
+
 ```sh
-$SB apps events build/tides.wasm listing.json npub1… build/events
+CLANG=/path/to/wasi-sdk-35/bin/clang WASM_LD=/path/to/wasi-sdk-35/bin/wasm-ld \
+  $SB apps release <clone> v1.0.0 <app directory, or .> npub1… build/events
 ```
 
-writes `app.json` (kind 32267), `release.json` (30063) and `asset.json` (3063),
-unsigned. The release holds the id of the asset, and an event's id covers its
+It reads the app's directory at that commit (with `listing.json`; leave
+`commit` and `source_path` out of it), builds `app.wasm` by the fixed recipe,
+and writes it with `source.tar` and `app.json` (kind 32267), `release.json`
+(30063) and `asset.json` (3063), unsigned. The asset names the commit and the
+directory. The catalogue fetches that commit and builds the app again with
+[wasi-sdk 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35):
+with another compiler the bytes differ and it refuses the app, so heed the
+warning if `apps release` prints one.
+
+For relays only, `$SB apps events build/tides.wasm listing.json npub1… build/events`
+writes the three events of a file built any other way. The release holds the id of the asset, and an event's id covers its
 author and time: so sign exactly these, changing nothing.
 
 ## Sign
@@ -95,7 +108,7 @@ treat it as exposed.
 ## Send
 
 To the catalogue: a pull request that adds `apps/<npub>/<app id>/` with `app.wasm`
-and the three signed events. The catalogue then hosts the file too. To relays:
+and `source.tar` from `apps release`, and the three signed events. The catalogue then hosts the file too. To relays:
 
 Show the user what will go out and where, and wait for a clear yes: the file
 first, then asset, release, app, so that nobody sees a release without its file.
@@ -125,4 +138,7 @@ the first release on.
 | `drawing is only possible inside sb_frame()` | move it there, and call `sb_redraw()` |
 | `paints more than 16 times the screen` | too many large shapes on top of each other |
 | `the file is not the one that was signed` | the module was rebuilt after the events were made |
+| `includes a file from outside its directory` | copy `spellbound.h` (and anything else it needs) into the app's directory |
+| `cannot be fetched` | the commit is not pushed, or `repository` is not an address git clones |
+| `the app comes out different` | not built with `apps release` and wasi-sdk 35, or not from that commit |
 | `by another author is installed` | a different key: see above |

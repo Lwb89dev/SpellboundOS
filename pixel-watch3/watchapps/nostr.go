@@ -67,7 +67,8 @@ type Listing struct {
 	Tags         []string `json:"tags,omitempty"`
 	URLs         []string `json:"urls,omitempty"` // where the module can be downloaded
 	Channel      string   `json:"channel,omitempty"`
-	Commit       string   `json:"commit,omitempty"`
+	Commit       string   `json:"commit,omitempty"`      // the git commit the module was built from
+	SourcePath   string   `json:"source_path,omitempty"` // the app's directory in the repository
 }
 
 func httpsURL(s string) bool {
@@ -88,6 +89,12 @@ func (l *Listing) Validate() error {
 		if u != "" && !httpsURL(u) {
 			return fmt.Errorf("listing: %q is not an https URL", u)
 		}
+	}
+	if l.Commit != "" && !commitPattern.MatchString(l.Commit) {
+		return errors.New("listing: commit must be a full git commit id, in lower case")
+	}
+	if !validSourcePath(l.SourcePath) || (l.SourcePath != "" && l.Commit == "") {
+		return errors.New("listing: source_path must be a plain relative directory, and needs commit")
 	}
 	if l.Channel != "" && !slices.Contains([]string{"main", "beta", "nightly", "dev"}, l.Channel) {
 		return fmt.Errorf("listing: unknown channel %q", l.Channel)
@@ -128,6 +135,9 @@ func Events(wasm []byte, l Listing, author nostr.PubKey, at nostr.Timestamp) (ap
 	}
 	if l.Commit != "" {
 		asset.Tags = append(asset.Tags, nostr.Tag{"commit", l.Commit})
+	}
+	if l.SourcePath != "" {
+		asset.Tags = append(asset.Tags, nostr.Tag{"source_path", l.SourcePath})
 	}
 	asset.SetID()
 	release = nostr.Event{Kind: KindRelease, PubKey: author, CreatedAt: at, Content: l.ReleaseNotes, Tags: nostr.Tags{
@@ -171,6 +181,11 @@ func VerifyAsset(ev nostr.Event, wasm []byte) (*Manifest, error) {
 	}
 	if first(ev.Tags, "i") != m.ID || first(ev.Tags, "version") != m.Version {
 		return nil, errors.New("the event and the app's manifest name different versions")
+	}
+	if p := m.Outbound(); p != "" {
+		if _, _, err := SourceOf(ev); err != nil {
+			return nil, fmt.Errorf("the permission %q lets data leave the watch, so the signed release must name its source: %w", p, err)
+		}
 	}
 	return m, nil
 }
