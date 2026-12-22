@@ -87,7 +87,7 @@ footer{color:var(--soft);font-size:15px}
   <div class="lead">
     <h1>Install SpellboundOS on your Pixel Watch 3</h1>
     <p>Eight steps from a computer, with one script that checks the watch before it writes anything. You try the system from memory first, and you keep a copy of your watch to go back to Wear OS.</p>
-    <ul class="facts"><li>About an hour</li><li>Windows, macOS or Linux</li><li>Image v85</li></ul>
+    <ul class="facts"><li>About an hour</li><li>Windows, macOS or Linux</li><li>Image v86</li></ul>
   </div>
 </header>
 
@@ -153,19 +153,19 @@ footer{color:var(--soft);font-size:15px}
   <h3>This release</h3>
   <p>Six files. The script checks the image against <code>SHA256SUMS</code> by itself.</p>
   <ul class="files">
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/spellboundos-pw3-v85-boot.img">spellboundos-pw3-v85-boot.img<small>the system, 41 MB</small></a></li>
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/SHA256SUMS">SHA256SUMS<small>fingerprints of the files</small></a></li>
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/spellbound_flash.py">spellbound_flash.py<small>checks, tries, installs, restores</small></a></li>
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/backup_boot.py">backup_boot.py<small>copies your boot partition</small></a></li>
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/rebuild_part_dump.py">rebuild_part_dump.py<small>checks that copy</small></a></li>
-    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v85/kernel.config">kernel.config<small>how the kernel was built</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/spellboundos-pw3-v86-boot.img">spellboundos-pw3-v86-boot.img<small>the system, 41 MB</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/SHA256SUMS">SHA256SUMS<small>fingerprints of the files</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/spellbound_flash.py">spellbound_flash.py<small>checks, tries, installs, restores</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/backup_boot.py">backup_boot.py<small>copies your boot partition</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/rebuild_part_dump.py">rebuild_part_dump.py<small>checks that copy</small></a></li>
+    <li><a href="https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v86/kernel.config">kernel.config<small>how the kernel was built</small></a></li>
   </ul>
 
   <h3>One folder for everything</h3>
   <p>Make a folder called <code>SpellboundOS</code> and put the release files and the <code>platform-tools</code> folder in it:</p>
   <pre class="tree">SpellboundOS/
   platform-tools/
-  spellboundos-pw3-v85-boot.img
+  spellboundos-pw3-v86-boot.img
   SHA256SUMS
   spellbound_flash.py
   backup_boot.py
@@ -203,7 +203,7 @@ footer{color:var(--soft);font-size:15px}
 <li class="step" id="s4"><div>
   <h2>Try it from memory</h2>
   <p>SpellboundOS starts without being installed. Nothing is written to the watch.</p>
-  <div class="cmd"><pre data-os="windows">py spellbound_flash.py try spellboundos-pw3-v85-boot.img</pre><pre data-os="macos linux">python3 spellbound_flash.py try spellboundos-pw3-v85-boot.img</pre></div>
+  <div class="cmd"><pre data-os="windows">py spellbound_flash.py try spellboundos-pw3-v86-boot.img</pre><pre data-os="macos linux">python3 spellbound_flash.py try spellboundos-pw3-v86-boot.img</pre></div>
   <p>The watch shows the SpellboundOS logo, then a short guide. Settings are not kept in this test: that is normal.</p>
   <div class="warn"><strong>If the screen stays dark</strong>
     <p>Or the Google logo stays frozen for more than two minutes, this image does not suit your watch. Hold the crown and the side button for 15–20 seconds: Wear OS starts again, unchanged. <strong>Do not go on.</strong></p></div>
@@ -226,7 +226,7 @@ footer{color:var(--soft);font-size:15px}
 <li class="step" id="s6"><div>
   <h2>Install</h2>
   <p>Writes SpellboundOS to your slot and prepares the data partition for it. This erases what Wear OS left on the watch.</p>
-  <div class="cmd"><pre data-os="windows">py spellbound_flash.py install spellboundos-pw3-v85-boot.img --backup boot_b-stock.img</pre><pre data-os="macos linux">python3 spellbound_flash.py install spellboundos-pw3-v85-boot.img --backup boot_b-stock.img</pre></div>
+  <div class="cmd"><pre data-os="windows">py spellbound_flash.py install spellboundos-pw3-v86-boot.img --backup boot_b-stock.img</pre><pre data-os="macos linux">python3 spellbound_flash.py install spellboundos-pw3-v86-boot.img --backup boot_b-stock.img</pre></div>
   <p>Before writing, the script checks the image, the watch, and that your copy is whole. Then it asks you to type <code>ERASE</code>. About a minute later the watch restarts with SpellboundOS.</p>
   <label class="done-box"><input type="checkbox"> Done</label>
 </div></li>
