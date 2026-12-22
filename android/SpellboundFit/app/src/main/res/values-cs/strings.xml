@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Nežádá žádná oprávnění.</string>
     <string name="store_may">Bude moct:</string>
     <string name="store_signed">Podepsal/a %s. Podpis říká, kdo ji zveřejnil, ne že aplikace dělá, co slibuje: instaluj jen od autorů, kterým věříš.</string>
+    <string name="store_unchecked">Jen na relayích: žádný katalog tuto aplikaci znovu nesestavil z jejího zdrojového kódu. Buďte zvlášť opatrní.</string>
+    <string name="store_lookalike">Jiný autor nabízí aplikaci se stejně vypadajícím názvem. Jedna z nich se možná vydává za druhou: porovnejte klíče autorů.</string>
     <string name="store_install_title">Nainstalovat %s?</string>
     <string name="store_sending">Posílám %1$s do hodinek: %2$d%%</string>
     <string name="store_installed">%s je na hodinkách</string>

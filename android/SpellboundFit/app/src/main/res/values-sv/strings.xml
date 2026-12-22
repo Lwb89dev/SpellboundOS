@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Den begär inga tillstånd.</string>
     <string name="store_may">Den får:</string>
     <string name="store_signed">Signerad av %s. Signaturen säger vem som publicerade den, inte att appen gör det den lovar: installera bara från skapare du litar på.</string>
+    <string name="store_unchecked">Bara på reläer: ingen katalog har byggt om appen från dess källkod. Var extra försiktig.</string>
+    <string name="store_lookalike">En annan upphovsperson erbjuder en app med ett namn som ser likadant ut. Den ena kanske utger sig för att vara den andra: jämför upphovspersonernas nycklar.</string>
     <string name="store_install_title">Installera %s?</string>
     <string name="store_sending">Skickar %1$s till klockan: %2$d%%</string>
     <string name="store_installed">%s finns på klockan</string>

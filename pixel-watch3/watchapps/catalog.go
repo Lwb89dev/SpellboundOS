@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"fiatjaf.com/nostr"
 	"fiatjaf.com/nostr/nip19"
@@ -32,15 +33,61 @@ type Offer struct {
 	Published   int64    `json:"published"` // of the release, Unix time
 	Bytes       int      `json:"bytes"`
 	Asset       string   `json:"asset"` // the signed 3063 event, as JSON
+	// Hosted: a catalogue has the file, and a catalogue builds every app again
+	// from its source before it takes it. An app only on relays had no check.
+	Hosted bool `json:"hosted"`
+	// Lookalike: another author offers an app whose name looks the same (see
+	// Skeleton). One of the two may be pretending to be the other.
+	Lookalike bool `json:"lookalike,omitempty"`
 }
+
+// markLookalikes marks names that pass for each other, by different authors.
+// When a catalogue has one of them, only the others are marked: a catalogue
+// sends a lookalike to a person before it takes it, while anybody can put an
+// app on a relay, and that must not be enough to cast doubt on the original.
+func markLookalikes(out []Offer) {
+	type group struct{ all, hosted map[string]bool }
+	groups := map[string]*group{}
+	for _, o := range out {
+		k := Skeleton(o.Name)
+		if k == "" {
+			continue // no letter or digit: nothing to compare
+		}
+		g := groups[k]
+		if g == nil {
+			g = &group{all: map[string]bool{}, hosted: map[string]bool{}}
+			groups[k] = g
+		}
+		g.all[o.Pubkey] = true
+		if o.Hosted {
+			g.hosted[o.Pubkey] = true
+		}
+	}
+	for i, o := range out {
+		g := groups[Skeleton(o.Name)]
+		switch {
+		case g == nil || len(g.all) < 2:
+		case len(g.hosted) == 0:
+			out[i].Lookalike = true
+		case o.Hosted:
+			out[i].Lookalike = len(g.hosted) > 1
+		default:
+			out[i].Lookalike = !g.hosted[o.Pubkey]
+		}
+	}
+}
+
+// maxFuture is how far ahead an event may be dated: a later date would keep an
+// app on top of every list.
+const maxFuture = time.Hour
 
 var hashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // maxOffers bounds the list: a relay can send any number of apps.
 const maxOffers = 500
 
-// ShownText makes a stranger's text safe to show: no control characters, no
-// text-direction overrides, limited length.
+// ShownText makes a stranger's text safe to show: no control or invisible
+// characters, no text-direction overrides, limited length.
 func ShownText(s string, limit int, lines bool) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -48,7 +95,9 @@ func ShownText(s string, limit int, lines bool) string {
 			return r
 		case r == '\n' || r == '\t':
 			return ' '
-		case r < 0x20, r == 0x7f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+		case r == 0x2028 || r == 0x2029:
+			return ' '
+		case invisible(r):
 			return -1
 		}
 		return r
@@ -73,8 +122,9 @@ func Catalog(events []nostr.Event, hosted map[string]bool) []Offer {
 	releases := map[key][]nostr.Event{}
 	assets := map[nostr.ID]nostr.Event{}
 	seen := map[nostr.ID]bool{}
+	latest := nostr.Timestamp(time.Now().Add(maxFuture).Unix())
 	for _, ev := range events {
-		if seen[ev.ID] || !slices.Contains(all(ev.Tags, "f"), Platform) || len(ev.String()) > maxEventBytes {
+		if seen[ev.ID] || ev.CreatedAt > latest || !slices.Contains(all(ev.Tags, "f"), Platform) || len(ev.String()) > maxEventBytes {
 			continue
 		}
 		if signed(ev, ev.Kind) != nil {
@@ -120,7 +170,15 @@ func Catalog(events []nostr.Event, hosted map[string]bool) []Offer {
 			out = append(out, *best)
 		}
 	}
+	markLookalikes(out)
+	// What a catalogue checked comes first: a flood on the relays cannot push it out.
 	slices.SortFunc(out, func(a, b Offer) int {
+		if a.Hosted != b.Hosted {
+			if a.Hosted {
+				return -1
+			}
+			return 1
+		}
 		if a.Published != b.Published {
 			if a.Published > b.Published {
 				return -1
@@ -180,6 +238,7 @@ func offer(app, release, asset nostr.Event, hosted bool) (*Offer, error) {
 		License:     ShownText(first(app.Tags, "license"), 64, false),
 		Published:   int64(release.CreatedAt),
 		Asset:       asset.String(),
+		Hosted:      hosted,
 	}, nil
 }
 

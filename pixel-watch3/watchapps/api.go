@@ -365,6 +365,9 @@ func Check(wasm []byte) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkShape(wasm); err != nil {
+		return nil, err
+	}
 	if mark := GoogleMark(wasm); mark != "" {
 		return nil, fmt.Errorf("the app uses a Google service or library (%q): not allowed on this platform", mark)
 	}

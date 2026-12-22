@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Vraagt geen toestemming.</string>
     <string name="store_may">Mag:</string>
     <string name="store_signed">Ondertekend door %s. De handtekening zegt wie het publiceerde, niet dat de app doet wat hij belooft: installeer alleen van makers die je vertrouwt.</string>
+    <string name="store_unchecked">Alleen op relays: geen catalogus heeft deze app opnieuw gebouwd uit de broncode. Wees extra voorzichtig.</string>
+    <string name="store_lookalike">Een andere auteur biedt een app aan met een naam die er hetzelfde uitziet. Een van de twee doet zich misschien voor als de ander: vergelijk de sleutels van de auteurs.</string>
     <string name="store_install_title">%s installeren?</string>
     <string name="store_sending">%1$s naar het horloge sturen: %2$d%%</string>
     <string name="store_installed">%s staat op het horloge</string>

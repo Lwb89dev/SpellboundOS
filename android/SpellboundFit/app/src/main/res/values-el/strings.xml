@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Δεν ζητά καμία άδεια.</string>
     <string name="store_may">Μπορεί να:</string>
     <string name="store_signed">Υπογραφή από %s. Η υπογραφή λέει ποιος τη δημοσίευσε, όχι ότι η εφαρμογή κάνει ό,τι υπόσχεται: εγκαθιστάτε μόνο από δημιουργούς που εμπιστεύεστε.</string>
+    <string name="store_unchecked">Μόνο σε relay: κανένας κατάλογος δεν έχει ξαναχτίσει αυτή την εφαρμογή από τον πηγαίο κώδικά της. Να είσαι ιδιαίτερα προσεκτικός.</string>
+    <string name="store_lookalike">Άλλος δημιουργός προσφέρει εφαρμογή με όνομα που μοιάζει ίδιο. Η μία ίσως προσποιείται την άλλη: σύγκρινε τα κλειδιά των δημιουργών.</string>
     <string name="store_install_title">Εγκατάσταση του %s;</string>
     <string name="store_sending">Αποστολή του %1$s στο ρολόι: %2$d%%</string>
     <string name="store_installed">Το %s είναι στο ρολόι</string>

@@ -140,5 +140,9 @@ the first release on.
 | `the file is not the one that was signed` | the module was rebuilt after the events were made |
 | `includes a file from outside its directory` | copy `spellbound.h` (and anything else it needs) into the app's directory |
 | `cannot be fetched` | the commit is not pushed, or `repository` is not an address git clones |
+| `name must be 1 to 30 printable characters` | invisible characters, or letters of two alphabets mixed |
+| `a table must declare its maximum`, `more than … locals` | the module's shape is bounded; stock clang and wasm-ld stay far below |
+| `compiling it takes the watch too much memory or time` | split very large functions; stock clang output of an ordinary app compiles in milliseconds |
+| `looks like the name of …, by another author` | choose a name of your own: a person will look at it |
 | `the app comes out different` | not built with `apps release` and wasi-sdk 35, or not from that commit |
 | `by another author is installed` | a different key: see above |

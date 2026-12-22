@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Ne zahteva dovoljenj.</string>
     <string name="store_may">Lahko bo:</string>
     <string name="store_signed">Podpisal %s. Podpis pove, kdo jo je objavil, ne pa, da aplikacija dela, kar obljublja: nameščaj le od avtorjev, ki jim zaupaš.</string>
+    <string name="store_unchecked">Samo na relejih: noben katalog te aplikacije ni znova zgradil iz njene izvorne kode. Bodite še posebej previdni.</string>
+    <string name="store_lookalike">Drug avtor ponuja aplikacijo z enako videčim imenom. Ena se morda izdaja za drugo: primerjajte ključe avtorjev.</string>
     <string name="store_install_title">Namestim %s?</string>
     <string name="store_sending">Pošiljam %1$s na uro: %2$d%%</string>
     <string name="store_installed">%s je na uri</string>

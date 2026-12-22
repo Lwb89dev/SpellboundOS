@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Se ei pyydä lupia.</string>
     <string name="store_may">Se voi:</string>
     <string name="store_signed">Allekirjoittanut %s. Allekirjoitus kertoo julkaisijan, ei sitä, että sovellus tekee mitä lupaa: asenna vain luottamiltasi tekijöiltä.</string>
+    <string name="store_unchecked">Vain välittimillä: mikään luettelo ei ole koonnut tätä sovellusta uudelleen sen lähdekoodista. Ole erityisen varovainen.</string>
+    <string name="store_lookalike">Toinen tekijä tarjoaa sovellusta, jonka nimi näyttää samalta. Toinen niistä voi esiintyä toisena: vertaa tekijöiden avaimia.</string>
     <string name="store_install_title">Asennetaanko %s?</string>
     <string name="store_sending">Lähetetään kelloon: %1$s, %2$d%%</string>
     <string name="store_installed">%s on kellossa</string>

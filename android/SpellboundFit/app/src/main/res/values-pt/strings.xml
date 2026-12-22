@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Não pede permissões.</string>
     <string name="store_may">Poderá:</string>
     <string name="store_signed">Assinada por %s. A assinatura diz quem a publicou, não que a app faça o que promete: instala só de autores em quem confias.</string>
+    <string name="store_unchecked">Só em relays: nenhum catálogo voltou a compilar esta app a partir do código-fonte. Tem muito cuidado.</string>
+    <string name="store_lookalike">Outro autor oferece uma app com um nome que parece igual. Uma das duas pode estar a fingir ser a outra: compara as chaves dos autores.</string>
     <string name="store_install_title">Instalar %s?</string>
     <string name="store_sending">A enviar %1$s ao relógio: %2$d%%</string>
     <string name="store_installed">%s está no relógio</string>

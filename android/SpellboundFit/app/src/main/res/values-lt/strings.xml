@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Leidimų neprašo.</string>
     <string name="store_may">Ji galės:</string>
     <string name="store_signed">Pasirašė %s. Parašas pasako, kas ją paskelbė, o ne tai, kad programėlė daro, ką žada: diek tik iš autorių, kuriais pasitiki.</string>
+    <string name="store_unchecked">Tik perdavimo stotyse: joks katalogas nesukompiliavo šios programėlės iš jos šaltinio kodo. Būkite ypač atsargūs.</string>
+    <string name="store_lookalike">Kitas autorius siūlo programėlę tokiu pat atrodančiu pavadinimu. Viena jų gali apsimetinėti kita: palyginkite autorių raktus.</string>
     <string name="store_install_title">Įdiegti %s?</string>
     <string name="store_sending">Siunčiama į laikrodį %1$s: %2$d%%</string>
     <string name="store_installed">%s jau laikrodyje</string>

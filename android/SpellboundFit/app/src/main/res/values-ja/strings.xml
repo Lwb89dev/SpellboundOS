@@ -389,6 +389,8 @@
     <string name="store_no_permissions">許可は何も求めません。</string>
     <string name="store_may">できること：</string>
     <string name="store_signed">%s が署名。署名は誰が公開したかを示すもので、アプリが約束どおりに動くことを保証するものではありません：信頼できる作者のアプリだけをインストールしてください。</string>
+    <string name="store_unchecked">リレーのみ：どのカタログもこのアプリをソースコードから再ビルドしていません。十分に注意してください。</string>
+    <string name="store_lookalike">別の作者が同じに見える名前のアプリを公開しています。どちらかがなりすましの可能性があります：作者の鍵を比べてください。</string>
     <string name="store_install_title">%s をインストールしますか？</string>
     <string name="store_sending">%1$s を時計に送信中：%2$d%%</string>
     <string name="store_installed">%s は時計にあります</string>

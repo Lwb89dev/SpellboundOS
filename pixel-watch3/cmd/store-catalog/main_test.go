@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,7 +133,7 @@ func (s *store) commit() string {
 }
 
 // release puts a signed app where it belongs and returns its directory.
-func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp, change func(*watchapps.Listing)) string {
+func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp, change func(*watchapps.Listing), manifestChange ...func(string) string) string {
 	s.t.Helper()
 	raw, err := os.ReadFile("../../watchapps/testdata/tea.wasm")
 	if err != nil {
@@ -143,6 +144,9 @@ func (s *store) release(key nostr.SecretKey, version string, at nostr.Timestamp,
 		s.t.Fatal(err)
 	}
 	manifest = []byte(strings.Replace(string(manifest), "1.0.0", version, 1))
+	for _, f := range manifestChange {
+		manifest = []byte(f(string(manifest)))
+	}
 	wasm, err := watchapps.Pack(raw, manifest)
 	if err != nil {
 		s.t.Fatal(err)
@@ -192,12 +196,15 @@ func TestCheck(t *testing.T) {
 		want string
 		pr   func(s *store)
 	}{
-		"new author, same id": {accept, func(s *store) { s.release(other, "1.0.0", at, nil) }},
-		"update":              {accept, func(s *store) { s.release(key, "1.2.0", at, nil) }},
-		"new text":            {accept, func(s *store) { s.release(key, "1.1.0", at, func(l *watchapps.Listing) { l.Summary = "Better" }) }},
-		"older version":       {refuse, func(s *store) { s.release(key, "1.0.9", at, nil) }},
-		"older events":        {refuse, func(s *store) { s.release(key, "1.1.0", at-1000, nil) }},
-		"from the future":     {refuse, func(s *store) { s.release(key, "1.2.0", at+7200, nil) }},
+		"new author, same name": {human, func(s *store) { s.release(other, "1.0.0", at, nil) }},
+		"lookalike name": {human, func(s *store) {
+			s.release(other, "1.0.0", at, nil, func(m string) string { return strings.Replace(m, `"Tea"`, `"\u0422\u0435\u0430"`, 1) })
+		}},
+		"update":          {accept, func(s *store) { s.release(key, "1.2.0", at, nil) }},
+		"new text":        {accept, func(s *store) { s.release(key, "1.1.0", at, func(l *watchapps.Listing) { l.Summary = "Better" }) }},
+		"older version":   {refuse, func(s *store) { s.release(key, "1.0.9", at, nil) }},
+		"older events":    {refuse, func(s *store) { s.release(key, "1.1.0", at-1000, nil) }},
+		"from the future": {refuse, func(s *store) { s.release(key, "1.2.0", at+7200, nil) }},
 		"private source": {refuse, func(s *store) {
 			s.release(other, "1.0.0", at, func(l *watchapps.Listing) { l.Repository = "https://example.org/private" })
 		}},
@@ -427,5 +434,33 @@ func TestFetchFromARealHost(t *testing.T) {
 	t.Logf("%d bytes of source in %v", len(tar), time.Since(start))
 	if err := fetch("https://github.com/Lwb89dev/SpellboundOS", strings.Repeat("ab", 20), filepath.Join(t.TempDir(), "git")); err == nil {
 		t.Fatal("a commit nobody has was fetched")
+	}
+}
+
+// A module that reads many locals after many loops: nothing for the
+// interpreter, a quarter of a gigabyte for the watch's compiler.
+func TestPreparesRefusesWhatTheWatchCannotCompile(t *testing.T) {
+	tea, err := os.ReadFile("../../watchapps/testdata/tea.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prepares(tea); err != nil {
+		t.Fatalf("a real app: %v", err)
+	}
+	const locals, loops = 1000, 1000
+	body := binary.AppendUvarint([]byte{1}, locals)
+	body = append(body, 0x7f)
+	for range loops {
+		body = append(body, 0x03, 0x40, 0x41, 0, 0x0d, 0, 0x0b)
+	}
+	for i := range locals {
+		body = append(append(body, 0x20), binary.AppendUvarint(nil, uint64(i))...)
+		body = append(body, 0x1a)
+	}
+	body = append(body, 0x0b)
+	code := append(binary.AppendUvarint([]byte{1}, uint64(len(body))), body...)
+	m := binary.AppendUvarint([]byte{0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 1, 4, 1, 0x60, 0, 0, 3, 2, 1, 0, 10}, uint64(len(code)))
+	if err := prepares(append(m, code...)); !errors.Is(err, errTooCostly) {
+		t.Fatalf("the costly module: %v", err)
 	}
 }

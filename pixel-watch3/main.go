@@ -342,6 +342,9 @@ func (rt *osRuntime) wireSubsystems() {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == appTrialArg {
+		os.Exit(runAppTrial(os.Stdin, os.Stdout))
+	}
 	if os.Getpid() == 1 {
 		runInit()
 		return
@@ -395,6 +398,7 @@ func runInit() {
 	// display, power, thermal, input, RTC or watchdog devices in newOSRuntime.
 	logs := newRingLog(defaultLogCap, kmsgPath)
 	bootstrapPID1(logs)
+	armAppTrials()
 	m2Stage := m2StageFromCmdline(cmdlineStr)
 	if m2Stage != "" {
 		if safetyDur := safetyRebootDuration(cmdlineStr); safetyDur > 0 {

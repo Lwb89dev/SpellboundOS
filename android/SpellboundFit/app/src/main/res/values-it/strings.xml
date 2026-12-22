@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Non chiede permessi.</string>
     <string name="store_may">Potrà:</string>
     <string name="store_signed">Firmata da %s. La firma dice chi l’ha pubblicata, non che l’app faccia quello che promette: installa solo da autori di cui ti fidi.</string>
+    <string name="store_unchecked">Solo sui relay: nessun catalogo ha ricompilato quest’app dal suo sorgente. Fai molta attenzione.</string>
+    <string name="store_lookalike">Un altro autore offre un’app con un nome che sembra uguale. Una delle due potrebbe fingere: confronta le chiavi degli autori.</string>
     <string name="store_install_title">Installare %s?</string>
     <string name="store_sending">Invio %1$s all’orologio: %2$d%%</string>
     <string name="store_installed">%s è sull’orologio</string>

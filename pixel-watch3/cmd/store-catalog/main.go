@@ -36,6 +36,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -256,6 +257,7 @@ func check(r repo, base, head string, now time.Time, w world) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	taken := r.names(before)
 	var told []string
 	for _, dir := range dirs {
 		e, err := r.load(after, dir)
@@ -279,8 +281,15 @@ func check(r repo, base, head string, now time.Time, w world) (string, error) {
 		if err := w.public(e.offer.Repository); err != nil {
 			return "", fmt.Errorf("%s: the source code must be public, but %s does not open: %w", dir, e.offer.Repository, err)
 		}
+		if err := prepares(e.wasm); err != nil {
+			return "", fmt.Errorf("%s: %w", dir, err)
+		}
 		if err := reproduce(e, w); err != nil {
 			return "", wrap(dir, err)
+		}
+		// Last, so that a person sees only what breaks no rule.
+		if other := lookalike(e, taken); other != "" {
+			return "", person(dir + ": its name looks like the name of " + other + ", by another author")
 		}
 		told = append(told, e.offer.ID+" "+e.offer.Version)
 	}
@@ -301,6 +310,90 @@ func check(r repo, base, head string, now time.Time, w world) (string, error) {
 	}
 	return strings.Join(told, ", "), nil
 }
+
+// names reads the names of the apps in a tree: skeleton -> "npub/id" of each.
+func (r repo) names(files map[string]file) map[string][]string {
+	out := map[string][]string{}
+	for path := range files {
+		m := place.FindStringSubmatch(path)
+		if m == nil || m[4] != "app.json" {
+			continue
+		}
+		raw, err := r.read(files, path, maxEventFile)
+		var ev nostr.Event
+		if err != nil || json.Unmarshal(raw, &ev) != nil {
+			continue
+		}
+		for _, tag := range ev.Tags {
+			if len(tag) >= 2 && tag[0] == "name" {
+				if k := watchapps.Skeleton(tag[1]); k != "" {
+					out[k] = append(out[k], m[2]+"/"+m[3])
+				}
+			}
+		}
+	}
+	return out
+}
+
+// lookalike names an app of another author whose name looks like one of this
+// app's names, in any language, or "".
+func lookalike(e *entry, taken map[string][]string) string {
+	m, err := watchapps.ManifestOf(e.wasm)
+	if err != nil {
+		return ""
+	}
+	own := nip19.EncodeNpub(e.app.PubKey) + "/"
+	names := []string{m.Name}
+	for _, n := range m.Names {
+		names = append(names, n)
+	}
+	for _, n := range names {
+		k := watchapps.Skeleton(n)
+		if k == "" {
+			continue // no letter or digit: nothing to compare
+		}
+		for _, other := range taken[k] {
+			if !strings.HasPrefix(other, own) {
+				return other
+			}
+		}
+	}
+	return ""
+}
+
+// Limits of prepares: a computer is many times faster than the watch, which
+// gives an app 5 s of processor and 192 MiB to compile (app_trial.go).
+const (
+	prepareTime   = 2 * time.Second
+	prepareMemory = 128 << 20
+)
+
+// prepares compiles the app with the compiler the watch uses: some modules the
+// interpreter of Check reads in a blink take that compiler minutes and
+// gigabytes. The watch refuses them anyway; refused here, the author learns it.
+func prepares(wasm []byte) error {
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	done := make(chan error, 1)
+	start := time.Now()
+	go func() { done <- watchapps.CompileForTrial(wasm) }()
+	select {
+	case err := <-done:
+		var after runtime.MemStats
+		runtime.ReadMemStats(&after)
+		switch {
+		case err != nil:
+			return fmt.Errorf("the watch cannot compile it: %w", err)
+		case time.Since(start) > prepareTime || after.TotalAlloc-before.TotalAlloc > prepareMemory:
+			return errTooCostly
+		}
+		return nil
+	case <-time.After(5 * prepareTime): // the compiler goes on; the command ends soon
+		return errTooCostly
+	}
+}
+
+var errTooCostly = errors.New("compiling it takes the watch too much memory or time: split large functions, use fewer locals")
 
 // reproduce checks that the app is built from the source it names: that commit
 // of its repository, that directory, and nothing else.

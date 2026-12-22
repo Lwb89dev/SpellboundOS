@@ -389,6 +389,8 @@
     <string name="store_no_permissions">See ei küsi lube.</string>
     <string name="store_may">See võib:</string>
     <string name="store_signed">Allkirjastanud %s. Allkiri ütleb, kes selle avaldas, mitte seda, et rakendus teeb, mida lubab: paigalda ainult usaldusväärsetelt autoritelt.</string>
+    <string name="store_unchecked">Ainult releedes: ükski kataloog pole seda rakendust lähtekoodist uuesti ehitanud. Ole eriti ettevaatlik.</string>
+    <string name="store_lookalike">Teine autor pakub sama välja nägeva nimega rakendust. Üks neist võib teeselda teist: võrdle autorite võtmeid.</string>
     <string name="store_install_title">Kas paigaldada %s?</string>
     <string name="store_sending">Saadan kella: %1$s, %2$d%%</string>
     <string name="store_installed">%s on kellas</string>

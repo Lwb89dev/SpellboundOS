@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Nu cere nicio permisiune.</string>
     <string name="store_may">Poate:</string>
     <string name="store_signed">Semnat de %s. Semnătura spune cine a publicat-o, nu că aplicația face ce promite: instalați doar de la autori în care aveți încredere.</string>
+    <string name="store_unchecked">Doar pe relee: niciun catalog nu a recompilat această aplicație din codul ei sursă. Fii foarte atent.</string>
+    <string name="store_lookalike">Alt autor oferă o aplicație cu un nume care arată la fel. Una dintre ele s-ar putea da drept cealaltă: compară cheile autorilor.</string>
     <string name="store_install_title">Instalați %s?</string>
     <string name="store_sending">Se trimite %1$s la ceas: %2$d%%</string>
     <string name="store_installed">%s este pe ceas</string>

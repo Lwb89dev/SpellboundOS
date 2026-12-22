@@ -392,6 +392,8 @@
     <string name="store_no_permissions">It asks for no permission.</string>
     <string name="store_may">It may:</string>
     <string name="store_signed">Signed by %s. The signature says who published it, not that the app does what it promises: install only from authors you trust.</string>
+    <string name="store_unchecked">Only on relays: no catalogue has built this app again from its source. Be extra careful.</string>
+    <string name="store_lookalike">Another author offers an app whose name looks the same. One of the two may be pretending: compare the author keys.</string>
     <string name="store_install_title">Install %s?</string>
     <string name="store_sending">Sending %1$s to the watch: %2$d%%</string>
     <string name="store_installed">%s is on the watch</string>

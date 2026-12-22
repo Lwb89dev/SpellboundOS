@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Elle ne demande aucune autorisation.</string>
     <string name="store_may">Elle pourra :</string>
     <string name="store_signed">Signée par %s. La signature dit qui l’a publiée, pas que l’app fait ce qu’elle promet : n’installe que celles d’auteurs de confiance.</string>
+    <string name="store_unchecked">Uniquement sur des relais : aucun catalogue n’a recompilé cette app à partir de son code source. Soyez très prudent.</string>
+    <string name="store_lookalike">Un autre auteur propose une app dont le nom semble identique. L’une des deux se fait peut-être passer pour l’autre : comparez les clés des auteurs.</string>
     <string name="store_install_title">Installer %s ?</string>
     <string name="store_sending">Envoi de %1$s à la montre : %2$d%%</string>
     <string name="store_installed">%s est sur la montre</string>

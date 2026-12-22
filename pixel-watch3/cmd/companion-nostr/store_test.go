@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +73,8 @@ func storeServer(t *testing.T, events func(base string) []nostr.Event, files map
 }
 
 func TestStoreFromRelayToBundle(t *testing.T) {
+	authorHostsPublic = false // the test server is on this machine
+	t.Cleanup(func() { authorHostsPublic = true })
 	raw, err := os.ReadFile("../../watchapps/testdata/tea.wasm")
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +208,40 @@ func TestStoreErrors(t *testing.T) {
 	} {
 		if got := run(ctx, req, nil); got.Error != want || got.Store != nil {
 			t.Errorf("%s: %+v", want, got)
+		}
+	}
+}
+
+// An author's address may not lead the phone into its own network.
+func TestAuthorAddressesStayOnTheInternet(t *testing.T) {
+	served := false
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { served = true }))
+	defer server.Close()
+	client := storeClient(true)
+	client.Transport.(*http.Transport).TLSClientConfig.RootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	for _, address := range []string{server.URL + "/app.wasm", "https://127.0.0.1:1/a", "https://[::1]:1/a", "https://192.168.1.1/a", "https://169.254.169.254/a", "https://10.0.0.1/a"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		_, err := download(ctx, client, address, 1<<10)
+		cancel()
+		if !errors.Is(err, errPrivateHost) {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	if served {
+		t.Fatal("the local server was reached")
+	}
+}
+
+func TestPublicAddr(t *testing.T) {
+	for address, want := range map[string]bool{
+		"1.1.1.1": true, "140.82.112.3": true, "2606:4700::1111": true, "::ffff:1.1.1.1": true,
+		"127.0.0.1": false, "10.1.2.3": false, "172.16.0.1": false, "192.168.1.1": false, "169.254.169.254": false,
+		"100.100.100.100": false, "100.64.0.1": false, "198.18.0.1": false, "0.0.0.0": false, "255.255.255.255": false,
+		"224.0.0.1": false, "::1": false, "fe80::1": false, "fd00::1": false, "fec0::1": false, "::ffff:192.168.1.1": false,
+		"64:ff9b::c0a8:101": false, "2002:c0a8:101::1": false, "2001:0:4136:e378::1": false, "2001:db8::1": false,
+	} {
+		if got := publicAddr(netip.MustParseAddr(address)); got != want {
+			t.Errorf("%s: %v", address, got)
 		}
 	}
 }

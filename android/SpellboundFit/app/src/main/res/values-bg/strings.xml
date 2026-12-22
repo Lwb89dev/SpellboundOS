@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Не иска никакви разрешения.</string>
     <string name="store_may">Може да:</string>
     <string name="store_signed">Подписано от %s. Подписът казва кой го е публикувал, а не че приложението прави обещаното: инсталирайте само от автори, на които вярвате.</string>
+    <string name="store_unchecked">Само в релета: никой каталог не е компилирал отново това приложение от изходния му код. Бъдете особено внимателни.</string>
+    <string name="store_lookalike">Друг автор предлага приложение с име, което изглежда същото. Едното може да се представя за другото: сравнете ключовете на авторите.</string>
     <string name="store_install_title">Инсталиране на %s?</string>
     <string name="store_sending">Изпращане на %1$s към часовника: %2$d%%</string>
     <string name="store_installed">%s е на часовника</string>

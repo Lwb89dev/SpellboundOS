@@ -120,3 +120,38 @@ func TestShownText(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// Two authors with one name: both are marked, unless a catalogue has one of
+// them; then only the app that comes from relays alone is.
+func TestCatalogMarksLookalikes(t *testing.T) {
+	a, b := nostr.Generate(), nostr.Generate()
+	ea, eb := publish(t, a, "1.0.0", 10, nil), publish(t, b, "1.0.1", 20, nil) // two files, two hashes
+	marked := func(offers []Offer) map[string]bool {
+		out := map[string]bool{}
+		for _, o := range offers {
+			out[o.Pubkey] = o.Lookalike
+		}
+		return out
+	}
+	if got := marked(Catalog(slices.Concat(ea, eb), nil)); !got[a.Public().Hex()] || !got[b.Public().Hex()] {
+		t.Fatalf("on relays only: %v", got)
+	}
+	got := Catalog(slices.Concat(ea, eb), Hosted(ea))
+	if len(got) != 2 || got[0].Pubkey != a.Public().Hex() || !got[0].Hosted {
+		t.Fatalf("the catalogue's app does not come first: %+v", got)
+	}
+	if m := marked(got); m[a.Public().Hex()] || !m[b.Public().Hex()] {
+		t.Fatalf("with one in a catalogue: %v", m)
+	}
+	if m := marked(Catalog(slices.Concat(ea, eb), Hosted(slices.Concat(ea, eb)))); !m[a.Public().Hex()] || !m[b.Public().Hex()] {
+		t.Fatalf("both in a catalogue: %v", m)
+	}
+	one := Catalog(ea, nil)
+	if one[0].Lookalike {
+		t.Fatal("a single app marked")
+	}
+	none := []Offer{{Name: "🍵", Pubkey: "a"}, {Name: "!!", Pubkey: "b"}}
+	if markLookalikes(none); none[0].Lookalike || none[1].Lookalike {
+		t.Fatal("names without letters marked as alike")
+	}
+}

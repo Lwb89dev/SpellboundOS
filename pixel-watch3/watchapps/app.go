@@ -60,6 +60,9 @@ type App struct {
 // goroutine after every new frame and once when the app ends.
 func Start(wasm []byte, host Host, kv *Store, changed func()) (*App, error) {
 	m, err := ManifestOf(wasm)
+	if err == nil {
+		err = checkShape(wasm) // Check did it at install; the watch may hold apps from before
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +170,15 @@ func (a *App) run(ctx context.Context, wasm []byte) {
 }
 
 func (a *App) loop(ctx context.Context, wasm []byte) error {
+	// Compiled elsewhere first: what compiling costs is known before PID 1 pays it.
+	if err := trial(ctx, wasm); err != nil {
+		if ctx.Err() != nil {
+			return nil // closed by the watch
+		}
+		return err
+	}
 	// The context closes the module even in the middle of an endless loop.
-	rt := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().
-		WithMemoryLimitPages(maxMemoryPages).WithCloseOnContextDone(true))
+	rt := wazero.NewRuntimeWithConfig(ctx, runtimeConfig())
 	defer rt.Close(context.Background())
 	b := rt.NewHostModuleBuilder(hostModule)
 	for _, h := range hostFuncs {

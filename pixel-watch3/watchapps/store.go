@@ -1,6 +1,7 @@
 package watchapps
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -212,6 +213,9 @@ func (r *Registry) Install(bundle []byte) (Installed, error) {
 	}
 	m, err := VerifyAsset(ev, wasm)
 	if err != nil {
+		return Installed{}, err
+	}
+	if err := trial(context.Background(), wasm); err != nil {
 		return Installed{}, err
 	}
 	in := Installed{Manifest: *m, Author: ev.PubKey, Bytes: len(wasm)}

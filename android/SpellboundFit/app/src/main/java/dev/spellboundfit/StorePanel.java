@@ -35,6 +35,8 @@ final class StorePanel {
     private static final class Offer {
         final String id, name, summary, description, author, pubkey, repository, license, version, notes, asset;
         final int bytes;
+        final boolean hosted;     // a catalogue built it again from its source
+        final boolean lookalike;  // another author's app has a name that looks the same
 
         Offer(JSONObject o) throws JSONException {
             id = o.getString("id");
@@ -49,6 +51,8 @@ final class StorePanel {
             notes = o.optString("notes");
             asset = o.getString("asset");
             bytes = o.getInt("bytes");
+            hosted = o.optBoolean("hosted", false);
+            lookalike = o.optBoolean("lookalike", false);
         }
 
         boolean matches(String query) {
@@ -231,8 +235,9 @@ final class StorePanel {
                 if (!query.isEmpty() && !offer.matches(query)) continue;
                 shown++;
                 AppState state = stateOf(offer);
-                app.add(list, row(offer.name, offer.summary.isEmpty() ? offer.id : offer.summary,
-                        state == AppState.UPDATE, () -> details(offer)), 8);
+                String about = offer.summary.isEmpty() ? offer.id : offer.summary;
+                if (offer.lookalike) about = "⚠ " + about;
+                app.add(list, row(offer.name, about, state == AppState.UPDATE || offer.lookalike, () -> details(offer)), 8);
             }
         }
         if (shown == 0) {
@@ -272,7 +277,8 @@ final class StorePanel {
         row.setPadding(app.dp(13), app.dp(11), app.dp(13), app.dp(11));
         row.setBackground(app.ripple(app.surface, 17));
         // Only a letter: loading an icon would tell its server who is looking.
-        TextView tile = app.text(name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT), 18, app.accent, true);
+        String letter = name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+        TextView tile = app.text(letter, 18, app.accent, true);
         tile.setGravity(Gravity.CENTER);
         tile.setBackground(app.shape(app.tint, 10));
         tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -302,6 +308,7 @@ final class StorePanel {
         text.append(app.getString(R.string.store_version, offer.version)).append(" · ").append((offer.bytes + 1023) / 1024).append(" KB");
         if (!offer.license.isEmpty()) text.append(" · ").append(offer.license);
         text.append("\n").append(app.getString(R.string.store_author, shortKey(offer.author))).append("\n").append(offer.id);
+        warnings(text, offer);
         if (state == AppState.OTHER_AUTHOR) {
             text.append("\n\n").append(app.getString(R.string.store_other_author));
         } else if (state == AppState.NEWER_ON_WATCH) {
@@ -319,9 +326,21 @@ final class StorePanel {
         dialog.show();
     }
 
+    /** What the owner must know before trusting an app: how it was checked, and whether it may be pretending. */
+    private void warnings(StringBuilder text, Offer offer) {
+        if (!offer.hosted) text.append("\n\n").append(app.getString(R.string.store_unchecked));
+        if (offer.lookalike) text.append("\n\n").append(app.getString(R.string.store_lookalike));
+    }
+
     private void browse(String address) {
+        // The address comes from a stranger: only a web page, never another app's scheme.
+        Uri uri = Uri.parse(address);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getHost().isEmpty()) {
+            app.message(app.getString(R.string.no_browser));
+            return;
+        }
         try {
-            app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+            app.startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
         } catch (ActivityNotFoundException none) {
             app.message(app.getString(R.string.no_browser));
         }
@@ -383,6 +402,7 @@ final class StorePanel {
             for (int i = 0; i < permissions.length(); i++) text.append("\n• ").append(permission(permissions.optString(i)));
         }
         text.append("\n\n").append(app.getString(R.string.store_signed, shortKey(offer.author)));
+        warnings(text, offer);
         byte[] bundle = Base64.decode(file.optString("bundle"), Base64.NO_WRAP);
         new AlertDialog.Builder(app).setTitle(app.getString(R.string.store_install_title, offer.name)).setMessage(text)
                 .setNegativeButton(app.getString(R.string.cancel), (d, which) -> cancelled())

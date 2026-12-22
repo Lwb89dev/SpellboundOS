@@ -389,6 +389,8 @@
     <string name="store_no_permissions">不需要任何权限。</string>
     <string name="store_may">它可以：</string>
     <string name="store_signed">由 %s 签名。签名说明是谁发布的，不代表应用会做到它承诺的事：请只安装你信任的作者的应用。</string>
+    <string name="store_unchecked">仅在中继上：没有任何目录从源代码重新构建过此应用。请格外小心。</string>
+    <string name="store_lookalike">另一位作者提供了名称看起来相同的应用。其中一个可能在冒充另一个：请比较作者的密钥。</string>
     <string name="store_install_title">安装 %s？</string>
     <string name="store_sending">正在向手表发送 %1$s：%2$d%%</string>
     <string name="store_installed">%s 已在手表上</string>

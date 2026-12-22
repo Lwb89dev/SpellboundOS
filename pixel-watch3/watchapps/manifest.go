@@ -91,10 +91,8 @@ func validName(s string) bool {
 	if !utf8.ValidString(s) || strings.TrimSpace(s) != s || s == "" || utf8.RuneCountInString(s) > 30 {
 		return false
 	}
-	return !strings.ContainsFunc(s, func(r rune) bool {
-		// Control characters and text-direction overrides can disguise a name.
-		return r < 0x20 || r == 0x7f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
-	})
+	// Invisible characters, mixed alphabets and piles of accents can disguise a name.
+	return !strings.ContainsFunc(s, invisible) && oneWritingSystem(s) && fewMarks(s)
 }
 
 // Validate checks every field.

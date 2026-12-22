@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Den beder ikke om tilladelser.</string>
     <string name="store_may">Den må:</string>
     <string name="store_signed">Signeret af %s. Signaturen siger, hvem der har udgivet den, ikke at appen gør, hvad den lover: installer kun fra skabere, du stoler på.</string>
+    <string name="store_unchecked">Kun på relæer: intet katalog har bygget denne app igen fra dens kildekode. Vær ekstra forsigtig.</string>
+    <string name="store_lookalike">En anden forfatter tilbyder en app med et navn, der ligner. Den ene kan udgive sig for den anden: sammenlign forfatternes nøgler.</string>
     <string name="store_install_title">Installer %s?</string>
     <string name="store_sending">Sender %1$s til uret: %2$d%%</string>
     <string name="store_installed">%s er på uret</string>

@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Nem kér engedélyt.</string>
     <string name="store_may">Képes lesz:</string>
     <string name="store_signed">Aláírta: %s. Az aláírás azt mondja meg, ki tette közzé, nem azt, hogy az alkalmazás azt teszi, amit ígér: csak megbízható szerzőktől telepíts.</string>
+    <string name="store_unchecked">Csak relay-eken: egyetlen katalógus sem fordította újra ezt az alkalmazást a forráskódjából. Légy különösen óvatos.</string>
+    <string name="store_lookalike">Egy másik szerző ugyanolyannak látszó nevű alkalmazást kínál. Az egyik a másiknak adhatja ki magát: hasonlítsd össze a szerzők kulcsait.</string>
     <string name="store_install_title">Telepíted: %s?</string>
     <string name="store_sending">%1$s küldése az órára: %2$d%%</string>
     <string name="store_installed">%s az órán van</string>

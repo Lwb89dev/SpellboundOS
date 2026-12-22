@@ -53,6 +53,30 @@ covers code, manifest and pictures together.
 An unknown field is an error. The module may import only from `spellbound` (no
 WASI), must export its memory as `memory` and a function `sb_frame`.
 
+A name may not pass for another: no invisible or direction characters, no
+letters of two alphabets mixed (Latin may go with Chinese, Japanese or Korean),
+at most two accents on a letter. Names that look alike once case, accents and
+copied letters are folded (`watchapps.Skeleton`) are marked on the phone when
+two authors use them, and in the catalogue such an app waits for a person.
+When the catalogue has one of the two, the phone marks only the other: anybody
+can put an app on a relay, and that alone must not cast doubt on the original.
+
+Before anything compiles a module, its shape is bounded (`watchapps/shape.go`):
+tables must declare a maximum of at most 65 536 entries, at most 50 000 locals
+in a function, 512 KiB in a function, 16 384 functions, one memory starting at
+16 MiB or less, no shared or 64-bit memory. wazero alone would accept a table
+of 134 million entries, allocated when the app starts.
+
+Shape alone cannot bound what compiling costs: wazero's compiler took 2.6 GB and
+over a minute for a 42 KiB module that reads 4000 locals after 4000 loops, while
+the interpreter of `Check` reads it in milliseconds. So before it installs or
+starts an app, the watch compiles it once in a child process (the init binary
+run again) with 192 MiB of address space and 5 s of processor; past either, the
+kernel ends the child and the app is refused. Only then does PID 1 compile it,
+the same bytes with the same compiler. The catalogue compiles every new app
+with that compiler too and refuses one that takes more than 2 s or 128 MiB on
+its computer.
+
 ## Open source
 
 An app in the catalogue has a free licence (`license`, by its SPDX name) and its
@@ -155,7 +179,10 @@ it cannot change one.
 
 **What the catalogue verifies besides:** that the file is built from the source
 the release names (see [Built from its source](#built-from-its-source)). An app
-that comes only from a relay has had no such check.
+that comes only from a relay has had no such check: the phone lists the
+catalogue's apps first and warns before it installs one from relays only. It
+downloads an author's file only from public internet addresses, never from the
+owner's own network, and ignores events dated more than an hour ahead.
 
 **What nobody verifies:** that an app does what its description says, and that
 the first author you install from is who you think. Look at the author's profile

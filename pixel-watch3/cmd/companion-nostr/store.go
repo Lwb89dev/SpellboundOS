@@ -11,9 +11,11 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"dev.spellboundfit/watch/watchapps"
@@ -44,14 +46,68 @@ type storeFile struct {
 	Bundle      string                 `json:"bundle"` // base64, for the watch
 }
 
-// storeClient refuses to follow a redirect to anything but https.
-func storeClient() *http.Client {
+// authorHostsPublic keeps the addresses an app's author wrote off the owner's
+// own network: a stranger's address could reach the router or another device
+// of the house. Only tests turn it off.
+var authorHostsPublic = true
+
+var errPrivateHost = errors.New("not a public host")
+
+// notPublic are ranges that IsGlobalUnicast and IsPrivate let through but
+// that lead to the owner's own network or carry another address inside:
+// shared address space (carrier NAT, also Tailscale and other VPNs), benchmark
+// and reserved space, NAT64, 6to4, Teredo, old site-local and documentation.
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("fec0::/10"),
+}
+
+// publicAddr tells an address on the public internet.
+func publicAddr(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, p := range notPublic {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// storeClient refuses to follow a redirect to anything but https. With public,
+// it connects only to public addresses, checked on the address it dials, so a
+// name that changes its answer cannot get round it.
+func storeClient(public ...bool) *http.Client {
+	dialer := &net.Dialer{Timeout: 8 * time.Second}
+	if len(public) > 0 && public[0] && authorHostsPublic {
+		dialer.Control = func(_, address string, _ syscall.RawConn) error {
+			if to, err := netip.ParseAddrPort(address); err != nil || !publicAddr(to.Addr()) {
+				return errPrivateHost
+			}
+			return nil
+		}
+	}
 	return &http.Client{
 		Transport: &http.Transport{
 			TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout:   8 * time.Second,
 			ResponseHeaderTimeout: 15 * time.Second,
-			DialContext:           (&net.Dialer{Timeout: 8 * time.Second}).DialContext,
+			DialContext:           dialer.DialContext,
+			Proxy:                 nil,
 		},
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if r.URL.Scheme != "https" || len(via) > 4 {
@@ -241,7 +297,9 @@ func fetchApp(ctx context.Context, raw string, addresses []string) response {
 	if err != nil {
 		return response{Error: "bad_event"}
 	}
+	// The owner's catalogues may be anywhere, the author's servers only on the internet.
 	var urls []string
+	owners := 0
 	if file := watchapps.CatalogFile(asset); file != "" && len(addresses) > 0 {
 		sources, err := storeSources(addresses)
 		if err != nil {
@@ -252,14 +310,20 @@ func fetchApp(ctx context.Context, raw string, addresses []string) response {
 				urls = append(urls, source+"/"+file)
 			}
 		}
+		owners = len(urls)
 	}
 	if urls = append(urls, own...); len(urls) == 0 {
 		return response{Error: "bad_event"}
 	}
-	client := storeClient()
-	defer client.CloseIdleConnections()
+	catalogs, authors := storeClient(), storeClient(true)
+	defer catalogs.CloseIdleConnections()
+	defer authors.CloseIdleConnections()
 	failure := "download_failed"
-	for _, address := range urls {
+	for i, address := range urls[:min(len(urls), 8)] {
+		client := catalogs
+		if i >= owners {
+			client = authors
+		}
 		one, cancel := context.WithTimeout(ctx, 40*time.Second)
 		wasm, err := download(one, client, address, watchapps.MaxAppBytes)
 		cancel()

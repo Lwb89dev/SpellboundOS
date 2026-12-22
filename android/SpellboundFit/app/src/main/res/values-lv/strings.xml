@@ -389,6 +389,8 @@
     <string name="store_no_permissions">Tā neprasa nekādas atļaujas.</string>
     <string name="store_may">Tā drīkstēs:</string>
     <string name="store_signed">Parakstījis %s. Paraksts pasaka, kas to publicējis, nevis to, ka lietotne dara solīto: uzstādi tikai no autoriem, kuriem uzticies.</string>
+    <string name="store_unchecked">Tikai releju serveros: neviens katalogs nav no jauna būvējis šo lietotni no tās pirmkoda. Esiet īpaši uzmanīgi.</string>
+    <string name="store_lookalike">Cits autors piedāvā lietotni ar tādu pašu šķietamu nosaukumu. Viena no tām var uzdoties par otru: salīdziniet autoru atslēgas.</string>
     <string name="store_install_title">Uzstādīt %s?</string>
     <string name="store_sending">Sūta uz pulksteni %1$s: %2$d%%</string>
     <string name="store_installed">%s ir pulkstenī</string>
