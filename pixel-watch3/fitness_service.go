@@ -396,6 +396,7 @@ func runFitnessService(ctx context.Context, rt *osRuntime) {
 		}
 	}
 	registryLoaded, lastErr := false, ""
+	generation := hubGeneration.Load()
 	nextHR := bootTime()
 	for ctx.Err() == nil {
 		if fitnessMustYield(ctx) || (!fitnessFeatureOn(rt, sensorFeatureHR) && !fitnessFeatureOn(rt, sensorFeatureSteps)) {
@@ -404,11 +405,17 @@ func runFitnessService(ctx context.Context, rt *osRuntime) {
 			continue
 		}
 		usfSessionMu.Lock()
+		if g := hubGeneration.Load(); g != generation {
+			generation, registryLoaded = g, false // the hub was started again
+		}
 		opened, err := runFitnessSession(ctx, rt, !registryLoaded, steps, &nextHR, logf)
 		usfSessionMu.Unlock()
 		steps.tick(time.Now(), true)
 		if opened {
 			registryLoaded = true
+			hubOpenFails.Store(0)
+		} else if err != nil {
+			hubOpenFails.Add(1)
 		}
 		if err != nil {
 			if err.Error() != lastErr {

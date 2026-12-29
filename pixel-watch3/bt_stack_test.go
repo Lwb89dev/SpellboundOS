@@ -321,7 +321,7 @@ func TestHFPServiceLevelAndCall(t *testing.T) {
 	if !connected {
 		t.Fatalf("no service level connection; sent %v", sent)
 	}
-	for _, want := range []string{"AT+BRSF=52", "AT+CIND=?", "AT+CIND?", "AT+CMER=3,0,0,1", "AT+CLIP=1", "AT+CMEE=1"} {
+	for _, want := range []string{"AT+BRSF=52", "AT+CIND=?", "AT+CIND?", "AT+CMER=3,0,0,1", "AT+BIA=1,1,0,0,0,0,1", "AT+CLIP=1", "AT+CMEE=1"} {
 		found := false
 		for _, s := range sent {
 			found = found || s == want

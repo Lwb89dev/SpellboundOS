@@ -23,31 +23,43 @@ const (
 	// The battery gauge and the sensor hub only hand over data that is read
 	// at once; while walking the hub wakes the watch every few seconds.
 	dataWakeGrace = 500 * time.Millisecond
+	// A Bluetooth packet is read within milliseconds; what follows it wakes
+	// the watch again. A notification keeps it up by lighting the screen.
+	linkWakeGrace = time.Second
 )
 
 var dataWakeSources = []string{"qbg-sdam", "autobahn-irq"}
 
+// linkWakeSource is the Bluetooth controller's line. The kernel often fails to
+// name it and lists the parent interrupt controller ("mpm") alone: 70 to 80
+// wakes an hour on the wrist, as many as the Bluetooth driver counted.
+const linkWakeSource = "bt_host_wake"
+
 // wakeGrace is how long to stay up after a timed wake, given the kernel's
-// wake reason ("<irq> <name>", one per line). The "mpm" line is the parent
-// interrupt controller that every wake from deep idle goes through; the
-// lines that count are the ones below it. A reason with nothing below it is
-// unknown and gets the long grace.
+// wake reason ("<irq> <name>", one per line). Every wake from deep idle lists
+// "mpm"; the lines that count are the ones below it. The longest grace wins.
 func wakeGrace(reason string) time.Duration {
-	sources := 0
+	var grace time.Duration
+	mpm := false
 	for _, line := range strings.Split(reason, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == "mpm" {
-			continue
-		}
-		if len(fields) != 2 || !slices.Contains(dataWakeSources, fields[1]) {
+		switch {
+		case len(fields) != 2:
+			return backgroundWakeGrace
+		case fields[1] == "mpm":
+			mpm = true
+		case fields[1] == linkWakeSource:
+			grace = max(grace, linkWakeGrace)
+		case slices.Contains(dataWakeSources, fields[1]):
+			grace = max(grace, dataWakeGrace)
+		default:
 			return backgroundWakeGrace
 		}
-		sources++
 	}
-	if sources == 0 {
-		return backgroundWakeGrace
+	if grace == 0 && mpm {
+		return linkWakeGrace
 	}
-	return dataWakeGrace
+	return max(grace, dataWakeGrace)
 }
 
 // hrNextAt is the boot time (ns) of the next heart-rate window, 0 if unknown.

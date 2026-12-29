@@ -181,10 +181,10 @@ func batteryLogLine(rt *osRuntime) string {
 	}
 	up := time.Duration(clockNS(clockBoottime))
 	asleep := sleptFor(0, 0, int64(up), clockNS(clockMonotonic))
-	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s charge=%duAh %s %s",
+	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s charge=%duAh %s %s %s",
 		bat.Capacity, gaugeKernelCapacity(), bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
 		up.Truncate(time.Second), asleep.Truncate(time.Second), usbPortState(),
-		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), gaugeChargeCounterUAH(), sleepStats(sleepStatsDir), hubFrames.String())
+		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), gaugeChargeCounterUAH(), sleepStats(sleepStatsDir), hubFrames.String(), btFrames.String())
 }
 
 // runBatteryLog records a battery reading every batteryLogInterval of
@@ -195,7 +195,14 @@ func runBatteryLog(ctx context.Context, rt *osRuntime) {
 	}
 	batteryLogPath = filepath.Join(defaultStateDir, "power", "battery.log")
 	last := time.Duration(-1)
+	watch := newSleepWatch(rt)
 	for ctx.Err() == nil {
+		// A hub that is started again holds the watch up for a while: the
+		// battery line can wait.
+		watch.tick(monoNow())
+		if hubOpenFails.Load() >= hubMaxOpenFails {
+			watch.hub.recover(monoNow(), "it does not answer", false)
+		}
 		if now := time.Duration(clockNS(clockBoottime)); last < 0 || now-last >= batteryLogInterval {
 			line := batteryLogLine(rt)
 			if label := benchTick(now); label != "" {

@@ -6056,3 +6056,18 @@ Read over the console with the watch on the cradle (after a restart from Setting
 1. A day on the wrist with v86; the HR rejections and the standby floor are still open.
 2. Install an app from the Store screen of the phone (Breathe/Tea on the watch are test-key copies: remove them first).
 3. Longer term: each app in its own process, so that no wazero bug can reach PID 1.
+
+## 2026-12-29 — v87: a hung sensor hub no longer drains the watch; light speech model in the app source
+
+- **Found in the logs (v86, 12-28):** from 17:05 no suspend for six hours at 40 mA, until empty. The sensor hub went silent in the same minute. By disassembly, its driver (`autobahn_frame_1032b.ko`) answers -EBUSY to suspend while the hub holds its signal line up. The log of that evening is lost, so the hub is the best explanation, not a proven one.
+- **Sleep watch (`sleep_watch.go`):** 2 minutes awake in the dark are written to `battery.log` with the reason. If the kernel names the hub, its firmware is loaded again as at boot (at most twice, 3 minutes apart); after that `force_suspend` lets the watch sleep without it. By hand: `sensors hub-restart`.
+- **Less time awake:** suspend 3 s after the screen goes off (was 15; stored settings move by themselves); 1 s awake after a Bluetooth wake (was 2); the phone is asked for the call indicators only (`AT+BIA`); no Mode Change events. `battery.log` counts Bluetooth traffic (`bt=`).
+- **Checks:** 496 tests with `-race`, `go vet`. On the watch from RAM: hub restarted in 17 s with the sensors subscribed again as after a boot, 60 s sleep test, haptics, no new crash record, phone linked over BLE and hands-free. Not reproduced: a really hung hub. Not measured: the saving.
+- **Image:** `gate-e-v87-boot.img`, 43,159,552 bytes, SHA-256 `99b63f62c8c5c438c6a3c65ed3d8e4eb15281e71eb16b60569e214940766d558`, privacy check clean. **Flashed** to boot_b on the owner's word; `diag part-hash boot_b` = `62a3ba1e…006c3d` = image + stock tail; boots from flash, phone reconnects. Way back: v86. Not published.
+- **Phone app (source only, not released):** a second recogniser, tinyasr (Rust, Apache 2.0, pinned commit, compiler and checksums), with one model of 34–41 MB per group of languages. Parakeet stays the accurate one; the light one is the only one for Chinese and Japanese. New texts in all 25 languages. The debug APK builds; the recogniser ran as arm64 code under emulation (Japanese) and on the PC in 22 languages. Not tried on a phone: download, screen, dictation, speed.
+
+### Next work
+
+1. A day on the wrist with v87, then read `sleep watch:`, `sensor hub:` and `bt=` in `battery.log`.
+2. Try the light model on the phone, then release the app.
+3. Still open: the watch buzzing while the phone sends a video, HR rejections, the 14 mA floor.

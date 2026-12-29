@@ -106,6 +106,9 @@ func (h *hfpClient) Start() {
 			h.ev.connected(true)
 		}
 		h.send("AT+CLIP=1", nil)
+		if cmd := h.indicatorFilter(); cmd != "" {
+			h.send(cmd, nil) // a phone that refuses goes on reporting them all
+		}
 		h.send("AT+CMEE=1", nil)
 		h.reportCall()
 	})
@@ -129,13 +132,34 @@ func (h *hfpClient) parseIndicatorNames(v string) {
 	}
 }
 
+// indicatorFilter asks the phone to report only the call indicators. It reports
+// all of them otherwise: every change of its signal strength and battery wakes
+// the watch, which shows neither.
+func (h *hfpClient) indicatorFilter() string {
+	if len(h.indName) == 0 {
+		return ""
+	}
+	on := make([]string, len(h.indName))
+	for i := range on {
+		on[i] = "0"
+		if callIndicator(h.indName[i+1]) {
+			on[i] = "1"
+		}
+	}
+	return "AT+BIA=" + strings.Join(on, ",")
+}
+
+func callIndicator(name string) bool {
+	return name == "call" || name == "callsetup" || name == "call_setup" || name == "callheld"
+}
+
 func (h *hfpClient) setIndicator(index, value int, report bool) {
 	name := h.indName[index]
 	if name == "" {
 		return
 	}
 	h.ind[name] = value
-	if name == "call" || name == "callsetup" || name == "call_setup" || name == "callheld" {
+	if callIndicator(name) {
 		if report {
 			h.reportCall()
 		} else {
@@ -257,6 +281,7 @@ func (h *hfpClient) line(l string) {
 			h.reportCall()
 		}
 	case strings.HasPrefix(l, "+CIEV:"):
+		btFrames.ciev.Add(1)
 		f := strings.Split(strings.TrimSpace(l[6:]), ",")
 		if len(f) == 2 {
 			i, e1 := strconv.Atoi(strings.TrimSpace(f[0]))

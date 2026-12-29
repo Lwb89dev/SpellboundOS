@@ -141,7 +141,7 @@ smartwatch:
   nel log batteria (`wrist tilt event:`, `wrist gaze event:`); un rilevatore che
   riporta più di 20 eventi in 10 s viene spento per 10 minuti. Stato e regola:
   `sensors wrist [policy gaze|tilt]`. Lo schermo si spegne 5 s dopo l'ultimo
-  tocco o sollevamento (attenuato a 3 s) e il SoC si sospende dopo 20 s
+  tocco o sollevamento (attenuato a 3 s) e il SoC si sospende dopo 8 s
   (`config set dim_sec|off_sec|suspend_sec`).
 - **Input `evdev` e display circolare** (`input.go`, `display.go`): decodifica
   touch (tap/swipe), corona rotativa (anche `REL_WHEEL_HI_RES`) e tasti fisici

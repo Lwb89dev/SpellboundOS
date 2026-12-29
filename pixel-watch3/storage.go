@@ -118,7 +118,7 @@ func defaultOSConfig() OSConfig {
 		DimBrightness:        15,
 		DimTimeoutSec:        3, // the screen is off 5 s after the last touch or raise
 		ScreenOffTimeoutSec:  5,
-		SuspendTimeoutSec:    20,
+		SuspendTimeoutSec:    5 + int(suspendAfterOff/time.Second),
 		AutoSuspend:          true, // wake sources verified off the cradle on 2026-12-11
 		SuspendWhileCharging: false,
 		Onboarding:           onboardingPendingValue,
@@ -156,7 +156,13 @@ func (c *OSConfig) normalize() {
 		c.ScreenOffTimeoutSec = c.DimTimeoutSec + 10
 	}
 	if c.SuspendTimeoutSec <= c.ScreenOffTimeoutSec {
-		c.SuspendTimeoutSec = c.ScreenOffTimeoutSec + 15
+		c.SuspendTimeoutSec = c.ScreenOffTimeoutSec + int(suspendAfterOff/time.Second)
+	}
+	// The pairs the settings page stored until v86 (15 s to 2 min awake with
+	// the screen off). `config set suspend_sec` can still ask for any other.
+	switch [2]int{c.ScreenOffTimeoutSec, c.SuspendTimeoutSec} {
+	case [2]int{5, 20}, [2]int{15, 45}, [2]int{30, 90}, [2]int{60, 180}:
+		c.SuspendTimeoutSec = c.ScreenOffTimeoutSec + int(suspendAfterOff/time.Second)
 	}
 }
 

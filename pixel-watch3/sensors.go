@@ -657,6 +657,14 @@ func runSensorsCommand(out io.Writer, args []string, rt *osRuntime) error {
 			wristWatch.status(), gazeWatch.status(), wristDecider.unpairedCount(), wristChargerSkips.Load(), wristFace.status())
 		return nil
 	}
+	if len(args) == 1 && args[0] == "hub-restart" {
+		began := time.Now()
+		if err := restartSensorHub(rt); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Sensor hub restarted in %s; the sensors are subscribed again in a few seconds\n", time.Since(began).Truncate(time.Millisecond))
+		return nil
+	}
 	if len(args) == 1 && args[0] == "gravity" {
 		// One vector from the hub's gravity sensor, read by the fitness
 		// session as for a raise; the screen stays as it is.

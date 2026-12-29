@@ -298,7 +298,9 @@ func buildLEScanRespData(name string) []byte {
 
 func (s *HCIGATTServer) startAdvertising(ctx context.Context) error {
 	// Set Event Mask (enable Disconnection Complete + LE Meta Event bit 61).
-	mask := []byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F}
+	// Without Mode Change (bit 19): the hands-free link going in and out of
+	// sniff mode is nothing we act on, and each event could wake the watch.
+	mask := []byte{0xFF, 0xFF, 0xF7, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F}
 	if _, err := s.sendCommand(ctx, hciOpSetEventMask, mask); err != nil {
 		s.logf("warn", "HCI_Set_Event_Mask: %v", err)
 	}
@@ -586,6 +588,7 @@ func (s *HCIGATTServer) readLoop(ctx context.Context) error {
 }
 
 func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload []byte) {
+	btFrames.evt.Add(1)
 	if evCode != hciEvtCmdComplete && evCode != hciEvtCmdStatus {
 		if c := s.classic.Load(); c != nil && c.HandleEvent(evCode, payload) {
 			return
@@ -703,11 +706,13 @@ func (s *HCIGATTServer) handleACLData(handleFlags uint16, data []byte) {
 	s.stateMu.Lock()
 	if !s.connected || handle != s.connHandle {
 		s.stateMu.Unlock()
+		btFrames.acl.Add(1)
 		if c := s.classic.Load(); c != nil {
 			c.HandleACL(handleFlags, data)
 		}
 		return
 	}
+	btFrames.le.Add(1)
 	if pbFlag == 0x00 || pbFlag == 0x02 { // Start of L2CAP PDU
 		if len(data) < 4 {
 			s.stateMu.Unlock()

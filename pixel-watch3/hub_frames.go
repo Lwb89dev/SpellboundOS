@@ -19,6 +19,18 @@ type hubFrameCounts struct {
 
 var hubFrames hubFrameCounts
 
+// btFrameCounts counts what the Bluetooth controller handed over since boot,
+// for the same reason: BLE data (le), data of the hands-free link (acl), the
+// phone's indicator reports on it (ciev) and controller events (evt).
+type btFrameCounts struct{ le, acl, ciev, evt atomic.Int64 }
+
+var btFrames btFrameCounts
+
+// String is the battery-log field.
+func (c *btFrameCounts) String() string {
+	return fmt.Sprintf("bt=le:%d,acl:%d,ciev:%d,evt:%d", c.le.Load(), c.acl.Load(), c.ciev.Load(), c.evt.Load())
+}
+
 // Kinds of hub frame, for hubFrameCounts.note.
 const (
 	hubFrameSteps = iota

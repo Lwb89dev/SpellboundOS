@@ -101,7 +101,7 @@ func TestWakeGraceIsShortOnlyForDataWakes(t *testing.T) {
 		"146 autobahn-irq":                         dataWakeGrace,
 		"90 qbg-sdam\n146 autobahn-irq":            dataWakeGrace,
 		"114 pm8xxx_rtc_alarm":                     backgroundWakeGrace,
-		"163 bt_host_wake":                         backgroundWakeGrace,
+		"163 bt_host_wake":                         linkWakeGrace,
 		"146 autobahn-irq\n162 pixart_pat9xxx_irq": backgroundWakeGrace,
 		"Abort: Device failed to suspend":          backgroundWakeGrace,
 		"":                                         backgroundWakeGrace,
@@ -110,7 +110,9 @@ func TestWakeGraceIsShortOnlyForDataWakes(t *testing.T) {
 		"17 mpm\n90 qbg-sdam\n146 autobahn-irq":   dataWakeGrace,
 		"17 mpm\n114 pm8xxx_rtc_alarm":            backgroundWakeGrace,
 		"17 mpm\n146 autobahn-irq\n105 wdog-bark": backgroundWakeGrace,
-		"17 mpm": backgroundWakeGrace,
+		"17 mpm":                                linkWakeGrace,
+		"17 mpm\n163 bt_host_wake\n90 qbg-sdam": linkWakeGrace,
+		"17 mpm\n126 NVT-ts\n163 bt_host_wake":  backgroundWakeGrace,
 	} {
 		if got := wakeGrace(reason); got != want {
 			t.Errorf("wakeGrace(%q) = %s, want %s", reason, got, want)

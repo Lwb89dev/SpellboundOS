@@ -148,10 +148,10 @@ type timeoutPreset struct {
 }
 
 var timeoutPresets = []timeoutPreset{
-	{3, 5, 20, "timeout.short"},
-	{8, 15, 45, "timeout.normal"},
-	{15, 30, 90, "timeout.long"},
-	{30, 60, 180, "timeout.verylong"},
+	{3, 5, 8, "timeout.short"},
+	{8, 15, 18, "timeout.normal"},
+	{15, 30, 33, "timeout.long"},
+	{30, 60, 63, "timeout.verylong"},
 }
 
 func timeoutIndex(cfg OSConfig) int {

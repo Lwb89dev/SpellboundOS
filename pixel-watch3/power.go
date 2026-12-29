@@ -255,11 +255,17 @@ type PowerConfig struct {
 	AutoSuspend          bool
 }
 
+// suspendAfterOff is how long the watch stays awake once the screen is off. It
+// was 15 s until v86: awake in the dark after each of some 25 raises an hour,
+// a tenth of the day at twice the current of sleep or more (2026-12-29).
+// What needs longer takes a wake lock or keeps the screen on.
+const suspendAfterOff = 3 * time.Second
+
 func defaultPowerConfig() PowerConfig {
 	return PowerConfig{
 		DimTimeout:           3 * time.Second,
 		ScreenOffTimeout:     5 * time.Second,
-		SuspendTimeout:       20 * time.Second,
+		SuspendTimeout:       5*time.Second + suspendAfterOff,
 		ActiveBrightness:     80,
 		DimBrightness:        15,
 		SuspendWhileCharging: false,
@@ -332,6 +338,8 @@ type PowerManager struct {
 	autoOffAt         time.Duration
 	autoSleepOffLimit time.Duration
 	mono              func() time.Duration
+	// lastStep is when Step last ran, on that clock (see sleep_watch.go).
+	lastStep time.Duration
 	// onAutoSleepLapsed persists the switch-back (the config store lives
 	// outside the power manager); the manager already re-enabled it in memory.
 	onAutoSleepLapsed func(off time.Duration)
@@ -445,7 +453,7 @@ func newPowerManager(cfg PowerConfig, powerSupplyDir, backlightDir string, suspe
 		cfg.ScreenOffTimeout = cfg.DimTimeout + 10*time.Second
 	}
 	if cfg.SuspendTimeout <= cfg.ScreenOffTimeout {
-		cfg.SuspendTimeout = cfg.ScreenOffTimeout + 15*time.Second
+		cfg.SuspendTimeout = cfg.ScreenOffTimeout + suspendAfterOff
 	}
 	if cfg.ActiveBrightness <= 0 {
 		cfg.ActiveBrightness = 80
@@ -662,6 +670,7 @@ func (p *PowerManager) Step() error {
 	p.mu.Lock()
 	now := p.now()
 	p.battery = bat
+	p.lastStep = p.mono()
 	p.pruneWakeLocksLocked(now)
 
 	if bat.Critical() && !p.warnedCritical {

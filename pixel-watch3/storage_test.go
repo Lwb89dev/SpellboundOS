@@ -95,14 +95,14 @@ func TestConfigCLILiveAppliesToPowerManager(t *testing.T) {
 }
 
 // The screen goes off 5 s after the last touch or wrist raise (owner's choice,
-// 2026-12-11); the SoC suspends 15 s after that.
+// 2026-12-11); the SoC suspends 3 s after that (15 s until v86).
 func TestDefaultScreenTimeouts(t *testing.T) {
 	for name, cfg := range map[string]PowerConfig{
 		"stored default": defaultOSConfig().toPowerConfig(),
 		"power default":  defaultPowerConfig(),
 	} {
-		if cfg.DimTimeout != 3*time.Second || cfg.ScreenOffTimeout != 5*time.Second || cfg.SuspendTimeout != 20*time.Second {
-			t.Errorf("%s: dim=%s off=%s suspend=%s, want 3s/5s/20s", name, cfg.DimTimeout, cfg.ScreenOffTimeout, cfg.SuspendTimeout)
+		if cfg.DimTimeout != 3*time.Second || cfg.ScreenOffTimeout != 5*time.Second || cfg.SuspendTimeout != 8*time.Second {
+			t.Errorf("%s: dim=%s off=%s suspend=%s, want 3s/5s/8s", name, cfg.DimTimeout, cfg.ScreenOffTimeout, cfg.SuspendTimeout)
 		}
 	}
 	spec, err := getPowerProfileSpec(ProfileNormal)
