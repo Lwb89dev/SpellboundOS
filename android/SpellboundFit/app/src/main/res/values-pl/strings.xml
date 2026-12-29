@@ -145,7 +145,10 @@
     <string name="model_get">Pobierz model mowy (%d MB)</string>
     <string name="model_loading">Pobieram model mowy: %1$d%%</string>
     <string name="model_text">Tekst zapisuje telefon, bez sieci. Model pobiera się tylko raz z Hugging Face (Parakeet firmy NVIDIA, licencja CC BY 4.0).</string>
-    <string name="model_no_cjk">Model rozumie 25 języków europejskich, ale nie chiński ani japoński.</string>
+    <string name="model_light">Lekki model</string>
+    <string name="model_light_get">%1$s · %2$d MB · mniejszy, nieco mniej dokładny</string>
+    <string name="model_light_ready">%1$s · gotowy, sieć niepotrzebna</string>
+    <string name="model_light_text">Lekki model też zapisuje tekst na telefonie, bez sieci. Pobiera się tylko raz z Hugging Face (TinyASR, licencja Apache 2.0) i rozumie tylko wskazany język.</string>
     <string name="model_done">Model mowy gotowy: możesz dyktować z zegarka</string>
     <string name="model_failed">Model mowy niepobrany: spróbuj ponownie, pobieranie ruszy od miejsca przerwania</string>
     <string name="notify_intro">Powiadomienia telefonu, wskazówki Roadstr i muzyka docierają na zegarek.</string>

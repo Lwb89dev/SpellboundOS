@@ -145,7 +145,10 @@
     <string name="model_get">Laadi kõnemudel alla (%d MB)</string>
     <string name="model_loading">Laadin kõnemudelit: %1$d%%</string>
     <string name="model_text">Teksti kirjutab telefon, ilma võrguta. Mudel laaditakse alla ainult üks kord Hugging Face’ist (NVIDIA Parakeet, litsents CC BY 4.0).</string>
-    <string name="model_no_cjk">Mudel mõistab 25 Euroopa keelt, kuid mitte hiina ega jaapani keelt.</string>
+    <string name="model_light">Kerge mudel</string>
+    <string name="model_light_get">%1$s · %2$d MB · väiksem, veidi ebatäpsem</string>
+    <string name="model_light_ready">%1$s · valmis, võrku pole vaja</string>
+    <string name="model_light_text">Ka kerge mudel kirjutab teksti telefonis, ilma võrguta. See laaditakse alla ainult üks kord Hugging Face’ist (TinyASR, litsents Apache 2.0) ja mõistab ainult näidatud keelt.</string>
     <string name="model_done">Kõnemudel valmis: võid kellast dikteerida</string>
     <string name="model_failed">Kõnemudelit ei laaditud: proovi uuesti, see jätkab pooleli jäänud kohast</string>
     <string name="notify_intro">Telefoni teated, Roadstri juhised ja muusika jõuavad kella.</string>

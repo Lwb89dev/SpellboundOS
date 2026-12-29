@@ -145,7 +145,10 @@
     <string name="model_get">下载语音模型（%d MB）</string>
     <string name="model_loading">正在下载语音模型：%1$d%%</string>
     <string name="model_text">手机在无网络的情况下转写文字。模型只需从 Hugging Face 下载一次（NVIDIA 的 Parakeet，CC BY 4.0 许可）。</string>
-    <string name="model_no_cjk">该模型支持 25 种欧洲语言，但不支持中文和日文。</string>
+    <string name="model_light">轻量模型</string>
+    <string name="model_light_get">%1$s · %2$d MB · 体积更小，准确度略低</string>
+    <string name="model_light_ready">%1$s · 已就绪，无需网络</string>
+    <string name="model_light_text">轻量模型同样在手机上转写文字，无需网络。只需从 Hugging Face 下载一次（TinyASR，Apache 2.0 许可），并且只支持所显示的语言。</string>
     <string name="model_done">语音模型已就绪：可以在手表上听写了</string>
     <string name="model_failed">语音模型未下载完成：请重试，会从中断处继续</string>
     <string name="notify_intro">手机通知、Roadstr 路线指引和音乐都会传到手表。</string>

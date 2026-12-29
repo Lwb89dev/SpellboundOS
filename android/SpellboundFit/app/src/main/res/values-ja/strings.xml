@@ -145,7 +145,10 @@
     <string name="model_get">音声モデルをダウンロード（%d MB）</string>
     <string name="model_loading">音声モデルをダウンロード中：%1$d%%</string>
     <string name="model_text">スマホがネットワークなしで文字にします。モデルは Hugging Face から一度だけダウンロードします（NVIDIA の Parakeet、CC BY 4.0 ライセンス）。</string>
-    <string name="model_no_cjk">このモデルはヨーロッパの 25 言語に対応していますが、中国語と日本語には対応していません。</string>
+    <string name="model_light">軽量モデル</string>
+    <string name="model_light_get">%1$s・%2$d MB・小さいぶん精度は少し下がります</string>
+    <string name="model_light_ready">%1$s・準備完了、ネットワーク不要</string>
+    <string name="model_light_text">軽量モデルもスマホ上で、ネットワークなしで文字にします。Hugging Face から一度だけダウンロードします（TinyASR、Apache 2.0 ライセンス）。対応するのは表示された言語だけです。</string>
     <string name="model_done">音声モデルの準備ができました：時計から音声入力できます</string>
     <string name="model_failed">音声モデルをダウンロードできませんでした：もう一度お試しください。中断したところから再開します</string>
     <string name="notify_intro">スマホの通知、Roadstr の案内、音楽が時計に届きます。</string>

@@ -145,7 +145,10 @@
     <string name="model_get">Hangmodell letöltése (%d MB)</string>
     <string name="model_loading">Hangmodell letöltése: %1$d%%</string>
     <string name="model_text">A szöveget a telefon írja, hálózat nélkül. A modell csak egyszer töltődik le a Hugging Face-ről (NVIDIA Parakeet, CC BY 4.0 licenc).</string>
-    <string name="model_no_cjk">A modell 25 európai nyelvet ért, de kínait és japánt nem.</string>
+    <string name="model_light">Könnyű modell</string>
+    <string name="model_light_get">%1$s · %2$d MB · kisebb, kicsit pontatlanabb</string>
+    <string name="model_light_ready">%1$s · kész, nem kell hálózat</string>
+    <string name="model_light_text">A könnyű modell is a telefonon írja a szöveget, hálózat nélkül. Csak egyszer töltődik le a Hugging Face-ről (TinyASR, Apache 2.0 licenc), és csak a jelzett nyelvet érti.</string>
     <string name="model_done">Hangmodell kész: diktálhatsz az óráról</string>
     <string name="model_failed">Hangmodell nincs letöltve: próbáld újra, onnan folytatja, ahol abbahagyta</string>
     <string name="notify_intro">A telefon értesítései, a Roadstr-utasítások és a zene eljutnak az órára.</string>

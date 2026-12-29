@@ -145,7 +145,10 @@
     <string name="model_get">Spraakmodel downloaden (%d MB)</string>
     <string name="model_loading">Spraakmodel downloaden: %1$d%%</string>
     <string name="model_text">De telefoon schrijft de tekst, zonder netwerk. Het model wordt maar één keer gedownload van Hugging Face (Parakeet van NVIDIA, licentie CC BY 4.0).</string>
-    <string name="model_no_cjk">Het model verstaat 25 Europese talen, maar geen Chinees of Japans.</string>
+    <string name="model_light">Licht model</string>
+    <string name="model_light_get">%1$s · %2$d MB · kleiner, iets minder nauwkeurig</string>
+    <string name="model_light_ready">%1$s · klaar, geen netwerk nodig</string>
+    <string name="model_light_text">Ook het lichte model schrijft de tekst op de telefoon, zonder netwerk. Het wordt maar één keer gedownload van Hugging Face (TinyASR, licentie Apache 2.0) en verstaat alleen de getoonde taal.</string>
     <string name="model_done">Spraakmodel klaar: je kunt op het horloge dicteren</string>
     <string name="model_failed">Spraakmodel niet gedownload: probeer opnieuw, het gaat verder waar het stopte</string>
     <string name="notify_intro">Meldingen van de telefoon, aanwijzingen van Roadstr en de muziek komen op het horloge.</string>

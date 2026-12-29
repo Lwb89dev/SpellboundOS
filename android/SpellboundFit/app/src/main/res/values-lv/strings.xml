@@ -145,7 +145,10 @@
     <string name="model_get">Lejupielādēt balss modeli (%d MB)</string>
     <string name="model_loading">Lejupielādē balss modeli: %1$d%%</string>
     <string name="model_text">Tekstu raksta tālrunis, bez tīkla. Modelis tiek lejupielādēts tikai vienreiz no Hugging Face (NVIDIA Parakeet, licence CC BY 4.0).</string>
-    <string name="model_no_cjk">Modelis saprot 25 Eiropas valodas, bet ne ķīniešu un japāņu valodu.</string>
+    <string name="model_light">Mazais modelis</string>
+    <string name="model_light_get">%1$s · %2$d MB · mazāks, nedaudz neprecīzāks</string>
+    <string name="model_light_ready">%1$s · gatavs, tīkls nav vajadzīgs</string>
+    <string name="model_light_text">Arī mazais modelis raksta tekstu tālrunī, bez tīkla. Tas tiek lejupielādēts tikai vienreiz no Hugging Face (TinyASR, licence Apache 2.0) un saprot tikai norādīto valodu.</string>
     <string name="model_done">Balss modelis gatavs: vari diktēt no pulksteņa</string>
     <string name="model_failed">Balss modelis nav lejupielādēts: mēģini vēlreiz, tas turpinās no pārtraukuma vietas</string>
     <string name="notify_intro">Tālruņa paziņojumi, Roadstr norādes un mūzika nonāk pulkstenī.</string>

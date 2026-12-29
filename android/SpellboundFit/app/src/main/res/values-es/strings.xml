@@ -145,7 +145,10 @@
     <string name="model_get">Descargar el modelo de voz (%d MB)</string>
     <string name="model_loading">Descargando el modelo de voz: %1$d%%</string>
     <string name="model_text">El texto lo escribe el teléfono, sin red. El modelo se descarga una sola vez de Hugging Face (Parakeet de NVIDIA, licencia CC BY 4.0).</string>
-    <string name="model_no_cjk">El modelo entiende 25 idiomas europeos, pero no el chino ni el japonés.</string>
+    <string name="model_light">Modelo ligero</string>
+    <string name="model_light_get">%1$s · %2$d MB · más pequeño, algo menos preciso</string>
+    <string name="model_light_ready">%1$s · listo, sin necesidad de red</string>
+    <string name="model_light_text">El modelo ligero también escribe el texto en el teléfono, sin red. Se descarga una sola vez de Hugging Face (TinyASR, licencia Apache 2.0) y solo entiende el idioma indicado.</string>
     <string name="model_done">Modelo de voz listo: ya puedes dictar desde el reloj</string>
     <string name="model_failed">Modelo de voz no descargado: vuelve a intentarlo, sigue donde se quedó</string>
     <string name="notify_intro">Las notificaciones del teléfono, las indicaciones de Roadstr y la música llegan al reloj.</string>

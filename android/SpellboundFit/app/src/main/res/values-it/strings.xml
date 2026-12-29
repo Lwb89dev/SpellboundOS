@@ -145,7 +145,10 @@
     <string name="model_get">Scarica il modello vocale (%d MB)</string>
     <string name="model_loading">Scarico il modello vocale: %1$d%%</string>
     <string name="model_text">Il testo lo scrive il telefono, senza rete. Il modello si scarica una volta sola da Hugging Face (Parakeet di NVIDIA, licenza CC BY 4.0).</string>
-    <string name="model_no_cjk">Il modello capisce 25 lingue europee, ma non il cinese e il giapponese.</string>
+    <string name="model_light">Modello leggero</string>
+    <string name="model_light_get">%1$s · %2$d MB · più piccolo, un po’ meno preciso</string>
+    <string name="model_light_ready">%1$s · pronto, senza bisogno di rete</string>
+    <string name="model_light_text">Anche il modello leggero scrive il testo sul telefono, senza rete. Si scarica una volta sola da Hugging Face (TinyASR, licenza Apache 2.0) e capisce solo la lingua indicata.</string>
     <string name="model_done">Modello vocale pronto: puoi dettare dall’orologio</string>
     <string name="model_failed">Modello vocale non scaricato: riprova, riparte da dove era arrivato</string>
     <string name="notify_intro">Le notifiche del telefono, le indicazioni di Roadstr e la musica arrivano sull’orologio.</string>

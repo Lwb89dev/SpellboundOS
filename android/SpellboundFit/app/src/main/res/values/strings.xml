@@ -148,7 +148,10 @@
     <string name="model_get">Download the speech model (%d MB)</string>
     <string name="model_loading">Downloading the speech model: %1$d%%</string>
     <string name="model_text">The phone writes the text, without a network. The model is downloaded only once, from Hugging Face (Parakeet by NVIDIA, CC BY 4.0 licence).</string>
-    <string name="model_no_cjk">The model understands 25 European languages, but not Chinese or Japanese.</string>
+    <string name="model_light">Light model</string>
+    <string name="model_light_get">%1$s · %2$d MB · smaller, a little less accurate</string>
+    <string name="model_light_ready">%1$s · ready, no network needed</string>
+    <string name="model_light_text">The light model also writes the text on the phone, without a network. It is downloaded only once, from Hugging Face (TinyASR, Apache 2.0 licence), and understands only the language shown.</string>
     <string name="model_done">Speech model ready: you can dictate from the watch</string>
     <string name="model_failed">Speech model not downloaded: try again, it continues from where it stopped</string>
     <string name="notify_intro">The phone’s notifications, Roadstr’s directions and the music reach the watch.</string>

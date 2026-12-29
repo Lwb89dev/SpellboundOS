@@ -145,7 +145,10 @@
     <string name="model_get">Lataa puhemalli (%d Mt)</string>
     <string name="model_loading">Ladataan puhemallia: %1$d%%</string>
     <string name="model_text">Puhelin kirjoittaa tekstin ilman verkkoa. Malli ladataan vain kerran Hugging Facesta (NVIDIAn Parakeet, lisenssi CC BY 4.0).</string>
-    <string name="model_no_cjk">Malli ymmärtää 25 eurooppalaista kieltä, mutta ei kiinaa eikä japania.</string>
+    <string name="model_light">Kevyt malli</string>
+    <string name="model_light_get">%1$s · %2$d MB · pienempi, hieman epätarkempi</string>
+    <string name="model_light_ready">%1$s · valmis, verkkoa ei tarvita</string>
+    <string name="model_light_text">Myös kevyt malli kirjoittaa tekstin puhelimessa, ilman verkkoa. Se ladataan vain kerran Hugging Facesta (TinyASR, lisenssi Apache 2.0) ja ymmärtää vain näytettyä kieltä.</string>
     <string name="model_done">Puhemalli valmis: voit sanella kellosta</string>
     <string name="model_failed">Puhemallia ei ladattu: yritä uudelleen, lataus jatkuu samasta kohdasta</string>
     <string name="notify_intro">Puhelimen ilmoitukset, Roadstrin ohjeet ja musiikki tulevat kelloon.</string>

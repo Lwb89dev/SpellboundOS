@@ -29,7 +29,7 @@ import dev.spellboundfit.protocol.Protocol;
  * Speech to text for the watch. The watch has a microphone but no recognizer:
  * it streams 16 kHz ADPCM to the phone.
  *
- * With the app's own model installed (SpeechModel), Parakeet writes the
+ * With one of the app's own models installed (SpeechModel), it writes the
  * text when the wearer stops speaking, on the phone, on any Android.
  *
  * Without it, the phone's recognizer listens through a pipe (Android 13+) and
@@ -62,7 +62,7 @@ final class VoiceDictation {
 
     void onStart(Protocol.VoiceStart start) {
         cancel();
-        if (start.codec == Protocol.VOICE_CODEC_IMA && start.sampleRate == 16000 && SpeechEngine.ready(context)) {
+        if (start.codec == Protocol.VOICE_CODEC_IMA && start.sampleRate == 16000 && SpeechEngine.ready(context, start.language)) {
             current = new LocalSession(start);
             return;
         }
@@ -149,7 +149,7 @@ final class VoiceDictation {
     private final class LocalSession extends Dictation {
         LocalSession(Protocol.VoiceStart start) {
             super(start);
-            SpeechEngine.warm(context);
+            SpeechEngine.warm(context, start.language);
         }
 
         @Override
@@ -168,7 +168,7 @@ final class VoiceDictation {
                 reply(start.session, Protocol.VOICE_TEXT_FINAL, ""); // "Nothing was heard"
                 return;
             }
-            SpeechEngine.transcribe(context, all, text -> {
+            SpeechEngine.transcribe(context, start.language, all, text -> {
                 if (current != this) return; // cancelled meanwhile
                 current = null;
                 if (text == null) {

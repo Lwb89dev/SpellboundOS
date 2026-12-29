@@ -65,7 +65,7 @@ tasks.register('buildNostrLibraries', Exec) {
     def target = layout.buildDirectory.dir('generated/nostr-libs')
     inputs.files(fileTree(goModule) {
         include 'go.mod', 'go.sum', 'cmd/companion-nostr/**', 'nostrsigner/**'
-    }, fileTree(rootProject.file('whisper')), rootProject.file('build_apk.py'))
+    }, fileTree(rootProject.file('speech')), rootProject.file('build_apk.py'))
     outputs.dir(target)
     doFirst {
         commandLine 'python3', rootProject.file('build_apk.py'), '--native-only',

@@ -145,7 +145,10 @@
     <string name="model_get">Atsisiųsti balso modelį (%d MB)</string>
     <string name="model_loading">Atsiunčiamas balso modelis: %1$d%%</string>
     <string name="model_text">Tekstą rašo telefonas, be tinklo. Modelis atsiunčiamas tik kartą iš „Hugging Face“ (NVIDIA „Parakeet“, licencija CC BY 4.0).</string>
-    <string name="model_no_cjk">Modelis supranta 25 Europos kalbas, bet ne kinų ir japonų.</string>
+    <string name="model_light">Mažas modelis</string>
+    <string name="model_light_get">%1$s · %2$d MB · mažesnis, šiek tiek mažiau tikslus</string>
+    <string name="model_light_ready">%1$s · paruošta, tinklo nereikia</string>
+    <string name="model_light_text">Mažas modelis taip pat rašo tekstą telefone, be tinklo. Jis atsiunčiamas tik kartą iš „Hugging Face“ (TinyASR, licencija Apache 2.0) ir supranta tik nurodytą kalbą.</string>
     <string name="model_done">Balso modelis paruoštas: gali diktuoti iš laikrodžio</string>
     <string name="model_failed">Balso modelis neatsiųstas: bandyk dar kartą, bus tęsiama nuo tos pačios vietos</string>
     <string name="notify_intro">Telefono pranešimai, Roadstr nurodymai ir muzika pasiekia laikrodį.</string>

@@ -145,7 +145,10 @@
     <string name="model_get">Hämta röstmodellen (%d MB)</string>
     <string name="model_loading">Hämtar röstmodellen: %1$d%%</string>
     <string name="model_text">Telefonen skriver texten, utan nätverk. Modellen hämtas bara en gång, från Hugging Face (Parakeet av NVIDIA, licens CC BY 4.0).</string>
-    <string name="model_no_cjk">Modellen förstår 25 europeiska språk, men inte kinesiska eller japanska.</string>
+    <string name="model_light">Lätt modell</string>
+    <string name="model_light_get">%1$s · %2$d MB · mindre, lite mindre exakt</string>
+    <string name="model_light_ready">%1$s · klar, inget nätverk behövs</string>
+    <string name="model_light_text">Även den lätta modellen skriver texten på telefonen, utan nätverk. Den hämtas bara en gång, från Hugging Face (TinyASR, licens Apache 2.0), och förstår bara språket som visas.</string>
     <string name="model_done">Röstmodellen klar: du kan diktera på klockan</string>
     <string name="model_failed">Röstmodellen hämtades inte: försök igen, den fortsätter där den slutade</string>
     <string name="notify_intro">Telefonens aviseringar, Roadstrs anvisningar och musiken når klockan.</string>

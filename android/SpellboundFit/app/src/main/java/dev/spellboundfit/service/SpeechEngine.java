@@ -11,9 +11,9 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Speech to text inside the app: NVIDIA's Parakeet, run by whisper.cpp, with the model the owner
- * downloaded (SpeechModel). Nothing leaves the phone. The model takes about
- * 500 MB of memory while loaded, so it goes two minutes after the last use.
+ * Speech to text inside the app, with the model the owner downloaded (SpeechModel): NVIDIA's
+ * Parakeet, run by whisper.cpp, or a light one, run by tinyasr. Nothing leaves the phone. Parakeet
+ * takes about 500 MB of memory while loaded, a light model 100, so they go two minutes after the last use.
  */
 final class SpeechEngine {
     private static final String TAG = "SpellboundFit";
@@ -29,7 +29,8 @@ final class SpeechEngine {
     });
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Runnable release = () -> worker.execute(SpeechEngine::free);
-    private static long handle; // worker thread only
+    private static long handle; // worker thread only, as the model it belongs to
+    private static SpeechModel loaded;
 
     private SpeechEngine() {}
 
@@ -46,24 +47,25 @@ final class SpeechEngine {
         return SUPPORTED;
     }
 
-    static boolean ready(Context context) {
-        return SUPPORTED && SpeechModel.installed(context);
+    static boolean ready(Context context, String language) {
+        return SUPPORTED && SpeechModel.installedFor(context, language) != null;
     }
 
     /** Loads the model while the wearer is still speaking. */
-    static void warm(Context context) {
+    static void warm(Context context, String language) {
         main.removeCallbacks(release);
-        worker.execute(() -> open(context));
+        worker.execute(() -> open(context, language));
     }
 
     /** Hands done the text ("" when nothing was said, null on failure), on the main thread. */
-    static void transcribe(Context context, short[] pcm, Consumer<String> done) {
+    static void transcribe(Context context, String language, short[] pcm, Consumer<String> done) {
         main.removeCallbacks(release);
         worker.execute(() -> {
             String text = null;
-            if (open(context)) {
+            if (open(context, language)) {
                 long start = System.nanoTime();
-                byte[] utf8 = nativeTranscribe(handle, pcm, THREADS);
+                byte[] utf8 = loaded == SpeechModel.ACCURATE ? nativeTranscribe(handle, pcm, THREADS)
+                        : nativeTranscribeLight(handle, pcm, SpeechModel.base(language));
                 if (utf8 != null) text = tidy(new String(utf8, StandardCharsets.UTF_8));
                 Log.i(TAG, "Speech: " + pcm.length / 16 + " ms of audio in "
                         + (System.nanoTime() - start) / 1_000_000 + " ms");
@@ -81,21 +83,31 @@ final class SpeechEngine {
         return text.replaceAll("\\s+", " ").trim();
     }
 
-    private static boolean open(Context context) {
-        if (handle == 0 && SpeechModel.installed(context)) {
-            handle = nativeLoad(SpeechModel.file(context).getPath());
-            if (handle == 0) Log.w(TAG, "The speech model does not load");
+    private static boolean open(Context context, String language) {
+        SpeechModel wanted = SpeechModel.installedFor(context, language);
+        if (wanted != loaded) free();
+        if (handle == 0 && wanted != null) {
+            String path = wanted.file(context).getPath();
+            handle = wanted == SpeechModel.ACCURATE ? nativeLoad(path)
+                    : nativeLoadLight(path, SpeechModel.voiceDetector(context).getPath());
+            if (handle != 0) loaded = wanted;
+            else Log.w(TAG, "The speech model does not load");
         }
         return handle != 0;
     }
 
     private static void free() {
-        if (handle != 0) nativeFree(handle);
+        if (handle != 0 && loaded == SpeechModel.ACCURATE) nativeFree(handle);
+        else if (handle != 0) nativeFreeLight(handle);
         handle = 0;
+        loaded = null;
     }
 
     private static native boolean nativeSupported();
     private static native long nativeLoad(String path);
     private static native void nativeFree(long handle);
     private static native byte[] nativeTranscribe(long handle, short[] pcm, int threads);
+    private static native long nativeLoadLight(String model, String voiceDetector);
+    private static native void nativeFreeLight(long handle);
+    private static native byte[] nativeTranscribeLight(long handle, short[] pcm, String language);
 }

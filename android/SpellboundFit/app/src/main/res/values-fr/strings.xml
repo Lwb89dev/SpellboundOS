@@ -145,7 +145,10 @@
     <string name="model_get">Télécharger le modèle vocal (%d Mo)</string>
     <string name="model_loading">Téléchargement du modèle vocal : %1$d%%</string>
     <string name="model_text">C’est le téléphone qui écrit le texte, sans réseau. Le modèle se télécharge une seule fois depuis Hugging Face (Parakeet de NVIDIA, licence CC BY 4.0).</string>
-    <string name="model_no_cjk">Le modèle comprend 25 langues européennes, mais ni le chinois ni le japonais.</string>
+    <string name="model_light">Modèle léger</string>
+    <string name="model_light_get">%1$s · %2$d Mo · plus petit, un peu moins précis</string>
+    <string name="model_light_ready">%1$s · prêt, sans réseau</string>
+    <string name="model_light_text">Le modèle léger écrit lui aussi le texte sur le téléphone, sans réseau. Il se télécharge une seule fois depuis Hugging Face (TinyASR, licence Apache 2.0) et ne comprend que la langue indiquée.</string>
     <string name="model_done">Modèle vocal prêt : tu peux dicter depuis la montre</string>
     <string name="model_failed">Modèle vocal non téléchargé : réessaie, il reprend là où il s’est arrêté</string>
     <string name="notify_intro">Les notifications du téléphone, les indications de Roadstr et la musique arrivent sur la montre.</string>

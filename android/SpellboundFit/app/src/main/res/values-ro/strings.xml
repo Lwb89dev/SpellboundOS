@@ -145,7 +145,10 @@
     <string name="model_get">Descarcă modelul vocal (%d MB)</string>
     <string name="model_loading">Se descarcă modelul vocal: %1$d%%</string>
     <string name="model_text">Telefonul scrie textul fără rețea. Modelul se descarcă o singură dată, de pe Hugging Face (Parakeet de la NVIDIA, licență CC BY 4.0).</string>
-    <string name="model_no_cjk">Modelul înțelege 25 de limbi europene, dar nu chineza sau japoneza.</string>
+    <string name="model_light">Model ușor</string>
+    <string name="model_light_get">%1$s · %2$d MB · mai mic, puțin mai puțin precis</string>
+    <string name="model_light_ready">%1$s · gata, fără rețea</string>
+    <string name="model_light_text">Și modelul ușor scrie textul pe telefon, fără rețea. Se descarcă o singură dată, de pe Hugging Face (TinyASR, licență Apache 2.0), și înțelege doar limba indicată.</string>
     <string name="model_done">Model vocal pregătit: puteți dicta de pe ceas</string>
     <string name="model_failed">Modelul vocal nu s-a descărcat: reîncercați, continuă de unde s-a oprit</string>
     <string name="notify_intro">Notificările telefonului, indicațiile Roadstr și muzica ajung la ceas.</string>

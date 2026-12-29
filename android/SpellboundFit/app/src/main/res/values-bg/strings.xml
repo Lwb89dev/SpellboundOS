@@ -145,7 +145,10 @@
     <string name="model_get">Изтегли речевия модел (%d MB)</string>
     <string name="model_loading">Изтегляне на речевия модел: %1$d%%</string>
     <string name="model_text">Телефонът пише текста без мрежа. Моделът се изтегля само веднъж, от Hugging Face (Parakeet на NVIDIA, лиценз CC BY 4.0).</string>
-    <string name="model_no_cjk">Моделът разбира 25 европейски езика, но не китайски и японски.</string>
+    <string name="model_light">Лек модел</string>
+    <string name="model_light_get">%1$s · %2$d MB · по-малък, малко по-неточен</string>
+    <string name="model_light_ready">%1$s · готов, не е нужна мрежа</string>
+    <string name="model_light_text">И лекият модел пише текста на телефона, без мрежа. Изтегля се само веднъж, от Hugging Face (TinyASR, лиценз Apache 2.0), и разбира само посочения език.</string>
     <string name="model_done">Речевият модел е готов: можете да диктувате от часовника</string>
     <string name="model_failed">Речевият модел не е изтеглен: опитайте пак, продължава оттам, където спря</string>
     <string name="notify_intro">Известията на телефона, указанията от Roadstr и музиката стигат до часовника.</string>

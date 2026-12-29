@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and sign an installable SpellboundFit APK, debug or --release, using Android SDK build-tools.
 
-Runs offline (once whisper.cpp is in build/android/whisper) using aapt2, javac, d8, zipalign, keytool and apksigner.
+Runs offline (once the speech recognisers are in build/android) using aapt2, javac, d8, zipalign, keytool and apksigner.
 """
 import argparse
 import ast
@@ -167,8 +167,88 @@ def whisper_source(project_dir: str) -> Path:
     return source
 
 
+# The light speech recogniser, in Rust, pinned the same way: the source by its
+# commit (git checks what it fetches against it), the compiler by its version
+# and Android's standard library, which must match it, by checksum.
+TINYASR_COMMIT = 'c2e03f26442ab2e4b9e14c3919a85eede2f86d84'
+TINYASR_URL = 'https://github.com/dkaraush/tinyasr'
+RUST_VERSION = '1.100.0'
+RUST_STD = f'rust-std-{RUST_VERSION}-aarch64-linux-android'
+RUST_STD_SHA256 = '5e7503cc0cb87b710457d13ec97b2e7729a1210a2fdce9ad99bd0c86e0f69186'
+
+
+def tinyasr_source(cache: Path) -> Path:
+    """The pinned tinyasr sources, without the gigabytes of models next to them."""
+    source = cache / f'tinyasr-{TINYASR_COMMIT}'
+    git = ['git', '-C', str(source)]
+    if not (source / '.git').is_dir():
+        run_checked(['git', 'init', '-q', str(source)])
+        run_checked(git + ['remote', 'add', 'origin', TINYASR_URL])
+    if not (source / '.git' / 'ready').exists():
+        run_checked(git + ['sparse-checkout', 'set', 'src', 'include'])
+        run_checked(git + ['fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', TINYASR_COMMIT])
+        run_checked(git + ['checkout', '-q', '--detach', TINYASR_COMMIT])
+        (source / '.git' / 'ready').touch()
+    if (run_checked(git + ['rev-parse', 'HEAD']).strip() != TINYASR_COMMIT
+            or run_checked(git + ['status', '--porcelain']).strip()):
+        raise RuntimeError(f'{source} is not the pinned commit')
+    return source
+
+
+def rust_compiler() -> list[str]:
+    """The pinned rustc: $RUSTC, the one on the PATH or one that rustup already has."""
+    rustup = shutil.which('rustup') or str(Path.home() / '.cargo' / 'bin' / 'rustup')
+    for command in ([os.environ.get('RUSTC', '')], [shutil.which('rustc') or ''],
+                    [rustup, 'run', RUST_VERSION, 'rustc']):
+        if not command[0] or not os.path.exists(command[0]):
+            continue
+        res = subprocess.run(command + ['--version'], capture_output=True, text=True)
+        if res.returncode == 0 and res.stdout.startswith(f'rustc {RUST_VERSION} '):
+            return command
+    raise FileNotFoundError(f'Rust {RUST_VERSION} is required for the light speech recogniser '
+                            f'(rustup toolchain install {RUST_VERSION} --profile minimal)')
+
+
+def rust_android_std(cache: Path) -> Path:
+    """Rust's standard library for arm64 Android, kept in the build folder."""
+    sysroot = cache / RUST_STD / 'rust-std-aarch64-linux-android'
+    ready = cache / f'{RUST_STD}.ready'
+    if ready.exists():
+        return sysroot
+    archive = cache / f'{RUST_STD}.tar.xz'
+    if not archive.exists():
+        with urllib.request.urlopen(f'https://static.rust-lang.org/dist/{RUST_STD}.tar.xz', timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != RUST_STD_SHA256:
+            raise RuntimeError('Rust standard library: checksum mismatch')
+        archive.write_bytes(data)
+    elif hashlib.sha256(archive.read_bytes()).hexdigest() != RUST_STD_SHA256:
+        raise RuntimeError(f'{archive}: checksum mismatch')
+    with tarfile.open(archive) as tar:
+        tar.extractall(cache, filter='data')
+    ready.touch()
+    return sysroot
+
+
+def build_tinyasr(project_dir: str) -> tuple[Path, Path]:
+    """tinyasr as a static library for arm64: its source tree and the library."""
+    cache = Path(project_dir).resolve().parents[1] / 'build' / 'android' / 'tinyasr'
+    cache.mkdir(parents=True, exist_ok=True)
+    source = tinyasr_source(cache)
+    library = cache / 'libtinyasr.a'
+    # One crate without dependencies or build script: no need for cargo. The
+    # names of the folders stay out of the library.
+    run_checked(rust_compiler() + [
+        '--crate-name', 'tinyasr', '--crate-type', 'staticlib', '--edition', '2024',
+        '--target', 'aarch64-linux-android', '--sysroot', str(rust_android_std(cache)),
+        '--cfg', 'feature="std"', '--cfg', 'feature="c-api"', '--cap-lints', 'allow',
+        '-C', 'opt-level=3', '-C', 'codegen-units=1', '-C', 'lto=fat', '-C', 'panic=abort',
+        f'--remap-path-prefix={source}=tinyasr', '-o', str(library), str(source / 'src' / 'lib.rs')])
+    return source, library
+
+
 def build_speech_library(project_dir: str, sdk_root: str, output: str) -> list[tuple[str, str]]:
-    """The speech recogniser, for arm64 only: the other ABIs are too slow for it."""
+    """The speech recognisers, for arm64 only: the other ABIs are too slow for them."""
     ndk_override = os.environ.get('ANDROID_NDK_HOME')
     ndks = sorted((Path(sdk_root) / 'ndk').glob('28.*'), reverse=True)
     ndk = Path(ndk_override) if ndk_override else next(iter(ndks), None)
@@ -177,11 +257,13 @@ def build_speech_library(project_dir: str, sdk_root: str, output: str) -> list[t
     if ndk is None or not cmake:
         raise FileNotFoundError('Android NDK 28 and CMake 3.22+ are required for the speech recogniser')
     source = whisper_source(project_dir)
+    tinyasr, tinyasr_library = build_tinyasr(project_dir)
     work = source.parent / 'speech-arm64'
     run_checked([cmake, '-S', str(Path(project_dir).resolve() / 'speech'), '-B', str(work),
                  f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake',
                  '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-26',
-                 '-DCMAKE_BUILD_TYPE=Release', f'-DWHISPER_SRC={source}'])
+                 '-DCMAKE_BUILD_TYPE=Release', f'-DWHISPER_SRC={source}',
+                 f'-DTINYASR_SRC={tinyasr}', f'-DTINYASR_LIB={tinyasr_library}'])
     run_checked([cmake, '--build', str(work), '--target', 'spellbound_speech', '--parallel'])
     built = (work / 'libspellbound_speech.so').read_bytes()
     if b'libparakeet.so' in built or b'libggml' in built or b'libc++_shared' in built:

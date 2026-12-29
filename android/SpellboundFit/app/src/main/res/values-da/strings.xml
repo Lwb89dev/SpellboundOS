@@ -145,7 +145,10 @@
     <string name="model_get">Hent stemmemodellen (%d MB)</string>
     <string name="model_loading">Henter stemmemodellen: %1$d%%</string>
     <string name="model_text">Telefonen skriver teksten, uden netværk. Modellen hentes kun én gang, fra Hugging Face (Parakeet fra NVIDIA, licens CC BY 4.0).</string>
-    <string name="model_no_cjk">Modellen forstår 25 europæiske sprog, men ikke kinesisk eller japansk.</string>
+    <string name="model_light">Let model</string>
+    <string name="model_light_get">%1$s · %2$d MB · mindre, lidt mindre præcis</string>
+    <string name="model_light_ready">%1$s · klar, intet netværk nødvendigt</string>
+    <string name="model_light_text">Den lette model skriver også teksten på telefonen, uden netværk. Den hentes kun én gang, fra Hugging Face (TinyASR, licens Apache 2.0), og forstår kun det viste sprog.</string>
     <string name="model_done">Stemmemodellen er klar: du kan diktere fra uret</string>
     <string name="model_failed">Stemmemodellen blev ikke hentet: prøv igen, den fortsætter, hvor den slap</string>
     <string name="notify_intro">Telefonens notifikationer, Roadstrs anvisninger og musikken når uret.</string>

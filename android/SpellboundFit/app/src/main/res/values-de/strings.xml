@@ -145,7 +145,10 @@
     <string name="model_get">Sprachmodell laden (%d MB)</string>
     <string name="model_loading">Sprachmodell wird geladen: %1$d%%</string>
     <string name="model_text">Den Text schreibt das Telefon, ohne Netz. Das Modell wird nur einmal von Hugging Face geladen (Parakeet von NVIDIA, Lizenz CC BY 4.0).</string>
-    <string name="model_no_cjk">Das Modell versteht 25 europäische Sprachen, aber kein Chinesisch und kein Japanisch.</string>
+    <string name="model_light">Kleines Modell</string>
+    <string name="model_light_get">%1$s · %2$d MB · kleiner, etwas ungenauer</string>
+    <string name="model_light_ready">%1$s · bereit, kein Netz nötig</string>
+    <string name="model_light_text">Auch das kleine Modell schreibt den Text auf dem Telefon, ohne Netz. Es wird nur einmal von Hugging Face geladen (TinyASR, Lizenz Apache 2.0) und versteht nur die angezeigte Sprache.</string>
     <string name="model_done">Sprachmodell bereit: Du kannst auf der Uhr diktieren</string>
     <string name="model_failed">Sprachmodell nicht geladen: versuch es nochmal, es geht dort weiter, wo es stehen blieb</string>
     <string name="notify_intro">Mitteilungen des Telefons, Roadstr-Hinweise und die Musik kommen auf die Uhr.</string>

@@ -1,5 +1,5 @@
-# The on-phone speech recogniser: the Parakeet part of whisper.cpp (MIT), pinned and fetched by
-# build_apk.py, behind a small JNI layer. One self-contained library.
+# The on-phone speech recognisers: the Parakeet part of whisper.cpp (MIT) and tinyasr (Apache-2.0),
+# pinned and fetched by build_apk.py, behind a small JNI layer. One self-contained library.
 cmake_minimum_required(VERSION 3.22)
 project(spellbound_speech C CXX)
 
@@ -20,7 +20,13 @@ set(WHISPER_BUILD_SERVER OFF)
 add_compile_options("-ffile-prefix-map=${WHISPER_SRC}/=" "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=")
 add_subdirectory("${WHISPER_SRC}" whisper.cpp EXCLUDE_FROM_ALL)
 
-add_library(spellbound_speech SHARED speech_jni.cpp)
-target_link_libraries(spellbound_speech PRIVATE parakeet)
+# build_apk.py compiles tinyasr (Rust) to a static library first.
+set(TINYASR_SRC "" CACHE PATH "tinyasr source tree")
+set(TINYASR_LIB "" CACHE FILEPATH "tinyasr static library")
+
+add_library(spellbound_speech SHARED speech_jni.cpp tiny.cpp)
+set_source_files_properties(speech_jni.cpp tiny.cpp PROPERTIES OBJECT_DEPENDS "${TINYASR_LIB}")
+target_include_directories(spellbound_speech PRIVATE "${TINYASR_SRC}/include")
+target_link_libraries(spellbound_speech PRIVATE parakeet "${TINYASR_LIB}" dl)
 target_compile_options(spellbound_speech PRIVATE -Wall -Wextra -fvisibility=hidden)
 target_link_options(spellbound_speech PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,max-page-size=16384 -s)

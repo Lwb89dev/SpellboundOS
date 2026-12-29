@@ -100,6 +100,16 @@ On the Pixel 10 a sentence of 12–16 s takes 0.9–1.1 s once the model is in m
 one thread (`SPEECH_THREADS` in `build_apk.py`). Real speech from the watch's
 microphone has not been through this comparison.
 
+**The light model (2026-12-29, not yet tried on a phone).** TinyASR (Apache 2.0) through its own
+library in Rust, 34–41 MB for a group of languages. The app offers the one for its own language and
+uses it when Parakeet is not installed, and always for Chinese and Japanese, which Parakeet does not
+know. Word error rate on 152 Italian clips (107 FLEURS, 45 Multilingual LibriSpeech):
+
+| Model | Download | Clean | Watch path | Watch path, quieter voice |
+|---|---|---|---|---|
+| Parakeet v3 q4_k | 416 MB | 6.7% | 6.8% | 7.4% |
+| TinyASR en-es-it-pt | 34 MB | 9.2% | 9.8% | 10.9% |
+
 With Android's recognizer, dictation needs the **microphone permission**, because
 Android checks it for the recogniser even when the audio comes from a
 pipe. The app's Settings has a button to grant it. The companion service

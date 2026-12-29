@@ -145,7 +145,10 @@
     <string name="model_get">Λήψη του μοντέλου ομιλίας (%d MB)</string>
     <string name="model_loading">Λήψη του μοντέλου ομιλίας: %1$d%%</string>
     <string name="model_text">Το τηλέφωνο γράφει το κείμενο χωρίς δίκτυο. Το μοντέλο κατεβαίνει μόνο μία φορά, από το Hugging Face (Parakeet της NVIDIA, άδεια CC BY 4.0).</string>
-    <string name="model_no_cjk">Το μοντέλο καταλαβαίνει 25 ευρωπαϊκές γλώσσες, αλλά όχι κινεζικά ή ιαπωνικά.</string>
+    <string name="model_light">Ελαφρύ μοντέλο</string>
+    <string name="model_light_get">%1$s · %2$d MB · μικρότερο, λίγο λιγότερο ακριβές</string>
+    <string name="model_light_ready">%1$s · έτοιμο, χωρίς ανάγκη δικτύου</string>
+    <string name="model_light_text">Και το ελαφρύ μοντέλο γράφει το κείμενο στο τηλέφωνο, χωρίς δίκτυο. Κατεβαίνει μόνο μία φορά, από το Hugging Face (TinyASR, άδεια Apache 2.0), και καταλαβαίνει μόνο τη γλώσσα που εμφανίζεται.</string>
     <string name="model_done">Το μοντέλο ομιλίας είναι έτοιμο: μπορείτε να υπαγορεύετε από το ρολόι</string>
     <string name="model_failed">Το μοντέλο ομιλίας δεν κατέβηκε: δοκιμάστε ξανά, συνεχίζει από εκεί που σταμάτησε</string>
     <string name="notify_intro">Οι ειδοποιήσεις του τηλεφώνου, οι οδηγίες του Roadstr και η μουσική φτάνουν στο ρολόι.</string>

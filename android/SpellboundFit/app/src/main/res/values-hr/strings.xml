@@ -145,7 +145,10 @@
     <string name="model_get">Preuzmi glasovni model (%d MB)</string>
     <string name="model_loading">Preuzimam glasovni model: %1$d%%</string>
     <string name="model_text">Tekst piše telefon, bez mreže. Model se preuzima samo jednom s Hugging Facea (NVIDIA Parakeet, licenca CC BY 4.0).</string>
-    <string name="model_no_cjk">Model razumije 25 europskih jezika, ali ne kineski i japanski.</string>
+    <string name="model_light">Mali model</string>
+    <string name="model_light_get">%1$s · %2$d MB · manji, malo manje precizan</string>
+    <string name="model_light_ready">%1$s · spreman, mreža nije potrebna</string>
+    <string name="model_light_text">I mali model piše tekst na telefonu, bez mreže. Preuzima se samo jednom s Hugging Facea (TinyASR, licenca Apache 2.0) i razumije samo prikazani jezik.</string>
     <string name="model_done">Glasovni model spreman: možeš diktirati sa sata</string>
     <string name="model_failed">Glasovni model nije preuzet: pokušaj ponovno, nastavlja gdje je stao</string>
     <string name="notify_intro">Obavijesti telefona, upute Roadstra i glazba stižu na sat.</string>

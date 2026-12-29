@@ -145,7 +145,10 @@
     <string name="model_get">Stáhnout hlasový model (%d MB)</string>
     <string name="model_loading">Stahuji hlasový model: %1$d%%</string>
     <string name="model_text">Text píše telefon, bez sítě. Model se stahuje jen jednou z Hugging Face (Parakeet od NVIDIA, licence CC BY 4.0).</string>
-    <string name="model_no_cjk">Model rozumí 25 evropským jazykům, ale ne čínštině a japonštině.</string>
+    <string name="model_light">Malý model</string>
+    <string name="model_light_get">%1$s · %2$d MB · menší, o něco méně přesný</string>
+    <string name="model_light_ready">%1$s · připraven, bez potřeby sítě</string>
+    <string name="model_light_text">I malý model píše text v telefonu, bez sítě. Stahuje se jen jednou z Hugging Face (TinyASR, licence Apache 2.0) a rozumí pouze uvedenému jazyku.</string>
     <string name="model_done">Hlasový model připraven: můžeš diktovat z hodinek</string>
     <string name="model_failed">Hlasový model nestažen: zkus to znovu, naváže tam, kde skončil</string>
     <string name="notify_intro">Oznámení telefonu, pokyny Roadstr a hudba chodí do hodinek.</string>

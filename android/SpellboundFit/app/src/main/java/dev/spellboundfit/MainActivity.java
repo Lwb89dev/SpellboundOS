@@ -73,6 +73,7 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -1367,7 +1368,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
 
     private String callsSummary() {
         boolean names = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED;
-        boolean voice = SpeechModel.supported() ? SpeechModel.installed(this)
+        boolean voice = SpeechModel.supported() ? SpeechModel.installedFor(this, locale().getLanguage()) != null
                 : checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         return (names ? getString(R.string.contacts_names) : getString(R.string.contacts_numbers)) + " · " + (voice ? getString(R.string.dictation_ready) : getString(R.string.dictation_off));
     }
@@ -1439,26 +1440,41 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                     () -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO))), 14);
             return;
         }
-        boolean model = SpeechModel.installed(this);
-        int percent = SpeechModel.progress();
+        // Parakeet knows no Chinese or Japanese; once it is there, the light model has nothing to add.
+        String language = locale().getLanguage();
+        SpeechModel light = SpeechModel.light(language);
+        boolean accurate = SpeechModel.ACCURATE.understands(language), haveAccurate = accurate && SpeechModel.ACCURATE.installed(this);
+        List<View> rows = new ArrayList<>(Arrays.asList(calls, contacts));
+        if (accurate) {
+            rows.add(speechModel(SpeechModel.ACCURATE, getString(R.string.dictation), getString(R.string.model_ready),
+                    getString(R.string.model_get, SpeechModel.ACCURATE.megabytes())));
+        }
+        boolean offerLight = light != null && (!haveAccurate || light.installed(this) || light.progress() >= 0);
+        if (offerLight) {
+            String name = locale().getDisplayLanguage(locale());
+            rows.add(speechModel(light, getString(accurate ? R.string.model_light : R.string.dictation),
+                    getString(R.string.model_light_ready, name), getString(R.string.model_light_get, name, light.megabytes())));
+        }
+        add(body, group(rows.toArray(new View[0])), 14);
+        if (accurate && !haveAccurate) add(body, text(getString(R.string.model_text), 13, muted, false), 10);
+        if (offerLight && !light.installed(this)) add(body, text(getString(R.string.model_light_text), 13, muted, false), 10);
+    }
+
+    /** One speech model: there, being downloaded, or to be downloaded with a tap. */
+    private LinearLayout speechModel(SpeechModel model, String title, String ready, String get) {
+        int percent = model.progress();
         TextView[] detail = new TextView[1];
-        LinearLayout voice = need("mic", getString(R.string.dictation), model, getString(R.string.model_ready),
-                percent >= 0 ? getString(R.string.model_loading, percent)
-                        : getString(R.string.model_get, SpeechModel.BYTES / 1_000_000), () -> {
-                    if (SpeechModel.progress() >= 0) return;
-                    SpeechModel.download(this, text -> {
+        LinearLayout row = need("mic", title, model.installed(this), ready,
+                percent >= 0 ? getString(R.string.model_loading, percent) : get, () -> {
+                    if (model.progress() >= 0) return;
+                    model.download(this, text -> {
                         message(text);
-                        if (SpeechModel.progress() >= 0) detail[0].setText(getString(R.string.model_loading, SpeechModel.progress()));
+                        if (model.progress() >= 0) detail[0].setText(getString(R.string.model_loading, model.progress()));
                         else if (!isDestroyed()) render();
                     });
                 });
-        detail[0] = (TextView) voice.getTag();
-        add(body, group(calls, contacts, voice), 14);
-        if (!model) {
-            add(body, text(getString(R.string.model_text),
-                    13, muted, false), 10);
-        }
-        if (locale().getLanguage().matches("zh|ja")) add(body, text(getString(R.string.model_no_cjk), 13, muted, false), 10);
+        detail[0] = (TextView) row.getTag();
+        return row;
     }
 
     private void renderNotify() {

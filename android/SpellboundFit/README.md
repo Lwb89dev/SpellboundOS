@@ -20,6 +20,12 @@ La dettatura usa Parakeet (NVIDIA) tramite whisper.cpp 1.9.6, compilato con CMak
 Il modello (Parakeet TDT 0.6B v3, CC BY 4.0, 416 MB) non è nell’APK: si scarica una volta da
 **Impostazioni**, con verifica SHA-256. L’audio non lascia il telefono.
 
+Il modello leggero (TinyASR, Apache 2.0, 34–41 MB per gruppo di lingue) usa tinyasr, una libreria in
+Rust: serve Rust 1.100.0 (`rustup toolchain install 1.100.0 --profile minimal`, oppure `RUSTC`).
+Sorgente e libreria standard per Android finiscono in `build/android/tinyasr`, a commit e SHA-256 fissati.
+`speech/tiny_try.cpp` prova il riconoscitore sul computer: compila tinyasr con `rustc` per il PC, con le
+stesse opzioni di `build_tinyasr`, poi collega `tiny.cpp`, `tiny_try.cpp` e la libreria.
+
 ```sh
 make android-apk
 make pixel-watch3-companion

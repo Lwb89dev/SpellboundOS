@@ -145,7 +145,10 @@
     <string name="model_get">Скачать речевую модель (%d МБ)</string>
     <string name="model_loading">Скачивание речевой модели: %1$d%%</string>
     <string name="model_text">Текст пишет телефон, без сети. Модель скачивается один раз с Hugging Face (Parakeet от NVIDIA, лицензия CC BY 4.0).</string>
-    <string name="model_no_cjk">Модель понимает 25 европейских языков, но не китайский и не японский.</string>
+    <string name="model_light">Лёгкая модель</string>
+    <string name="model_light_get">%1$s · %2$d МБ · меньше, чуть менее точная</string>
+    <string name="model_light_ready">%1$s · готова, сеть не нужна</string>
+    <string name="model_light_text">Лёгкая модель тоже пишет текст на телефоне, без сети. Она скачивается один раз с Hugging Face (TinyASR, лицензия Apache 2.0) и понимает только указанный язык.</string>
     <string name="model_done">Речевая модель готова: можно диктовать с часов</string>
     <string name="model_failed">Речевая модель не скачана: попробуйте снова, загрузка продолжится с места остановки</string>
     <string name="notify_intro">Уведомления телефона, подсказки Roadstr и музыка приходят на часы.</string>
