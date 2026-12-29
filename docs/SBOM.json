@@ -244,6 +244,35 @@
       "scope": "required"
     },
     {
+      "type": "library",
+      "name": "tinyasr",
+      "version": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+      "description": "Light speech recognizer in the Android companion (arm64), fetched at build time by build_apk.py and compiled with Rust 1.100.0",
+      "purl": "pkg:github/dkaraush/tinyasr@c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "scope": "required"
+    },
+    {
+      "type": "machine-learning-model",
+      "name": "TinyASR",
+      "version": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "description": "Light speech models downloaded by the owner from the app's settings, not shipped in the APK; SHA-256 of each in SpeechModel.java",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "scope": "optional"
+    },
+    {
       "type": "machine-learning-model",
       "name": "parakeet-tdt-0.6b-v3-q4_k",
       "version": "35156454d1a39de06863303dd209fd2bed6ee079",
