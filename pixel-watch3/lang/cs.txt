@@ -313,6 +313,19 @@ set.privacy.console	USB konzole
 set.privacy.console.open	Otevřená
 set.privacy.console.locked	Zamčená
 set.privacy.note	Žádné sledování, žádné reklamy. Data zůstávají v hodinkách.
+set.nfc	NFC
+update.installing	Instaluje se aktualizace…
+update.failed	Aktualizace se nenainstalovala
+app.pay	Platba
+pay.starting	Příprava…
+pay.ready	Přiložte k terminálu
+pay.read	Terminál kartu přečetl
+pay.read.sub	Platbu provede vaše peněženka
+pay.timeout	Nepřečteno. Klepněte a zkuste znovu
+pay.failed	NFC neodpovídá
+set.nfc.card	Platební karta
+set.nfc.none	Žádná
+set.nfc.note	Pro placení vaší Lightning peněženkou. NFC je zapnuté, jen když je otevřená obrazovka Platba. Kartu nastavte v aplikaci v telefonu.
 set.about.os	Systém
 set.about.display	Displej
 set.about.backlight	Podsvícení

@@ -313,6 +313,19 @@ set.privacy.console	USB-консоль
 set.privacy.console.open	Открыта
 set.privacy.console.locked	Заблокирована
 set.privacy.note	Без слежки и рекламы. Данные остаются на часах.
+set.nfc	NFC
+update.installing	Установка обновления…
+update.failed	Обновление не установлено
+app.pay	Оплата
+pay.starting	Подготовка…
+pay.ready	Поднесите к терминалу
+pay.read	Терминал считал карту
+pay.read.sub	Платёж выполнит ваш кошелёк
+pay.timeout	Не считано. Коснитесь, чтобы повторить
+pay.failed	NFC не отвечает
+set.nfc.card	Платёжная карта
+set.nfc.none	Нет
+set.nfc.note	Для оплаты вашим кошельком Lightning. NFC включён, только пока открыт экран оплаты. Настройте карту в приложении на телефоне.
 set.about.os	Система
 set.about.display	Экран
 set.about.backlight	Подсветка

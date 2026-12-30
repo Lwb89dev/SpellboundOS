@@ -49,6 +49,7 @@ type osRuntime struct {
 	workouts *WorkoutManager
 	nav      *RoadstrLiteEngine
 	updater  *UpdateManager
+	pay      *payManager // the payment card (nfc_pay.go)
 	quota    *StorageQuotaManager
 	ui       *WatchUIShell
 	signer   *NIP46Manager
@@ -172,12 +173,14 @@ func newOSRuntimeWithLogs(ctx context.Context, logs *RingLog) *osRuntime {
 	rt.media = newMediaManager(rt, filepath.Join(defaultStateDir, "media"), defaultMediaQuotaB)
 	rt.workouts = newWorkoutManager(rt)
 	rt.nav = newRoadstrLiteEngine(rt, filepath.Join(defaultStateDir, mapsDirName), defaultMapQuotaB)
-	rt.updater = newUpdateManager(rt, filepath.Join(defaultStateDir, updateStagingDirName), "sol", "seluna-5.28-15165501", "0.3.0-ram", 30, nil)
+	rt.updater = newUpdateManager(rt, filepath.Join(defaultStateDir, updateStagingDirName), updateBoard(), "seluna-5.28-15165501", osVersion, osVersionCode(osVersion), updateKey(rt.logs))
+	rt.pay = newPayManager(defaultStateDir, rt.logs)
 	rt.quota = newStorageQuotaManager(defaultStateDir, 0, 0)
 	rt.watchdog = newWatchdogManager(rt, defaultPstoreDir, watchdogCmdlineEnabled())
 	rt.outbox = newActionOutbox(rt)
 	rt.apps = &watchApps{rt: rt}
 	rt.ui = newWatchUIShell(rt)
+	rt.pay.onEvent = rt.ui.payEvent
 	rt.ui.boost = newCPUBooster(cpufreqDir)
 	// Voice: dictation and calls report to the screen; audio logs to the ring.
 	watchAudio.logs = rt.logs
@@ -477,9 +480,11 @@ func runInit() {
 		if off {
 			cmd = syscall.LINUX_REBOOT_CMD_POWER_OFF
 		}
+		rt.updater.awaitWrite(time.Minute)
 		_ = rt.watchdog.Disarm()
 		return gracefulShutdown(rt.sup, rt.logs, cmd)
 	}
+	rt.updater.restart = func() error { return rt.powerCtl(false) }
 	rt.power.SetOnBatteryEmpty(func(bat BatteryInfo) {
 		appendBatteryLog(rt, fmt.Sprintf("battery empty at %d mV: powering off", bat.VoltageMV))
 		if err := rt.powerCtl(true); err != nil {
@@ -725,6 +730,8 @@ func runWithRuntime(out io.Writer, args []string, rt *osRuntime) error {
 		return runHealthCommand(out, args[1:], rt)
 	case "nav":
 		return runNavCommand(out, args[1:], rt)
+	case "pay":
+		return runPayCommand(out, args[1:], rt.pay)
 	case "update":
 		return runUpdateCommand(out, args[1:], rt)
 	case "storage":

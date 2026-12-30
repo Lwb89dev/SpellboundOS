@@ -250,6 +250,7 @@ type WatchUIShell struct {
 	gx            gestureState
 	crown         crownNorm
 	flashOn       bool // the flashlight screen is showing: keep the display lit
+	payOn         bool // the Pay screen is up (ui_pay.go)
 	flashSince    uiTime
 	hapticDrag    int    // vibration strength under the finger, 0 when not dragging
 	previewAccent string // accent shown while the hue slider is dragged
@@ -777,7 +778,7 @@ func (u *WatchUIShell) screenWentOffLocked() {
 	u.touchLocked = false
 	u.appDark = true
 	u.qs.brightDrag = false
-	for u.topRouteLocked() == routeApps+"flashlight" {
+	for r := u.topRouteLocked(); r == routeApps+"flashlight" || r == routeApps+"pay"; r = u.topRouteLocked() {
 		u.popLocked(false)
 	}
 	u.trackRouteLocked()
@@ -922,6 +923,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			flash := u.flashOn
 			appLit := u.appLitLocked()
 			mapLit := u.navMapLitLocked()
+			paying := u.payLitLocked()
 			moving := u.stepFrameLocked(u.clk())
 			onFace := u.topRouteLocked() == "" && u.navS.sheet == sheetNone
 			clockChanged := minuteKey != u.lastMinute
@@ -943,7 +945,7 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			// answered, declined or gives up (incomingCallTTL): asleep, it would
 			// neither buzz again nor show its two buttons.
 			ringing := u.overlay.active && u.overlay.kind == "incall" && wall.Before(u.overlay.expiresAt)
-			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy || beating || liveChanged || dictating || onCall
+			render := u.dirty || moving || clockChanged || fitnessChanged || workoutLive || hinted || hrBusy || beating || liveChanged || dictating || onCall || paying
 			work := u.takePostLocked() // long presses and finished animations queue hardware work
 			u.mu.Unlock()
 			for _, fn := range work {
@@ -957,6 +959,9 @@ func (u *WatchUIShell) Run(ctx context.Context) error {
 			}
 			if appLit && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("app")
+			}
+			if paying && u.rt != nil && u.rt.power != nil {
+				u.rt.power.NotifyActivity("pay") // the card must answer until the window closes
 			}
 			if mapLit && u.rt != nil && u.rt.power != nil {
 				u.rt.power.NotifyActivity("nav-map") // long enough for the phone's map to arrive and be read

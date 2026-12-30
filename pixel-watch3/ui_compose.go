@@ -86,6 +86,8 @@ func (u *WatchUIShell) sceneForRoute(c *sceneCtx, route string) *uiScene {
 		return c.healthScene()
 	case route == routeApps+"faces":
 		return c.facesScene()
+	case route == routeApps+"pay":
+		return c.payScene()
 	case route == routeApps+"flashlight":
 		return c.flashlightScene()
 	case strings.HasPrefix(route, routeUserApp) && u.rt != nil && u.rt.apps != nil:

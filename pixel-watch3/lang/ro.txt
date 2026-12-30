@@ -313,6 +313,19 @@ set.privacy.console	Consolă USB
 set.privacy.console.open	Deschisă
 set.privacy.console.locked	Blocată
 set.privacy.note	Fără urmărire, fără reclame. Datele rămân pe ceas.
+set.nfc	NFC
+update.installing	Se instalează actualizarea…
+update.failed	Actualizarea nu a fost instalată
+app.pay	Plătește
+pay.starting	Se pregătește…
+pay.ready	Apropie de terminal
+pay.read	Citit de terminal
+pay.read.sub	Plata o face portofelul tău
+pay.timeout	Necitit. Atinge pentru a reîncerca
+pay.failed	NFC nu răspunde
+set.nfc.card	Card de plată
+set.nfc.none	Niciunul
+set.nfc.note	Pentru plata cu portofelul tău Lightning. NFC are curent doar cât ecranul Plătește este deschis. Configurează cardul în aplicația de pe telefon.
 set.about.os	Sistem
 set.about.display	Ecran
 set.about.backlight	Iluminare

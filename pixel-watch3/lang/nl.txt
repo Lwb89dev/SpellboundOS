@@ -313,6 +313,19 @@ set.privacy.console	USB-console
 set.privacy.console.open	Open
 set.privacy.console.locked	Op slot
 set.privacy.note	Geen tracking, geen reclame. Gegevens blijven op het horloge.
+set.nfc	NFC
+update.installing	Update installeren…
+update.failed	Update niet geïnstalleerd
+app.pay	Betalen
+pay.starting	Even geduld…
+pay.ready	Houd bij de terminal
+pay.read	Gelezen door de terminal
+pay.read.sub	Je wallet doet de betaling
+pay.timeout	Niet gelezen. Tik om opnieuw te proberen
+pay.failed	NFC antwoordt niet
+set.nfc.card	Betaalkaart
+set.nfc.none	Geen
+set.nfc.note	Om te betalen met je Lightning-wallet. NFC heeft alleen stroom zolang het scherm Betalen open is. Stel de kaart in de telefoon-app in.
 set.about.os	Systeem
 set.about.display	Scherm
 set.about.backlight	Verlichting

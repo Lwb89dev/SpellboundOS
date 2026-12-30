@@ -313,6 +313,19 @@ set.privacy.console	USB конзола
 set.privacy.console.open	Отворена
 set.privacy.console.locked	Заключена
 set.privacy.note	Без проследяване и реклами. Данните остават на часовника.
+set.nfc	NFC
+update.installing	Инсталиране на актуализацията…
+update.failed	Актуализацията не е инсталирана
+app.pay	Плащане
+pay.starting	Подготовка…
+pay.ready	Доближете до терминала
+pay.read	Прочетено от терминала
+pay.read.sub	Плащането прави вашият портфейл
+pay.timeout	Не е прочетено. Докоснете за нов опит
+pay.failed	NFC не отговаря
+set.nfc.card	Платежна карта
+set.nfc.none	Няма
+set.nfc.note	За плащане с вашия Lightning портфейл. NFC работи само докато екранът за плащане е отворен. Настройте картата в приложението на телефона.
 set.about.os	Система
 set.about.display	Екран
 set.about.backlight	Подсветка

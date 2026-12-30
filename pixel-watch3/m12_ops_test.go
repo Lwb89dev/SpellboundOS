@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"dev.spellboundfit/watch/updatesig"
 )
 
 func TestPowerProfilesAndStorageQuotas(t *testing.T) {
@@ -101,9 +103,9 @@ func FuzzVerifyUpdateManifest(f *testing.F) {
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	f.Add([]byte(`{"schema_version":1,"version":"0.4.0","version_code":40,"board":"sol","image_sha256":"0000","image_size":10,"signature_hex":"aa"}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		var m SignedUpdateManifest
+		var m updatesig.Manifest
 		if json.Unmarshal(raw, &m) == nil {
-			_ = VerifyUpdateManifestSignature(m, pub)
+			_ = updatesig.Verify(m, pub)
 		}
 	})
 }

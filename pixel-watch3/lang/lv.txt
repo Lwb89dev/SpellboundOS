@@ -313,6 +313,19 @@ set.privacy.console	USB konsole
 set.privacy.console.open	Atvērta
 set.privacy.console.locked	Bloķēta
 set.privacy.note	Bez izsekošanas un reklāmām. Dati paliek pulkstenī.
+set.nfc	NFC
+update.installing	Instalē atjauninājumu…
+update.failed	Atjauninājums nav instalēts
+app.pay	Maksāt
+pay.starting	Sagatavo…
+pay.ready	Turiet pie termināļa
+pay.read	Terminālis nolasīja
+pay.read.sub	Maksājumu veic jūsu maks
+pay.timeout	Nav nolasīts. Pieskarieties, lai mēģinātu vēlreiz
+pay.failed	NFC neatbild
+set.nfc.card	Maksājumu karte
+set.nfc.none	Nav
+set.nfc.note	Maksāšanai ar jūsu Lightning maku. NFC ir ieslēgts tikai tad, kad atvērts maksāšanas ekrāns. Karti iestatiet tālruņa lietotnē.
 set.about.os	Sistēma
 set.about.display	Ekrāns
 set.about.backlight	Apgaismojums

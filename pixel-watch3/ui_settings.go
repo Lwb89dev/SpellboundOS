@@ -54,6 +54,7 @@ func init() {
 		{"settings/tiles", "set.tiles", IconWatchFaces, (*sceneCtx).pageTiles, nil},
 		{"settings/apps", "set.apps", IconApps, (*sceneCtx).pageApps, func(c *sceneCtx) bool { return len(c.installedApps()) > 0 }},
 		{"settings/location", "set.location", IconGPS, (*sceneCtx).pageSensors, func(c *sceneCtx) bool { return c.d.sensors.SupportedMask != 0 }},
+		{"settings/nfc", "set.nfc", IconNFC, (*sceneCtx).pageNFC, nil},
 		{"settings/storage", "set.storage", IconStorage, (*sceneCtx).pageStorage, nil},
 		{"settings/privacy", "set.privacy", IconPrivacy, (*sceneCtx).pagePrivacy, nil},
 		{"settings/about", "set.about", IconDeviceInfo, (*sceneCtx).pageAbout, nil},
@@ -756,6 +757,23 @@ func (c *sceneCtx) pagePrivacy(b *listBuilder) {
 	}
 	c.infoRow(b, c.t("set.privacy.console"), console)
 	c.note(b, c.t("set.privacy.note"))
+}
+
+// pageNFC allows paying with the payment card (nfc_pay.go) and shows which
+// card it is.
+func (c *sceneCtx) pageNFC(b *listBuilder) {
+	c.switchRow(b, "set-nfc", IconNFC, c.t("set.nfc"), "", c.d.cfg.NFC,
+		func(cf *OSConfig, on bool) { cf.NFC = on }, nil)
+	name := c.t("set.nfc.none")
+	if c.u.rt != nil && c.u.rt.pay != nil {
+		if card, ok := c.u.rt.pay.Card(); ok {
+			if name = card.Name; name == "" {
+				name = card.Host()
+			}
+		}
+	}
+	c.infoRow(b, c.t("set.nfc.card"), name)
+	c.note(b, c.t("set.nfc.note"))
 }
 
 func (c *sceneCtx) pageAbout(b *listBuilder) {

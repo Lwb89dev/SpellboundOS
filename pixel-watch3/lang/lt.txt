@@ -313,6 +313,19 @@ set.privacy.console	USB konsolė
 set.privacy.console.open	Atvira
 set.privacy.console.locked	Užrakinta
 set.privacy.note	Jokio sekimo, jokių reklamų. Duomenys lieka laikrodyje.
+set.nfc	NFC
+update.installing	Diegiamas naujinimas…
+update.failed	Naujinimas neįdiegtas
+app.pay	Mokėti
+pay.starting	Ruošiama…
+pay.ready	Laikykite prie terminalo
+pay.read	Terminalas nuskaitė
+pay.read.sub	Mokėjimą atlieka jūsų piniginė
+pay.timeout	Nenuskaityta. Palieskite ir bandykite vėl
+pay.failed	NFC neatsako
+set.nfc.card	Mokėjimo kortelė
+set.nfc.none	Nėra
+set.nfc.note	Mokėti savo „Lightning“ pinigine. NFC maitinamas tik kol atidarytas mokėjimo ekranas. Kortelę nustatykite telefono programėlėje.
 set.about.os	Sistema
 set.about.display	Ekranas
 set.about.backlight	Apšvietimas

@@ -313,6 +313,19 @@ set.privacy.console	Κονσόλα USB
 set.privacy.console.open	Ανοιχτή
 set.privacy.console.locked	Κλειδωμένη
 set.privacy.note	Χωρίς παρακολούθηση, χωρίς διαφημίσεις. Τα δεδομένα μένουν στο ρολόι.
+set.nfc	NFC
+update.installing	Εγκατάσταση ενημέρωσης…
+update.failed	Η ενημέρωση δεν εγκαταστάθηκε
+app.pay	Πληρωμή
+pay.starting	Ετοιμασία…
+pay.ready	Πλησιάστε στο τερματικό
+pay.read	Διαβάστηκε από το τερματικό
+pay.read.sub	Την πληρωμή κάνει το πορτοφόλι σας
+pay.timeout	Δεν διαβάστηκε. Αγγίξτε για νέα προσπάθεια
+pay.failed	Το NFC δεν απαντά
+set.nfc.card	Κάρτα πληρωμών
+set.nfc.none	Καμία
+set.nfc.note	Για πληρωμές με το Lightning πορτοφόλι σας. Το NFC έχει ρεύμα μόνο όσο είναι ανοιχτή η οθόνη Πληρωμή. Ρυθμίστε την κάρτα στην εφαρμογή του τηλεφώνου.
 set.about.os	Σύστημα
 set.about.display	Οθόνη
 set.about.backlight	Οπίσθιος φωτισμός

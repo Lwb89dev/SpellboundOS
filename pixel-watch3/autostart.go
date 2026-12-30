@@ -51,6 +51,9 @@ var autostartSteps = [][]string{
 	{"diag", "insmod-vendor", "cs40l26-i2c.ko"},
 	{"haptics", "reinit"},
 	{"power", "cpu", "schedutil"},
+	// The bootloader leaves the NFC controller enabled: off until the Pay
+	// screen wants it (nfc_pay.go).
+	{"power", "nfc", "boot"},
 	// BLE companion link with the pairing key kept in the state directory.
 	{"companion", "ble-autostart"},
 	// Every driver we use is loaded now: drop the bootloader's clock and bus
@@ -80,6 +83,9 @@ func autostartEnabled(cmdline string) bool {
 // line per step in the system log (`sys log`).
 func runAutostart(rt *osRuntime) {
 	start := time.Now()
+	if rt.updater != nil {
+		rt.updater.AfterBoot()
+	}
 	run := func(args []string) error { return runWithRuntime(new(bytes.Buffer), args, rt) }
 	logf := func(format string, args ...any) { rt.logs.Log("notice", "autostart", format, args...) }
 	// The display first, as soon as the kernel has settled.

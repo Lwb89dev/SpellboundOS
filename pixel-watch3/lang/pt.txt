@@ -313,6 +313,19 @@ set.privacy.console	Consola USB
 set.privacy.console.open	Aberta
 set.privacy.console.locked	Bloqueada
 set.privacy.note	Sem rastreio nem anúncios. Os dados ficam no relógio.
+set.nfc	NFC
+update.installing	A instalar a atualização…
+update.failed	Atualização não instalada
+app.pay	Pagar
+pay.starting	Um momento…
+pay.ready	Aproxime do terminal
+pay.read	Lido pelo terminal
+pay.read.sub	A sua carteira faz o pagamento
+pay.timeout	Não lido. Toque para tentar de novo
+pay.failed	O NFC não responde
+set.nfc.card	Cartão de pagamento
+set.nfc.none	Nenhum
+set.nfc.note	Para pagar com a sua carteira Lightning. O NFC só tem energia com o ecrã Pagar aberto. Configure o cartão na app do telefone.
 set.about.os	Sistema
 set.about.display	Ecrã
 set.about.backlight	Luz do ecrã

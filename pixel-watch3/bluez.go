@@ -123,6 +123,9 @@ func (peripheral *watchGATT) process() error {
 		if err != nil {
 			return err
 		}
+		if len(reply) == 0 {
+			continue
+		}
 		wire := binary.LittleEndian.AppendUint16(nil, uint16(len(reply)))
 		wire = append(wire, reply...)
 		for offset := 0; offset < len(wire); offset += 20 {

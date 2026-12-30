@@ -27,6 +27,7 @@ const (
 	hciEvtNumCompPkts         = 0x13
 	hciEvtLEMeta              = 0x3E
 	hciLESubConnComplete      = 0x01
+	hciLESubConnUpdate        = 0x03
 	hciLESubRemoteConnParamRq = 0x06
 	hciLESubEnhConnComp       = 0x0A
 	hciLESubEnhConnCompV2     = 0x1D
@@ -624,6 +625,9 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 			return
 		}
 		sub := payload[0]
+		if btFrames.noteLEParams(payload) {
+			s.logf("info", "BLE link: interval %.2f ms, latency %d", float64(btFrames.interval.Load())*1.25, btFrames.latency.Load())
+		}
 		if (sub == hciLESubConnComplete || sub == hciLESubEnhConnComp || sub == hciLESubEnhConnCompV2) && payload[1] == 0x00 {
 			handle := binary.LittleEndian.Uint16(payload[2:4]) & 0x0FFF
 			s.stateMu.Lock()
@@ -677,6 +681,8 @@ func (s *HCIGATTServer) handleHCIEvent(ctx context.Context, evCode byte, payload
 		if s.connected && s.connHandle == handle {
 			s.connected = false
 			s.notifying = false
+			btFrames.interval.Store(0)
+			btFrames.latency.Store(0)
 			if s.hub != nil {
 				go s.hub.LinkClosed()
 			}

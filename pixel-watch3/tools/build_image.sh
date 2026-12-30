@@ -67,7 +67,7 @@ fail() {
 
 # The init, the initramfs (where the kernel config says), the kernel, the image.
 (cd pixel-watch3 && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 GOFIPS140=v1.0.0 \
-    $GO build -trimpath -ldflags="-s -w" -o "$root/$init" .)
+    $GO build -trimpath -ldflags="-s -w -X main.osVersion=$name" -o "$root/$init" .)
 initramfs=$(sed -n 's/^CONFIG_INITRAMFS_SOURCE="\(.*\)"$/\1/p' "$KERNEL_OUT/.config")
 [[ -n $initramfs ]] || fail "the kernel config embeds no initramfs"
 # The path is kept in the image (CONFIG_IKCONFIG): it must be relative, and
@@ -95,6 +95,8 @@ if (( release )); then
     (cd "$out" && sha256sum -- "$(basename "$img")" kernel.config > SHA256SUMS)
     cat "$out/SHA256SUMS"
     echo "commit $(git rev-parse HEAD)"
+    echo "Sign it for updates over Bluetooth (the owner, docs/UPDATES.md):"
+    echo "  cd pixel-watch3 && go run ./cmd/update-sign sign <private key file> $name ../$img ../$out/update.json"
 else
     sha256sum -- "$img"
 fi

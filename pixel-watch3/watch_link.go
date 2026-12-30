@@ -389,5 +389,13 @@ func (session *watchLink) reply(psk, packet []byte, device watchDevice) ([]byte,
 		(frame.payload[2] == chunkKindFace || frame.payload[2] == chunkKindApp) {
 		return session.seal((controlFrame{kind: msgNack, seq: frame.seq}).encode())
 	}
-	return session.seal(dispatchControl(device, frame).encode())
+	// The keys of a payment card and a new system need a session with keys of its own.
+	if session.version < 2 && (frame.kind == msgCardSet || (frame.kind >= msgUpdateQuery && frame.kind <= msgUpdateCancel)) {
+		return session.seal((controlFrame{kind: msgNack, seq: frame.seq}).encode())
+	}
+	answer := dispatchControl(device, frame)
+	if answer.kind == 0 {
+		return nil, nil // a piece of an update that wants no answer
+	}
+	return session.seal(answer.encode())
 }

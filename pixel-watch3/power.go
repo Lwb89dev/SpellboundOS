@@ -1029,6 +1029,8 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 		return runPowerCPUCommand(out, args[1:], cpufreqDir)
 	case "sync-state":
 		return runPowerSyncStateCommand(out, args[1:], platformDevicesDir)
+	case "nfc":
+		return runPowerNFCCommand(out, args[1:], watchNFC)
 	case "gauge":
 		return runPowerGaugeCommand(out, args[1:])
 	case "deep-idle":
@@ -1219,7 +1221,7 @@ func runPowerCommand(out io.Writer, args []string, rt *osRuntime) error {
 			return errors.New("usage: power wakelock list | acquire <owner> [seconds] | release <token>")
 		}
 	default:
-		return errors.New("usage: power status | wake | brightness <1-100> | cpu [governor] | suspend [--force] | suspend-test <s> | log | wakelock ...")
+		return errors.New("usage: power status | wake | brightness <1-100> | cpu [governor] | nfc [off|on] | suspend [--force] | suspend-test <s> | log | wakelock ...")
 	}
 }
 

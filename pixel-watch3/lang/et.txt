@@ -313,6 +313,19 @@ set.privacy.console	USB-konsool
 set.privacy.console.open	Avatud
 set.privacy.console.locked	Lukus
 set.privacy.note	Ei jälgimist ega reklaami. Andmed jäävad kella.
+set.nfc	NFC
+update.installing	Uuenduse paigaldamine…
+update.failed	Uuendust ei paigaldatud
+app.pay	Maksa
+pay.starting	Valmistun…
+pay.ready	Hoia terminali lähedal
+pay.read	Terminal luges kaardi
+pay.read.sub	Makse teeb sinu rahakott
+pay.timeout	Ei loetud. Puuduta, et uuesti proovida
+pay.failed	NFC ei vasta
+set.nfc.card	Maksekaart
+set.nfc.none	Puudub
+set.nfc.note	Maksmiseks oma Lightningu rahakotiga. NFC-l on vool ainult siis, kui maksmise kuva on avatud. Seadista kaart telefoni rakenduses.
 set.about.os	Süsteem
 set.about.display	Ekraan
 set.about.backlight	Taustvalgus

@@ -211,6 +211,10 @@ var gallerySteps = []gallerySetup{
 	{"appearance", func(fx *uiFix) { fx.open("settings/appearance") }},
 	{"accent-picker", func(fx *uiFix) { fx.open("settings/accent") }},
 	{"notifications-settings", func(fx *uiFix) { fx.open("settings/notifications") }},
+	{"pay-ready", func(fx *uiFix) { payGallery(fx, payReady) }},
+	{"pay-read", func(fx *uiFix) { payGallery(fx, payRead) }},
+	{"pay-timeout", func(fx *uiFix) { payGallery(fx, payTimeout) }},
+	{"settings-nfc", func(fx *uiFix) { fx.open("settings/nfc") }},
 	{"battery-settings", func(fx *uiFix) { fx.open("settings/battery") }},
 	{"workout-menu", func(fx *uiFix) { fx.open("workout") }},
 	{"workout-menu-more", func(fx *uiFix) {
@@ -419,4 +423,14 @@ func heartShot(fx *uiFix, phase hrNowPhase, outcome hrNowOutcome) {
 	}
 	fx.ui.data = fx.ui.collect(nil, true)
 	fx.ui.mu.Unlock()
+}
+
+func payGallery(fx *uiFix, phase payPhase) {
+	fx.rt.pay = newPayManager(fx.dir, nil)
+	card := testBoltCard()
+	if err := fx.rt.pay.setCard(&card); err != nil {
+		fx.t.Fatal(err)
+	}
+	fx.open("pay") // the setting is off: nothing starts by itself
+	fx.rt.pay.setPhase(phase, fx.ui.now().Add(42*time.Second))
 }

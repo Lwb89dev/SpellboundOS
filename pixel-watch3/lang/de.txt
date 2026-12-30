@@ -313,6 +313,19 @@ set.privacy.console	USB-Konsole
 set.privacy.console.open	Offen
 set.privacy.console.locked	Gesperrt
 set.privacy.note	Kein Tracking, keine Werbung. Daten bleiben auf der Uhr.
+set.nfc	NFC
+update.installing	Update wird installiert…
+update.failed	Update nicht installiert
+app.pay	Bezahlen
+pay.starting	Einen Moment…
+pay.ready	Ans Terminal halten
+pay.read	Vom Terminal gelesen
+pay.read.sub	Deine Wallet führt die Zahlung aus
+pay.timeout	Nicht gelesen. Tippen für neuen Versuch
+pay.failed	NFC antwortet nicht
+set.nfc.card	Zahlungskarte
+set.nfc.none	Keine
+set.nfc.note	Zum Bezahlen mit deiner Lightning-Wallet. NFC hat nur Strom, solange der Bezahlen-Bildschirm offen ist. Richte die Karte in der Handy-App ein.
 set.about.os	System
 set.about.display	Display
 set.about.backlight	Beleuchtung

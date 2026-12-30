@@ -313,6 +313,19 @@ set.privacy.console	USB-konsoli
 set.privacy.console.open	Auki
 set.privacy.console.locked	Lukittu
 set.privacy.note	Ei seurantaa, ei mainoksia. Tiedot pysyvät kellossa.
+set.nfc	NFC
+update.installing	Asennetaan päivitystä…
+update.failed	Päivitystä ei asennettu
+app.pay	Maksa
+pay.starting	Valmistellaan…
+pay.ready	Pidä lähellä päätettä
+pay.read	Pääte luki kortin
+pay.read.sub	Lompakkosi tekee maksun
+pay.timeout	Ei luettu. Yritä uudelleen napauttamalla
+pay.failed	NFC ei vastaa
+set.nfc.card	Maksukortti
+set.nfc.none	Ei mitään
+set.nfc.note	Maksamiseen Lightning-lompakollasi. NFC:ssä on virta vain, kun Maksa-näyttö on auki. Määritä kortti puhelimen sovelluksessa.
 set.about.os	Järjestelmä
 set.about.display	Näyttö
 set.about.backlight	Taustavalo

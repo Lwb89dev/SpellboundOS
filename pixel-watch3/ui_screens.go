@@ -696,6 +696,7 @@ func (c *sceneCtx) launcherApps() []launcherApp {
 		{"road", "app.roadstr", IconMapPin, routeApps + "road", always},
 		{"faces", "app.faces", IconWatchFaces, routeApps + "faces", always},
 		{"flashlight", "app.flashlight", IconFlashlight, routeApps + "flashlight", func(c *sceneCtx) bool { return c.u.rt != nil && c.u.rt.power != nil }},
+		{"pay", "app.pay", IconNFC, routeApps + "pay", (*sceneCtx).canPay},
 		{"settings", "app.settings", IconSettings, routeSettings, always},
 	}
 	for _, in := range c.installedApps() {

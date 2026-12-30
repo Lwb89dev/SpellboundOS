@@ -313,6 +313,19 @@ set.privacy.console	USB-konsol
 set.privacy.console.open	Öppen
 set.privacy.console.locked	Låst
 set.privacy.note	Ingen spårning, ingen reklam. Data stannar på klockan.
+set.nfc	NFC
+update.installing	Installerar uppdateringen…
+update.failed	Uppdateringen installerades inte
+app.pay	Betala
+pay.starting	Förbereder…
+pay.ready	Håll nära terminalen
+pay.read	Läst av terminalen
+pay.read.sub	Din plånbok gör betalningen
+pay.timeout	Inte läst. Tryck för att försöka igen
+pay.failed	NFC svarar inte
+set.nfc.card	Betalkort
+set.nfc.none	Inget
+set.nfc.note	För att betala med din Lightning-plånbok. NFC har ström bara när skärmen Betala är öppen. Ställ in kortet i mobilappen.
 set.about.os	System
 set.about.display	Skärm
 set.about.backlight	Bakgrundsljus

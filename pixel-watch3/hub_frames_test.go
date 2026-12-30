@@ -41,3 +41,31 @@ func TestHubFrameCountsString(t *testing.T) {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
 }
+
+func TestBTFrameCountsLinkParameters(t *testing.T) {
+	var c btFrameCounts
+	legacy := make([]byte, 19)
+	legacy[0], legacy[12], legacy[14] = hciLESubConnComplete, 36, 0 // 45 ms
+	enhanced := make([]byte, 31)
+	enhanced[0], enhanced[24], enhanced[26] = hciLESubEnhConnComp, 24, 1   // 30 ms
+	update := []byte{hciLESubConnUpdate, 0, 0x40, 0, 80, 0, 2, 0, 0xF4, 1} // 100 ms
+	for _, step := range []struct {
+		event []byte
+		want  string
+	}{
+		{legacy, "bt=le:0,acl:0,ciev:0,evt:0,int_us:45000,lat:0"},
+		{enhanced, "bt=le:0,acl:0,ciev:0,evt:0,int_us:30000,lat:1"},
+		{update, "bt=le:0,acl:0,ciev:0,evt:0,int_us:100000,lat:2"},
+	} {
+		if !c.noteLEParams(step.event) || c.String() != step.want {
+			t.Errorf("%x: %s, want %s", step.event, c.String(), step.want)
+		}
+	}
+	failed := append([]byte(nil), update...)
+	failed[1], failed[4] = 0x3B, 6
+	for _, event := range [][]byte{nil, failed, update[:6], legacy[:13], {hciLESubRemoteConnParamRq, 0, 1, 2, 3, 4, 5, 6, 7, 8}} {
+		if c.noteLEParams(event) || c.interval.Load() != 80 {
+			t.Errorf("%x changed the parameters", event)
+		}
+	}
+}

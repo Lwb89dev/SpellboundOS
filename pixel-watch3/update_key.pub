@@ -1,0 +1,3 @@
+# The Ed25519 public key that signs SpellboundOS updates (docs/UPDATES.md).
+# The private half is kept outside the repository. Changing this key locks out watches that have it.
+ed75f3a7d522eb718f422f8a9f7942172f7ff23ab45e1ceadc94575749f28eee

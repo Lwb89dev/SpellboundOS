@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -22,13 +23,44 @@ var hubFrames hubFrameCounts
 // btFrameCounts counts what the Bluetooth controller handed over since boot,
 // for the same reason: BLE data (le), data of the hands-free link (acl), the
 // phone's indicator reports on it (ciev) and controller events (evt).
-type btFrameCounts struct{ le, acl, ciev, evt atomic.Int64 }
+type btFrameCounts struct {
+	le, acl, ciev, evt atomic.Int64
+	// The BLE connection parameters in use, chosen by the phone: the radio
+	// wakes once per interval (1.25 ms units) and may skip latency of them.
+	interval, latency atomic.Int64
+}
+
+// noteLEParams keeps the parameters out of an LE connection event: connection
+// complete (three forms) or connection update complete.
+func (c *btFrameCounts) noteLEParams(payload []byte) bool {
+	if len(payload) < 2 || payload[1] != 0 {
+		return false
+	}
+	at := 0
+	switch payload[0] {
+	case hciLESubConnComplete:
+		at = 12
+	case hciLESubConnUpdate:
+		at = 4
+	case hciLESubEnhConnComp, hciLESubEnhConnCompV2:
+		at = 24
+	default:
+		return false
+	}
+	if len(payload) < at+4 {
+		return false
+	}
+	c.interval.Store(int64(binary.LittleEndian.Uint16(payload[at:])))
+	c.latency.Store(int64(binary.LittleEndian.Uint16(payload[at+2:])))
+	return true
+}
 
 var btFrames btFrameCounts
 
 // String is the battery-log field.
 func (c *btFrameCounts) String() string {
-	return fmt.Sprintf("bt=le:%d,acl:%d,ciev:%d,evt:%d", c.le.Load(), c.acl.Load(), c.ciev.Load(), c.evt.Load())
+	return fmt.Sprintf("bt=le:%d,acl:%d,ciev:%d,evt:%d,int_us:%d,lat:%d", c.le.Load(), c.acl.Load(), c.ciev.Load(), c.evt.Load(),
+		c.interval.Load()*1250, c.latency.Load())
 }
 
 // Kinds of hub frame, for hubFrameCounts.note.

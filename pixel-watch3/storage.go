@@ -74,6 +74,10 @@ type OSConfig struct {
 
 	// PhoneCalls turns Bluetooth Classic on for calls on the watch (bt_classic.go).
 	PhoneCalls bool `json:"phone_calls,omitempty"`
+
+	// NFC allows paying with the payment card (nfc_pay.go). Off by default. The
+	// controller has power only while the Pay screen is open.
+	NFC bool `json:"nfc,omitempty"`
 }
 
 // hapticsStrength is the vibration strength in percent of full power.

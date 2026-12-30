@@ -313,6 +313,19 @@ set.privacy.console	USB-konsol
 set.privacy.console.open	Åben
 set.privacy.console.locked	Låst
 set.privacy.note	Ingen sporing, ingen reklamer. Data bliver på uret.
+set.nfc	NFC
+update.installing	Installerer opdateringen…
+update.failed	Opdateringen blev ikke installeret
+app.pay	Betal
+pay.starting	Gør klar…
+pay.ready	Hold tæt på terminalen
+pay.read	Læst af terminalen
+pay.read.sub	Din wallet foretager betalingen
+pay.timeout	Ikke læst. Tryk for at prøve igen
+pay.failed	NFC svarer ikke
+set.nfc.card	Betalingskort
+set.nfc.none	Intet
+set.nfc.note	Til betaling med din Lightning-wallet. NFC har kun strøm, mens Betal-skærmen er åben. Opsæt kortet i telefonens app.
 set.about.os	System
 set.about.display	Skærm
 set.about.backlight	Baggrundslys

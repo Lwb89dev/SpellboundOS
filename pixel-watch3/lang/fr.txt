@@ -313,6 +313,19 @@ set.privacy.console	Console USB
 set.privacy.console.open	Ouverte
 set.privacy.console.locked	Verrouillée
 set.privacy.note	Sans pistage ni pub. Les données restent sur la montre.
+set.nfc	NFC
+update.installing	Installation de la mise à jour…
+update.failed	Mise à jour non installée
+app.pay	Payer
+pay.starting	Un instant…
+pay.ready	Approchez du terminal
+pay.read	Lu par le terminal
+pay.read.sub	Votre portefeuille fait le paiement
+pay.timeout	Non lu. Touchez pour réessayer
+pay.failed	Le NFC ne répond pas
+set.nfc.card	Carte de paiement
+set.nfc.none	Aucune
+set.nfc.note	Pour payer avec votre portefeuille Lightning. Le NFC n'est alimenté que lorsque l'écran Payer est ouvert. Configurez la carte dans l'app du téléphone.
 set.about.os	Système
 set.about.display	Écran
 set.about.backlight	Rétroéclairage

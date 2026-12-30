@@ -313,6 +313,19 @@ set.privacy.console	Konsola USB
 set.privacy.console.open	Otwarta
 set.privacy.console.locked	Zablokowana
 set.privacy.note	Bez śledzenia i reklam. Dane zostają na zegarku.
+set.nfc	NFC
+update.installing	Instalowanie aktualizacji…
+update.failed	Nie zainstalowano aktualizacji
+app.pay	Zapłać
+pay.starting	Przygotowanie…
+pay.ready	Zbliż do terminala
+pay.read	Terminal odczytał kartę
+pay.read.sub	Płatność wykona twój portfel
+pay.timeout	Nie odczytano. Dotknij, by spróbować ponownie
+pay.failed	NFC nie odpowiada
+set.nfc.card	Karta płatnicza
+set.nfc.none	Brak
+set.nfc.note	Do płacenia portfelem Lightning. NFC ma zasilanie tylko, gdy ekran Zapłać jest otwarty. Kartę ustawisz w aplikacji na telefonie.
 set.about.os	System
 set.about.display	Ekran
 set.about.backlight	Podświetlenie

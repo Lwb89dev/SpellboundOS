@@ -313,6 +313,19 @@ set.privacy.console	USB-konzol
 set.privacy.console.open	Nyitott
 set.privacy.console.locked	Zárolt
 set.privacy.note	Nincs követés, nincs reklám. Az adatok az órán maradnak.
+set.nfc	NFC
+update.installing	Frissítés telepítése…
+update.failed	A frissítés nem települt
+app.pay	Fizetés
+pay.starting	Előkészítés…
+pay.ready	Tartsa a terminálhoz
+pay.read	A terminál beolvasta
+pay.read.sub	A fizetést a tárcája végzi
+pay.timeout	Nem olvasta be. Koppintson az újrapróbáláshoz
+pay.failed	Az NFC nem válaszol
+set.nfc.card	Fizetőkártya
+set.nfc.none	Nincs
+set.nfc.note	Fizetéshez a Lightning-tárcájával. Az NFC csak a Fizetés képernyő megnyitásakor kap áramot. A kártyát a telefonos alkalmazásban állítsa be.
 set.about.os	Rendszer
 set.about.display	Kijelző
 set.about.backlight	Háttérvilágítás

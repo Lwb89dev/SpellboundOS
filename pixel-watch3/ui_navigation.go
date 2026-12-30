@@ -282,7 +282,7 @@ func (u *WatchUIShell) openNamedLocked(name string, animate bool) bool {
 	case "quick", "qs", "shade", "quick-settings":
 		u.goHomeLocked()
 		u.openSheetLocked(sheetQS, animate)
-	case "workout", "media", "road", "roadstr", "nav", "clock", "health", "faces", "flashlight", "alarms", "timer", "stopwatch", "podcasts", "audiobooks":
+	case "workout", "media", "road", "roadstr", "nav", "clock", "health", "faces", "flashlight", "pay", "alarms", "timer", "stopwatch", "podcasts", "audiobooks":
 		if name == "roadstr" || name == "nav" {
 			name = "road"
 		}
@@ -386,6 +386,7 @@ func (u *WatchUIShell) trackRouteLocked() {
 	}
 	u.syncNavMapLocked()
 	u.syncWorkoutLinkLocked()
+	u.syncPayLocked()
 	on := u.topRouteLocked() == routeApps+"flashlight"
 	if on == u.flashOn {
 		return

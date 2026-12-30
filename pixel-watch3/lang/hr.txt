@@ -313,6 +313,19 @@ set.privacy.console	USB konzola
 set.privacy.console.open	Otvorena
 set.privacy.console.locked	Zaključana
 set.privacy.note	Bez praćenja, bez oglasa. Podaci ostaju na satu.
+set.nfc	NFC
+update.installing	Instaliranje ažuriranja…
+update.failed	Ažuriranje nije instalirano
+app.pay	Plati
+pay.starting	Priprema…
+pay.ready	Prislonite uz terminal
+pay.read	Terminal je pročitao
+pay.read.sub	Plaćanje obavlja vaš novčanik
+pay.timeout	Nije pročitano. Dodirnite za novi pokušaj
+pay.failed	NFC ne odgovara
+set.nfc.card	Platna kartica
+set.nfc.none	Nema
+set.nfc.note	Za plaćanje vašim Lightning novčanikom. NFC ima napajanje samo dok je otvoren zaslon Plati. Karticu postavite u aplikaciji na telefonu.
 set.about.os	Sustav
 set.about.display	Zaslon
 set.about.backlight	Pozadinsko svjetlo

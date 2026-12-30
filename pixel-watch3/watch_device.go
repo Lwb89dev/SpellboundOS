@@ -186,6 +186,18 @@ func dispatchControl(device watchDevice, frame controlFrame) controlFrame {
 		if apps, ok := device.(watchAppsSink); ok && apps.removeApp(string(frame.payload)) == nil {
 			reply.kind = msgAck
 		}
+	case msgCardSet:
+		if sink, ok := device.(watchCardSink); ok && sink.setPaymentCard(frame.payload) == nil {
+			reply.kind = msgAck
+		}
+	case msgCardQuery:
+		if sink, ok := device.(watchCardSink); ok {
+			reply.kind, reply.payload = msgCardInfo, sink.paymentCardInfo()
+		}
+	case msgUpdateQuery, msgUpdateBegin, msgUpdateData, msgUpdateApply, msgUpdateCancel:
+		if sink, ok := device.(watchUpdateSink); ok {
+			reply.kind, reply.payload = sink.updateMessage(frame.kind, frame.payload)
+		}
 	case msgChunk:
 		if cs, ok := device.(watchChunkSink); ok {
 			if ackPayload, err := cs.receiveChunk(frame.payload); err == nil {

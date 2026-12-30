@@ -313,6 +313,19 @@ set.privacy.console	USB 控制台
 set.privacy.console.open	开放
 set.privacy.console.locked	已锁定
 set.privacy.note	无跟踪，无广告。数据保留在手表上。
+set.nfc	NFC
+update.installing	正在安装更新…
+update.failed	更新未安装
+app.pay	付款
+pay.starting	准备中…
+pay.ready	请靠近收款终端
+pay.read	终端已读取
+pay.read.sub	付款由您的钱包完成
+pay.timeout	未读取。轻触重试
+pay.failed	NFC 无响应
+set.nfc.card	付款卡
+set.nfc.none	无
+set.nfc.note	用于通过您的 Lightning 钱包付款。NFC 仅在付款界面打开时通电。请在手机应用中设置付款卡。
 set.about.os	系统
 set.about.display	显示屏
 set.about.backlight	背光
