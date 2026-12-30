@@ -53,6 +53,9 @@ public final class BleWatchClient {
         default void onVoiceStart(Protocol.VoiceStart start) {}
         default void onVoiceData(Protocol.VoiceData data) {}
         default void onVoiceEnd(long session, int reason) {}
+        default void onCardInfo(int seq, Protocol.CardInfo info) {}
+        default void onUpdateInfo(int seq, Protocol.UpdateInfo info) {}
+        default void onUpdateAck(int seq, long next) {}
     }
 
     /** What the pairing screen needs to hear. Callbacks arrive on a Bluetooth or main-looper thread. */
@@ -74,7 +77,10 @@ public final class BleWatchClient {
     private final SecureLink secureLink;
     private final Records records = new Records();
     private final Handler timer = new Handler(Looper.getMainLooper());
-    private final Deque<byte[]> writes = new ArrayDeque<>();
+    /** One write to the characteristic; a quick one is not answered by the watch, only by the radio. */
+    private record Write(byte[] bytes, boolean quick) {}
+
+    private final Deque<Write> writes = new ArrayDeque<>();
     private final AtomicInteger seqCounter = new AtomicInteger();
     private Listener listener;
     private PairingListener pairingListener;
@@ -218,6 +224,36 @@ public final class BleWatchClient {
         return enqueue(secureLink.encrypt(frame));
     }
 
+    /**
+     * Sends a frame without waiting for the watch's answer to each write: several fit in one radio exchange.
+     * For long transfers, which check by themselves what arrived.
+     */
+    public synchronized boolean sendQuick(byte[] frame) {
+        if (state != State.READY || output == null) return false;
+        boolean can = !legacy && (output.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+        return enqueue(secureLink.encrypt(frame), can);
+    }
+
+    /** How many more writes the queue takes. */
+    public synchronized int room() {
+        return MAX_CHUNKS - writes.size();
+    }
+
+    /** A fast link costs both batteries: only while something long is being sent. */
+    public synchronized void setFast(boolean fast) {
+        if (gatt == null) return;
+        try {
+            gatt.requestConnectionPriority(fast ? BluetoothGatt.CONNECTION_PRIORITY_HIGH
+                    : BluetoothGatt.CONNECTION_PRIORITY_BALANCED);
+            if (fast) {
+                gatt.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK,
+                        BluetoothDevice.PHY_OPTION_NO_PREFERRED);
+            }
+        } catch (SecurityException ignored) {
+            // Without the permission the link is about to close anyway.
+        }
+    }
+
     private synchronized void fail() {
         clear();
         setState(State.FAILED);
@@ -254,27 +290,33 @@ public final class BleWatchClient {
     }
 
     private boolean enqueue(byte[] packet) {
+        return enqueue(packet, false);
+    }
+
+    private boolean enqueue(byte[] packet, boolean quick) {
         if (output == null) return false;
         byte[] wire = legacy ? packet : Records.encode(packet);
         if (legacy && wire.length > chunkSize) return false;
         int chunks = (wire.length + chunkSize - 1) / chunkSize;
         if (writes.size() + chunks > MAX_CHUNKS) return false;
         for (int i = 0; i < wire.length; i += chunkSize) {
-            writes.add(Arrays.copyOfRange(wire, i, Math.min(i + chunkSize, wire.length)));
+            writes.add(new Write(Arrays.copyOfRange(wire, i, Math.min(i + chunkSize, wire.length)), quick));
         }
         return startWrite();
     }
 
     private boolean startWrite() {
         if (writing || writes.isEmpty()) return true;
-        byte[] chunk = writes.peek();
+        byte[] chunk = writes.peek().bytes;
+        int type = writes.peek().quick ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
         try {
             boolean accepted;
             if (Build.VERSION.SDK_INT >= 33) {
-                accepted = gatt.writeCharacteristic(output, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                accepted = gatt.writeCharacteristic(output, chunk, type)
                         == BluetoothStatusCodes.SUCCESS;
             } else {
-                output.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+                output.setWriteType(type);
                 accepted = output.setValue(chunk) && gatt.writeCharacteristic(output);
             }
             if (accepted) {
@@ -352,6 +394,15 @@ public final class BleWatchClient {
                             break;
                         case Protocol.MSG_APPS_ENTRY:
                             listener.onAppEntry(frame.seq, Protocol.decodeAppEntry(frame.payload));
+                            break;
+                        case Protocol.MSG_CARD_INFO:
+                            listener.onCardInfo(frame.seq, Protocol.decodeCardInfo(frame.payload));
+                            break;
+                        case Protocol.MSG_UPDATE_INFO:
+                            listener.onUpdateInfo(frame.seq, Protocol.decodeUpdateInfo(frame.payload));
+                            break;
+                        case Protocol.MSG_UPDATE_ACK:
+                            listener.onUpdateAck(frame.seq, Protocol.decodeUpdateAck(frame.payload));
                             break;
                         case Protocol.MSG_NAV_MAP_WANT:
                             listener.onNavMapWant(Protocol.decodeNavMapWant(frame.payload));

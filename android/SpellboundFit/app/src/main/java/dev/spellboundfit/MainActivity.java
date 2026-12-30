@@ -68,7 +68,11 @@ import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.service.CompanionForegroundService;
 import dev.spellboundfit.service.SpeechModel;
 import dev.spellboundfit.service.WatchNotificationListener;
+import dev.spellboundfit.pay.CardRequest;
+import dev.spellboundfit.pay.CardSetup;
 import dev.spellboundfit.store.Sources;
+import dev.spellboundfit.update.UpdateCheck;
+import dev.spellboundfit.update.UpdateLink;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.LocalDate;
@@ -103,6 +107,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private static final int NOTIFY = 10;
     private static final int LOOK = 11;
     private static final int RELAYS = 12;
+    private static final int CARD = 13;
     private static final String LIGHTNING_ADDRESS = "lwb89@blink.sv";
     private static final String LINK_WANTED = "link_wanted";
     private static final String FX_PAGE = "file:///android_asset/fx/effects.html";
@@ -127,7 +132,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     private LinearLayout body;
     private LinearLayout navigation;
     private ScrollView scroll;
-    private final int[] scrollPositions = new int[13];
+    private final int[] scrollPositions = new int[14];
     private BiostatsPanel biostats;
     private StorePanel store;
     private RelaysPanel relays;
@@ -250,7 +255,27 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             message(getString(R.string.key_migrate_failed));
         }
         render();
-        if (restored == null) resumeLink();
+        if (restored == null) {
+            resumeLink();
+            openCardLink(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openCardLink(intent);
+    }
+
+    /** A wallet service's page opened boltcard://program?url=… to give out a card. */
+    private void openCardLink(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null || onboarding != null) return;
+        String link = intent.getData().toString();
+        intent.setData(null); // not again after a rotation
+        root = SETTINGS;
+        tab = CARD;
+        render();
+        setUpCard(link);
     }
 
     /** The guide opens onto the app: it shrinks into the middle, as the watch's own guide does. */
@@ -305,6 +330,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
     @Override
     protected void onPause() {
         CompanionForegroundService.setObserver(null);
+        UpdateLink.setObserver(null);
         if (effectsWeb != null) effectsWeb.onPause();
         super.onPause();
     }
@@ -322,6 +348,185 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         }
         if (onboarding != null) onboarding.refresh(); // it asks for the permissions itself
         else askPostNotificationsOnce();
+        UpdateLink.setObserver(() -> { if (tab == LINK && !isDestroyed()) render(); });
+        UpdateCheck.ifDue(this, this::offerUpdate);
+        offerUpdate();
+    }
+
+    // ---- new versions ----
+
+    private AlertDialog updateDialog;
+    /** Asked once per opening of the app: "later" means later. */
+    private boolean updateAsked;
+
+    /** The pop-up about a new version, of the watch's system first, then of this app. */
+    private void offerUpdate() {
+        if (updateAsked || onboarding != null || isFinishing() || isDestroyed() || (updateDialog != null && updateDialog.isShowing())) return;
+        UpdateLink link = CompanionForegroundService.updates();
+        UpdateCheck.Offer offer = UpdateCheck.watch(this, false);
+        if (offer != null && (link == null || !link.busy())) {
+            boolean bluetooth = offer.overBluetooth() && !UpdateCheck.tooOld(this);
+            // Without the watch near there is nothing to start: it asks when the link is up.
+            if (bluetooth && state != BleWatchClient.State.READY) return;
+            askUpdate(offer, bluetooth);
+            return;
+        }
+        String app = UpdateCheck.app(this);
+        if (app == null) return;
+        showUpdate(getString(R.string.upd_app, app), getString(R.string.upd_open), () -> openPage(UpdateCheck.appPage(this)),
+                () -> UpdateCheck.skipApp(this));
+    }
+
+    private void askUpdate(UpdateCheck.Offer offer, boolean bluetooth) {
+        String text = getString(R.string.upd_new, offer.version()) + "\n\n"
+                + (bluetooth ? getString(R.string.upd_ask, offer.megabytes()) : getString(R.string.upd_usb));
+        showUpdate(text, getString(bluetooth ? R.string.upd_install : R.string.upd_open), () -> {
+            if (bluetooth) installUpdate(offer);
+            else openPage(offer.page);
+        }, () -> UpdateCheck.skipWatch(this, offer.code));
+    }
+
+    private void showUpdate(String text, String yes, Runnable action, Runnable skip) {
+        updateAsked = true;
+        UpdateCheck.untell(this);
+        updateDialog = new AlertDialog.Builder(this).setTitle(getString(R.string.upd_title)).setMessage(text)
+                .setPositiveButton(yes, (dialog, which) -> action.run())
+                .setNegativeButton(getString(R.string.upd_later), null)
+                .setNeutralButton(getString(R.string.upd_skip), (dialog, which) -> {
+                    skip.run();
+                    render();
+                }).show();
+    }
+
+    private void installUpdate(UpdateCheck.Offer offer) {
+        UpdateLink link = CompanionForegroundService.updates();
+        if (link == null) {
+            message(getString(R.string.connect_first));
+            return;
+        }
+        root = SETTINGS;
+        tab = LINK;
+        link.install(offer);
+        render();
+    }
+
+    private void openPage(String address) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+        } catch (android.content.ActivityNotFoundException noBrowser) {
+            message(address);
+        }
+    }
+
+    private void renderUpdates() {
+        section(getString(R.string.upd_title));
+        UpdateLink link = CompanionForegroundService.updates();
+        boolean busy = link != null && link.busy();
+        String how = link == null ? "" : link.text(), running = link == null ? "" : link.running();
+        UpdateCheck.Offer offer = UpdateCheck.watch(this, true);
+        List<View> rows = new ArrayList<>();
+        if (busy) {
+            rows.add(act("refresh", how, getString(R.string.cancel), true, link::cancel));
+        } else if (offer != null) {
+            boolean bluetooth = offer.overBluetooth() && !UpdateCheck.tooOld(this);
+            rows.add(row("refresh", getString(R.string.upd_new, offer.version()), how.isEmpty() ? getString(R.string.upd_install) : how,
+                    accent, "arrow", accent, () -> askUpdate(offer, bluetooth)));
+        }
+        if (!busy) {
+            String now = running.isEmpty() ? "" : getString(R.string.upd_watch, running);
+            rows.add(act("clock", getString(R.string.upd_check), offer == null && !how.isEmpty() ? how : now, true,
+                    () -> UpdateCheck.check(this, ok -> {
+                        if (isDestroyed()) return;
+                        boolean none = UpdateCheck.watch(this, true) == null && UpdateCheck.app(this) == null;
+                        if (!ok || none) message(getString(ok ? R.string.upd_none : R.string.upd_offline));
+                        updateAsked = false;
+                        offerUpdate();
+                        render();
+                    })));
+        }
+        boolean daily = UpdateCheck.daily(this);
+        rows.add(row("bell", getString(R.string.upd_daily), getString(R.string.upd_daily_sub), muted, daily ? "check" : null, good(), () -> {
+            UpdateCheck.setDaily(this, !daily);
+            render();
+        }));
+        add(body, group(rows.toArray(new View[0])), 8);
+    }
+
+    // ---- the payment card ----
+
+    private Protocol.CardInfo card;
+
+    private void renderCard() {
+        boolean ready = state == BleWatchClient.State.READY;
+        add(body, text(getString(R.string.card_intro), 14, muted, false), 0);
+        List<View> rows = new ArrayList<>();
+        if (ready && card != null) {
+            rows.add(row("card", card.name.isEmpty() ? card.host : card.name, card.host, muted, "check", good(), null));
+        }
+        String uid = CardRequest.uid(this);
+        rows.add(act("key", getString(R.string.card_uid, uid), getString(R.string.card_uid_sub), true, () -> {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("UID", uid));
+        }));
+        if (ready && card != null) {
+            rows.add(act("trash", getString(R.string.card_remove), "", true, () -> CompanionForegroundService.setCard(null, done -> {
+                if (isDestroyed()) return;
+                if (done) {
+                    CardRequest.newUid(this);
+                    card = null;
+                } else message(getString(R.string.card_refused));
+                render();
+            })));
+        }
+        add(body, group(rows.toArray(new View[0])), 14);
+        EditText link = field(getString(R.string.card_link), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        link.setTextColor(foreground);
+        link.setHintTextColor(muted);
+        add(body, link, 14);
+        add(body, primary(getString(R.string.card_add), () -> setUpCard(link.getText().toString())), 10);
+        add(body, text(getString(R.string.card_limit), 13, muted, false), 14);
+        if (ready && !cardAsked) {
+            cardAsked = true;
+            CompanionForegroundService.askCard(info -> {
+                card = info;
+                if (tab == CARD && !isDestroyed() && info != null) render();
+            });
+        }
+    }
+
+    private boolean cardAsked;
+    /** A setup link that waits for the watch. */
+    private String cardLink;
+
+    private void setUpCard(String pasted) {
+        String address = CardSetup.address(pasted);
+        if (address == null) {
+            message(getString(R.string.card_bad));
+            return;
+        }
+        if (state != BleWatchClient.State.READY) {
+            // The link works once: it is not spent before the watch can take the card.
+            cardLink = pasted;
+            message(getString(R.string.connect_first));
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(getString(R.string.card_title))
+                .setMessage(getString(R.string.card_confirm, CardSetup.host(address)))
+                .setNegativeButton(getString(R.string.cancel), null)
+                .setPositiveButton(getString(R.string.card_add), (dialog, which) -> CardRequest.ask(this, address, found -> {
+                    if (found == null) {
+                        if (!isDestroyed()) message(getString(R.string.card_bad));
+                        return;
+                    }
+                    CompanionForegroundService.setCard(found, done -> {
+                        found.wipe();
+                        if (isDestroyed()) return;
+                        message(getString(done ? R.string.card_done : R.string.card_refused));
+                        cardAsked = false;
+                        render();
+                    });
+                })).show();
     }
 
     private boolean lastNotificationAccess = true;
@@ -434,6 +639,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case CALLS -> getString(R.string.page_calls);
             case NOTIFY -> getString(R.string.page_notifications);
             case LOOK -> getString(R.string.page_look);
+            case CARD -> getString(R.string.card_title);
             default -> "SpellboundFit";
         };
     }
@@ -572,6 +778,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
             case CALLS -> renderCalls();
             case NOTIFY -> renderNotify();
             case LOOK -> renderAppearance();
+            case CARD -> renderCard();
             case RELAYS -> {
                 if (relays == null) relays = new RelaysPanel(this);
                 body.addView(relays.panel);
@@ -1168,6 +1375,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, group(
                 row("watch", getString(R.string.set_link), paired ? status() : getString(R.string.no_watch), () -> goTo(LINK)),
                 row("phone", getString(R.string.page_calls), callsSummary(), () -> goTo(CALLS)),
+                row("card", getString(R.string.card_title), getString(R.string.card_sub), () -> goTo(CARD)),
                 row("pulse", getString(R.string.page_sensors), sensors, () -> goTo(SENSORS))), 8);
         section("Nostr");
         String method = identity.method();
@@ -1401,6 +1609,7 @@ public final class MainActivity extends Activity implements CompanionForegroundS
         add(body, group(
                 act("refresh", getString(R.string.refresh), getString(R.string.refresh_sub), ready, this::queryStatus),
                 act("clock", getString(R.string.clock_sync), getString(R.string.clock_sync_sub), ready && pendingClock < 0, this::syncClock)), 8);
+        renderUpdates();
         section(getString(R.string.pairing));
         LinearLayout forget = act("trash", getString(R.string.unpair), getString(R.string.unpair_sub), true,
                 () -> new AlertDialog.Builder(this).setTitle(getString(R.string.unpair_title))
@@ -1988,8 +2197,14 @@ public final class MainActivity extends Activity implements CompanionForegroundS
                 pendingFeature = pendingClock = -1;
                 telemetry = null;
                 capabilities = null;
+                cardAsked = false;
             }
             render();
+            if (state == BleWatchClient.State.READY && cardLink != null && tab == CARD) {
+                String link = cardLink;
+                cardLink = null;
+                setUpCard(link);
+            } else offerUpdate();
         });
     }
 

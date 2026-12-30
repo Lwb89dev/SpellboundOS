@@ -16,7 +16,10 @@ import dev.spellboundfit.service.NostrNotificationClassifier;
 import dev.spellboundfit.service.CallerNumber;
 import dev.spellboundfit.service.RingingCalls;
 import dev.spellboundfit.store.AppState;
+import dev.spellboundfit.pay.CardSetup;
 import dev.spellboundfit.store.Sources;
+import dev.spellboundfit.update.Releases;
+import dev.spellboundfit.update.SendWindow;
 import dev.spellboundfit.workout.RunstrWorkoutParser;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -41,6 +44,104 @@ public final class SpellboundFitSelfTest {
             out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
         }
         return out;
+    }
+
+    private static void runUpdateChecks() {
+        check(Releases.watchCode("watch-v90") == 90 && Releases.watchCode("watch-v9") == 9, "watch tags");
+        check(Releases.watchCode("v0.2.1") == 0 && Releases.watchCode("watch-v90-rc") == 0 && Releases.watchCode("watch-v0") == 0, "other tags");
+        check(Releases.appCode("v0.2.1") > Releases.appCode("0.2.0") && Releases.appCode("v0.10.0") > Releases.appCode("v0.9.9")
+                && Releases.appCode("v1.0.0") > Releases.appCode("v0.99.99") && Releases.appCode("watch-v90") == 0, "app tags");
+        check(Releases.ours("https://github.com/Lwb89dev/SpellboundOS/releases/download/watch-v90/update.json"), "our files");
+        for (String url : new String[]{"https://github.com/Lwb89dev/Other/releases/download/a/b", "http://github.com/Lwb89dev/SpellboundOS/releases/download/a/b",
+                "https://github.com/Lwb89dev/SpellboundOS/releases/download/../../../x/y", "https://example.org/a"}) {
+            check(!Releases.ours(url), "not our file: " + url);
+        }
+        check(Releases.newer(91, 90, false) && !Releases.newer(90, 90, false) && !Releases.newer(89, 90, false), "newer than what runs");
+        check(!Releases.newer(87, 0, true) && Releases.newer(90, 0, true), "an old watch hears only of versions it cannot have");
+        check(!Releases.newer(90, 0, false) && !Releases.newer(0, 0, true), "nothing before the watch has said what it is");
+
+        // The same bytes as in the watch's updater (TestUpdateMessagesArePinned).
+        byte[] a = new byte[32], b = new byte[32], sig = new byte[64];
+        Arrays.fill(a, (byte) 0xA1);
+        Arrays.fill(b, (byte) 0xB2);
+        Arrays.fill(sig, (byte) 0xC3);
+        byte[] begin = Protocol.encodeUpdateBegin(7, 91, 3_146_505, 1_050_000, a, b, sig, "v91", "sol", "seluna-5.28-15165501");
+        check(Protocol.crc32(begin, Protocol.HEADER_LEN, begin.length - Protocol.HEADER_LEN - Protocol.CRC_LEN) == UPDATE_BEGIN_CRC,
+                "update offer bytes");
+        byte[] data = Protocol.encodeUpdateData(9, 0x01020304L, true, new byte[]{5, 6, 7}, 2);
+        check(Arrays.equals(Arrays.copyOfRange(data, Protocol.HEADER_LEN, data.length - Protocol.CRC_LEN), hex("04030201010506")), "update piece bytes");
+        Protocol.UpdateInfo info = Protocol.decodeUpdateInfo(hex("010003" + "5a000000" + "5b000000" + "e8030000" + "10270000" + "03763930"));
+        check(info.state == 1 && info.reason == 0 && info.accepts && info.powered && info.code == 90 && info.offered == 91
+                && info.received == 1000 && info.total == 10000 && info.version.equals("v90"), "update state");
+        check(Protocol.decodeUpdateAck(hex("e803000001")) == 1000 && Protocol.decodeUpdateAck(hex("e803000000")) == -1, "update answer");
+
+        for (int lossPercent : new int[]{0, 1, 10, 40}) sendThroughLoss(lossPercent);
+    }
+
+    /** A watch that loses pieces and answers: the file must arrive whole and without waste when nothing is lost. */
+    private static void sendThroughLoss(int percent) {
+        java.util.Random dice = new java.util.Random(percent);
+        long total = 1_234_567, from = 1000, there = from;
+        SendWindow window = new SendWindow(total, from);
+        java.util.ArrayDeque<long[]> air = new java.util.ArrayDeque<>(); // seq, offset, length, ask
+        int seq = 0, pieces = 0, probes = 0;
+        SendWindow.Heard heard = SendWindow.Heard.GO_ON;
+        while (heard != SendWindow.Heard.COMPLETE) {
+            check(++pieces < 3_000_000, "a transfer that never ends");
+            for (SendWindow.Piece piece; (piece = window.next()) != null; pieces++) {
+                window.sent(piece, ++seq);
+                air.add(new long[]{seq, piece.offset(), piece.length(), piece.ask() ? 1 : 0});
+            }
+            if (air.isEmpty()) { // silence
+                probes++;
+                SendWindow.Piece probe = window.probe(++seq);
+                air.add(new long[]{seq, probe.offset(), 0, 1});
+            }
+            long[] piece = air.remove();
+            if (dice.nextInt(100) < percent) continue;
+            if (piece[1] == there) there += piece[2];
+            if (piece[3] == 0 || dice.nextInt(100) < percent) continue;
+            SendWindow.Heard now = window.answer((int) piece[0], there);
+            if (now != SendWindow.Heard.NOTHING) heard = now;
+        }
+        check(there == total, "the whole file arrived with " + percent + "% lost");
+        check(percent != 0 || (probes == 0 && seq == (total - from + 199) / 200), "nothing sent twice on a good link");
+        SendWindow over = new SendWindow(500, 0);
+        SendWindow.Piece first = over.next();
+        over.sent(first, 1);
+        over.sent(over.next(), 2);
+        over.sent(over.next(), 3);
+        check(over.next() == null && over.answer(1, 200) == SendWindow.Heard.NOTHING, "an answer nobody asked for");
+        check(over.answer(3, -1) == SendWindow.Heard.OVER, "the watch gives up");
+    }
+
+    private static final long UPDATE_BEGIN_CRC = 0xA863CED2L;
+
+    private static void runCardChecks() {
+        String deep = "boltcard://program?url=https%3A%2F%2Fpay.example%2Fboltcards%2Fapi%2Fv1%2Fauth%3Fa%3Dabc";
+        check("https://pay.example/boltcards/api/v1/auth?a=abc".equals(CardSetup.address(deep)), "card link of a wallet service");
+        check("https://pay.example/x?a=1".equals(CardSetup.address(" https://pay.example/x?a=1\n")), "card link as pasted");
+        for (String bad : new String[]{"", "hello", "http://pay.example/x", "boltcard://reset?url=https%3A%2F%2Fpay.example", "boltcard://program",
+                "boltcard://program?url=http%3A%2F%2Fpay.example", "https://a:b@pay.example/", "https:///x", "javascript:alert(1)"}) {
+            check(CardSetup.address(bad) == null, "accepted a card link: " + bad);
+        }
+        check("pay.example".equals(CardSetup.host("https://pay.example/x")), "card host");
+        check("lnurlw://pay.example/s/1".equals(CardSetup.link("LNURLW://pay.example/s/1")), "card link in capitals");
+        check(CardSetup.link("lnurlp://pay.example") == null && CardSetup.link("pay.example") == null, "other links");
+        byte[] frame = Protocol.encodeCardSet(3, hex("04996c6a926980"), hex("0c3b25d92b38ae443229dd59ad34b85d"),
+                hex("b45775776cb224c75bcde7ca3704e933"), "Daily", "lnurlw://wallet.example/x");
+        byte[] want = hex("04996c6a9269800c3b25d92b38ae443229dd59ad34b85db45775776cb224c75bcde7ca3704e933"
+                + "054461696c79" + "196c6e75726c773a2f2f77616c6c65742e6578616d706c652f78");
+        check(Arrays.equals(Arrays.copyOfRange(frame, Protocol.HEADER_LEN, frame.length - Protocol.CRC_LEN), want), "card bytes");
+        check(Protocol.decodeCardInfo(new byte[]{0}) == null, "no card");
+        Protocol.CardInfo card = Protocol.decodeCardInfo(hex("01" + "0141" + "0162" + "023034"));
+        check(card.name.equals("A") && card.host.equals("b") && card.uid.equals("04"), "card in the watch");
+        try {
+            Protocol.decodeCardInfo(hex("010541"));
+            throw new AssertionError("accepted a cut card reply");
+        } catch (IllegalArgumentException expected) {
+            // right
+        }
     }
 
     private static void runLocatorChecks() {
@@ -240,6 +341,8 @@ public final class SpellboundFitSelfTest {
         storeChecks();
         runWorkoutTelemetryChecks();
         runLocatorChecks();
+        runUpdateChecks();
+        runCardChecks();
         runNotificationChecks();
         // 0. RFC 7748 Section 6.1 X25519 test vector (Alice <-> Bob shared secret)
         byte[] alicePriv = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");

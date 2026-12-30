@@ -91,6 +91,20 @@ public final class Protocol {
     public static final int MSG_APPS_QUERY = 0x56;
     public static final int MSG_APPS_ENTRY = 0x57;
     public static final int MSG_APP_REMOVE = 0x58;
+    /** The payment card of the watch (Bolt Card): set or removed (empty) by the phone, and which one there is. */
+    public static final int MSG_CARD_SET = 0x59;
+    public static final int MSG_CARD_QUERY = 0x5A;
+    public static final int MSG_CARD_INFO = 0x5B;
+    /** A new system for the watch: see UpdateLink and the watch's updater.go. */
+    public static final int MSG_UPDATE_QUERY = 0x72;
+    public static final int MSG_UPDATE_INFO = 0x73;
+    public static final int MSG_UPDATE_BEGIN = 0x74;
+    public static final int MSG_UPDATE_DATA = 0x75;
+    public static final int MSG_UPDATE_ACK = 0x76;
+    public static final int MSG_UPDATE_APPLY = 0x77;
+    public static final int MSG_UPDATE_CANCEL = 0x78;
+    /** Bytes of the image in one message: with an MTU of 247 it fills one radio write exactly. */
+    public static final int UPDATE_DATA_LEN = 200;
     public static final int HEALTH_KIND_HEART_RATE = 1;
     public static final int HEALTH_KIND_STEPS = 2;
     public static final int MSG_DEVICE_QUERY = 0x60;
@@ -331,6 +345,104 @@ public final class Protocol {
         } catch (java.nio.BufferUnderflowException cut) {
             throw new IllegalArgumentException("Malformed app entry", cut);
         }
+    }
+
+    private static byte[] shortText(String text) {
+        byte[] raw = text.getBytes(StandardCharsets.UTF_8);
+        if (raw.length > 255) throw new IllegalArgumentException("Text too long");
+        return raw;
+    }
+
+    /** id (7 bytes), K1 and K2 (16 each), then the name and the lnurlw link. */
+    public static byte[] encodeCardSet(int seq, byte[] uid, byte[] k1, byte[] k2, String name, String link) {
+        byte[] n = truncateUtf8(name, 24), l = shortText(link);
+        if (uid.length != 7 || k1.length != 16 || k2.length != 16) throw new IllegalArgumentException("Malformed card");
+        ByteBuffer buf = ByteBuffer.allocate(41 + n.length + l.length);
+        buf.put(uid).put(k1).put(k2).put((byte) n.length).put(n).put((byte) l.length).put(l);
+        return encodeFrame(MSG_CARD_SET, seq, buf.array());
+    }
+
+    /** The card in the watch: null if there is none. The watch never gives its keys back. */
+    public static final class CardInfo {
+        public final String name, host, uid;
+
+        CardInfo(String name, String host, String uid) {
+            this.name = name;
+            this.host = host;
+            this.uid = uid;
+        }
+    }
+
+    public static CardInfo decodeCardInfo(byte[] payload) {
+        if (payload == null || payload.length < 1) throw new IllegalArgumentException("Short card reply");
+        if (payload[0] == 0) return null;
+        ByteBuffer buf = ByteBuffer.wrap(payload, 1, payload.length - 1);
+        return new CardInfo(takeText(buf), takeText(buf), takeText(buf));
+    }
+
+    private static String takeText(ByteBuffer buf) {
+        if (!buf.hasRemaining()) throw new IllegalArgumentException("Cut text");
+        byte[] raw = new byte[buf.get() & 0xFF];
+        if (buf.remaining() < raw.length) throw new IllegalArgumentException("Cut text");
+        buf.get(raw);
+        return new String(raw, StandardCharsets.UTF_8);
+    }
+
+    /** What the watch runs and how an update is going. */
+    public static final class UpdateInfo {
+        public static final int IDLE = 0, RECEIVING = 1, CHECKING = 2, WRITING = 3, RESTARTING = 4, FAILED = 5;
+        public final int state, reason;
+        public final boolean accepts, powered;
+        public final long code, offered, received, total;
+        public final String version;
+
+        UpdateInfo(int state, int reason, int flags, long code, long offered, long received, long total, String version) {
+            this.state = state;
+            this.reason = reason;
+            this.accepts = (flags & 1) != 0;
+            this.powered = (flags & 2) != 0;
+            this.code = code;
+            this.offered = offered;
+            this.received = received;
+            this.total = total;
+            this.version = version;
+        }
+    }
+
+    public static UpdateInfo decodeUpdateInfo(byte[] payload) {
+        if (payload == null || payload.length < 20) throw new IllegalArgumentException("Short update reply");
+        ByteBuffer buf = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+        int state = buf.get() & 0xFF, reason = buf.get() & 0xFF, flags = buf.get() & 0xFF;
+        long code = buf.getInt() & 0xFFFFFFFFL, offered = buf.getInt() & 0xFFFFFFFFL;
+        long received = buf.getInt() & 0xFFFFFFFFL, total = buf.getInt() & 0xFFFFFFFFL;
+        return new UpdateInfo(state, reason, flags, code, offered, received, total, takeText(buf));
+    }
+
+    /** The signed description of an image, and the size and digest of the packed file that follows. */
+    public static byte[] encodeUpdateBegin(int seq, long code, long imageSize, long packedSize, byte[] imageSha, byte[] packedSha,
+                                           byte[] signature, String version, String board, String bootloader) {
+        if (imageSha.length != 32 || packedSha.length != 32 || signature.length != 64) {
+            throw new IllegalArgumentException("Malformed update");
+        }
+        byte[] v = shortText(version), b = shortText(board), m = shortText(bootloader);
+        ByteBuffer buf = ByteBuffer.allocate(143 + v.length + b.length + m.length).order(ByteOrder.LITTLE_ENDIAN);
+        buf.putInt((int) code).putInt((int) imageSize).putInt((int) packedSize);
+        buf.put(imageSha).put(packedSha).put(signature);
+        buf.put((byte) v.length).put(v).put((byte) b.length).put(b).put((byte) m.length).put(m);
+        return encodeFrame(MSG_UPDATE_BEGIN, seq, buf.array());
+    }
+
+    public static byte[] encodeUpdateData(int seq, long offset, boolean answer, byte[] data, int length) {
+        ByteBuffer buf = ByteBuffer.allocate(5 + length).order(ByteOrder.LITTLE_ENDIAN);
+        buf.putInt((int) offset).put((byte) (answer ? 1 : 0)).put(data, 0, length);
+        return encodeFrame(MSG_UPDATE_DATA, seq, buf.array());
+    }
+
+    /** What the watch expects next, or -1 if the transfer is over for it. */
+    public static long decodeUpdateAck(byte[] payload) {
+        if (payload == null || payload.length != 5) throw new IllegalArgumentException("Malformed update answer");
+        long next = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL;
+        return payload[4] == 0 ? -1 : next;
     }
 
     public static long crc32(byte[] data, int off, int len) {

@@ -192,6 +192,11 @@ final class Icon extends View {
                 canvas.drawOval(14.4f, 17, 18.6f, 21, ink);
             }
             case "check" -> poly(canvas, 5, 12.5f, 10, 17.5f, 19, 7);
+            case "card" -> {
+                canvas.drawRoundRect(2.8f, 5.5f, 21.2f, 18.5f, 2.4f, 2.4f, ink);
+                line(canvas, 3, 9.6f, 21, 9.6f);
+                line(canvas, 6, 15, 10, 15);
+            }
             case "back" -> poly(canvas, 15, 5, 8, 12, 15, 19);
             default -> poly(canvas, 9, 6, 15, 12, 9, 18);
         }

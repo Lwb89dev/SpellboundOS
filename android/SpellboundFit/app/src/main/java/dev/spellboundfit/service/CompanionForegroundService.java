@@ -34,6 +34,9 @@ import dev.spellboundfit.media.MediaSessionBridge;
 import dev.spellboundfit.media.MediaSessionSelector;
 import dev.spellboundfit.protocol.Protocol;
 import dev.spellboundfit.roadstr.RoadstrMapLink;
+import dev.spellboundfit.pay.CardRequest;
+import dev.spellboundfit.update.UpdateCheck;
+import dev.spellboundfit.update.UpdateLink;
 import dev.spellboundfit.workout.WorkoutTelemetryLink;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -271,6 +274,74 @@ public final class CompanionForegroundService extends Service implements BleWatc
         });
     }
 
+    // ---- updates of the watch: the settings page talks to it through these, on the main thread ----
+
+    private UpdateLink update;
+
+    /** The one that carries updates to the watch, or null while the service does not run. */
+    public static UpdateLink updates() {
+        CompanionForegroundService svc = instance;
+        return svc == null ? null : svc.update;
+    }
+
+    @Override
+    public void onUpdateInfo(int seq, Protocol.UpdateInfo info) {
+        handler.post(() -> update.onInfo(seq, info));
+    }
+
+    @Override
+    public void onUpdateAck(int seq, long next) {
+        handler.post(() -> update.onAck(seq, next));
+    }
+
+    // ---- the payment card of the watch ----
+
+    private int cardSeq = -1, cardAskSeq = -1;
+    private Consumer<Boolean> cardResult;
+    private Consumer<Protocol.CardInfo> cardInfo;
+    private final Runnable cardTimeout = () -> finishCard(false);
+
+    /** Gives the watch a card, or takes it away (null). onResult hears whether the watch did it. */
+    public static void setCard(CardRequest.Card card, Consumer<Boolean> onResult) {
+        CompanionForegroundService svc = instance;
+        if (!canInstallApps() || svc.cardResult != null) {
+            onResult.accept(false);
+            return;
+        }
+        svc.cardResult = onResult;
+        svc.cardSeq = svc.client.nextSeq();
+        byte[] frame = card == null ? Protocol.encodeFrame(Protocol.MSG_CARD_SET, svc.cardSeq, null)
+                : Protocol.encodeCardSet(svc.cardSeq, card.uid, card.k1, card.k2, card.name, card.link);
+        if (svc.client.sendFrame(frame)) svc.handler.postDelayed(svc.cardTimeout, APPS_TIMEOUT_MS);
+        else svc.finishCard(false);
+        Arrays.fill(frame, (byte) 0);
+    }
+
+    private void finishCard(boolean done) {
+        Consumer<Boolean> result = cardResult;
+        cardSeq = -1;
+        cardResult = null;
+        handler.removeCallbacks(cardTimeout);
+        if (result != null) result.accept(done);
+    }
+
+    /** Asks which card the watch has. onResult hears null if there is none; nothing at all from an older watch. */
+    public static void askCard(Consumer<Protocol.CardInfo> onResult) {
+        if (!canInstallApps()) return;
+        instance.cardInfo = onResult;
+        instance.cardAskSeq = instance.client.nextSeq();
+        instance.client.sendFrame(Protocol.encodeFrame(Protocol.MSG_CARD_QUERY, instance.cardAskSeq, null));
+    }
+
+    @Override
+    public void onCardInfo(int seq, Protocol.CardInfo info) {
+        handler.post(() -> {
+            if (seq != cardAskSeq || cardInfo == null) return;
+            cardAskSeq = -1;
+            cardInfo.accept(info);
+        });
+    }
+
     // Health history: fetched on connect and every quarter hour, in batches.
     private static final long HEALTH_SYNC_EVERY_MS = 15 * 60 * 1000L;
     private static volatile Runnable healthObserver;
@@ -340,7 +411,11 @@ public final class CompanionForegroundService extends Service implements BleWatc
 
     private void refreshLink() {
         if (client == null || latestState != BleWatchClient.State.READY) return;
-        if (face == null) {
+        UpdateCheck.ifDue(this, () -> {
+            if (observer != null) observer.onServiceStateChanged(latestState, latestProtoVersion); // it opens the pop-up
+            else UpdateCheck.tell(this);
+        });
+        if (face == null && !update.busy()) { // a new system fills the link: nothing else that can wait
             if (observer != null) client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
             publishMediaState();
             syncHealth(false);
@@ -455,6 +530,14 @@ public final class CompanionForegroundService extends Service implements BleWatc
             @Override public int nextSeq() { return client != null ? client.nextSeq() : -1; }
             @Override public boolean sendFrame(byte[] frame) { return client != null && client.sendFrame(frame); }
         }, cmd -> WatchNotificationListener.executeWorkoutFallbackCommand(this, cmd));
+        update = new UpdateLink(this, handler, new UpdateLink.Link() {
+            @Override public boolean ready() { return canInstallApps(); }
+            @Override public int nextSeq() { return client != null ? client.nextSeq() : -1; }
+            @Override public boolean sendFrame(byte[] frame) { return client != null && client.sendFrame(frame); }
+            @Override public boolean sendQuick(byte[] frame) { return client != null && client.sendQuick(frame); }
+            @Override public int room() { return client != null ? client.room() : 0; }
+            @Override public void fast(boolean on) { if (client != null) client.setFast(on); }
+        });
         ensureNotificationChannel();
     }
 
@@ -659,6 +742,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
         finishFace(R.string.tx_broken);
         finishApps(false);
         finishRemove(false);
+        finishCard(false);
+        update.onLost();
         WatchNotificationListener.attachClient(null);
         if (client != null) {
             client.setListener(null);
@@ -701,6 +786,7 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 sendLanguage();
                 client.sendFrame(Protocol.encodeDeviceQuery(client.nextSeq()));
                 publishMediaState();
+                update.onReady();
                 handler.postDelayed(linkRefreshTask, LINK_REFRESH_INTERVAL_MS);
             } else {
                 HealthStore store = HealthStore.get(this);
@@ -710,6 +796,8 @@ public final class CompanionForegroundService extends Service implements BleWatc
                 finishFace(R.string.tx_broken);
                 finishApps(false);
                 finishRemove(false);
+                finishCard(false);
+                update.onLost();
                 WatchNotificationListener.attachClient(null);
                 latestTelemetry = null;
                 latestCapabilities = null;
@@ -771,6 +859,15 @@ public final class CompanionForegroundService extends Service implements BleWatc
     public void onReply(int seq, boolean accepted) {
         handler.post(() -> {
             if (!accepted) navMap.onRefused(seq);
+            if (!accepted && update.onRefused(seq)) return;
+            if (seq == cardSeq) {
+                finishCard(accepted);
+                return;
+            }
+            if (seq == cardAskSeq) {
+                cardAskSeq = -1; // a watch from before the payment card
+                return;
+            }
             if (!accepted && face != null && face.seq == seq) {
                 finishFace(face.refused);
                 return;
