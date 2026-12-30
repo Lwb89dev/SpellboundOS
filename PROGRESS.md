@@ -6095,6 +6095,8 @@ Nothing here has run on the watch: the battery test must not be disturbed.
 - **Signing key:** made on 2026-12-30 at the owner's request and kept outside the repository; the public half is in `pixel-watch3/update_key.pub`. A trial signature of v89 verifies, and is refused for another image. **To be done by the owner:** a copy of the private file on another device. The first image with this code still has to go on over USB.
 - **Checks:** full `go test -race` (531 tests), `go vet` for host and arm64, arm64 build, 2463 Python tests, the phone self-test (transfer with up to 40% of the messages lost, message bytes pinned on both sides), APK privacy check. In the emulator with a pretended watch: pop-up, updates section, card page, `boltcard://` link; the real GitHub check answered.
 
+- **v90 published (2026-12-30, owner's request)** as pre-release `watch-v90`, image SHA-256 `02b648e1b7a90d9aa73206f4c34a4b62466f96abccc9126b4484aa676d870695`, from commit `5b95878`. **It has never been started on a watch**, and its notes say so. Not signed yet: that comes after the RAM test, and no watch could take it over Bluetooth anyway. The install page stays on v87 until then. The phone app is at 0.3.0 in the source and still to be released: it needs the owner's keystore password.
+
 ### Tomorrow (2026-12-31)
 
 **1. Can we avoid the ~20 radio meetings a second between the watch and the app?**
@@ -6106,6 +6108,6 @@ Nothing here has run on the watch: the battery test must not be disturbed.
 - Check what gets worse: how long a notification, a call and a button press take, dictation, and whether the link drops at night.
 - Measure: one night each, same place, off the wrist, and compare the `le:` and `acl:` counts too.
 
-**2. After the battery test,** RAM-boot an image with this code and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then an update over Bluetooth from that image to the next one.
+**2. After the battery test,** RAM-boot the published v90 (`build/pixel-watch3/release/v90/`), then change its notes and the install page, and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then an update over Bluetooth from that image to the next one.
 
 3. Still open: the watch buzzing while the phone sends a video, HR rejections, the light speech model on a phone.
