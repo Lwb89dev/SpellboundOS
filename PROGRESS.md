@@ -6,6 +6,9 @@ local work session. See [GOAL.md](GOAL.md) for the intended outcome and
 
 Latest recorded state: see the most recent dated entry below and its `Next work` section.
 
+**To do first on 2026-12-31:** find out whether the watch and the phone can stop meeting about 20 times a second over
+Bluetooth. The plan is in the last entry, "Tomorrow".
+
 ## 2026-11-14 — acquisition and initial investigation
 
 1. Identified the connected watch through Gadgetbridge as an Amazfit Bip 6,
@@ -6072,3 +6075,37 @@ Read over the console with the watch on the cradle (after a restart from Setting
 1. A day on the wrist with v87, then read `sleep watch:`, `sensor hub:` and `bt=` in `battery.log`.
 2. Try the light model on the phone, then release the app.
 3. Still open: the watch buzzing while the phone sends a video, HR rejections, the 14 mA floor.
+
+## 2026-12-30 — v88 candidate: the NFC controller was on all the time
+
+- **Read on the watch (v87, 24 h on battery, mostly off the wrist):** 98% → 19%, **14.9 mA** on average (about 30 h per charge). Night off the wrist 14.0 ± 0.5 mA, day off the wrist 15.4 ± 0.7, worn 15.8 ± 1.0 (v86 worn: about 18). Off the wrist it sleeps 99% of the time, always in `vmin`, about 15 wakes an hour. No stuck hub, no `sleep watch:` line. What is left is the standby floor.
+- **Found:** the NFC controller (NXP SN220, i2c 0-0028) has no driver here, but its enable pin (`nxp,sn-ven-rstn`, GPIO 6) was an output held high and its supply `l20` on: the bootloader leaves it running. How much it draws is not known. Same pin in the stock device trees of both watch sizes. Ruled out on the way: Wi-Fi (its enable pin, GPIO 33 on this board, is low; `wifi_vdd` is a stub regulator with no hardware behind it) and UWB (chip enable low).
+- **Change:** `power nfc off` at autostart (`nfc_power.go`) finds the pin in the device tree and holds it low; `power nfc on | status` for comparison. It does nothing if a driver owns the chip or the pin is not as expected.
+- **Also found:** the phone keeps the BLE link at an interval of 48.75 ms with latency 0, so the watch's radio wakes about 20 times a second, day and night. Not changed. `battery.log` now records it (`bt=…,int_us:,lat:`).
+- **Checks:** full `go test -race`, `go vet` (host and arm64). `gate-e-v88-boot.img`, 43,225,088 bytes, SHA-256 `7a80f583b375d0bf672273dd1b09d4a9ea0260e9142b7ce8c784b85c944234ce`, privacy check clean. RAM boot: pin reads low, eleven services, phone linked, 60 s sleep test the same as v87. **Not flashed. The saving is not measured:** that needs a night off the cradle, against 14.0 mA and the 11 mA lowest instant reading of the night before.
+
+- **v89 (same evening, on `boot_b` with the owner's approval):** v88 plus an NFC switch in Settings, off by default. RAM boot first, then flash; the on-device hash is the expected one (`docs/PERSISTENT_INSTALL_MANIFEST.md`). **A battery test with it is running overnight.**
+
+## 2026-12-30 — in the source, not on the watch: paying by NFC, updates over Bluetooth
+
+Nothing here has run on the watch: the battery test must not be disturbed.
+
+- **Paying (`docs/NFC_PAYMENTS.md`):** the watch signs as a Bolt Card for the owner's Lightning wallet service. Signature equal to the published vectors of a real card; NCI layer, contact and screen tested against a simulated chip. The NFC switch now allows the Pay screen; the chip has power only while that screen is open. The phone app sets the card up from the service's link (`boltcard://` or pasted).
+- **Updates (`docs/UPDATES.md`):** the app asks GitHub once a day (can be switched off), opens a pop-up, and sends the image to the watch over Bluetooth. The watch checks the owner's signature, keeps the old system, writes only the partition it runs from, reads it back, and puts the old system back if that fails. Images now know their own version (`-X main.osVersion`).
+- **Signing key:** made on 2026-12-30 at the owner's request and kept outside the repository; the public half is in `pixel-watch3/update_key.pub`. A trial signature of v89 verifies, and is refused for another image. **To be done by the owner:** a copy of the private file on another device. The first image with this code still has to go on over USB.
+- **Checks:** full `go test -race` (531 tests), `go vet` for host and arm64, arm64 build, 2463 Python tests, the phone self-test (transfer with up to 40% of the messages lost, message bytes pinned on both sides), APK privacy check. In the emulator with a pretended watch: pop-up, updates section, card page, `boltcard://` link; the real GitHub check answered.
+
+### Tomorrow (2026-12-31)
+
+**1. Can we avoid the ~20 radio meetings a second between the watch and the app?**
+
+- Known: the link runs at an interval of 48.75 ms with latency 0 (`bt=…,int_us:48750,lat:0` in `battery.log`), so the watch's radio has to be there about 20.5 times a second even when nobody has anything to say. The phone chose it: the app opens the link with `connectGatt` and never asks for anything else. How many mA it costs is **not known**.
+- First read the night of v89: average off the wrist against 14.0 mA (v87) and the 11 mA lowest instant reading. Only then change the link, so that the two savings stay apart.
+- Try 1, phone only: `requestConnectionPriority(CONNECTION_PRIORITY_LOW_POWER)` once the link is idle (`BleWatchClient.setFast` is the place; high only during an update). Read back `int_us` and `lat`.
+- Try 2, watch only: the watch asks for its own parameters (L2CAP Connection Parameter Update Request, or LE Connection Update): for example 100 ms with latency 4, one meeting every 500 ms. With latency the watch may skip meetings, yet can still speak at the next one.
+- Check what gets worse: how long a notification, a call and a button press take, dictation, and whether the link drops at night.
+- Measure: one night each, same place, off the wrist, and compare the `le:` and `acl:` counts too.
+
+**2. After the battery test,** RAM-boot an image with this code and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then an update over Bluetooth from that image to the next one.
+
+3. Still open: the watch buzzing while the phone sends a video, HR rejections, the light speech model on a phone.

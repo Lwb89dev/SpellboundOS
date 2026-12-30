@@ -65,6 +65,7 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 | Image (2026-12-17 night, owner approval to try it in RAM and then flash `boot_b`) | `gate-e-v77-boot.img` (`b93bd1be…`, 40,210,432 bytes) replaced v75 on `boot_b` after a RAM boot of the same file: Roadstr's map from the phone, notification actions as icons, the wrist told by the sensor's level, a measurement can be cancelled. Pre-flash checks: `product=sol`, `current-slot=b`, `unlocked=yes`, `partition-size:boot_b=0x4000000`, on-device hash of v75 as expected. On-device `diag part-hash boot_b` = `0ebc1361…` = image followed by the stock tail. Booted from flash, the phone authenticated by itself. Restore to v75 = flash `gate-e-v75-boot.img`. |
 | Image (2026-12-17 late night, owner approval to try it in RAM and then flash `boot_b`) | `gate-e-v78-boot.img` (`237b2d37…`, 40,210,432 bytes) replaced v77 on `boot_b` after a RAM boot of the same file: launcher and settings as a round grid, elastic lists. Pre-flash checks: `product=sol`, `current-slot=b`, `unlocked=yes`, `partition-size:boot_b=0x4000000`, on-device hash of v77 as expected. On-device `diag part-hash boot_b` = `30d7f151…` = image followed by the stock tail. Booted from flash, the phone authenticated by itself. Restore to v77 = flash `gate-e-v77-boot.img`. |
 | Image (2026-12-17 night, owner approval to flash `boot_b`) | `gate-e-v79-boot.img` (`0b29a4b1…`, 40,210,432 bytes) replaced v78 on `boot_b` after a RAM boot; on-device hash `3ac37a5c…` as expected, phone re-authenticated. Way back: `gate-e-v78-boot.img` |
+| Image (2026-12-30, owner approval "flasha un boot_b") | `gate-e-v89-boot.img` (`c6b5113e…`, 43,159,552 bytes) replaced v87 on `boot_b` after a RAM boot of the same file: the NFC controller's enable pin held low, an NFC switch in Settings (off), the BLE interval in `battery.log`. On-device `diag part-hash boot_b` = `164e067a…` = image followed by the tail, as computed on the host. Booted from flash: eleven services, NFC off, the phone authenticated by itself. Restore to v87 = flash `gate-e-v87-boot.img` (`99b63f62…`). |
 
 **Restore to stock Wear OS:**
 1. Enter Fastboot with `reboot bootloader` on the USB console, or with the crown and side button held from power-off.
@@ -72,7 +73,9 @@ The following partitions MUST NEVER be erased, modified, resized, or repurposed:
 3. Run `fastboot -w`. `userdata` now holds the SpellboundOS ext4 volume, so Wear OS needs it wiped, together with `metadata`, and recreates its encrypted user data on first boot.
 4. Run `fastboot reboot`.
 
-## 4. Offline Signed Update Architecture (`pixel-watch3/updater.go`)
+## 4. Signed updates (`pixel-watch3/updater.go`)
 
-- Signed Ed25519 manifest (`SignedUpdateManifest` v1) + SHA-256 payload check + board (`sol`) + minimum bootloader (`seluna-5.28-15165501`) + anti-rollback `version_code` check + battery guard (`>= 30%` or charging) + atomic staging + explicit user confirmation.
-- No generic partition-flashing API is ever exposed to the Android companion app.
+See [UPDATES.md](UPDATES.md). At the owner's request of 2026-12-30 the phone app can deliver an update over Bluetooth. The
+watch writes only an image signed with the owner's key, only to the boot partition it is running from, and only on the
+owner's tap in the app. The key was made on 2026-12-30; images built before it (v89 and older) hold none. No other partition can be written, and the
+phone cannot choose one.
