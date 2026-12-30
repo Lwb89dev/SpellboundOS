@@ -6095,19 +6095,24 @@ Nothing here has run on the watch: the battery test must not be disturbed.
 - **Signing key:** made on 2026-12-30 at the owner's request and kept outside the repository; the public half is in `pixel-watch3/update_key.pub`. A trial signature of v89 verifies, and is refused for another image. **To be done by the owner:** a copy of the private file on another device. The first image with this code still has to go on over USB.
 - **Checks:** full `go test -race` (531 tests), `go vet` for host and arm64, arm64 build, 2463 Python tests, the phone self-test (transfer with up to 40% of the messages lost, message bytes pinned on both sides), APK privacy check. In the emulator with a pretended watch: pop-up, updates section, card page, `boltcard://` link; the real GitHub check answered.
 
-- **v90 published (2026-12-30, owner's request)** as pre-release `watch-v90`, image SHA-256 `02b648e1b7a90d9aa73206f4c34a4b62466f96abccc9126b4484aa676d870695`, from commit `5b95878`. **It has never been started on a watch**, and its notes say so. Not signed yet: that comes after the RAM test, and no watch could take it over Bluetooth anyway. The install page stays on v87 until then. The phone app is at 0.3.0 in the source and still to be released: it needs the owner's keystore password.
+- **v90 published (2026-12-30, owner's request)** as pre-release `watch-v90`, image SHA-256 `02b648e1b7a90d9aa73206f4c34a4b62466f96abccc9126b4484aa676d870695`, from commit `5b95878`. Not signed: no watch can take it over Bluetooth, since only v90 itself holds the key. The install page stays on v87 until then.
+
+- **v90 started from memory (2026-12-30, 23:24, owner's go-ahead):** the published file. Eleven services, `Running v90 (90)`, update key present, NFC pin low, phone linked by itself, sleep test 9 suspends and 51 s asleep of 73 (v88: 6 and 45 of 69). **Then written to `boot_b`** with the owner's approval; on-device hash as expected (`docs/PERSISTENT_INSTALL_MANIFEST.md`). **Not tried:** the NFC chip itself (needs a card), an update over Bluetooth. The battery test had not begun (the watch had stayed on the charger since v89): it runs with v90, where NFC is off in the same way.
+- **Found, to fix in v91:** `payManager.Card` remembers a failed read of the card until a card is set again. If it is asked before the storage or the hardware identifiers are ready (the known `wifi.json does not authenticate` at boot), the watch would say it has no card until a restart.
+
+- **Phone app 0.3.0 released (2026-12-30)** as `v0.3.0`, built and signed by the owner, APK SHA-256 `7111e0f9b3c0a62b6442b982f1f52b6e7fecd6341c9a52305b691623a7d2c182`. Not run on a phone yet: the new screens were seen in the emulator only.
 
 ### Tomorrow (2026-12-31)
 
 **1. Can we avoid the ~20 radio meetings a second between the watch and the app?**
 
 - Known: the link runs at an interval of 48.75 ms with latency 0 (`bt=…,int_us:48750,lat:0` in `battery.log`), so the watch's radio has to be there about 20.5 times a second even when nobody has anything to say. The phone chose it: the app opens the link with `connectGatt` and never asks for anything else. How many mA it costs is **not known**.
-- First read the night of v89: average off the wrist against 14.0 mA (v87) and the 11 mA lowest instant reading. Only then change the link, so that the two savings stay apart.
+- First read the night of v90 (instead of v89): average off the wrist against 14.0 mA (v87) and the 11 mA lowest instant reading. Only then change the link, so that the two savings stay apart.
 - Try 1, phone only: `requestConnectionPriority(CONNECTION_PRIORITY_LOW_POWER)` once the link is idle (`BleWatchClient.setFast` is the place; high only during an update). Read back `int_us` and `lat`.
 - Try 2, watch only: the watch asks for its own parameters (L2CAP Connection Parameter Update Request, or LE Connection Update): for example 100 ms with latency 4, one meeting every 500 ms. With latency the watch may skip meetings, yet can still speak at the next one.
 - Check what gets worse: how long a notification, a call and a button press take, dictation, and whether the link drops at night.
 - Measure: one night each, same place, off the wrist, and compare the `le:` and `acl:` counts too.
 
-**2. After the battery test,** RAM-boot the published v90 (`build/pixel-watch3/release/v90/`), then change its notes and the install page, and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then an update over Bluetooth from that image to the next one.
+**2. After the battery test,** install the phone app 0.3.0, move the install page to v90, and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then the first update over Bluetooth, from v90 to v91 (with the `payManager.Card` fix).
 
 3. Still open: the watch buzzing while the phone sends a video, HR rejections, the light speech model on a phone.
