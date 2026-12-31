@@ -24,6 +24,7 @@ const (
 	payWindow     = 60 * time.Second
 	paySN220      = "sn220_i2c.ko"
 	payDonePeriod = 4 * time.Second // how long the result stays up
+	payCardRetry  = 5 * time.Second
 )
 
 type payPhase int
@@ -56,6 +57,7 @@ type payManager struct {
 	view           payView
 	card           boltCard // without its keys
 	hasCard, known bool
+	retryCard      time.Time // no card found: when to look again
 	cancel         context.CancelFunc
 	closing        bool // cancel has been called
 	done           chan struct{}
@@ -106,13 +108,16 @@ func (p *payManager) View() payView {
 	return p.view
 }
 
-// Card returns the card without touching the disk every time the UI draws.
+// Card returns the card without touching the disk every time the UI draws. Only
+// a card that was read is kept: early in the boot the storage or the hardware
+// identifiers that open it are not there yet, so "no card" is asked again.
 func (p *payManager) Card() (boltCard, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.known {
+	if now := time.Now(); !p.known && !now.Before(p.retryCard) {
 		card, err := p.store.Load()
-		p.card, p.hasCard, p.known = card, err == nil, true
+		p.card, p.hasCard, p.known = card, err == nil, err == nil
+		p.retryCard = now.Add(payCardRetry)
 		p.card.K1, p.card.K2 = "", ""
 	}
 	return p.card, p.hasCard
@@ -123,7 +128,7 @@ func (p *payManager) setCard(card *boltCard) error {
 	p.Stop()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.known = false
+	p.known, p.hasCard, p.retryCard = false, false, time.Time{}
 	if card == nil {
 		return p.store.Remove()
 	}

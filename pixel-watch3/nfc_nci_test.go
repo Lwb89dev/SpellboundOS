@@ -289,6 +289,24 @@ func TestPaymentCardFromThePhone(t *testing.T) {
 	}
 }
 
+// At boot the card can be asked for before it can be read.
+func TestPaymentCardReadAgainAfterAFailure(t *testing.T) {
+	p := newPayManager(t.TempDir(), nil)
+	if _, ok := p.Card(); ok {
+		t.Fatal("a card out of nothing")
+	}
+	if err := p.store.Set(testBoltCard()); err != nil { // appears later, not through setCard
+		t.Fatal(err)
+	}
+	if _, ok := p.Card(); ok {
+		t.Fatal("the disk was read again at once")
+	}
+	p.retryCard = time.Now()
+	if card, ok := p.Card(); !ok || card.K1 != "" {
+		t.Fatalf("card not found again: %v", ok)
+	}
+}
+
 func TestPayScreenFollowsTheSetting(t *testing.T) {
 	fx := newUIFixture(t, 456)
 	port := &fakeNCI{}

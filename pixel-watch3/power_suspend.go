@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -181,10 +182,17 @@ func batteryLogLine(rt *osRuntime) string {
 	}
 	up := time.Duration(clockNS(clockBoottime))
 	asleep := sleptFor(0, 0, int64(up), clockNS(clockMonotonic))
-	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s charge=%duAh %s %s %s",
-		bat.Capacity, gaugeKernelCapacity(), bat.VoltageMV, bat.CurrentMA, bat.Status, bat.ChargerOnline, state, suspends,
+	temp, bt := "?", btFrames.String()
+	if bat.TempC != math.MinInt {
+		temp = fmt.Sprintf("%dC", bat.TempC)
+	}
+	if watchBT.off.Load() {
+		bt = "bt=off"
+	}
+	return fmt.Sprintf("battery %d%% (kernel %d%%) %dmV %dmA temp=%s %s charger=%v state=%s suspends=%d up=%s asleep=%s usb=%s cpu=%s charge=%duAh %s %s %s",
+		bat.Capacity, gaugeKernelCapacity(), bat.VoltageMV, bat.CurrentMA, temp, bat.Status, bat.ChargerOnline, state, suspends,
 		up.Truncate(time.Second), asleep.Truncate(time.Second), usbPortState(),
-		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), gaugeChargeCounterUAH(), sleepStats(sleepStatsDir), hubFrames.String(), btFrames.String())
+		readTrim(filepath.Join(cpufreqDir, "policy0", "scaling_cur_freq")), gaugeChargeCounterUAH(), sleepStats(sleepStatsDir), hubFrames.String(), bt)
 }
 
 // runBatteryLog records a battery reading every batteryLogInterval of

@@ -160,6 +160,18 @@ func runCompanionWithRuntime(out io.Writer, args []string, rt *osRuntime) error 
 	if len(args) >= 1 && args[0] == "pair" {
 		return runPairCommand(rt, args[1:], out)
 	}
+	if len(args) == 1 && args[0] == "ble-autostart" {
+		skip, err := watchBT.skipBoot()
+		if err != nil && rt != nil && rt.logs != nil {
+			rt.logs.Log("warn", "ble", "boot without Bluetooth: %v", err)
+		}
+		if skip {
+			if rt != nil && rt.logs != nil {
+				rt.logs.Log("notice", "ble", "this boot runs without Bluetooth, as asked; the next one has it")
+			}
+			return nil
+		}
+	}
 	if len(args) == 1 && (args[0] == "ble-autostart" || args[0] == "pairing-key") {
 		// The pairing key lives in the state directory (userdata when it is
 		// mounted), so the phone reconnects after every reboot.
