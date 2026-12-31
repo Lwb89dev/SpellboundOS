@@ -118,10 +118,12 @@ func TestFinishedWindowAnswersTheWaitingWearer(t *testing.T) {
 	resetHRNow(t)
 	hrNowAsk(time.Unix(100, 0))
 	hrNowBegin(time.Unix(101, 0), hrWindowNow)
-	w := &hrWindowState{quality: 0.82}
-	for i := 0; i < 25; i++ {
-		w.estimates = append(w.estimates, 68+float64(i%5))
+	w := &hrWindowState{}
+	good := make([]float64, 25)
+	for i := range good {
+		good[i] = 68 + float64(i%5)
 	}
+	w.setEstimates(0.82, good)
 	finishHRWindow(nil, w)
 	v := hrNowSnapshot(time.Unix(130, 0))
 	if v.Phase != hrNowDone || v.Outcome != hrNowOK || v.BPM < 68 || v.BPM > 72 {
@@ -130,10 +132,12 @@ func TestFinishedWindowAnswersTheWaitingWearer(t *testing.T) {
 
 	hrNowAsk(time.Unix(200, 0))
 	hrNowBegin(time.Unix(201, 0), hrWindowNow)
-	weak := &hrWindowState{quality: 0.3}
-	for i := 0; i < 20; i++ {
-		weak.estimates = append(weak.estimates, 60+float64(i*7%90))
+	weak := &hrWindowState{}
+	bad := make([]float64, 20)
+	for i := range bad {
+		bad[i] = 60 + float64(i*7%90)
 	}
+	weak.setEstimates(0.3, bad)
 	finishHRWindow(nil, weak)
 	if v := hrNowSnapshot(time.Unix(230, 0)); v.Outcome != hrNowWeak {
 		t.Fatalf("weak window told %+v", v)

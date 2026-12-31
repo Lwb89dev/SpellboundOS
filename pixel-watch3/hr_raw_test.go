@@ -27,7 +27,7 @@ func TestHRRawKeepsTheLastWindows(t *testing.T) {
 	if err := writeHRRaw(&list, -1); err != nil {
 		t.Fatal(err)
 	}
-	if lines := strings.Split(strings.TrimSpace(list.String()), "\n"); len(lines) != hrRawKeep || !strings.HasSuffix(lines[0], "| wd") {
+	if lines := strings.Split(strings.TrimSpace(list.String()), "\n"); len(lines) != hrRawKeep || !strings.HasSuffix(lines[0], "| w"+string(rune('a'+hrRawKeep))) {
 		t.Fatalf("list:\n%s", list.String())
 	}
 	var out bytes.Buffer
@@ -51,7 +51,7 @@ func TestHRRawKeepsTheLastWindows(t *testing.T) {
 	if binary.Read(zr, binary.LittleEndian, &head) != nil || binary.Read(zr, binary.LittleEndian, &rows) != nil {
 		t.Fatal("short blob")
 	}
-	if head != [2]uint32{3, 2} || rows[1] != [3]float32{1, 2, 3} || rows[2][0] != 3 {
+	if head != [2]uint32{3, 2} || rows[1] != [3]float32{1, 2, 3} || rows[2][0] != hrRawKeep {
 		t.Fatalf("decoded %v %v", head, rows)
 	}
 	if err := writeHRRaw(&out, hrRawKeep); err == nil {

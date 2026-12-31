@@ -44,6 +44,7 @@ func TestPhoneWorkoutStatsRoundTrip(t *testing.T) {
 }
 
 func TestPhoneWorkoutBridgeFreshAndStale(t *testing.T) {
+	t.Cleanup(func() { phoneWorkoutSeen.Store(0) })
 	now := uiTime(100 * time.Second)
 	rt := &osRuntime{}
 	u := newWatchUIShell(rt)
@@ -75,6 +76,20 @@ func TestPhoneWorkoutBridgeFreshAndStale(t *testing.T) {
 	snap, st := u.phoneWorkoutSnapshot()
 	if st != 1 || snap.DistanceM != 4000 || snap.AvgSpeedX100 != 1200 || snap.CaloriesKcal != 310 {
 		t.Fatalf("got status=%d snap=%+v", st, snap)
+	}
+
+	// While it is on screen the pulse is measured more often.
+	boot := bootTime()
+	if !phoneWorkoutLive(boot) || hrPeriod(boot) != hrWorkoutInterval {
+		t.Fatal("a running workout does not count as live")
+	}
+	if later := boot.Add(workoutLinkStale + time.Second); phoneWorkoutLive(later) || hrPeriod(later) != hrInterval {
+		t.Fatal("a workout nobody reports any more still counts as live")
+	}
+	tel.Snapshot.Flags |= wkFlagPaused
+	dispatchControl(b, controlFrame{kind: msgWorkoutStats, seq: 8, payload: encodePhoneWorkoutStats(tel)})
+	if phoneWorkoutLive(bootTime()) {
+		t.Fatal("a paused workout counts as live")
 	}
 
 	// After stale threshold without link -> -1

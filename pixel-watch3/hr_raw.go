@@ -19,7 +19,8 @@ import (
 // PC afterwards: `sensors hr-raw [n]` prints it gzipped and in base64.
 // Nothing measured on the cradle replaces it, since no window runs there.
 
-const hrRawKeep = 3
+// A dozen windows (about 115 KB each) hold a whole ride with its automatic ones.
+const hrRawKeep = 12
 
 type hrRawWindow struct {
 	at   time.Time

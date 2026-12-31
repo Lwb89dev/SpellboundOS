@@ -6,9 +6,6 @@ local work session. See [GOAL.md](GOAL.md) for the intended outcome and
 
 Latest recorded state: see the most recent dated entry below and its `Next work` section.
 
-**To do first on 2026-12-31:** find out whether the watch and the phone can stop meeting about 20 times a second over
-Bluetooth. The plan is in the last entry, "Tomorrow".
-
 ## 2026-11-14 — acquisition and initial investigation
 
 1. Identified the connected watch through Gadgetbridge as an Amazfit Bip 6,
@@ -6116,3 +6113,30 @@ Nothing here has run on the watch: the battery test must not be disturbed.
 **2. After the battery test,** install the phone app 0.3.0, move the install page to v90, and try, in order: the first test of `docs/NFC_PAYMENTS.md`, then the first update over Bluetooth, from v90 to v91 (with the `payManager.Card` fix).
 
 3. Still open: the watch buzzing while the phone sends a video, HR rejections, the light speech model on a phone.
+
+## 2026-12-31 — NFC off saves nothing we can measure; v91 can boot once without Bluetooth (on boot_b)
+
+- **The night of v90 (off the wrist, 9.5 h):** 99% → 64%. The charge counter says 16.1 mA, against 13.3 for the night of v87 read the same way; the battery voltage, corrected for the load, fell 254 mV between hours 1 and 9 against 264. The two disagree, the counter moves in steps of 4.5–9 mAh, and the lowest instant reading is about 11 mA in both: no measurable difference. **NFC was not the floor.** Same sleep in both (99%, about 15 suspends an hour, always `vmin`). The battery temperature was not in the log, so its effect is unknown.
+- **`power bluetooth off-once` (`bt_power.go`):** the next boot leaves the Bluetooth controller without power; the boot after that has it again, whatever happens. `cancel` takes it back, `power bluetooth` shows it. A night like this gives the most the radio can cost, before touching the BLE interval.
+- **`battery.log`:** `temp=…C`, and `bt=off` in such a boot.
+- **Payment card:** a failed read is no longer remembered until a restart (`payManager.Card`); it is tried again after 5 s.
+- **Checks:** `go vet` (host and arm64), full `go test -race`. `gate-e-v91-boot.img`, 43,225,088 bytes, SHA-256 `b8a06a7bd50a0a1bfb6172c3b318f0c0a53add053eaa495851589221667b5252`, privacy check clean. RAM boots: normal (eleven services, advertising) and without Bluetooth (enable pin low, UART idle, 7 suspends and 40 s asleep of 60). **Flashed** to `boot_b` with the owner's approval, on-device hash as expected. **Not seen yet:** the phone linking to v91; it had already left v90 before the first restart (`int_us:0` at 10:15).
+
+### Next work
+
+1. One night off the wrist with `power bluetooth off-once`, then compare voltage, counter and lowest instant reading with v87 and v90. Several mA less: work on the BLE interval (plan of 2026-12-30). No difference: leave Bluetooth alone and look at the other parts that stay powered (audio amplifier, crown sensor).
+2. v91 went on over USB, so the first update over Bluetooth will be v92.
+3. Still open: phone app 0.3.0 on the phone, the watch buzzing while the phone sends a video, HR rejections.
+
+## 2026-12-31 (afternoon) — a ride without a single heart rate; v92
+
+- **The ride (55 min, 11.7 km, v91):** no value. Seven windows between 14:02 and 14:53 were rejected, by the clock and by hand; the first good one came 6 minutes after the ride (104 bpm). The raw data of two of them show the handlebar's shaking over the pulse on all 12 channels, with no rhythm left to recover, also after subtracting the infrared and the ambient channels. **Rejecting them was right**; a number would have been made up.
+- **What was wrong:** a window was judged by the quality of its *last* estimate only, and as a whole, so a few seconds of rest did not count.
+- **Changes (`hr_monitor.go`, `fitness_service.go`, `phone_workout.go`):** the median quality decides; a window is also accepted for its longest steady stretch (12 estimates in a row without a pause, within 12 bpm, quality 0.55); a measurement started by hand goes on to 60 s while it has no value; while a watch app shows a workout from the phone there is a window every 2 minutes instead of 15, its value holds for 5, and high-rate alerts stay quiet as in the watch's own workouts. The last 12 raw windows are kept instead of 3.
+- **Replayed on the ride's data:** 14:37 and 14:53 still rejected, 15:08 accepted at 103 bpm. So this helps at traffic lights and on smooth stretches; **it does not measure on a shaking handlebar**. That needs the accelerometer to be recorded with the PPG and subtracted from it, which is not written.
+- **Watch app for Kratos:** version 1.1.0 is in the Kratos repository (`watch-app/`), for the catalogue.
+
+### Next work
+
+1. A ride with v92 and the Kratos app open, then `sensors hr-raw` for all windows; decide on the accelerometer from that data.
+2. The night with `power bluetooth off-once` (entry above) is still to be done.

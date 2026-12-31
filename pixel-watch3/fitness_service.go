@@ -567,7 +567,7 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 		}
 		win, winIDs, hrBenchRun, probeDone = nil, nil, hrBenchNone, true
 		hrEndAt.Store(0)
-		setNextHR(winStart.Add(hrInterval))
+		setNextHR(winStart.Add(hrPeriod(bootTime())))
 	}
 	// endSearch stops a window that found no wrist. With a motion sensor
 	// subscribed the heart-rate sensor then rests until motion; without one
@@ -673,6 +673,10 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 			if hrRestDue(boot) {
 				setNextHR(boot)
 			}
+			// A workout has just come on screen: do not wait for the slow clock.
+			if soon := winStart.Add(hrWorkoutInterval); !hrIsResting() && phoneWorkoutLive(boot) && (*nextHR).After(soon) && (*nextHR).Before(boot.Add(hrNever/2)) && !fitnessOnCharger() {
+				setNextHR(soon)
+			}
 		}
 		if win == nil && hrOn && !boot.Before(*nextHR) && hrBenchRun == hrBenchNone && fitnessOnCharger() {
 			hrStatus.Lock()
@@ -729,6 +733,12 @@ func runFitnessSession(ctx context.Context, rt *osRuntime, initRegistry bool, st
 				hrNowFinish(hrNowBusy, 0)
 				setNextHR(boot.Add(hrInterval))
 			}
+		}
+		if win != nil && hrOn && probeDone && hrBenchRun == hrBenchNow && winLen < hrWindowNowMax &&
+			boot.Sub(winStart) >= winLen && !win.settled() {
+			winLen = hrWindowNowMax // no value yet: the wearer may still come to rest
+			hrNowExtend(winLen)
+			hrEndAt.Store(winStart.Add(winLen).UnixNano())
 		}
 		if win != nil && (!hrOn || boot.Sub(winStart) >= winLen) {
 			// Put on the charger during the window: not on the wrist.

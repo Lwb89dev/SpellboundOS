@@ -28,6 +28,11 @@ const (
 	hrInterval   = 15 * time.Minute
 	hrValidFor   = hrInterval + time.Minute
 	hrMinUpdates = 3
+	// hrWorkoutInterval is the time between two windows while a watch app shows
+	// a workout that runs on the phone: the screen is on anyway, and the wearer
+	// wants the pulse of now, not that of a quarter of an hour ago.
+	hrWorkoutInterval = 2 * time.Minute
+	hrWorkoutValidFor = 5 * time.Minute
 	// The hub holds back PPG samples for at most this long (slot 2 of the
 	// StartSampling request, found with diag usf-batch) and then hands them
 	// over in one burst, so the application processor can sleep in
@@ -294,6 +299,10 @@ func takeHRRequest() (delay time.Duration, bench hrBench, ok bool) {
 // (hrGoodEstimates is 12).
 const hrWindowNow = 30 * time.Second
 
+// hrWindowNowMax is how long such a measurement goes on while it has no value
+// yet: the wearer who stops moving halfway still gets one.
+const hrWindowNowMax = 60 * time.Second
+
 // hrNowStartWait is how long a request may wait for its window to start
 // (the fitness service may be busy or the sensor switched off) before the
 // wearer is told the sensor is busy.
@@ -384,6 +393,15 @@ func hrNowFound() {
 	hrNow.Lock()
 	if hrNow.phase == hrNowSearching {
 		hrNow.phase = hrNowMeasuring
+	}
+	hrNow.Unlock()
+}
+
+// hrNowExtend tells the screen that the measurement goes on.
+func hrNowExtend(length time.Duration) {
+	hrNow.Lock()
+	if hrNow.phase == hrNowMeasuring {
+		hrNow.length = length
 	}
 	hrNow.Unlock()
 }
@@ -551,8 +569,9 @@ type hrWindowState struct {
 	ppg          ppgEstimator
 	lastEst      time.Time
 	estimates    []float64
-	quality      float64
-	channels     []int // channel of each accepted estimate
+	qualities    []float64   // of each accepted estimate
+	estimateAt   []time.Time // when each was made
+	channels     []int       // channel of each accepted estimate
 
 	// The hub's off-body detector reports on change only; a reading of "on
 	// body" counts as a wrist, "off body" is only logged.
@@ -628,7 +647,8 @@ func (w *hrWindowState) addAt(now time.Time, values []float32) {
 	w.lastEst = now
 	if bpm, q, ch, ok := w.ppg.estimate(); ok {
 		w.estimates = append(w.estimates, bpm)
-		w.quality = q
+		w.qualities = append(w.qualities, q)
+		w.estimateAt = append(w.estimateAt, now)
 		w.channels = append(w.channels, ch)
 		if live, steady := hrSteady(w.estimates); steady {
 			hrLiveEstimate(live)
@@ -760,7 +780,7 @@ func appendHRWindowLog(line string) {
 // 44 or 39 bpm, while the windows at rest had 20-35 consistent estimates.
 const (
 	hrGoodEstimates = 12   // of about 35 in a 45 s window
-	hrGoodQuality   = 0.55 // quality of the last estimate
+	hrGoodQuality   = 0.55 // median quality of the estimates
 	hrGoodSpread    = 12.0 // bpm between the first and third quartile
 	hrMovingSteps   = 10   // steps counted during the window
 	hrPlausibleLow  = 35.0
@@ -792,22 +812,92 @@ func hrWindowVerdict(estimates []float64, quality float64, steps int) (bpm float
 	return bpm, true, ""
 }
 
+// hrRunGap is the longest pause between two estimates (one a second) of the
+// same steady stretch.
+const hrRunGap = 2500 * time.Millisecond
+
+func medianOf(x []float64) float64 {
+	if len(x) == 0 {
+		return 0
+	}
+	s := append([]float64(nil), x...)
+	sort.Float64s(s)
+	return s[len(s)/2]
+}
+
+// hrSteadyRun finds the longest stretch of a window with a clear pulse: at
+// least hrGoodEstimates in a row without a pause, all within hrGoodSpread of
+// each other, with a good quality. On a bicycle the wrist is still only now and
+// then (2026-12-31: every window of a one hour ride was rejected as a whole),
+// and the shaken part of a window says nothing against its still part.
+func hrSteadyRun(estimates, qualities []float64, at []time.Time) (bpm, quality float64, n int) {
+	if len(qualities) != len(estimates) || len(at) != len(estimates) {
+		return 0, 0, 0
+	}
+	for from := range estimates {
+		lo, hi := estimates[from], estimates[from]
+		to := from + 1
+		for ; to < len(estimates) && at[to].Sub(at[to-1]) <= hrRunGap; to++ {
+			l, h := min(lo, estimates[to]), max(hi, estimates[to])
+			if h-l > hrGoodSpread {
+				break
+			}
+			lo, hi = l, h
+		}
+		if to-from < hrGoodEstimates || to-from <= n {
+			continue
+		}
+		b, q := medianOf(estimates[from:to]), medianOf(qualities[from:to])
+		if q >= hrGoodQuality && b >= hrPlausibleLow && b <= hrPlausibleHigh {
+			bpm, quality, n = b, q, to-from
+		}
+	}
+	return bpm, quality, n
+}
+
+// verdictLocked judges the window so far: as a whole, or by its longest steady
+// stretch (run is that stretch's length, 0 for the whole window).
+func (w *hrWindowState) verdictLocked(steps int) (bpm, quality float64, run int, ok bool, reason string) {
+	quality = medianOf(w.qualities)
+	bpm, ok, reason = hrWindowVerdict(w.estimates, quality, steps)
+	if ok || reason == "" || steps >= hrMovingSteps {
+		return bpm, quality, 0, ok, reason
+	}
+	if b, q, n := hrSteadyRun(w.estimates, w.qualities, w.estimateAt); n > 0 {
+		return b, q, n, true, ""
+	}
+	return bpm, quality, 0, false, reason
+}
+
+// stepsLocked is the number of steps since the window opened, or -1.
+func (w *hrWindowState) stepsLocked() int {
+	if w.haveSteps {
+		if now, ok := currentStepTotal(); ok && now >= w.stepsAtStart {
+			return int(now - w.stepsAtStart)
+		}
+	}
+	return -1
+}
+
+// settled reports whether the window would give a value if it ended now.
+func (w *hrWindowState) settled() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_, _, _, ok, _ := w.verdictLocked(w.stepsLocked())
+	return ok
+}
+
 // finishHRWindow reports one window measured by the fitness service.
 func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	w.mu.Lock()
-	steps := -1
-	if w.haveSteps {
-		if now, ok := currentStepTotal(); ok && now >= w.stepsAtStart {
-			steps = int(now - w.stepsAtStart)
-		}
-	}
-	bpm, ok, reason := hrWindowVerdict(w.estimates, w.quality, steps)
+	steps := w.stepsLocked()
+	bpm, q, run, ok, reason := w.verdictLocked(steps)
 	measured := ok || reason != ""
 	skin, l10, l11 := ppgSkinLevel(w.ppg.chans, ppgMaxSamples)
 	if !skin { // whatever pulsed, it was not a wrist
 		ok, measured = false, false
 	}
-	n, q, samples := len(w.estimates), w.quality, w.ppg.samples
+	n, samples := len(w.estimates), w.ppg.samples
 	stats := ppgChannelStats(w.ppg.chans)
 	chans := fmt.Sprint(w.channels)
 	probe := w.probe
@@ -845,6 +935,9 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	} else {
 		line = fmt.Sprintf("no reliable pulse (estimates=%d samples=%d); watch off the wrist? %s", n, samples, stats)
 	}
+	if ok && run > 0 {
+		line += fmt.Sprintf(" | from a steady stretch of %d estimates", run)
+	}
 	if !skin {
 		line += fmt.Sprintf(" | not skin: level=%.3g/%.3g", l10, l11)
 	}
@@ -867,7 +960,11 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	appendHRWindowLog(now.Format(time.RFC3339) + " " + line)
 	keepHRRaw(now, line, rhT, rhX)
 	if ok && rt != nil && rt.sensors != nil {
-		rt.sensors.ingestPeriodicHeartRate(uint16(bpm+0.5), hrValidFor)
+		valid := hrValidFor
+		if phoneWorkoutLive(bootTime()) {
+			valid = hrWorkoutValidFor
+		}
+		rt.sensors.ingestPeriodicHeartRate(uint16(bpm+0.5), valid)
 	}
 	if ok {
 		healthLog.recordHeartRate(time.Now(), uint16(bpm+0.5))
@@ -878,7 +975,7 @@ func finishHRWindow(rt *osRuntime, w *hrWindowState) {
 	if rt != nil && rt.store != nil {
 		cfg = rt.store.Config()
 	}
-	workout := rt != nil && rt.workouts != nil && rt.workouts.Active() != nil
+	workout := rt != nil && rt.workouts != nil && rt.workouts.Active() != nil || phoneWorkoutLive(bootTime())
 	alerts, next := heartMon.observe(heartWindow{
 		At: time.Now(), Wrist: measured, RateOK: ok, BPM: bpm, Still: still,
 		Steps: stepsNow, HaveSteps: haveStepsNow, Workout: workout, Rhythm: rhythm,

@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/binary"
 	"errors"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -131,6 +132,25 @@ func (u *WatchUIShell) syncWorkoutLinkLocked() {
 	}
 }
 
+// phoneWorkoutSeen is the boot time (ns) of the last report of a running
+// workout, 0 when it was paused or over. Reports come at least every 8 s, and
+// only while a watch app shows them.
+var phoneWorkoutSeen atomic.Int64
+
+// phoneWorkoutLive reports whether a workout on the phone runs and is on screen.
+func phoneWorkoutLive(boot time.Time) bool {
+	at := phoneWorkoutSeen.Load()
+	return at != 0 && boot.Sub(time.Unix(0, at)) <= workoutLinkStale
+}
+
+// hrPeriod is the time from one automatic heart-rate window to the next.
+func hrPeriod(boot time.Time) time.Duration {
+	if phoneWorkoutLive(boot) {
+		return hrWorkoutInterval
+	}
+	return hrInterval
+}
+
 type watchWorkoutSink interface {
 	updatePhoneWorkout(t phoneWorkoutTelemetry) error
 }
@@ -140,6 +160,11 @@ func (b *osWatchBridge) updatePhoneWorkout(t phoneWorkoutTelemetry) error {
 		return errors.New("workout screen unavailable")
 	}
 	b.rt.touchLink()
+	seen := int64(0)
+	if f := t.Snapshot.Flags; f&wkFlagActive != 0 && f&wkFlagPaused == 0 {
+		seen = bootTime().UnixNano()
+	}
+	phoneWorkoutSeen.Store(seen)
 	u := b.rt.ui
 	u.mu.Lock()
 	u.phoneWorkout.data = t

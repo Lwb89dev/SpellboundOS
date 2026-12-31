@@ -440,10 +440,7 @@ func TestOnlySkinCountsAsAWrist(t *testing.T) {
 		resetHRNow(t)
 		hrNowAsk(time.Unix(100, 0))
 		hrNowBegin(time.Unix(101, 0), hrWindowNow)
-		w.quality, w.estimates = 0.92, nil
-		for i := 0; i < 30; i++ {
-			w.estimates = append(w.estimates, 58)
-		}
+		w.setEstimates(0.92, steadyEstimates(30, 58))
 		finishHRWindow(nil, w)
 		want := hrNowNoWrist
 		if c.worn {
