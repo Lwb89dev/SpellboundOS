@@ -6136,7 +6136,8 @@ Nothing here has run on the watch: the battery test must not be disturbed.
 - **Replayed on the ride's data:** 14:37 and 14:53 still rejected, 15:08 accepted at 103 bpm. So this helps at traffic lights and on smooth stretches; **it does not measure on a shaking handlebar**. That needs the accelerometer to be recorded with the PPG and subtracted from it, which is not written.
 - **Watch app for Kratos:** version 1.1.0 is in the Kratos repository (`watch-app/`), for the catalogue.
 - **Checks:** full `go test -race` (531 tests), `go vet` (host and arm64), 2463 Python tests, privacy check clean. RAM boot of the release image: eleven services, phone linked by itself, asleep 6.6 s in one suspend with USB off (woken by the fuel gauge, as before). **Flashed** to `boot_b`, on-device hash as expected, and published as pre-release `watch-v92`, image SHA-256 `012c7c0fc4e5d34af8ba9c23bf4e495882d1bddde3b0f2bd115217137c1ec5ec`, from commit `195fa78`. **Not tried:** the new heart-rate rules on a wrist, the Kratos app on a watch. Not signed for updates over Bluetooth: that takes the owner's key.
-- **The watch app is not in the catalogue yet:** `build/org/release/kratos/unsigned` is built with wasi-sdk 35 from Kratos commit `d4f0ad98`; its three events need the owner's signer.
+- **The Kratos watch app 1.1.0 is in the catalogue** (built with wasi-sdk 35 from Kratos commit `d4f0ad98`, signed by the owner, spellbound-os/store pull request 2) and on the three relays. Not installed on a real watch yet.
+- **`store-sign`:** a signer that answers "already connected" no longer ends the run if it still answers; otherwise the tool says that a `bunker://` address works for one run only. Tested against a simulated signer.
 
 ### Next work
 

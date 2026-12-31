@@ -28,6 +28,8 @@ import (
 
 var names = []string{"app.json", "release.json", "asset.json"}
 
+var errUsedAddress = errors.New("this bunker:// address was used before, and each works for one run only: make a new connection in your signer and paste its new address")
+
 type signer struct {
 	bunker nostrsigner.BunkerURI
 	client nostr.SecretKey
@@ -86,13 +88,25 @@ func sign(ctx context.Context, address string, auth func(string), dirs ...string
 	}
 	s := signer{bunker, nostr.Generate(), auth}
 	ok, err := s.call(ctx, "connect", bunker.RemotePubKey.Hex(), bunker.Secret, "sign_event:32267,sign_event:30063,sign_event:3063", `{"name":"SpellboundOS store"}`)
-	if err != nil {
+	// Said in two cases. The signer accepted this run on one relay, but its answer
+	// got lost and the next relay was tried: then it goes on answering us. Or the
+	// address was used by an earlier run, whose key is gone: then it does not.
+	again := err != nil && strings.Contains(strings.ToLower(err.Error()), "already connected")
+	if err != nil && !again {
 		return fmt.Errorf("the signer did not connect: %w", err)
 	}
-	if ok != "ack" && (bunker.Secret == "" || ok != bunker.Secret) {
+	if !again && ok != "ack" && (bunker.Secret == "" || ok != bunker.Secret) {
 		return errors.New("the signer did not connect")
 	}
-	key, err := s.call(ctx, "get_public_key")
+	ask, cancel := ctx, context.CancelFunc(func() {})
+	if again {
+		ask, cancel = context.WithTimeout(ctx, 30*time.Second)
+	}
+	key, err := s.call(ask, "get_public_key")
+	cancel()
+	if err != nil && again {
+		return errUsedAddress
+	}
 	if err != nil {
 		return err
 	}

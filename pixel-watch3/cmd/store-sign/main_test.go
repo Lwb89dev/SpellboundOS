@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,7 @@ import (
 )
 
 // bunker is a signer behind a relay on this machine. change spoils what it signs.
-func bunker(t *testing.T, user nostr.SecretKey, change func(*nostr.Event)) string {
+func bunker(t *testing.T, user nostr.SecretKey, change func(*nostr.Event), refuse ...string) string {
 	t.Helper()
 	remote := nostr.Generate()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +70,11 @@ func bunker(t *testing.T, user nostr.SecretKey, change func(*nostr.Event)) strin
 			}
 			result = ev.String()
 		}
-		body, _ := json.Marshal(nostrsigner.Response{ID: rpc.ID, Result: result})
+		answer := nostrsigner.Response{ID: rpc.ID, Result: result}
+		if slices.Contains(refuse, rpc.Method) {
+			answer.Result, answer.Error = "", "already connected"
+		}
+		body, _ := json.Marshal(answer)
 		cipher, err := nip44.Encrypt(string(body), key)
 		if err != nil {
 			t.Error(err)
@@ -128,6 +133,16 @@ func TestSign(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := watchapps.VerifyAsset(got, wasm); err != nil {
+		t.Fatal(err)
+	}
+
+	// The answer to connect was lost on another relay: the signer knows us.
+	third := filepath.Join(t.TempDir(), "third")
+	if err := sign(ctx, bunker(t, user, same, "connect"), nil, from, third); err != nil {
+		t.Fatal(err)
+	}
+	// The address of an earlier run: it does not.
+	if err := sign(ctx, bunker(t, user, same, "connect", "get_public_key"), nil, from, filepath.Join(t.TempDir(), "x")); err != errUsedAddress {
 		t.Fatal(err)
 	}
 
